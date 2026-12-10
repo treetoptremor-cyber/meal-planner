@@ -44,8 +44,35 @@ They were not enough by themselves. The old filter removed what it recognised as
 Deviations and limits:
 - The plan has the AI read the page text; it now reads the filtered lines. A page that gives ingredients only in sentences becomes a blank card.
 - Cards from free text are `partial` more often (no ingredient list heading, or a line in the list was refused). Phase 5 treats those as unsafe for people with hard rules.
-- **Not airtight:** a very short step with no punctuation, article or known verb ("Julienne carrots") can still pass as a name, for example in a table with numbered rows or inside a page's own ingredient field.
+- The gap noted here (a terse step passing as a name) is closed by the second fix, below.
 - One earlier test of mine expected a note sentence to be kept; it now expects it to be dropped. No verifier test changed.
+
+## Fix after the second review
+All three fix-list items are done, and all 11 tests in `phase4-fix1` pass.
+
+1. **Chapters.** A line holding a timestamp is dropped, and a "Chapters" or "Timestamps" section is skipped.
+2. **Terse steps.** Blocking prepositions alone would still keep "Julienne carrots", so the rule is wider: without a clear amount and unit, a line is kept only if its words are ones ingredient lines use (`food-words.ts`: foods, descriptions, measures). Cooking verbs are left out. Words that are both ("butter", "toast", "slice") may start a line only as part of a known food ("butter lettuce").
+3. **Long lines.** Bare names may be up to 12 words, and an unrecognised item no longer ends the list.
+
+The same test (`phrases.ts`) now applies to every route into storage:
+- notes after a comma or in brackets: one that isn't a description is cut and the food kept ("2 lb potatoes, peel and boil" becomes "2 lb potatoes")
+- a page's own ingredient field, keywords, cuisine, category and yield
+- ingredient names, searches and tags in the AI's answer
+- emoji and arrows in front of headings and lines are ignored, so "🛒 INGREDIENTS" is now found
+
+Migration `0006` deletes cached pages, videos and library AI answers; the extraction `prompt_version` is now 3.
+
+Tested with my own lines both ways (`tests/unit/ingredient-lines.test.ts`).
+
+**What can still get through**
+- With an amount and unit, an unknown word before the food is allowed for brands ("Kewpie mayonnaise"), so a contrived "1 tbsp sizzle garlic" would pass.
+- A single word alone on a line in a list ("Wilt").
+- A phrase made only of food words, such as "Quarter mushrooms".
+
+**What can be lost** (the card is then `partial`)
+- A real ingredient whose words aren't listed, written without a unit, or a long brand name ("2 tbsp Lao Gan Ma").
+- Tags of two or more unlisted words.
+- Anything not in English. Add missing words to `food-words.ts`.
 
 ## Optional seeding: not built
 Terms read 2026-12-10. Spoonacular allows caching for 1 hour at most. TheMealDB (updated 2025-07-01) allows copying data from its API, but its free key is for development or educational use. Noted in `USER_TODO.md`. An importer would also need OpenAI's Batch API (§2a).
@@ -64,6 +91,6 @@ The AI reader, FDC, and in tests the fetcher and YouTube. No real page, video or
 Re-paste links after adding the OpenAI key; check real links; thin video cards without a YouTube key; YouTube's 30-day data rule; optional starter recipes.
 
 ## Checks
-- After the fix, in a clean copy of the working tree (existing `node_modules`), empty environment, outbound network blocked (`sandbox-exec`): `typecheck`, `lint` pass; `test` 444 passed; `e2e` 51 passed (both include the verifier's tests); `smoke:live` skips all six services.
-- `npm run build` with canary values in every secret: none, and no key names, in `.next/static`.
-- Screenshots at 375x812: `library-1-empty.png` to `library-5-edit.png`; the other images are earlier screens re-captured with the new nav.
+- After the second fix, in a clean copy of the working tree (existing `node_modules`), empty environment, outbound network blocked (`sandbox-exec`): `typecheck`, `lint` pass; `test` 548 passed; `e2e` 51 passed (both include the verifier's tests); `smoke:live` skips all six services.
+- `npm run build` with canary values in the secrets: none, and none of the key names searched, in `.next/static`.
+- Screenshots at 375x812: `library-1-empty.png` to `library-5-edit.png`. The fixes changed no screens.

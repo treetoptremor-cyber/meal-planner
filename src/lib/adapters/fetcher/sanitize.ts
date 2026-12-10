@@ -1,6 +1,7 @@
 import * as cheerio from "cheerio";
-import { HEADING_MARK, ingredientText, isListedIngredient } from "./ingredient-text";
+import { HEADING_MARK, ingredientText, isYield, listedIngredient } from "./ingredient-text";
 import { countDirections, isStepLike } from "./instructions";
+import { isTagPhrase } from "./phrases";
 
 /**
  * The only schema.org Recipe fields kept. Anything else is dropped, including the steps and
@@ -17,7 +18,7 @@ export interface PageRecipe {
   category: string[];
   keywords: string[];
   yield?: string;
-  /** True when a listed "ingredient" was really a cooking step and was left out. */
+  /** True when a listed "ingredient", or part of one, read as a cooking step and was left out. */
   dropped?: boolean;
 }
 
@@ -68,7 +69,8 @@ const phrases = (value: unknown): string[] =>
         piece.length <= 40 &&
         piece.split(" ").length <= 4 &&
         !/[.!?]$|\b(?:the|it|them|then|until)\b/i.test(piece) &&
-        !isStepLike(piece),
+        !isStepLike(piece) &&
+        isTagPhrase(piece),
     )
     .slice(0, MAX_PHRASES);
 
@@ -85,20 +87,21 @@ const personName = (value: unknown): string | undefined => {
 function toRecipe(node: Record<string, unknown>): PageRecipe {
   // Some pages put steps among the ingredients.
   const listed = list(node.recipeIngredient ?? node.ingredients);
-  const ingredients = listed.filter(isListedIngredient);
+  const kept = listed.map(listedIngredient);
+  const ingredients = kept.flatMap((line) => line?.text ?? []);
   const servings = list(node.recipeYield, 40)[0];
   return {
     name: label(node.name ?? node.headline, 200),
     author: personName(node.author),
     ingredients,
-    ...(ingredients.length < listed.length ? { dropped: true } : {}),
+    ...(kept.some((line) => !line || line.trimmed) ? { dropped: true } : {}),
     prepTime: duration(node.prepTime),
     cookTime: duration(node.cookTime),
     totalTime: duration(node.totalTime),
     cuisine: phrases(node.recipeCuisine),
     category: phrases(node.recipeCategory),
     keywords: phrases(node.keywords),
-    yield: servings && servings.split(" ").length <= 6 && !isStepLike(servings) ? servings : undefined,
+    yield: servings && /\d/.test(servings) && servings.split(" ").length <= 6 && isYield(servings) ? servings : undefined,
   };
 }
 

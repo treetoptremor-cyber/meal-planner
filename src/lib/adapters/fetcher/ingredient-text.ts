@@ -1,8 +1,11 @@
 // Full recipe instructions are never stored (plan §3.6), and no list of cooking words can
 // recognise every way of writing them. So text from a page or a video description is never
 // kept as written: only lines shaped like an ingredient or a recipe detail are picked out,
-// and everything else is dropped. A sentence is dropped whatever its wording.
+// and everything else is dropped. Without a clear amount and unit, a line is kept only if
+// it is made of words ingredient lines use (food-words.ts), whatever the verb in a step.
 import { isInstructionHeading, isSectionEnd, isStepLike, startsWithDirection } from "./instructions";
+import { isFoodWord } from "./food-words";
+import { cleanNotes, isFoodPhrase, isTagPhrase, plain, STEP_WORDS } from "./phrases";
 
 /** Marks an HTML heading in extracted text: this character, then the level (1-6). */
 export const HEADING_MARK = "﷐";
@@ -16,7 +19,7 @@ export interface IngredientText {
 
 const NUMBER = "(?:\\d+(?:[.,/]\\d+)?(?:\\s*[¼-¾⅐-⅞])?|[¼-¾⅐-⅞])";
 const UNIT =
-  "(?:g|kg|mg|ml|l|oz|ounces?|lbs?|pounds?|cups?|c|tbsps?|tablespoons?|tsps?|teaspoons?|cloves?|cans?|bunch(?:es)?|heads?|slices?|jars?|packages?|pkgs?|packets?|pinch(?:es)?|handfuls?|sprigs?|sticks?|pints?|quarts?|lit(?:er|re)s?|grams?|dash(?:es)?)";
+  "(?:g|kg|mg|ml|l|oz|ounces?|lbs?|pounds?|cups?|c|tbsps?|tablespoons?|tbs|tsps?|teaspoons?|cloves?|cans?|tins?|bunch(?:es)?|heads?|slices?|jars?|packages?|packs?|pkgs?|packets?|sachets?|pinch(?:es)?|handfuls?|sprigs?|sticks?|stalks?|ribs?|sheets?|bags?|box(?:es)?|bottles?|cartons?|containers?|tubs?|blocks?|ears?|pieces?|fillets?|rashers?|knobs?|splash(?:es)?|drops?|pints?|quarts?|lit(?:er|re)s?|grams?|dash(?:es)?)";
 const MEASURE = "(?:few|little|couple|pinch|handful|dash|splash|squeeze|knob|drizzle|sprig|clove|can|cup|jar|pack|packet|bunch|head)";
 /** The start of a line that gives an amount. */
 const AMOUNT = new RegExp(
@@ -25,16 +28,15 @@ const AMOUNT = new RegExp(
 );
 /** "Potatoes - 2 lb", "Flour (200 g)", "Eggs x 2". */
 const TRAILING_AMOUNT = new RegExp(`(?:${NUMBER}\\s*${UNIT}\\b\\.?\\)?|[-–:x×]\\s*${NUMBER})$`, "i");
+/** A video chapter's time, such as "0:20" or "1:02:30". */
+const TIMESTAMP = /(?<![\d:])(?:\d{1,2}:)?\d{1,2}:[0-5]\d(?![\d:])/;
+/** The heading of a list of video chapters, which outlines the steps. */
+const CHAPTER_HEADING = /^[^\p{L}\p{N}]*(?:(?:video )?chapters?|time ?stamps?|time ?codes?|jump to|in this video)\b[^.!?]{0,20}$/iu;
 const LEADING_UNIT = new RegExp(`^${UNIT}\\b\\.?\\s*(?:of\\s+)?`, "i");
 
 const ABBREVIATION = /\b(tbsps?|tsps?|oz|lbs?|pkg|approx|fl|pt|qt|med|lg|sm|c)\./gi;
 const SENTENCE_END = /[.!?…。！？][^\p{L}\p{N}]*$/u;
 const SECOND_SENTENCE = /[.!?…。！？]["'”’)\]]*\s+\S/u;
-/** Words that ingredient lines don't use but steps do. */
-const STEP_WORDS = /\b(?:until|then|them|it|preheat|seconds?|minutes?|mins?|hours?|hrs?|degrees)\b|°/i;
-/** Words that mark a line with no amount as prose. */
-const PROSE_WORDS = /\b(?:the|you|we|i|is|are|be|will|should|this|these)\b/i;
-
 const TIME_DETAIL =
   /^(?:prep|preparation|cook|cooking|total|active|bake|baking|chill|chilling|rest|resting)(?:\s*time)?\s*[:\-–]?\s*(?=\D*\d)(?:\d+|h|hrs?|hours?|m|mins?|minutes?|and|[\s.,–-])+$/i;
 const YIELD_DETAIL = /^(?:serves|servings?|yields?|makes)\s*[:\-–]?\s*\d+(?:\s*(?:-|–|to)\s*\d+)?(?:\s+\p{L}+){0,2}$/iu;
@@ -45,10 +47,6 @@ const INGREDIENT_HEADING = /^[\p{L}'’ ]{0,20}\bingredients?\b[^.!?]{0,40}$|^(?
 const SUBHEADING = /^(?:(?:for|to)(?:\s+the)?(?:\s+[\p{L}'’-]+){1,3}\s*:?|(?:[\p{L}'’&-]+\s*){1,4}:)$/iu;
 
 const wordCount = (text: string) => text.split(/\s+/).filter(Boolean).length;
-// "Oil for the pan" and "zest of the lime" are ingredients, so those phrases don't count.
-const readsAsProse = (text: string) =>
-  PROSE_WORDS.test(text.replace(/\([^)]*\)/g, " ").replace(/\b(?:for|of) (?:the )?[\p{L}-]+/giu, " "));
-
 /** Splits a line into its amount, if it starts with one, and what follows. */
 function measure(line: string) {
   const amount = AMOUNT.exec(line);
@@ -58,39 +56,71 @@ function measure(line: string) {
   const unit = amount ? LEADING_UNIT.exec(rest) : null;
   return { amount, unit, food: unit ? rest.slice(unit[0].length) : rest };
 }
-const isDetail = (line: string) => TIME_DETAIL.test(line) || YIELD_DETAIL.test(line) || FIELD_DETAIL.test(line);
+const isDetail = (line: string) =>
+  TIME_DETAIL.test(line) ||
+  (YIELD_DETAIL.test(line) && isYield(line)) ||
+  (FIELD_DETAIL.test(line) && line.replace(/^[^:\-–]*[:\-–]/, "").split(/[,&/]/).every(isTagPhrase));
+
+/** "4 servings", "Makes about 24 cookies": a count and the words that go with one. */
+export function isYield(text: string): boolean {
+  const found: string[] = plain(text).match(/\p{L}+/gu) ?? [];
+  return found.every((word) => /^(?:serves?|servings?|yields?|makes|people|persons?|portions?)$/.test(word) || isFoodWord(word));
+}
+
+/** What was kept of a line; `trimmed` says that part of it was left out. */
+interface Kept {
+  text: string;
+  trimmed: boolean;
+}
 
 /** The line if it is shaped like an ingredient, otherwise null. */
-function ingredientLine(line: string, inList: boolean): string | null {
+function ingredientLine(line: string, inList: boolean): Kept | null {
   const numbered = /^\d{1,2}[.)]\s+/.exec(line);
-  const body = numbered ? line.slice(numbered[0].length) : line;
-  const { amount, unit, food } = measure(body);
+  let body = numbered ? line.slice(numbered[0].length) : line;
 
-  let text = body;
   const bare = body.replace(ABBREVIATION, "$1");
   if (SENTENCE_END.test(bare)) {
     // "2 cups flour." is still an ingredient; a longer line ending like a sentence is not.
-    if (!unit || !body.endsWith(".") || wordCount(body) > 7) return null;
-    text = body.slice(0, -1);
+    if (!measure(body).unit || !body.endsWith(".") || wordCount(body) > 7) return null;
+    body = body.slice(0, -1);
   }
-  if (SECOND_SENTENCE.test(bare) || STEP_WORDS.test(body) || body.length > 140) return null;
+  if (SECOND_SENTENCE.test(bare) || body.length > 140) return null;
+
+  const notes = cleanNotes(body.replace(ABBREVIATION, "$1"));
+  const { amount, unit, food } = measure(notes.food);
+  // A number with no food after it, as left by "4 - Toss noodles", is nothing.
+  if (STEP_WORDS.test(notes.food) || !/\p{L}/u.test(food)) return null;
+  // Abbreviations keep their dots in what is stored, unless a note had to be cut.
+  const kept = { text: notes.trimmed ? notes.text : body, trimmed: notes.trimmed };
 
   if (amount) {
     // "1 Peel and dice the potatoes" is a numbered step; "1 roast chicken" is a food.
-    // A number with no unit may be a step number, so prose after it is refused too.
-    const step =
-      (startsWithDirection(food) && (wordCount(body) > 4 || /\b(?:the|an?)\b/i.test(food))) ||
-      (!unit && (readsAsProse(body) || /^step\b/i.test(food)));
-    return step || wordCount(body) > 20 ? null : text;
+    if (unit) {
+      const order = startsWithDirection(food) && (wordCount(body) > 4 || /\b(?:the|an?)\b/i.test(food));
+      return !order && wordCount(body) <= 20 && isFoodPhrase(food, "measured") ? kept : null;
+    }
+    // With no unit the number may be a step number, so every word has to be a known one.
+    return wordCount(notes.food) <= 12 && isFoodPhrase(food, "free") ? kept : null;
   }
   if (numbered) return null;
-  if (TRAILING_AMOUNT.test(body)) {
-    return wordCount(body) <= 8 && !startsWithDirection(body) && !readsAsProse(body) ? text : null;
-  }
-  // No amount at all: only a short name inside the ingredient list.
-  if (!inList || wordCount(body) > 7 || startsWithDirection(body)) return null;
-  return readsAsProse(body) ? null : text;
+  // No amount at the start: a short name, with its amount at the end or inside the list.
+  const trailing = TRAILING_AMOUNT.exec(notes.food) ?? TRAILING_AMOUNT.exec(body);
+  if ((!inList && !trailing) || wordCount(notes.food) > 12) return null;
+  const name = trailing ? notes.food.replace(TRAILING_AMOUNT, "").replace(/[\s(:x×–-]+$/, "") : notes.food;
+  return isFoodPhrase(name, "free") ? kept : null;
 }
+
+/** True if a refused line shows the ingredient list is over, rather than being an odd item. */
+const endsList = (line: string) => {
+  if (AMOUNT.test(line)) return false;
+  return (
+    SENTENCE_END.test(line) ||
+    STEP_WORDS.test(line) ||
+    startsWithDirection(line) ||
+    /\b(?:the|you|we|i|is|are|will|should)\b/i.test(line) ||
+    wordCount(line) > 12
+  );
+};
 
 /** Reads extracted page text or a video description, one line at a time. */
 export function ingredientText(source: string): IngredientText {
@@ -100,6 +130,7 @@ export function ingredientText(source: string): IngredientText {
   let found = false;
   let partial = false;
   let skipping = false;
+  let chapters = false;
   let lastWasListed = false;
   const keep = (line: string, listed: boolean) => {
     // Marks where a list stopped, so later lines aren't read as part of it.
@@ -114,13 +145,27 @@ export function ingredientText(source: string): IngredientText {
     const line = raw
       .replace(new RegExp(`${HEADING_MARK}[1-6]?`, "g"), "")
       .replace(/\s+/g, " ")
-      .replace(/^[\s▢□☐▪◦•·*✓✔–—-]+/, "")
+      // Bullets, arrows and emoji in front of a line or a heading.
+      .replace(/^(?:[\s*·–—-]|\p{So}|\p{Sm}(?<!~)|\p{Pd}|[•‣»›\p{M}\u200d])+/u, "")
       .trim();
     if (!line) continue;
 
+    // Chapters outline the steps, so neither their times nor their titles are kept.
+    if (TIMESTAMP.test(line)) continue;
+    if (CHAPTER_HEADING.test(line)) {
+      chapters = true;
+      list = null;
+      continue;
+    }
+    if (chapters) {
+      // Untimed chapter titles are skipped too, up to a heading or a measured amount.
+      if (!INGREDIENT_HEADING.test(line) && !isSectionEnd(line) && !measure(line).unit && level === null) continue;
+      chapters = false;
+    }
+
     if (isDetail(line)) {
       keep(line, list !== null);
-    } else if (INGREDIENT_HEADING.test(line)) {
+    } else if (INGREDIENT_HEADING.test(line) && !startsWithDirection(line)) {
       keep("Ingredients", true);
       list = level ?? 6;
       found = true;
@@ -141,11 +186,11 @@ export function ingredientText(source: string): IngredientText {
     } else {
       const ingredient = ingredientLine(line, list !== null);
       if (ingredient) {
-        keep(ingredient, list !== null);
+        keep(ingredient.text, list !== null);
+        if (ingredient.trimmed) partial = true;
       } else if (list !== null) {
         partial = true;
-        // Prose or a step: the list is over. An odd line with an amount doesn't end it.
-        if (!AMOUNT.test(line)) list = null;
+        if (endsList(line)) list = null;
       }
     }
   }
@@ -154,16 +199,20 @@ export function ingredientText(source: string): IngredientText {
 
 /**
  * A line from a page's own ingredient list (schema.org data). These are already declared
- * to be ingredients, so wording is judged less strictly than in free text.
+ * to be ingredients, so wording is judged less strictly than in free text. Returns what
+ * can be kept of the line, or null.
  */
-export function isListedIngredient(line: string): boolean {
+export function listedIngredient(line: string): Kept | null {
   const bare = line.replace(ABBREVIATION, "$1");
-  if (isStepLike(line) || /[.!?…。！？]["'”’)\]]*\s+\p{Lu}/u.test(bare)) return false;
+  if (TIMESTAMP.test(line) || isStepLike(line) || /[.!?…。！？]["'”’)\]]*\s+\p{Lu}/u.test(bare)) return null;
   const sentence = SENTENCE_END.test(bare);
-  const words = wordCount(line);
-  const { amount, unit } = measure(line);
-  if (amount) return words <= 30 && !((sentence || !unit) && readsAsProse(line));
-  if (words > 12 || /\b(?:until|then|them|it)\b/i.test(line) || readsAsProse(line)) return false;
+  const notes = cleanNotes(bare.replace(/[.!…]+$/, ""));
+  const { amount, unit, food } = measure(notes.food);
+  if (STEP_WORDS.test(notes.food) || !/\p{L}/u.test(food) || wordCount(line) > (amount ? 30 : 16)) return null;
   // "Salt to taste." is fine; "Give everything a good stir." is not.
-  return !sentence || (words <= 6 && !/\b(?:an?|everything|each)\b/i.test(line));
+  const standing = sentence || !amount ? "free" : unit ? "measured" : "listed";
+  if (!isFoodPhrase(food, standing)) return null;
+  return { text: notes.trimmed ? notes.text : line, trimmed: notes.trimmed };
 }
+
+export const isListedIngredient = (line: string) => listedIngredient(line) !== null;

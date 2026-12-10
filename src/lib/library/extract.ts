@@ -4,14 +4,15 @@
 import { z } from "zod";
 import { getAi, type AiAdapter } from "@/lib/adapters/ai";
 import { countDirections, isStepLike, stripInstructions } from "@/lib/adapters/fetcher/instructions";
+import { isFoodPhrase, isTagPhrase, plain } from "@/lib/adapters/fetcher/phrases";
 import { exact } from "@/lib/cache";
 import { searchText } from "@/lib/nutrition/choose";
 import { PANTRY_LIMITS, UNITS, type Unit } from "@/lib/pantry/types";
 import { LIBRARY_LIMITS, MEAL_TYPES, type MealType } from "./types";
 
 export const LIBRARY_EXTRACT_PURPOSE = "library-extract";
-/** Bump whenever the instructions or schema change. */
-const PROMPT_VERSION = "2";
+/** Bump whenever the instructions, schema or cleaning of answers change. */
+const PROMPT_VERSION = "3";
 
 /** What was read from one link. */
 export interface LinkContent {
@@ -110,7 +111,7 @@ const oneLine = (text: string, max: number) => text.replace(/[\p{Cc}\s]+/gu, " "
 /** A short value such as a tag or cuisine; empty if it is too long or reads as a step. */
 export function shortValue(text: string, max: number): string {
   const clean = oneLine(text, max + 1);
-  return clean.length > max || isStepLike(clean) ? "" : clean;
+  return clean.length > max || isStepLike(clean) || !isTagPhrase(clean) ? "" : clean;
 }
 
 const wordsOf = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N}']+/gu) ?? [];
@@ -139,12 +140,20 @@ export function cleanSummary(summary: string, source: string): string {
     : `${clean.slice(0, LIBRARY_LIMITS.summary - 1).replace(/\s+\S*$/, "")}…`;
 }
 
+const isSearch = (query: string, name: string) =>
+  !isStepLike(query) &&
+  wordsOf(plain(query)).every((word) => wordsOf(plain(name)).includes(word) || isFoodPhrase(word, "free"));
+
 function clean(answer: z.infer<typeof answerSchema>, content: LinkContent): Extraction {
   let dropped = false;
+  // Lines that have already been through the page filter.
+  const source = ` ${wordsOf(plain([...(content.ingredientLines ?? []), content.text ?? ""].join("\n"))).join(" ")} `;
+  const isName = (name: string) =>
+    !isStepLike(name) && (source.includes(` ${wordsOf(plain(name)).join(" ")} `) || isFoodPhrase(name, "free"));
   const ingredients = answer.ingredients.flatMap((item) => {
     const name = oneLine(item.name, PANTRY_LIMITS.nameLength);
     // An entry that is a step, or has no name, is left out and the list marked incomplete.
-    if (!/\p{L}/u.test(name) || isStepLike(item.name)) {
+    if (!/\p{L}/u.test(name) || !isName(name)) {
       dropped = true;
       return [];
     }
@@ -154,7 +163,8 @@ function clean(answer: z.infer<typeof answerSchema>, content: LinkContent): Extr
         qty: item.qty,
         unit: item.qty === null ? null : (item.unit ?? "item"),
         grams: item.grams,
-        query: searchText(isStepLike(item.query) ? "" : item.query) || searchText(name),
+        // A search puts the food first ("oil olive"), so it is checked word by word.
+        query: searchText(isSearch(item.query, name) ? item.query : "") || searchText(name),
       },
     ];
   });

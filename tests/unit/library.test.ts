@@ -303,11 +303,14 @@ describe("instructions are never stored", () => {
           ingredients: [
             { name: "roast beef", qty: 2, unit: "slice", grams: 60, query: "roast beef" },
             { name: "Stir the tahini into the yogurt.", qty: null, unit: null, grams: null, query: "tahini" },
+            { name: "sizzle garlic in oil", qty: null, unit: null, grams: null, query: "garlic raw" },
+            { name: "julienne carrots", qty: null, unit: null, grams: null, query: "carrot raw" },
+            { name: "olive oil", qty: 1, unit: "tbsp", grams: 14, query: "oil olive" },
           ],
           complete_list: true,
           cuisine: "Simmer for 10 minutes.",
           meal_types: ["dinner"],
-          tags: ["quick", "Whisk the sauce until smooth."],
+          tags: ["quick", "Whisk the sauce until smooth.", "julienne carrots"],
           cook_minutes: 20,
         },
       ],
@@ -315,9 +318,9 @@ describe("instructions are never stored", () => {
     await addLinks(TOFU);
     const card = await byUrl(TOFU);
     expect(card).toMatchObject({ summary: "", cuisine: null, tags: ["quick"], partial: true });
-    expect(card.ingredients.map((item) => item.name)).toEqual(["roast beef"]);
+    expect(card.ingredients.map((item) => item.name)).toEqual(["roast beef", "olive oil"]);
     const stored = await everythingStored();
-    for (const step of ["Preheat", "Bake the tofu", "Stir the tahini", "Simmer for", "Whisk the sauce"]) {
+    for (const step of ["Preheat", "Bake the tofu", "Stir the tahini", "Simmer for", "Whisk the sauce", "sizzle", "julienne"]) {
       expect(stored).not.toContain(step);
     }
   });
