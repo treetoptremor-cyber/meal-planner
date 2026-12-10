@@ -26,9 +26,26 @@
 - **Per-serving amounts are divided in code,** from the page's `recipeYield` when it states servings, otherwise the AI's count.
 - **Time is the total time** (including preparation), since it is what the cook-time limits are about.
 - **Page data wins** over the AI for title, cuisine, time and category.
-- **Instructions:** AI answers are cleaned before they are cached; steps typed into a summary, note, tag or ingredient are refused. Like the phase 0 stripper, this is a heuristic.
+- **Instructions:** free text is filtered by what it keeps, not what it removes (see the fix below). AI answers are cleaned before they are cached; steps typed into a summary, note, tag or ingredient are refused.
 - **Macros** are recomputed from the current food matches whenever the library is read (no calls) and saved to `macros_per_serving`.
 - **A batch is one AI call:** page text is already capped at 20,000 characters, so 5 links never need splitting.
+
+## Fix after the first review
+Both fix-list items are done in `instructions.ts` (the headings and verbs) and `sanitize.ts` (keywords are split on commas before filtering).
+
+They were not enough by themselves. The old filter removed what it recognised as a step and kept the rest. With wording of my own ("Julienne the carrots.", "Into the oven it goes.") it kept 8 of 8 steps in each of 4 layouts.
+
+- **New `ingredient-text.ts`, for page text and video descriptions.** It keeps only lines shaped like an ingredient (an amount, or a short name inside the ingredient list) or a detail (servings, times, cuisine). Everything else is dropped, so a sentence is not kept whatever words it uses. The AI sees only these lines.
+- **Page descriptions are no longer read or stored.** They are free text, and the card's summary is our own.
+- **Other recipe-data fields** are limited to short values; ingredient lines that read as prose are dropped and the card marked `partial`.
+- **Migration `0005`** deletes cached pages and videos, which the old filter may have left steps in.
+- **Everyday notes** ("Make again soon. Use less chili.") are still accepted despite the longer verb list.
+
+Deviations and limits:
+- The plan has the AI read the page text; it now reads the filtered lines. A page that gives ingredients only in sentences becomes a blank card.
+- Cards from free text are `partial` more often (no ingredient list heading, or a line in the list was refused). Phase 5 treats those as unsafe for people with hard rules.
+- **Not airtight:** a very short step with no punctuation, article or known verb ("Julienne carrots") can still pass as a name, for example in a table with numbered rows or inside a page's own ingredient field.
+- One earlier test of mine expected a note sentence to be kept; it now expects it to be dropped. No verifier test changed.
 
 ## Optional seeding: not built
 Terms read 2026-12-10. Spoonacular allows caching for 1 hour at most. TheMealDB (updated 2025-07-01) allows copying data from its API, but its free key is for development or educational use. Noted in `USER_TODO.md`. An importer would also need OpenAI's Batch API (§2a).
@@ -37,7 +54,7 @@ Terms read 2026-12-10. Spoonacular allows caching for 1 hour at most. TheMealDB 
 - Read cards with `listCards()`.
 - **Hard rules are not applied in the library.** The planner must check each card's title, ingredient names and `source_lines`.
 - **Never auto-plan a card with no ingredients, and treat `partial` cards as unsafe for anyone with a hard rule.**
-- Page text read without recipe data can lose an ingredient written without an amount that starts like a verb ("roast beef"); the title check helps but is not complete.
+- Text read without recipe data can lose an ingredient written without an amount that starts like a verb ("roast beef"), and the names without amounts that follow it. The card is then `partial`.
 - Cards without `dinner` in `meal_types` (including blank ones) should not be planned as dinner.
 
 ## Mocked
@@ -47,6 +64,6 @@ The AI reader, FDC, and in tests the fetcher and YouTube. No real page, video or
 Re-paste links after adding the OpenAI key; check real links; thin video cards without a YouTube key; YouTube's 30-day data rule; optional starter recipes.
 
 ## Checks
-- Fresh clone, `npm ci`, empty environment, outbound network blocked (`sandbox-exec`): `typecheck`, `lint` pass; `test` 359 passed; `e2e` 48 passed (both include the verifier's tests); `smoke:live` skips all six services.
+- After the fix, in a clean copy of the working tree (existing `node_modules`), empty environment, outbound network blocked (`sandbox-exec`): `typecheck`, `lint` pass; `test` 444 passed; `e2e` 51 passed (both include the verifier's tests); `smoke:live` skips all six services.
 - `npm run build` with canary values in every secret: none, and no key names, in `.next/static`.
 - Screenshots at 375x812: `library-1-empty.png` to `library-5-edit.png`; the other images are earlier screens re-captured with the new nav.

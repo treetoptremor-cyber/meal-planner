@@ -1,10 +1,13 @@
 import * as cheerio from "cheerio";
-import { isStepLike, stripInstructions } from "./instructions";
+import { HEADING_MARK, ingredientText, isListedIngredient } from "./ingredient-text";
+import { countDirections, isStepLike } from "./instructions";
 
-/** The only schema.org Recipe fields kept. Anything else, including steps, is dropped. */
+/**
+ * The only schema.org Recipe fields kept. Anything else is dropped, including the steps and
+ * the description, which is free text that could hold them.
+ */
 export interface PageRecipe {
   name?: string;
-  description?: string;
   author?: string;
   ingredients: string[];
   prepTime?: string;
@@ -24,11 +27,14 @@ export interface Page {
   title: string;
   siteName?: string;
   recipes: PageRecipe[];
-  /** Page text with directions removed. Empty when the page has Recipe data. */
+  /** The page's ingredient-like lines. Empty when the page has Recipe data. */
   text: string;
+  /** True when those lines may not be the whole ingredient list. */
+  partial?: boolean;
 }
 
 const MAX_TEXT = 20_000;
+const MAX_PHRASES = 20;
 
 const text = (value: unknown, max = 200): string | undefined => {
   if (typeof value === "number") return String(value);
@@ -40,29 +46,59 @@ const text = (value: unknown, max = 200): string | undefined => {
 const list = (value: unknown, max = 200): string[] =>
   (Array.isArray(value) ? value : [value]).flatMap((item) => text(item, max) ?? []).slice(0, 100);
 
+/** A name or title; dropped if it is really sentences of directions. */
+const label = (value: unknown, max: number): string | undefined => {
+  const clean = text(value, max);
+  if (!clean) return undefined;
+  const sentences = clean.split(/(?<=[^\d\s][.!?])\s+/).length;
+  return (sentences > 1 && countDirections(clean) > 0) || (/[.]$/.test(clean) && isStepLike(clean)) ? undefined : clean;
+};
+
+/**
+ * Keywords, cuisines and categories: a few words each. Comma-separated strings are split
+ * first, and anything longer or reading like part of a sentence is dropped.
+ */
+const phrases = (value: unknown): string[] =>
+  list(value, 1000)
+    .flatMap((item) => item.split(/[,;|]|(?<=[.!?])\s+/))
+    .map((piece) => piece.trim())
+    .filter(
+      (piece) =>
+        piece &&
+        piece.length <= 40 &&
+        piece.split(" ").length <= 4 &&
+        !/[.!?]$|\b(?:the|it|them|then|until)\b/i.test(piece) &&
+        !isStepLike(piece),
+    )
+    .slice(0, MAX_PHRASES);
+
+const duration = (value: unknown): string | undefined => {
+  const clean = text(value, 30);
+  return clean && /^P[\dTDHMS.]+$/i.test(clean) ? clean : undefined;
+};
+
 const personName = (value: unknown): string | undefined => {
   const first = Array.isArray(value) ? value[0] : value;
-  return text(typeof first === "object" && first ? (first as { name?: unknown }).name : first, 100);
+  return label(typeof first === "object" && first ? (first as { name?: unknown }).name : first, 100);
 };
 
 function toRecipe(node: Record<string, unknown>): PageRecipe {
-  const description = text(node.description, 1000);
-  // Some pages put steps among the ingredients or keywords.
+  // Some pages put steps among the ingredients.
   const listed = list(node.recipeIngredient ?? node.ingredients);
-  const ingredients = listed.filter((line) => !isStepLike(line));
+  const ingredients = listed.filter(isListedIngredient);
+  const servings = list(node.recipeYield, 40)[0];
   return {
-    name: text(node.name ?? node.headline),
-    description: description ? stripInstructions(description).slice(0, 300) || undefined : undefined,
+    name: label(node.name ?? node.headline, 200),
     author: personName(node.author),
     ingredients,
     ...(ingredients.length < listed.length ? { dropped: true } : {}),
-    prepTime: text(node.prepTime, 30),
-    cookTime: text(node.cookTime, 30),
-    totalTime: text(node.totalTime, 30),
-    cuisine: list(node.recipeCuisine, 60),
-    category: list(node.recipeCategory, 60),
-    keywords: list(node.keywords, 200).filter((line) => !isStepLike(line)),
-    yield: list(node.recipeYield, 40)[0],
+    prepTime: duration(node.prepTime),
+    cookTime: duration(node.cookTime),
+    totalTime: duration(node.totalTime),
+    cuisine: phrases(node.recipeCuisine),
+    category: phrases(node.recipeCategory),
+    keywords: phrases(node.keywords),
+    yield: servings && servings.split(" ").length <= 6 && !isStepLike(servings) ? servings : undefined,
   };
 }
 
@@ -81,7 +117,7 @@ function findRecipes(value: unknown, found: PageRecipe[], depth = 0): void {
   for (const child of Object.values(node)) findRecipes(child, found, depth + 1);
 }
 
-function readableText($: cheerio.CheerioAPI): string {
+function readableText($: cheerio.CheerioAPI) {
   $("script,style,noscript,template,svg,iframe,nav,header,footer,aside,form,button,ol").remove();
   $('[itemprop="recipeInstructions"]').remove();
   $("[class],[id]")
@@ -90,8 +126,13 @@ function readableText($: cheerio.CheerioAPI): string {
       return /instruction|direction|method|step/i.test(`${$(element).attr("class") ?? ""} ${$(element).attr("id") ?? ""}`);
     })
     .remove();
-  $("h1,h2,h3,h4,h5,h6,p,li,div,tr,br,section,article,ul,table").after("\n").before("\n");
-  return stripInstructions($("body").text()).slice(0, MAX_TEXT);
+  for (let level = 1; level <= 6; level++) $(`h${level}`).prepend(`${HEADING_MARK}${level}`);
+  $("td,th").after(" ");
+  $("h1,h2,h3,h4,h5,h6,p,li,div,tr,br,section,article,main,ul,table,blockquote,dt,dd,figcaption")
+    .after("\n")
+    .before("\n");
+  const found = ingredientText($("body").text());
+  return { text: found.text.slice(0, MAX_TEXT), partial: found.partial };
 }
 
 export function sanitizePage(url: string, finalUrl: string, html: string): Page {
@@ -105,8 +146,8 @@ export function sanitizePage(url: string, finalUrl: string, html: string): Page 
     }
   });
   const meta = (property: string) => $(`meta[property="${property}"]`).attr("content");
-  const title = text(meta("og:title")) ?? text($("title").first().text()) ?? "";
-  const siteName = text(meta("og:site_name"), 100);
+  const title = label(meta("og:title"), 200) ?? label($("title").first().text(), 200) ?? "";
+  const siteName = label(meta("og:site_name"), 100);
   const hasIngredients = recipes.some((recipe) => recipe.ingredients.length > 0);
   return {
     url,
@@ -114,6 +155,6 @@ export function sanitizePage(url: string, finalUrl: string, html: string): Page 
     title,
     siteName,
     recipes,
-    text: hasIngredients ? "" : readableText($),
+    ...(hasIngredients ? { text: "" } : readableText($)),
   };
 }

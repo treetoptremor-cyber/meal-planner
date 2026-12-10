@@ -1,4 +1,4 @@
-import { stripInstructions } from "../fetcher/instructions";
+import { ingredientText } from "../fetcher/ingredient-text";
 import type { YouTubeTransport } from "./index";
 
 // Fixture videos written for this project.
@@ -24,7 +24,9 @@ const VIDEOS: Record<string, { title: string; channel: string; description: stri
 export const mockDataApiTransport: YouTubeTransport = async (ids) =>
   ids.map((id) => {
     const video = Object.hasOwn(VIDEOS, id) ? VIDEOS[id] : null;
-    return video ? { id, ...video, description: stripInstructions(video.description) } : null;
+    if (!video) return null;
+    const { text, partial } = ingredientText(video.description);
+    return { id, ...video, description: text, ...(text && partial ? { partial } : {}) };
   });
 
 export const mockOEmbedTransport: YouTubeTransport = async (ids) =>

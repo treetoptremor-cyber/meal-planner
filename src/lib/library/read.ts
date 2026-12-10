@@ -29,7 +29,8 @@ interface Source {
   content: LinkContent;
   creator: string | null;
   recipe?: PageRecipe;
-  truncated?: boolean;
+  /** The ingredient list read from free text may not be whole. */
+  incomplete?: boolean;
 }
 
 const MAX_LINES = 100;
@@ -64,7 +65,6 @@ function pageSource(url: string, page: Page): Source {
     cuisine: recipe?.cuisine.slice(0, 5),
     category: recipe?.category.slice(0, 5),
     keywords: recipe?.keywords.slice(0, MAX_KEYWORDS),
-    description: recipe?.description,
     servings: recipe?.yield,
   };
   const lines = recipe?.ingredients.slice(0, MAX_LINES) ?? [];
@@ -74,7 +74,7 @@ function pageSource(url: string, page: Page): Source {
       : { kind: "page-text", ...details, text: page.text },
     creator: recipe?.author ?? page.siteName ?? hostOf(url),
     recipe,
-    truncated: !lines.length && page.text.length >= PAGE_TEXT_LIMIT,
+    incomplete: !lines.length && (page.partial || page.text.length >= PAGE_TEXT_LIMIT),
   };
 }
 
@@ -85,6 +85,7 @@ function videoSource(video: Video): Source {
       ? { kind: "video-description", title: video.title, text: description }
       : { kind: "video-title", title: video.title },
     creator: video.channel,
+    incomplete: Boolean(video.partial) || (video.description?.length ?? 0) > MAX_DESCRIPTION,
   };
 }
 
@@ -160,7 +161,7 @@ function toCard(url: string, source: Source, found: Extraction): ReadResult {
       partial:
         content.kind === "recipe-data"
           ? Boolean(recipe?.dropped)
-          : content.kind === "video-title" || Boolean(source.truncated || recipe?.dropped) || !found.completeList,
+          : content.kind === "video-title" || Boolean(source.incomplete || recipe?.dropped) || !found.completeList,
       readProblem: null,
     },
   };
@@ -205,9 +206,10 @@ export async function readLinks(links: readonly Link[], deps: ReadDeps = {}): Pr
       try {
         const source = pageSource(link.url, await fetcher.fetchPage(link.url));
         const { title, text, ingredientLines } = source.content;
-        return title || text || ingredientLines
+        // With no ingredient-like line there is nothing to ask the AI about.
+        return text || ingredientLines
           ? source
-          : blank(hostOf(link.url), source.creator, "Couldn't find a recipe there.");
+          : blank(title || hostOf(link.url), source.creator, "Couldn't find a recipe there.");
       } catch (error) {
         if (!(error instanceof FetchError)) throw error;
         if (error.reason === "blocked" || error.reason === "too_large") return { rejected: error.message };

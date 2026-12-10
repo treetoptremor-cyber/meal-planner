@@ -1,4 +1,4 @@
-import { stripInstructions } from "../fetcher/instructions";
+import { ingredientText } from "../fetcher/ingredient-text";
 import type { Video, YouTubeTransport } from "./index";
 
 interface VideosListResponse {
@@ -17,15 +17,19 @@ export function liveDataApiTransport(apiKey: string): YouTubeTransport {
     if (!response.ok) throw new Error(`YouTube request failed with status ${response.status}`);
     const data = (await response.json()) as VideosListResponse;
     const byId = new Map(
-      (data.items ?? []).map(({ id, snippet }): [string, Video] => [
-        id,
-        {
+      (data.items ?? []).map(({ id, snippet }): [string, Video] => {
+        const { text, partial } = ingredientText(snippet.description ?? "");
+        return [
           id,
-          title: snippet.title,
-          channel: snippet.channelTitle,
-          description: stripInstructions(snippet.description ?? ""),
-        },
-      ]),
+          {
+            id,
+            title: snippet.title,
+            channel: snippet.channelTitle,
+            description: text,
+            ...(text && partial ? { partial } : {}),
+          },
+        ];
+      }),
     );
     return ids.map((id) => byId.get(id) ?? null);
   };

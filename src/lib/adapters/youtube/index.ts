@@ -9,8 +9,10 @@ export interface Video {
   id: string;
   title: string;
   channel: string;
-  /** Only from the Data API, with cooking directions removed. */
+  /** Only from the Data API: the description's ingredient-like lines, nothing else. */
   description: string | null;
+  /** True when those lines may not be the whole ingredient list. */
+  partial?: boolean;
 }
 
 /** One request; results in ID order, `null` if the video is unavailable. */

@@ -162,7 +162,8 @@ describe("fetcher adapter", () => {
     await fetcher.fetchPage("https://recipes.example.com/lemon-chickpea-skillet");
     const page = await fetcher.fetchPage("https://blog.example.com/weeknight-tofu");
     expect(page.text).toContain("14 oz firm tofu");
-    expect(page.text).toContain("Keeps for three days.");
+    // Prose is never kept, whatever it says.
+    expect(page.text).not.toContain("Keeps for three days.");
     const stored = JSON.stringify(await (await getDb()).select().from(apiCache));
     expect(stored).not.toContain("FIXTURE-STEP");
     expect(stored).not.toContain("recipeInstructions");
