@@ -43,17 +43,28 @@ export function normalizeIngredientName(name: string): string {
   return normalizeText(name).replace(/\p{L}+/gu, singularize);
 }
 
+// A production build gives pages and API routes their own copies of this module, and the
+// one cache they share runs the code of whichever made it. So the two wrappers below carry
+// a registered symbol, which every copy agrees on. `instanceof` knows only its own class.
+const EXACT: unique symbol = Symbol.for("meal-planner.cache.exact");
+const ORDERED: unique symbol = Symbol.for("meal-planner.cache.ordered");
+
 /** A string that must be hashed exactly as written: URLs, video IDs, anything case-sensitive. */
 export class Exact {
+  readonly [EXACT] = true;
   constructor(readonly value: string) {}
 }
 export const exact = (value: string) => new Exact(value);
 
 /** A list whose order matters. Plain arrays are sorted before hashing. */
 export class Ordered {
+  readonly [ORDERED] = true;
   constructor(readonly items: readonly unknown[]) {}
 }
 export const ordered = (items: readonly unknown[]) => new Ordered(items);
+
+const isExact = (value: unknown): value is Exact => typeof value === "object" && value !== null && EXACT in value;
+const isOrdered = (value: unknown): value is Ordered => typeof value === "object" && value !== null && ORDERED in value;
 
 export function sha256(data: string | Uint8Array): string {
   return createHash("sha256").update(data).digest("hex");
@@ -67,9 +78,9 @@ export function canonicalize(value: unknown): unknown {
     if (!Number.isFinite(value)) throw new TypeError("Cache input numbers must be finite");
     return value;
   }
-  if (value instanceof Exact) return value.value;
+  if (isExact(value)) return value.value;
   if (value instanceof Uint8Array) return { $bytes: sha256(value) };
-  if (value instanceof Ordered) return value.items.map(canonicalize);
+  if (isOrdered(value)) return value.items.map(canonicalize);
   if (Array.isArray(value)) {
     return value
       .map((item) => JSON.stringify(canonicalize(item)))

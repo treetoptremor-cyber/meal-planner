@@ -102,3 +102,39 @@ database that wasn't there.
 
 Deploy; run `db:migrate` first (login needs the new table); use a long password and set an
 OpenAI spending limit; the AI limits.
+
+## Fix round 1
+
+**Fixed: adding recipe links returned 500 if Library (or Foods) was opened first.** A
+production build holds two copies of the server modules, one for pages and one for API
+routes. The shared cache ran the page copy's code, whose `instanceof` didn't recognize the
+API copy's `exact()` and `ordered()` values. They now carry a `Symbol.for` tag, which both
+copies agree on (`src/lib/cache/normalize.ts`). Cache keys are unchanged.
+
+**Everything else kept on `globalThis`**, checked for the same pattern; no change needed:
+
+| What | Why it is safe across copies |
+|---|---|
+| Database connection | Drizzle tells its own classes apart with `Symbol.for`, not only `instanceof`. The new browser test writes and runs transactions through a connection a page opened |
+| Plan queue | Holds only a built-in `Promise` |
+| Call counters | Methods use only their own list of strings |
+| Mock AI state | A plain object of built-in maps and arrays |
+
+The shared cache also passes a failed load's error to any identical request waiting on it,
+so that error's class comes from the first caller's copy. Only API routes load through the
+cache (pages read modes, not data), and they share one copy.
+
+**Tests added.** `tests/e2e/pages-first.spec.ts` (part of `npm run e2e`) starts its own
+server from the same build on port 3101, opens every page, then calls the APIs.
+`tests/unit/cache.test.ts` loads two copies of the module. Both failed before the fix with
+the reported error.
+
+**A note on the verifier's journeys.** `phase8-library-first` passes run on its own, as its
+header says. Run in one go with `phase8-final`, it fails on its last line only: the add
+returns 200, but the shared database already holds that journey's three cards, so it finds
+3 where it expects 1. Left as it is.
+
+**Checks** (clean copy of the files with the installed packages, empty environment,
+outbound network blocked): `typecheck`, `lint`, `test` (1822), `e2e` (76), `e2e:journey`,
+`phase8-library-first` and `build` pass. `smoke:live` skipped everything. Nothing added to
+`USER_TODO.md`.

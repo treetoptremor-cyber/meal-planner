@@ -40,6 +40,18 @@ describe("cache keys", () => {
     expect(cacheKey({ ...base, input: Buffer.from([1, 2]) })).not.toBe(cacheKey({ ...base, input: Buffer.from([1, 3]) }));
   });
 
+  it("recognizes exact strings and ordered lists made by another copy of the module", async () => {
+    // As in a production build, where pages and API routes each load their own copy.
+    vi.resetModules();
+    const other = await import("@/lib/cache/normalize");
+    expect(other.exact("a").constructor).not.toBe(exact("a").constructor);
+
+    expect(cacheKey({ ...base, input: other.exact("AbC") })).toBe(cacheKey({ ...base, input: exact("AbC") }));
+    expect(cacheKey({ ...base, input: other.ordered(["b", "a"]) })).toBe(
+      cacheKey({ ...base, input: ordered(["b", "a"]) }),
+    );
+  });
+
   it("singularizes ingredient names", () => {
     const cases = {
       "  Cherry  Tomatoes ": "cherry tomato",
