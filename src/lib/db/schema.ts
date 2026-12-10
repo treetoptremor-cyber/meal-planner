@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { boolean, date, doublePrecision, index, integer, jsonb, pgTable, serial, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 import type { HardRule, MacroTargets, Preferences, Units, WeekStart } from "@/lib/household/types";
+import type { QuickPart } from "@/lib/intake/types";
 import type { MealType, SourceType, StoredIngredient } from "@/lib/library/types";
 import type { MacroResult, Per100g } from "@/lib/nutrition/types";
 import type { Category, ItemKind, ItemSource, StockLevel, Unit } from "@/lib/pantry/types";
@@ -208,4 +209,34 @@ export const cookEvents = pgTable(
   },
   // A meal can't be cooked twice over, even by two requests at once.
   (table) => [uniqueIndex("cook_events_active_idx").on(table.planMealId).where(sql`${table.undoneAt} is null`)],
+);
+
+/** What each person ate: planned meals, and anything typed into the quick log. */
+export const intakeLogs = pgTable(
+  "intake_logs",
+  {
+    id: serial("id").primaryKey(),
+    personId: integer("person_id")
+      .notNull()
+      .references(() => people.id, { onDelete: "cascade" }),
+    date: date("date", { mode: "string" }).notNull(),
+    planMealId: integer("plan_meal_id").references(() => planMeals.id, { onDelete: "set null" }),
+    /** The meal's name, or what the user typed. */
+    text: text("text").notNull(),
+    servings: doublePrecision("servings").notNull(),
+    /** For one serving, as last worked out. */
+    macros: jsonb("macros").$type<MacroResult>().notNull(),
+    /** Some of `macros` is the AI's estimate rather than USDA values. */
+    isEstimate: boolean("is_estimate").notNull().default(false),
+    /** A planned meal as it was when eaten. */
+    dish: jsonb("dish").$type<Dish>(),
+    /** What a quick log was broken into. */
+    parts: jsonb("parts").$type<QuickPart[]>(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  // A planned meal is logged once per person.
+  (table) => [
+    index("intake_logs_person_day_idx").on(table.personId, table.date),
+    uniqueIndex("intake_logs_meal_person_idx").on(table.planMealId, table.personId),
+  ],
 );

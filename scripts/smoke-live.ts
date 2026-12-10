@@ -17,6 +17,7 @@ import { SEARCH_OPTIONS } from "../src/lib/nutrition/engine";
 import { estimateIngredients } from "../src/lib/nutrition/estimate";
 import { per100gOf } from "../src/lib/nutrition/macros";
 import { parsePantry } from "../src/lib/pantry/parse";
+import { askQuickLog } from "../src/lib/intake/quick";
 import { extractRecipes } from "../src/lib/library/extract";
 import { askForIdeas } from "../src/lib/plan/ideas";
 import { readEnv } from "../src/lib/env";
@@ -71,7 +72,7 @@ const checks: Check[] = [
         instructions: "Reply with ok set to true.",
         input: "Connection check.",
       });
-      // Also checks that OpenAI accepts the pantry, ingredient, library and planner schemas.
+      // Also checks that OpenAI accepts the pantry, ingredient, library, planner and quick log schemas.
       const pantry = await parsePantry({ text: "2 carrots, cumin" }, localToday(), ai);
       const [estimate] = await estimateIngredients([{ name: "carrots", qty: 2, unit: "item" }], ai);
       const [card] = await extractRecipes(
@@ -93,7 +94,8 @@ const checks: Check[] = [
         [[]],
         ai,
       );
-      return `model ${ai.model} answered, read ${pantry.items.length} pantry items, suggested "${estimate.query}", listed ${card.ingredients.length} recipe ingredients and offered ${ideas.safe.length} meal ideas`;
+      const eaten = await askQuickLog("2 eggs and toast", ai);
+      return `model ${ai.model} answered, read ${pantry.items.length} pantry items, suggested "${estimate.query}", listed ${card.ingredients.length} recipe ingredients, offered ${ideas.safe.length} meal ideas and split a quick log into ${eaten.length} foods`;
     },
   },
   {

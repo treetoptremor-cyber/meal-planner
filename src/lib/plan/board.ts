@@ -52,6 +52,10 @@ export const portions = (row: MealRow, ctx: Context) => eatersOf(row, ctx.people
 const lunchesFrom = (dinner: MealRow, board: Board) =>
   everyRow(board).filter((row) => row.kind === "leftover" && row.leftoverOf === dinner.id);
 
+/** A meal whose leftovers someone has eaten was made, whether or not it was marked cooked. */
+export const leftoversEaten = (dinner: MealRow, board: Board) =>
+  lunchesFrom(dinner, board).some((lunch) => lunch.status === "eaten");
+
 /** True for a Sunday dinner whose next Monday isn't planned yet but is expected to use it. */
 const awaitsNextWeek = (row: MealRow, board: Board, ctx: Context) =>
   row.slot === "dinner" && row.date === addDays(board.week, 6) && !board.nextMonday && ctx.settings.leftoversDefault;

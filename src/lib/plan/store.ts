@@ -1,12 +1,12 @@
 // The weekly plan in the database: generating, re-planning, swapping and changing meals,
 // and working out what the screen shows. Every change refreshes servings and shopping.
-import { and, eq } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { isDeepStrictEqual } from "node:util";
 import { AiError, getAi } from "@/lib/adapters/ai";
 import { getNutrition } from "@/lib/adapters/nutrition";
 import { normalizeIngredientName } from "@/lib/cache/normalize";
 import { getDb } from "@/lib/db";
-import { planMeals, plans, shoppingItems } from "@/lib/db/schema";
+import { intakeLogs, planMeals, plans, shoppingItems } from "@/lib/db/schema";
 import { UserError } from "@/lib/errors";
 import { getHousehold } from "@/lib/household/store";
 import { listCards } from "@/lib/library/store";
@@ -19,6 +19,7 @@ import {
   dishOf,
   eatersOf,
   findRow,
+  leftoversEaten,
   outlookFor,
   portions,
   rulesFor,
@@ -94,7 +95,14 @@ function warningsFor(ctx: Context): string[] {
 const round = (value: number | null, places: number) =>
   value === null ? null : Math.round(value * 10 ** places) / 10 ** places;
 
-function viewOf(row: MealRow, board: Board, ctx: Context, outlook: Outlook, foods: Map<string, FoodRow>): MealView {
+function viewOf(
+  row: MealRow,
+  board: Board,
+  ctx: Context,
+  outlook: Outlook,
+  foods: Map<string, FoodRow>,
+  ate: MealView["ate"],
+): MealView {
   const servings = servingsOf(row, board, ctx);
   const dinner = row.kind === "leftover" ? findRow(board, row.leftoverOf) : null;
   const eaters = eatersOf(row, ctx.people);
@@ -111,6 +119,8 @@ function viewOf(row: MealRow, board: Board, ctx: Context, outlook: Outlook, food
     servings,
     checkLabels: rulesFor(row, board, ctx).some((rule) => rule.kind === "allergy"),
     leftoverFrom: dinner?.date ?? null,
+    leftoversEaten: leftoversEaten(row, board),
+    ate,
   };
   const { dish } = outlook;
   if (!dish) {
@@ -213,11 +223,22 @@ async function stateOf(week: string): Promise<PlanState> {
     getNutrition().mode,
     db,
   );
+  const logged = await db
+    .select({ mealId: intakeLogs.planMealId, personId: intakeLogs.personId, servings: intakeLogs.servings })
+    .from(intakeLogs)
+    .where(
+      inArray(
+        intakeLogs.planMealId,
+        board.rows.map((row) => row.id),
+      ),
+    )
+    .orderBy(asc(intakeLogs.personId));
   const views: MealView[] = [];
   const needs: Need[] = [];
   for (const row of board.rows) {
     const outlook = outlooks.get(row)!;
-    const view = viewOf(row, board, ctx, outlook, foods);
+    const ate = logged.filter((entry) => entry.mealId === row.id).map(({ personId, servings }) => ({ personId, servings }));
+    const view = viewOf(row, board, ctx, outlook, foods, ate);
     views.push(view);
     if (row.servings !== view.servings || !isDeepStrictEqual(row.macrosPerServing, view.macros)) {
       await db.update(planMeals).set({ servings: view.servings, macrosPerServing: view.macros }).where(eq(planMeals.id, row.id));
@@ -345,7 +366,9 @@ export const replanWeek = (week: string) =>
   inTurn(async () => {
     const board = await requireBoard(week);
     const ctx = await loadContext();
-    const open = board.rows.filter((row) => row.kind === "idea" && row.status === "planned" && !row.locked);
+    const open = board.rows.filter(
+      (row) => row.kind === "idea" && row.status === "planned" && !row.locked && !leftoversEaten(row, board),
+    );
     const recentCards = new Set(open.flatMap((row) => (row.cardId === null ? [] : [row.cardId])));
     const avoid = open.flatMap((row) => (row.source === "ai" && row.idea ? [row.idea.title] : []));
     // A lunch on leftovers may still remember an idea of its own; that goes too.
@@ -384,6 +407,7 @@ export const swapMeal = (id: number) =>
     requirePlanned(row);
     if (row.kind !== "idea") throw new UserError("Swap the dinner these leftovers come from.");
     if (row.locked) throw new UserError("Unlock this meal to swap it.");
+    if (leftoversEaten(row, board)) throw new UserError("Its leftovers have been eaten, so this meal can't be swapped.");
     const ctx = await loadContext();
     const current = dishOf(row, ctx);
     if (current) row.seen = [...new Set([...row.seen, dishKey(current, row.cardId)])];
@@ -463,6 +487,9 @@ export const updateMeal = (id: number, patch: MealPatch) =>
     if (skipping) {
       if (row.status !== "planned" && row.status !== "skipped") {
         throw new UserError("That meal is already done. Undo it first.");
+      }
+      if (patch.status === "skipped" && leftoversEaten(row, board)) {
+        throw new UserError("Its leftovers have been eaten, so this meal can't be marked skipped.");
       }
       row.status = patch.status!;
       changed.add(row);

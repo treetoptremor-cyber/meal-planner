@@ -56,6 +56,10 @@ export interface MealView {
   checkLabels: boolean;
   /** For leftovers: the date of the dinner they come from. */
   leftoverFrom: string | null;
+  /** Its leftovers have been eaten, so it can no longer be swapped or skipped. */
+  leftoversEaten: boolean;
+  /** Who the diary says ate it, once cooked or eaten. */
+  ate: { personId: number; servings: number }[];
 }
 
 export interface ShoppingView {

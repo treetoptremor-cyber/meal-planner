@@ -2,14 +2,16 @@
 // Leftover lunches take nothing, because their food was counted at dinner.
 import { and, eq, isNull } from "drizzle-orm";
 import { getDb, type Db } from "@/lib/db";
-import { cookEvents, pantryItems, planMeals } from "@/lib/db/schema";
+import { cookEvents, intakeLogs, pantryItems, planMeals } from "@/lib/db/schema";
 import { UserError } from "@/lib/errors";
+import { dishMacros, mealEntry } from "@/lib/intake/meals";
 import { amountIn, gramsFor } from "@/lib/pantry/amounts";
 import { listPantry, toItem, type PantryRow } from "@/lib/pantry/store";
 import type { PantryItem } from "@/lib/pantry/types";
-import { outlookFor, servingsOf, type MealRow } from "./board";
+import { eatersOf, outlookFor, servingsOf } from "./board";
 import { remainderOf, suggestDeductions, type Suggestion } from "./deduct";
 import { snapshotOf } from "./snapshot";
+import { lockMeal } from "./lock";
 import { findMeal, inTurn, loadContext, refreshAround, requirePlanned } from "./store";
 import type { CookEdits, CookItem, CookPreview, Deductions } from "./types";
 
@@ -33,7 +35,7 @@ async function cookable(id: number) {
     unit,
     grams: grams === null ? null : grams * servings,
   }));
-  return { ...found, dish, servings, needs };
+  return { ...found, dish, servings, needs, eaters: eatersOf(row, ctx.people) };
 }
 
 const cookItem = (item: PantryItem): CookItem => ({
@@ -69,18 +71,12 @@ export const cookPreview = (id: number) =>
 
 const changed = () => new UserError("The pantry has changed since this list was made. Close it and open it again.", 404);
 
-/** Reads the meal again inside the transaction, so two requests can't both act on it. */
-async function lockMeal(tx: Db, id: number): Promise<MealRow> {
-  const [row] = await tx.select().from(planMeals).where(eq(planMeals.id, id)).for("update");
-  if (!row) throw new UserError("That meal is no longer planned.", 404);
-  return row;
-}
-
-/** Takes the confirmed amounts out of the pantry and marks the meal cooked. */
+/** Takes the confirmed amounts out of the pantry, marks the meal cooked and logs who ate. */
 export const cookMeal = (id: number, edits: CookEdits = {}) =>
   inTurn(async () => {
-    const { week, servings, needs } = await cookable(id);
+    const { week, row: meal, dish, servings, needs, eaters } = await cookable(id);
     const db = await getDb();
+    const macros = await dishMacros(dish);
     const suggested = suggestDeductions(needs, await listPantry()).takes;
     const takes = edits.takes ?? [...suggested].map(([itemId, qty]) => ({ itemId, qty }));
 
@@ -113,6 +109,10 @@ export const cookMeal = (id: number, edits: CookEdits = {}) =>
       await tx.insert(cookEvents).values({ planMealId: id, deductions });
       // What it was cooked for stays, however the week changes later.
       await tx.update(planMeals).set({ status: "cooked", servings }).where(eq(planMeals.id, id));
+      // One serving each for whoever is eating it; guests have no diary.
+      if (eaters.length) {
+        await tx.insert(intakeLogs).values(eaters.map((person) => mealEntry(meal, dish, macros, person)));
+      }
     });
     return refreshAround(week);
   });
@@ -168,7 +168,7 @@ async function putBackStaple(tx: Db, { itemId, from, to }: Deductions["staples"]
   }
 }
 
-/** Takes back "cooked": the pantry is restored and the meal is planned again. */
+/** Takes back "cooked": the pantry is restored, the diary entries go and the meal is planned again. */
 export const undoCook = (id: number) =>
   inTurn(async () => {
     const { week } = await findMeal(id);
@@ -181,6 +181,7 @@ export const undoCook = (id: number) =>
         for (const staple of event.deductions.staples) await putBackStaple(tx, staple);
         await tx.update(cookEvents).set({ undoneAt: new Date() }).where(eq(cookEvents.id, event.id));
       }
+      await tx.delete(intakeLogs).where(eq(intakeLogs.planMealId, id));
       await tx.update(planMeals).set({ status: "planned" }).where(eq(planMeals.id, id));
     });
     return refreshAround(week);

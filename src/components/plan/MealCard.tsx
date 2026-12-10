@@ -8,6 +8,7 @@ import { PLAN_LIMITS, SLOT_LABELS, type MealView, type PlanState } from "@/lib/p
 import { dayName } from "@/lib/plan/week";
 import { CookPanel } from "./CookPanel";
 import type { PlanStore } from "./Week";
+import { WhoAte } from "./WhoAte";
 
 function amount(item: MealView["ingredients"][number], units: PlanState["units"]) {
   if (item.qty !== null && item.unit !== null) return formatAmount(item.qty, item.unit, units);
@@ -22,8 +23,9 @@ function Details({ store, plan, meal }: { store: PlanStore; plan: PlanState; mea
   const leftover = meal.kind === "leftover";
   const open = meal.status === "planned";
   const [cooking, setCooking] = useState(false);
-  // Leftovers were counted when their dinner was cooked.
+  // Leftovers were counted when their dinner was cooked, so they are only eaten.
   const canCook = !leftover && meal.state === "ready";
+  const canEat = leftover && meal.state === "ready";
   const { macros } = meal;
   const uncounted = macros ? [...macros.unmatched, ...macros.unknownGrams] : [];
 
@@ -76,6 +78,17 @@ function Details({ store, plan, meal }: { store: PlanStore; plan: PlanState; mea
           Undo cooking
         </button>
       )}
+      {meal.status === "eaten" && (
+        <button
+          type="button"
+          className={`${buttonClass.secondary} self-start`}
+          disabled={store.disabled}
+          onClick={() => void store.send("DELETE", `${url}/eat`, undefined, "Saving…")}
+        >
+          Not eaten after all
+        </button>
+      )}
+      {(meal.status === "cooked" || meal.status === "eaten") && <WhoAte store={store} plan={plan} meal={meal} />}
       {meal.status === "skipped" && (
         <button
           type="button"
@@ -96,10 +109,20 @@ function Details({ store, plan, meal }: { store: PlanStore; plan: PlanState; mea
                 Cooked
               </button>
             )}
+            {canEat && (
+              <button
+                type="button"
+                className={buttonClass.primary}
+                disabled={store.disabled}
+                onClick={() => void store.send("POST", `${url}/eat`, undefined, "Saving…")}
+              >
+                Ate it
+              </button>
+            )}
             <button
               type="button"
               className={buttonClass.secondary}
-              disabled={store.disabled}
+              disabled={store.disabled || meal.leftoversEaten}
               onClick={() => change({ status: "skipped" })}
             >
               Skipped
@@ -157,7 +180,7 @@ function Details({ store, plan, meal }: { store: PlanStore; plan: PlanState; mea
               <button
                 type="button"
                 className={meal.state === "needs_pick" ? buttonClass.primary : buttonClass.secondary}
-                disabled={store.disabled || meal.locked}
+                disabled={store.disabled || meal.locked || meal.leftoversEaten}
                 onClick={() => void store.send("POST", `${url}/swap`, undefined, "Finding another meal…")}
               >
                 {meal.state === "needs_pick" ? "Find a meal" : "Swap"}
@@ -183,6 +206,9 @@ function Details({ store, plan, meal }: { store: PlanStore; plan: PlanState; mea
             </button>
           </div>
           {leftover && <p className="text-sm text-stone-600">To change the food, swap the dinner it comes from.</p>}
+          {meal.leftoversEaten && (
+            <p className="text-sm text-stone-600">Its leftovers have been eaten, so this meal stays.</p>
+          )}
         </>
       )}
     </div>
@@ -198,6 +224,7 @@ export function MealCard({ store, plan, meal }: { store: PlanStore; plan: PlanSt
     servings(meal.servings),
     meal.source === "library" && "Your library",
     meal.status === "cooked" && "Cooked",
+    meal.status === "eaten" && "Eaten",
     meal.status === "skipped" && "Skipped",
     meal.locked && "Locked",
   ].filter(Boolean);
