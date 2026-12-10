@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { buttonClass, Toggle } from "@/components/ui";
 import type { Household, Person } from "@/lib/household/types";
 import {
@@ -71,16 +71,25 @@ export function Wizard({ initial, initialStep }: { initial: Household; initialSt
     window.scrollTo(0, 0);
   }
 
+  // A step can take several requests, so its "Try again" presses Next again. That finishes
+  // the step with what is on screen now; whatever already saved has left its draft.
+  const pressNext = useRef(() => {});
+  async function save(...request: Parameters<typeof send>) {
+    const saved = await send(...request);
+    if (!saved) setFailure((failure) => failure && { ...failure, retry: () => pressNext.current() });
+    return saved;
+  }
+
   // Each "save" also commits anything typed but not yet added, so nothing is silently dropped.
   async function savePeople() {
     if (newName.trim()) {
-      if (!(await send("POST", "/api/people", { name: newName }))) return;
+      if (!(await save("POST", "/api/people", { name: newName }))) return;
       setNewName("");
     }
     for (const member of latest.current.people) {
       const name = names[member.id];
       if (name !== undefined && name !== member.name) {
-        if (!(await send("PATCH", `/api/people/${member.id}`, { name }))) return;
+        if (!(await save("PATCH", `/api/people/${member.id}`, { name }))) return;
       }
     }
     setNames({});
@@ -92,7 +101,7 @@ export function Wizard({ initial, initialStep }: { initial: Household; initialSt
     for (const member of latest.current.people) {
       const draft = ruleDrafts[member.id];
       if (!draft?.text.trim()) continue;
-      if (!(await send("POST", `/api/people/${member.id}/rules`, draft))) return setSelected(member.id);
+      if (!(await save("POST", `/api/people/${member.id}/rules`, draft))) return setSelected(member.id);
       setRuleDrafts((current) => ({ ...current, [member.id]: { ...draft, text: "" } }));
     }
     if (!hasRules(latest.current)) return go(TASTES);
@@ -112,7 +121,7 @@ export function Wizard({ initial, initialStep }: { initial: Household; initialSt
       const draft = tastes[member.id];
       if (!draft) continue;
       const patch = tastePatch(draft);
-      if (!patch.body || !(await send("PATCH", `/api/people/${member.id}`, patch.body))) {
+      if (!patch.body || !(await save("PATCH", `/api/people/${member.id}`, patch.body))) {
         setSelected(member.id);
         if (patch.error) setFailure({ message: `${member.name}: ${patch.error}` });
         return;
@@ -123,8 +132,8 @@ export function Wizard({ initial, initialStep }: { initial: Household; initialSt
   }
 
   async function finish() {
-    if (!(await send("PUT", "/api/settings", kitchenBody(kitchen)))) return;
-    if (!(await send("POST", "/api/onboarding/complete"))) return;
+    if (!(await save("PUT", "/api/settings", kitchenBody(kitchen)))) return;
+    if (!(await save("POST", "/api/onboarding/complete"))) return;
     router.push("/");
     router.refresh();
   }
@@ -142,7 +151,15 @@ export function Wizard({ initial, initialStep }: { initial: Household; initialSt
     }
   }
 
-  const back = () => go(step === TASTES && !hasRules(latest.current) ? RULES : step - 1);
+  useEffect(() => {
+    pressNext.current = () => void next();
+  });
+
+  const back = () => {
+    // A "Try again" belongs to the step being left.
+    setFailure(null);
+    go(step === TASTES && !hasRules(latest.current) ? RULES : step - 1);
+  };
 
   return (
     <fieldset disabled={store.disabled || working} className="flex min-w-0 flex-col gap-5 pb-40">

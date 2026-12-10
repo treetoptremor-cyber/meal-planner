@@ -3,6 +3,7 @@ import { getCache, TTL, type Cache } from "@/lib/cache";
 import { getDb, type Db } from "@/lib/db";
 import { aiCalls } from "@/lib/db/schema";
 import { DEFAULT_OPENAI_MODEL, readEnv } from "@/lib/env";
+import { storable } from "@/lib/storable";
 import { callCounters } from "../counter";
 import { adapterMode } from "../mode";
 import { liveAiTransport } from "./live";
@@ -85,7 +86,8 @@ export function getAi(deps: { cache?: Cache; db?: () => Promise<Db> } = {}): AiA
         await log({ purpose: request.purpose, latencyMs: Date.now() - started, success: false });
         throw new AiError("The AI service could not be reached. Please try again.", { cause: error });
       }
-      const parsed = request.schema.safeParse(result.output);
+      // Cleaned first, so the schema judges what will actually be kept.
+      const parsed = request.schema.safeParse(storable(result.output));
       await log({
         purpose: request.purpose,
         inputTokens: result.inputTokens,

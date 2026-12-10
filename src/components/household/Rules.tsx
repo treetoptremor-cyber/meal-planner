@@ -40,11 +40,11 @@ export function AddRules({
 }) {
   const have = new Set(person.hardRules.map((rule) => rule.key));
 
-  async function add(text: string, kind: RuleKind) {
-    const saved = await store.send("POST", rulesUrl(person), { text, kind });
-    if (saved) onAdded?.();
-    return saved;
-  }
+  const add = (text: string, kind: RuleKind, then?: () => void) =>
+    store.send("POST", rulesUrl(person), { text, kind }, "Saving…", () => {
+      then?.();
+      onAdded?.();
+    });
 
   const picks = (title: string, options: QuickPick[]) => (
     <fieldset className="flex min-w-0 flex-col gap-2">
@@ -71,9 +71,9 @@ export function AddRules({
       {picks("Strict diets", DIET_PICKS)}
       <form
         className="flex flex-col gap-2"
-        onSubmit={async (event) => {
+        onSubmit={(event) => {
           event.preventDefault();
-          if (draft.text.trim() && (await add(draft.text, draft.kind))) onDraft({ ...draft, text: "" });
+          if (draft.text.trim()) void add(draft.text, draft.kind, () => onDraft({ ...draft, text: "" }));
         }}
       >
         <Field label="Something else">
@@ -111,17 +111,17 @@ function TermList({ store, person, rule }: { store: HouseholdStore; person: Pers
   const locked = lockedTerm(rule);
   // AI suggestions come first, since they are the ones to check.
   const terms = [...rule.terms].sort((a, b) => Number(fromAi.has(b)) - Number(fromAi.has(a)) || a.localeCompare(b));
-  const change = (body: { add?: string[]; remove?: string[]; restore?: boolean }) =>
-    store.send("PATCH", rulesUrl(person), { key: rule.key, ...body });
+  const change = (body: { add?: string[]; remove?: string[]; restore?: boolean }, then?: () => void) =>
+    store.send("PATCH", rulesUrl(person), { key: rule.key, ...body }, "Saving…", then);
 
   return (
     <div className="flex flex-col gap-3">
       <form
         className="flex gap-2"
-        onSubmit={async (event) => {
+        onSubmit={(event) => {
           event.preventDefault();
           const add = text.split(",").map((term) => term.trim()).filter(Boolean);
-          if (add.length && (await change({ add }))) setText("");
+          if (add.length) void change({ add }, () => setText(""));
         }}
       >
         <input

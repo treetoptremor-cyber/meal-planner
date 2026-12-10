@@ -30,9 +30,11 @@ function PersonDetails({ store, person }: { store: HouseholdStore; person: Perso
   async function saveTastes() {
     const patch = tastePatch(tastes);
     if (!patch.body) return store.setFailure({ message: patch.error });
-    if (!(await store.send("PATCH", `/api/people/${person.id}`, patch.body))) return;
-    setEdit(undefined);
-    setSaved(true);
+    await store.send("PATCH", `/api/people/${person.id}`, patch.body, "Saving…", () => {
+      // Keeps anything changed since this was sent, e.g. before tapping "Try again".
+      setEdit((current) => (current === edit ? undefined : current));
+      setSaved(true);
+    });
   }
 
   return (
@@ -63,7 +65,7 @@ function PersonDetails({ store, person }: { store: HouseholdStore; person: Perso
         <button type="button" className={buttonClass.primary} onClick={() => void saveTastes()}>
           Save tastes for {person.name}
         </button>
-        {saved && <p role="status">Saved.</p>}
+        {saved && !edit && <p role="status">Saved.</p>}
       </section>
     </div>
   );
@@ -86,15 +88,16 @@ function Kitchen({ store }: { store: HouseholdStore }) {
       <button
         type="button"
         className={buttonClass.primary}
-        onClick={async () => {
-          if (!(await store.send("PUT", "/api/settings", kitchenBody(draft)))) return;
-          setEdit(undefined);
-          setSaved(true);
-        }}
+        onClick={() =>
+          void store.send("PUT", "/api/settings", kitchenBody(draft), "Saving…", () => {
+            setEdit((current) => (current === edit ? undefined : current));
+            setSaved(true);
+          })
+        }
       >
         Save kitchen settings
       </button>
-      {saved && <p role="status">Saved.</p>}
+      {saved && !edit && <p role="status">Saved.</p>}
     </section>
   );
 }

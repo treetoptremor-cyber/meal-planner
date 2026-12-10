@@ -1,6 +1,7 @@
 import { eq, inArray, sql } from "drizzle-orm";
 import { getDb, type Db } from "@/lib/db";
 import { apiCache } from "@/lib/db/schema";
+import { storable } from "@/lib/storable";
 import { cacheKey, type CacheKeyParts } from "./normalize";
 
 export * from "./normalize";
@@ -65,7 +66,7 @@ function deferred(): Deferred {
 }
 
 /** What a value looks like after being stored, so hits and misses return the same shape. */
-const asStored = <T>(value: T): T => JSON.parse(JSON.stringify({ v: value ?? null })).v as T;
+const asStored = <T>(value: T): T => storable(JSON.parse(JSON.stringify({ v: value ?? null })).v) as T;
 
 export class Cache {
   private inFlight = new Map<string, Promise<CacheResult<unknown>>>();

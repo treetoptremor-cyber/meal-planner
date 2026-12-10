@@ -44,12 +44,22 @@ The AI. The mock reads typed lists with a small built-in food table (unknown foo
 ## Known limits
 - "By hand" makes no AI call, so it has no weight or use-by estimate unless typed.
 - Leaving the page during a review drops it; reading the same input again is free.
-- Noticed in phase 1 screens, not changed: after "Try again" succeeds, the follow-up step is skipped (the added person's name stays in the box, so a second tap adds them twice; a retried rule doesn't ask for AI suggestions). `send` now takes a `then` callback that would fix it.
+- Typed household fields (names, rules, foods, preferences) don't reject control characters as pantry names do, so a pasted or hand-made NUL there gets the generic error and nothing is saved. Not in the fix list; not changed.
 
 ## USER_TODO additions
 Placeholder pantry reading until the key is set; check real photos and estimates afterwards. Updated the Blob store note.
 
+## Fix round 1 (after `REPORT.md`)
+
+1. **"Try again" now finishes the action.**
+   - Profile and setup components: what follows a save (clearing a box or draft, "Saved.", asking for AI suggestions) is in `send`'s `then` callback. This also covers the "Add food" box on a rule's list, which had the same fault and was not in the report.
+   - Setup wizard: a step can take several requests, so its "Try again" presses Next again, using what is on screen now. What already saved has left its box, so nothing is added twice. Back drops a pending "Try again".
+   - Profile tastes and kitchen: anything changed between the failure and "Try again" stays in the form and is not shown as saved.
+2. **NUL characters in AI answers.** `src/lib/storable.ts` removes control characters (not tabs or line breaks) and unpaired surrogates, which failed the same way. The AI adapter applies it before schema validation, so it covers `rule-terms` too, and a name with nothing else in it gets the one retry and then `AiError`. The cache layer also applies it, because fetched pages and video text go into the same column.
+
+Tests added in `tests/unit/{pantry,household,cache}.test.ts` and `tests/e2e/household.spec.ts`. No verifier test was edited.
+
 ## Checks
-- In a clean copy with an empty environment and outbound network blocked (`sandbox-exec`): `typecheck`, `lint` pass; `test` 222 passed; `e2e` 27 passed; `smoke:live` skips all six services
+- In a clean copy with an empty environment and outbound network blocked (`sandbox-exec`): `typecheck`, `lint` pass; `test` 263 passed; `e2e` 36 passed (both include the verifier's tests); `smoke:live` skips all six services
 - `npm run build` with canary values in every secret: none, and no key names, in `.next/static`
-- Screenshots at 375×812: `pantry-1-type.png` to `pantry-7-error.png`; the other images are earlier screens re-captured with the new header
+- Screenshots at 375×812: `pantry-1-type.png` to `pantry-7-error.png`; the other images are earlier screens re-captured with the new header. This fix changes no layout

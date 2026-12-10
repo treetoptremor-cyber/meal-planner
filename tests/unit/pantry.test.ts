@@ -44,6 +44,26 @@ beforeEach(async () => {
   for (const table of [pantryItems, apiCache, aiCalls, settings]) await db.delete(table);
 });
 
+describe("characters the database refuses", () => {
+  const item = { category: "produce", kind: "tracked", qty: 1, unit: "item", grams: 100, use_by_days: 3 };
+
+  it("are removed from an AI answer before it is checked and cached", async () => {
+    // NUL, half a surrogate pair, and a whole pair that must survive.
+    mockAi.setResponse(PANTRY_PARSE_PURPOSE, { items: [{ ...item, name: "ka\u0000le\ud800 \u{1F96C}" }] });
+    const first = await parsePantry({ text: "kale" }, TODAY);
+    expect(first.items[0].name).toBe("kale \u{1F96C}");
+    expect((await parsePantry({ text: "kale" }, TODAY)).cached).toBe(true);
+    expect(aiCount()).toBe(1);
+  });
+
+  it("make a name with nothing else in it invalid: one retry, then a clear error", async () => {
+    mockAi.setResponse(PANTRY_PARSE_PURPOSE, { items: [{ ...item, name: "\u0000\ud800" }] });
+    await expect(parsePantry({ text: "kale" }, TODAY)).rejects.toThrow(AiError);
+    expect(aiCount()).toBe(2);
+    expect(await (await getDb()).select().from(apiCache)).toEqual([]);
+  });
+});
+
 describe("reading a typed list", () => {
   it("turns the example sentence into 4 correct items, with cumin as a staple", async () => {
     const { items, source, cached } = await parsePantry({ text: SENTENCE }, TODAY);

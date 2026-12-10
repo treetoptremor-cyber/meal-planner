@@ -282,6 +282,15 @@ describe("AI term suggestions and call budgets", () => {
     expect((await ruleOf(sam, "sesame")).terms).toEqual(before);
   });
 
+  it("accepts terms carrying characters the database refuses, with them removed", async () => {
+    const [sam] = await household("Sam");
+    await addRules(sam, "sesame", "avoid");
+    mockAi.setResponse(RULE_TERMS_PURPOSE, { rules: [{ label: "sesame", terms: ["black seed crunch\u0000", "\ud800"] }] });
+    await expandPendingRules();
+    expect(callCounters.ai.count()).toBe(1);
+    expect((await ruleOf(sam, "sesame")).aiTerms).toEqual(["black seed crunch"]);
+  });
+
   it.each([
     ["the wrong shape", { nope: true }],
     ["a missing rule", { rules: [{ label: "sesame", terms: ["x"] }] }],

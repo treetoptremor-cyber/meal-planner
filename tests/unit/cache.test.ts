@@ -135,6 +135,13 @@ describe("cache behaviour", () => {
     expect(rows).toHaveLength(2);
   });
 
+  it("stores text carrying characters the database refuses, with them removed", async () => {
+    const load = async () => ({ title: "a\u0000b\udc00", body: "line 1\n\tline 2" });
+    const clean = { title: "ab", body: "line 1\n\tline 2" };
+    expect(await cache.fetch({ ...base, service: "fetcher", input: "page", load })).toEqual({ value: clean, cached: false });
+    expect(await cache.fetch({ ...base, service: "fetcher", input: "page", load })).toEqual({ value: clean, cached: true });
+  });
+
   it("rejects a failed batch without caching it", async () => {
     const loadBatch = vi
       .fn<(items: number[]) => Promise<number[]>>()

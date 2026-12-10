@@ -269,3 +269,134 @@ test("a failed AI suggestion shows an error and can be retried", async ({ page }
   await expect(button(page, "Get AI suggestions")).toHaveCount(0);
   await expect(page.getByRole("alert").filter({ hasText: "built-in lists" })).toHaveCount(0);
 });
+
+/** Drops the next request of this method to this path, as a lost connection would. */
+async function dropOnce(page: Page, path: string | RegExp, method: string) {
+  let dropped = false;
+  await page.route(
+    (url) => (typeof path === "string" ? url.pathname === path : path.test(url.pathname)),
+    (route) => {
+      if (dropped || route.request().method() !== method) return route.fallback();
+      dropped = true;
+      return route.abort("connectionreset");
+    },
+  );
+}
+
+async function retry(page: Page) {
+  const alert = page.getByRole("alert").filter({ hasText: "Couldn't reach the app" });
+  await expect(alert).toBeVisible();
+  await button(page, "Try again").click();
+  await expect(alert).toHaveCount(0);
+}
+
+type Saved = { people: { id: number; name: string; hardRules: { label: string; terms: string[] }[] }[] };
+const savedPeople = async (page: Page) => ((await (await page.request.get("/api/household")).json()) as Saved).people;
+const savedNamed = async (page: Page, name: string) => (await savedPeople(page)).filter((person) => person.name === name);
+
+async function removeNamed(page: Page, ...names: string[]) {
+  for (const person of await savedPeople(page)) {
+    if (names.includes(person.name)) await page.request.delete(`/api/people/${person.id}`);
+  }
+}
+
+test("a successful Try again finishes the action on the profile", async ({ page }) => {
+  await logIn(page);
+  await page.goto("/profile");
+  try {
+    await dropOnce(page, "/api/people", "POST");
+    await page.getByLabel("Add a person").fill("Retry One");
+    await button(page, "Add").click();
+    await retry(page);
+    await expect(page.getByLabel("Add a person")).toHaveValue("");
+    expect(await savedNamed(page, "Retry One")).toHaveLength(1);
+
+    await page.getByRole("button", { name: /^Retry One/ }).click();
+    await dropOnce(page, /^\/api\/people\/\d+$/, "PATCH");
+    await page.getByLabel("Name of Retry One").fill("Retry Two");
+    await button(page, "Save").click();
+    await retry(page);
+    await expect(page.getByLabel("Name of Retry Two")).toHaveValue("Retry Two");
+    await expect(button(page, "Save")).toHaveCount(0);
+
+    // A retried rule still asks for AI suggestions.
+    await dropOnce(page, /\/rules$/, "POST");
+    await page.getByLabel("Something else").fill("kiwi");
+    await button(page, "Add rule").click();
+    const suggestions = page.waitForResponse("**/api/rules/expand");
+    await retry(page);
+    await suggestions;
+    await expect(page.getByLabel("Something else")).toHaveValue("");
+
+    await button(page, "Review Kiwi list").click();
+    await dropOnce(page, /\/rules$/, "PATCH");
+    await page.getByLabel("Add a food to Kiwi").fill("kiwi jam");
+    await button(page, "Add food").click();
+    await retry(page);
+    await expect(page.getByLabel("Add a food to Kiwi")).toHaveValue("");
+
+    await dropOnce(page, /^\/api\/people\/\d+$/, "PATCH");
+    await page.getByLabel("Eating style").fill("plain");
+    await button(page, "Save tastes for Retry Two").click();
+    await retry(page);
+    await expect(page.getByText("Saved.")).toBeVisible();
+
+    // Something typed after the failure is kept, and not reported as saved.
+    await dropOnce(page, /^\/api\/people\/\d+$/, "PATCH");
+    await page.getByLabel("Eating style").fill("spicy");
+    await button(page, "Save tastes for Retry Two").click();
+    await expect(button(page, "Try again")).toBeVisible();
+    await page.getByLabel("Eating style").fill("spicy and sour");
+    await retry(page);
+    await expect(page.getByLabel("Eating style")).toHaveValue("spicy and sour");
+    await expect(page.getByText("Saved.")).toHaveCount(0);
+
+    await dropOnce(page, "/api/settings", "PUT");
+    await button(page, "Save kitchen settings").click();
+    await retry(page);
+    await expect(page.getByText("Saved.")).toBeVisible();
+  } finally {
+    await removeNamed(page, "Retry One", "Retry Two");
+  }
+});
+
+test("in setup, Try again finishes the whole step without adding anyone twice", async ({ page }) => {
+  await logIn(page);
+  await page.goto("/onboarding?step=1");
+  try {
+    // The new person saves, then the rename after it fails.
+    const [first] = await savedPeople(page);
+    await dropOnce(page, `/api/people/${first.id}`, "PATCH");
+    await page.getByLabel(`Name of ${first.name}`).fill(`${first.name} B`);
+    await page.getByLabel("Add a person").fill("Retry Three");
+    await button(page, "Next").click();
+    await retry(page);
+    await expect(heading(page, "Hard rules")).toBeVisible();
+    expect(await savedNamed(page, "Retry Three")).toHaveLength(1);
+    expect(await savedNamed(page, `${first.name} B`)).toHaveLength(1);
+    await page.request.patch(`/api/people/${first.id}`, { data: { name: first.name } });
+
+    // A rule still in the box when Next is tapped.
+    await page.reload();
+    await button(page, "Retry Three").click();
+    await dropOnce(page, /\/rules$/, "POST");
+    await page.getByLabel("Something else").fill("papaya");
+    await button(page, "Next").click();
+    await retry(page);
+    await expect(heading(page, "Check the lists")).toBeVisible();
+    expect((await savedNamed(page, "Retry Three"))[0].hardRules.map((rule) => rule.label)).toEqual(["Papaya"]);
+
+    // Leaving a step drops its "Try again".
+    await button(page, "Back").click();
+    await button(page, "Retry Three").click();
+    await dropOnce(page, /\/rules$/, "POST");
+    await page.getByLabel("Something else").fill("guava");
+    await button(page, "Next").click();
+    await expect(button(page, "Try again")).toBeVisible();
+    await button(page, "Back").click();
+    await expect(heading(page, "Who eats?")).toBeVisible();
+    await expect(button(page, "Try again")).toHaveCount(0);
+  } finally {
+    await removeNamed(page, "Retry Three");
+  }
+});

@@ -23,9 +23,9 @@ export function PersonBasics({
     <div className="flex flex-col gap-2">
       <form
         className="flex gap-2"
-        onSubmit={async (event) => {
+        onSubmit={(event) => {
           event.preventDefault();
-          if (await store.send("PATCH", url, { name })) onDraft(undefined);
+          void store.send("PATCH", url, { name }, "Saving…", () => onDraft(undefined));
         }}
       >
         <input
@@ -69,9 +69,9 @@ export function AddPerson({
   return (
     <form
       className="flex items-end gap-2"
-      onSubmit={async (event) => {
+      onSubmit={(event) => {
         event.preventDefault();
-        if (value.trim() && (await store.send("POST", "/api/people", { name: value }))) onChange("");
+        if (value.trim()) void store.send("POST", "/api/people", { name: value }, "Saving…", () => onChange(""));
       }}
     >
       <label className="flex min-w-0 flex-1 flex-col gap-1 font-medium">
