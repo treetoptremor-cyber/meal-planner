@@ -1,4 +1,6 @@
-import { boolean, index, integer, jsonb, pgTable, serial, text, timestamp } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { boolean, index, integer, jsonb, pgTable, serial, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
+import type { HardRule, MacroTargets, Preferences, Units, WeekStart } from "@/lib/household/types";
 
 // Later phases add their tables here, then run `npm run db:generate`.
 
@@ -27,4 +29,31 @@ export const aiCalls = pgTable("ai_calls", {
   success: boolean("success").notNull(),
   cached: boolean("cached").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const people = pgTable(
+  "people",
+  {
+    id: serial("id").primaryKey(),
+    name: text("name").notNull(),
+    isPrimary: boolean("is_primary").notNull().default(false),
+    hardRules: jsonb("hard_rules").$type<HardRule[]>().notNull(),
+    preferences: jsonb("preferences").$type<Preferences>().notNull(),
+    macroTargets: jsonb("macro_targets").$type<MacroTargets>(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  // At most one primary person; the household code keeps it at exactly one.
+  (table) => [uniqueIndex("people_one_primary_idx").on(table.isPrimary).where(sql`${table.isPrimary}`)],
+);
+
+/** One row, id 1. */
+export const settings = pgTable("settings", {
+  id: integer("id").primaryKey(),
+  units: text("units").$type<Units>().notNull().default("us"),
+  weekStart: text("week_start").$type<WeekStart>().notNull().default("monday"),
+  maxCookMinutesWeekday: integer("max_cook_minutes_weekday").notNull().default(30),
+  maxCookMinutesWeekend: integer("max_cook_minutes_weekend").notNull().default(60),
+  equipment: jsonb("equipment").$type<string[]>().notNull(),
+  leftoversDefault: boolean("leftovers_default").notNull().default(true),
+  onboardedAt: timestamp("onboarded_at", { withTimezone: true }),
 });

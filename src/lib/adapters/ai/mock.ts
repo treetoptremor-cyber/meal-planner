@@ -8,9 +8,20 @@ interface MockAiState {
   prompts: AiPrompt[];
 }
 
+const MOCK_RULE_TERMS: Record<string, string[]> = {
+  sesame: ["tahini", "sesame ginger dressing"],
+  peanut: ["peanut brittle"],
+  milk: ["paneer", "cream cheese frosting"],
+  cilantro: ["coriander leaf"],
+};
+
 // Later phases add their default fixtures here, keyed by purpose.
 const DEFAULT_FIXTURES: Record<string, MockAiResponder> = {
   smoke: { ok: true },
+  "rule-terms": (prompt: AiPrompt) => {
+    const { labels } = JSON.parse(prompt.input) as { labels: string[] };
+    return { rules: labels.map((label) => ({ label, terms: MOCK_RULE_TERMS[label] ?? [] })) };
+  },
 };
 
 const globalMock = globalThis as typeof globalThis & { __mealPlannerMockAi?: MockAiState };

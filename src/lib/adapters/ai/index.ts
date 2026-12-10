@@ -22,6 +22,21 @@ export interface AiRequest<S extends z.ZodType> extends AiPrompt {
   ttlMs?: number | null;
 }
 
+/** One AI call answering many items, with each item's answer cached on its own. */
+export interface AiPerItemRequest<I, S extends z.ZodType, O> {
+  purpose: string;
+  promptVersion: string;
+  items: readonly I[];
+  /** The part of each item that identifies it in the cache. */
+  inputOf: (item: I) => unknown;
+  /** Builds the single prompt for the items that are not cached. */
+  prompt: (missing: I[]) => Omit<AiPrompt, "purpose"> & { schema: S };
+  /** Splits the validated answer into one result per item, in item order. */
+  resultsOf: (output: z.infer<S>, missing: I[]) => O[];
+  /** Defaults to no expiry. */
+  ttlMs?: number | null;
+}
+
 export class AiError extends Error {
   constructor(message: string, options?: ErrorOptions) {
     super(message, options);
@@ -35,6 +50,8 @@ export interface AiAdapter {
   calls: (typeof callCounters)["ai"];
   /** One cached, schema-validated AI call. Throws `AiError` with a user-readable message. */
   generate<S extends z.ZodType>(request: AiRequest<S>): Promise<z.infer<S>>;
+  /** At most one call, for the uncached items only. Results are in item order. */
+  generatePerItem<I, S extends z.ZodType, O>(request: AiPerItemRequest<I, S, O>): Promise<O[]>;
 }
 
 export function getAi(deps: { cache?: Cache; db?: () => Promise<Db> } = {}): AiAdapter {
@@ -83,6 +100,29 @@ export function getAi(deps: { cache?: Cache; db?: () => Promise<Db> } = {}): AiA
     mode,
     model,
     calls,
+    async generatePerItem<I, S extends z.ZodType, O>(request: AiPerItemRequest<I, S, O>) {
+      const { purpose, promptVersion, items } = request;
+      if (!items.length) return [];
+      const started = Date.now();
+      let called = false;
+      const values = await cache.fetchBatch<I, O>({
+        service: "ai",
+        purpose,
+        model,
+        promptVersion,
+        ttlMs: request.ttlMs === undefined ? TTL.ai : request.ttlMs,
+        items,
+        inputOf: request.inputOf,
+        batchSize: items.length,
+        loadBatch: async (missing) => {
+          called = true;
+          const output = await callValidated({ ...request.prompt(missing), purpose, promptVersion });
+          return request.resultsOf(output, missing);
+        },
+      });
+      if (!called) await log({ purpose, latencyMs: Date.now() - started, success: true, cached: true });
+      return values as O[];
+    },
     async generate<S extends z.ZodType>(request: AiRequest<S>) {
       const started = Date.now();
       const { value, cached } = await cache.fetch<z.infer<S>>({
