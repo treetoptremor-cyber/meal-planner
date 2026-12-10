@@ -68,7 +68,7 @@ export function scoreDish(dish: Dish, taste: Taste, pantry: PantryUse): number {
     if (cuisine && cuisines.some((liked) => liked.toLowerCase() === cuisine)) score += 5 / taste.preferences.length;
     if (dislikes.length && mentions(texts, dislikes.map((food) => food.toLowerCase()))) score -= 25;
     const soft = DIETS.find(([pattern]) => pattern.test(diet))?.[1];
-    if (soft && !mentions(texts, STARTER_TERMS[soft])) score += 8 / taste.preferences.length;
+    if (soft && !mentions(texts, STARTER_TERMS[soft], soft)) score += 8 / taste.preferences.length;
   }
 
   if (dish.cookMinutes === null) score -= 2;

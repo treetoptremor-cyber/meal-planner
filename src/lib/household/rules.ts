@@ -1,5 +1,5 @@
 import { normalizeIngredientName } from "@/lib/cache/normalize";
-import { RULE_ALIASES, STARTER_TERMS } from "./starter-terms";
+import { LIST_VERSION, RULE_ALIASES, STARTER_TERMS, termsAddedSince } from "./starter-terms";
 import { ALLERGEN_PICKS, DIET_PICKS, LIMITS, lockedTerm, type HardRule, type Person, type QuickPick, type RuleKind } from "./types";
 
 const PICKS = new Map<string, QuickPick>([...ALLERGEN_PICKS, ...DIET_PICKS].map((pick) => [pick.key, pick]));
@@ -107,7 +107,20 @@ export function newRule(spec: RuleSpec): HardRule {
     terms: cleanTerms([...(own ? [own] : []), ...starterTerms(spec.key)]),
     aiTerms: [],
     suggested: null,
+    listVersion: LIST_VERSION,
   };
+}
+
+/**
+ * Gives a saved rule the foods its built-in list has gained since it was saved. Only those:
+ * a food the user took off the list stays off. No size limit applies, so none can be lost.
+ */
+export function upgradeRule(rule: HardRule): HardRule {
+  const version = rule.listVersion ?? 1;
+  if (version >= LIST_VERSION) return rule;
+  const have = new Set(rule.terms);
+  const added = cleanTerms(termsAddedSince(rule.key, version)).filter((term) => !have.has(term));
+  return { ...rule, terms: [...rule.terms, ...added], listVersion: LIST_VERSION };
 }
 
 /** The size limit only ever turns away new terms; nothing already listed is dropped. */

@@ -63,3 +63,24 @@ Re-plan after adding the OpenAI key; run `db:migrate` and `smoke:live` and time 
 - Phase 6: "Cooked" and "Skipped" have no controls yet. The logic already keeps a cooked dinner's servings and flags leftovers of a skipped one, and planning gives Monday its own idea after a skipped Sunday. Skipping Sunday after next week exists still needs to give that lunch an idea.
 - `shopping_items.checked` rows are kept through recalculation; checking off should add to the pantry.
 - Switching a lunch back to leftovers of an already cooked dinner doesn't check enough was cooked.
+
+## Fix round 1: plain foods missing from the built-in lists
+
+**Fixed (report item 1).** Every food in the report is blocked. All 17 built-in lists were also gone through for other plain foods, other spellings and other languages (vegetarian 188 to 578 foods, vegan 265 to 863, milk 58 to 205, wheat 82 to 247).
+
+- `starter-terms.ts`: the first lists are unchanged; new foods are a second, numbered layer. A later addition goes in a new layer.
+- `safe-foods.ts`: other spellings in `ALSO_KNOWN` (they follow their listed food, so no layer is needed), and look-alikes in `SAFE_PHRASES` and `NOT_COMPOUNDS`.
+- `match.ts`: more plural forms ("merguezes", "saucisses"), and letters such as "œ" and "ł".
+- **Saved rules** hold their own copy of a list. `upgradeRule` adds the second layer whenever the household is read or a rule is edited (no migration). Foods the user had taken off stay off. Meals already planned are re-checked on the next read, so a goat meal becomes "Needs a pick".
+- "Celiac disease", "coeliac disease", "soja", "sea food" and "plant based" were not recognised as rule names and blocked only those words. New and saved rules now get the lists.
+- Look-alikes wrongly blocked before and now allowed include duck eggs for vegetarians, lamb's lettuce, chicken of the woods, tuna steak for pescatarians and tiger nuts.
+- `termsPerRule` went from 400 to 2000, so the longer lists leave room for the user's own foods. The builder's limit test follows it.
+
+**Checks (empty environment, outbound network blocked):** `typecheck`, `lint` pass; `test` 1019 passed (includes the verifier's 70 phase 5 tests); `e2e` 56 passed; `smoke:live` skips all six. Build with canary secrets: none in `.next/static`. New tests: `tests/unit/saved-rules.test.ts` and the end of `match.test.ts`.
+
+**Limits**
+- The lists are still my own judgement, not an official source, and can't be complete.
+- Dishes that only sometimes hold a food are mostly not listed (korma, kebab, shawarma, gyros, paella, chowder); their ingredient lines are what gets checked.
+- Some safe foods are still blocked, on purpose or as the price of a short word: "ladies finger" for okra (egg, wheat, gluten, vegan), jackfruit "carnitas" or "barbacoa" unless marked vegan.
+- The vegan review list is now a long scroll on a phone, and live planning sends the longer lists to the AI (more tokens).
+- A food the user once typed in and removed, now built in, comes back once.

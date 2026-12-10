@@ -192,7 +192,7 @@ describe("editing a rule's terms", () => {
 
   it("stops accepting new terms at the limit without dropping any", () => {
     const [spec] = parseRuleInput("sesame");
-    const full = addTerms(newRule(spec), Array.from({ length: 500 }, (_, index) => `food number ${index}`));
+    const full = addTerms(newRule(spec), Array.from({ length: LIMITS.termsPerRule + 100 }, (_, index) => `food number ${index}`));
     expect(full.terms).toHaveLength(LIMITS.termsPerRule);
     expect(full.terms).toEqual(expect.arrayContaining(newRule(spec).terms));
     expect(addTerms(full, ["one more food"]).terms).toEqual(full.terms);

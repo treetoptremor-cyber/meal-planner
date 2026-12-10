@@ -3,7 +3,7 @@ import { adapterMode } from "@/lib/adapters/mode";
 import { getDb, type Db } from "@/lib/db";
 import { people, settings } from "@/lib/db/schema";
 import { UserError } from "@/lib/errors";
-import { addTerms, needsSuggestions, newRule, parseRuleInput, removeTerms, starterTerms } from "./rules";
+import { addTerms, needsSuggestions, newRule, parseRuleInput, removeTerms, starterTerms, upgradeRule } from "./rules";
 import {
   DEFAULT_EQUIPMENT,
   EMPTY_PREFERENCES,
@@ -28,7 +28,8 @@ const toPerson = (row: typeof people.$inferSelect): Person => ({
   id: row.id,
   name: row.name,
   isPrimary: row.isPrimary,
-  hardRules: row.hardRules,
+  // Every reader of the household, the planner's safety check included, goes through here.
+  hardRules: row.hardRules.map(upgradeRule),
   preferences: row.preferences,
   macroTargets: row.macroTargets,
 });
@@ -117,7 +118,7 @@ export async function changeRules(id: number, change: (rules: HardRule[]) => Har
   await db.transaction(async (tx) => {
     const [row] = await tx.select().from(people).where(eq(people.id, id)).for("update");
     if (!row) throw notFound();
-    await tx.update(people).set({ hardRules: change(row.hardRules) }).where(eq(people.id, id));
+    await tx.update(people).set({ hardRules: change(row.hardRules.map(upgradeRule)) }).where(eq(people.id, id));
   });
 }
 

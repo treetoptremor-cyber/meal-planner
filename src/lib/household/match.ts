@@ -9,6 +9,8 @@ import { isBuiltInRule, type HardRule } from "./types";
 
 const tokensOf = (text: string): string[] => (text.match(/[\p{L}\p{N}]+/gu) ?? []).map(singularize);
 
+const PLAIN_LETTERS: Record<string, string> = { œ: "oe", æ: "ae", ł: "l", ø: "o" };
+
 /**
  * Lowercase words, without accents or apostrophes, split where punctuation separates
  * phrases so that "gluten-free" never reaches across a comma.
@@ -20,7 +22,9 @@ function segmentsOf(text: string): string[][] {
       // Accents and invisible characters must not hide a word.
       .replace(/[\p{M}\p{Cf}]+/gu, "")
       .toLowerCase()
-      .replace(/['’‘`]/g, "")
+      // Letters that don't come apart into a letter and an accent: "œuf", "kiełbasa".
+      .replace(/[œæłø]/g, (letter) => PLAIN_LETTERS[letter])
+      .replace(/['’‘`ʼ]/g, "")
       .split(/[,;()[\]{}|/\\:.!?•\n\r\t]+| [-–—] /)
       .map(tokensOf)
       .filter((tokens) => tokens.length)
@@ -33,9 +37,27 @@ function words(term: string): string[] {
   if (!found) memo.set(term, (found = segmentsOf(term).flat()));
   return found;
 }
-const squash = (term: string) => words(term).join("");
+const squashed = new Map<string, string>();
+function squash(term: string): string {
+  let found = squashed.get(term);
+  if (found === undefined) squashed.set(term, (found = words(term).join("")));
+  return found;
+}
 
-const samePlural = (found: string, wanted: string) => found === wanted || found === `${wanted}s` || found === `${wanted}es`;
+const alsoKnown = new Map(Object.entries(ALSO_KNOWN).map(([term, others]) => [squash(term), others.map(squash)]));
+const families = new Map(QUALIFIERS.map((qualifier) => [qualifier, new Set(qualifier.family.map(squash))]));
+
+/** The start of a word that every form `samePlural` accepts still has. */
+const stemOf = (wanted: string) => (wanted.endsWith("ie") ? wanted.slice(0, -2) : wanted.replace(/(?<=ss|zz|ch)e$/, ""));
+
+const samePlural = (found: string, wanted: string) =>
+  found === wanted ||
+  found === `${wanted}s` ||
+  found === `${wanted}es` ||
+  // What singularizing leaves of some plurals: "merguezes", "saucisses", "weenies".
+  (wanted.endsWith("z") && found === `${wanted}e`) ||
+  (/(sse|zze|che)$/.test(wanted) && `${found}e` === wanted) ||
+  (wanted.endsWith("ie") && found === `${wanted.slice(0, -2)}y`);
 
 type Span = [start: number, end: number];
 
@@ -84,7 +106,7 @@ function cleared(tokens: string[], [start, end]: Span, rule: string, term: strin
 
   return QUALIFIERS.some((qualifier) => {
     if (!qualifier.rules.includes(rule)) return false;
-    const family = new Set(qualifier.family.map(squash));
+    const family = families.get(qualifier)!;
     if (!family.has(wanted)) return false;
     const phrases = qualifier.phrases.map(words);
     // Walk back over words that belong to the same food.
@@ -95,6 +117,23 @@ function cleared(tokens: string[], [start, end]: Span, rule: string, term: strin
     }
     return false;
   });
+}
+
+interface Spelling {
+  word: string;
+  stem: string;
+}
+
+const spellings = new Map<string, Spelling[]>();
+/** Every way a term may be written, worked out once: the lists are long. */
+function spellingsOf(term: string): Spelling[] {
+  let found = spellings.get(term);
+  if (!found) {
+    const wanted = squash(term);
+    const all = wanted ? [wanted, ...(alsoKnown.get(wanted) ?? [])] : [];
+    spellings.set(term, (found = all.map((word) => ({ word, stem: stemOf(word) }))));
+  }
+  return found;
 }
 
 interface Segment {
@@ -108,13 +147,11 @@ const prepare = (texts: readonly string[]): Segment[] =>
 
 /** True if the segment names the term, for this rule. */
 function names({ tokens, joined }: Segment, rule: string, term: string): boolean {
-  const wanted = squash(term);
-  if (!wanted) return false;
-  const others = Object.hasOwn(ALSO_KNOWN, term) ? ALSO_KNOWN[term].map(squash) : [];
   // Most terms are nowhere in the text at all.
-  const present = [wanted, ...others].filter((word) => joined.includes(word));
+  const present = spellingsOf(term).filter(({ stem }) => joined.includes(stem));
   if (!present.length) return false;
-  const spans = present.flatMap((word) => runsOf(tokens, word));
+  const wanted = squash(term);
+  const spans = present.flatMap(({ word }) => runsOf(tokens, word));
   // A typed food is also looked for inside longer words ("kiwi" in "kiwifruit").
   const typed = !isBuiltInRule(rule) && term === rule && wanted.length >= 4;
   if (words(term).length === 1 && (typed || COMPOUND_ROOTS.includes(wanted))) spans.push(...compoundsOf(tokens, wanted));
@@ -135,8 +172,11 @@ export function findViolations(texts: readonly string[], rules: readonly HardRul
   });
 }
 
-/** True if any of the texts names any of the foods. For soft preferences such as dislikes. */
-export function mentions(texts: readonly string[], terms: readonly string[]): boolean {
+/**
+ * True if any of the texts names any of the foods. For soft preferences such as dislikes.
+ * Naming a built-in rule allows its safe look-alikes ("kidney beans" for vegetarians).
+ */
+export function mentions(texts: readonly string[], terms: readonly string[], rule = ""): boolean {
   const segments = prepare(texts);
-  return terms.some((term) => segments.some((segment) => names(segment, "", term)));
+  return terms.some((term) => segments.some((segment) => names(segment, rule, term)));
 }

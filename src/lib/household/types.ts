@@ -30,6 +30,8 @@ export interface HardRule {
   aiTerms: string[];
   /** Which AI has suggested terms for this rule, if any. */
   suggested: "live" | "mock" | null;
+  /** The version of the built-in list this rule has been given. Absent means the first. */
+  listVersion?: number;
 }
 
 export interface QuickPick {
@@ -132,7 +134,8 @@ export const CUISINE_OPTIONS = [
 export const LIMITS = {
   people: 12,
   rulesPerPerson: 30,
-  termsPerRule: 400,
+  // Well above the longest built-in list (vegan), to leave room for the user's own foods.
+  termsPerRule: 2000,
   nameLength: 40,
   labelLength: 60,
   minCookMinutes: 5,

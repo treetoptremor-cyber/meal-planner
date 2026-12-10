@@ -115,3 +115,55 @@ describe("what a rule blocks", () => {
     expect(found.map((violation) => violation.rule.key).sort()).toEqual(["peanut", "shellfish"]);
   });
 });
+
+// Foods the first built-in lists missed, and the look-alikes that must stay allowed.
+const cases = (table: Record<string, string>) =>
+  Object.entries(table).flatMap(([rule, foods]) => foods.split(",").map((food) => [rule, food.trim()] as const));
+
+describe("plain foods and other spellings on every built-in list", () => {
+  it.each(
+    cases({
+      milk: "skyr, quark, lassi, ayran, haloumi, panir, yoghourt, emmental, manchego, hollandaise, khoya",
+      egg: "yolks, huevos, œufs, tamagoyaki, tartare sauce, pavlova, crab cakes, cheesecakes, blintzes",
+      fish: "sea bream, kippers, ahi, kamaboko, plaice, pollack, hamachi, bacalao, lingcod, boquerones, pilchards",
+      shellfish: "langostinos, gambas, camarones, vongole, moules, octopuses, siu mai, udang, écrevisses",
+      "tree nut": "pine kernels, pinoli, candlenuts, gianduia, torrone, badam",
+      peanut: "saté, kung po, phad thai, arachis, moongphali",
+      wheat: "roti, chapatis, chapatti, paratha, lavash, pitta, lasagne, linguini, bulghur, atta, matzah, tabouli, donuts",
+      "gluten-free": "roti, stout, porridge, muesli, malted milk, marmite",
+      soy: "liquid aminos, soja sauce, kinako, tahu, doubanjiang, taucu",
+      sesame: "houmous, hummous, hommus, tehina, zatar, moutabal, shichimi togarashi",
+      vegetarian:
+        "goat, lardons, merguez, chipolatas, soppressata, sopressata, morcilla, chitterlings, giblets, poussin, cornish hen, " +
+        "elk, kangaroo, pigeon, frog legs, hare, ox tongue, kidneys, boneless thighs, kiełbasa, chouriço, bœuf, jell-o",
+      "red-meat-free": "goat shoulder, merguez, kangaroo, lambchops, mince",
+      "pork-free": "lardons, chipolatas, gammon, ham hock, char siu, lap cheong, sausagemeat, knockwurst",
+      "beef-free": "ox tongue, chuck, wagyu, biltong, mince",
+      "alcohol-free": "mezcal, soju, calvados, merlot, madeira, huangjiu, almond extract",
+      vegan: "goat cheese, skyr, honeycomb, carmine, beeswax",
+    }),
+  )("%s blocks %s", (rule, food) => {
+    expect(blocked(rule, food)).toBe(true);
+  });
+
+  it.each(
+    cases({
+      vegetarian:
+        "kidney beans, pigeon peas, goat's cheese, goats' milk, lamb's lettuce, hen of the woods, chicken of the woods, " +
+        "duck eggs, mock duck, wing beans, cauliflower steaks, mushroom pâté, soy mince, ox heart tomatoes, mushrooms",
+      pescatarian: "tuna steaks, salmon steak, cod loin, crab meat, crabmeat, skate wing",
+      "beef-free": "turkey mince, pork mince, salmon steak",
+      "pork-free": "chicken meatballs, wiener schnitzel",
+      milk: "coconut milk, coconutmilk, butterbeans, peanutbutter, creamed coconut, water kefir, dairy-free ice cream",
+      egg: "eggplant, english muffins, cake flour, potato cakes, ranch style beans",
+      wheat: "rice vermicelli, rice paper, corn dough, lettuce wraps, buckwheat flour, flourless chocolate, bún chả",
+      "tree nut": "tiger nuts, water chestnuts, coconut macaroons, nutmeg",
+      soy: "coconut aminos, coconut liquid aminos, sunflower lecithin",
+      sesame: "ichimi togarashi",
+      shellfish: "oyster mushrooms, crab apples, scalloped potatoes",
+      "alcohol-free": "apple cider vinegar, margherita pizza, virgin mojito, garam masala",
+    }),
+  )("%s allows %s", (rule, food) => {
+    expect(blocked(rule, food)).toBe(false);
+  });
+});

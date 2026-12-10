@@ -16,6 +16,9 @@ const IRREGULAR: Record<string, string> = {
   chillies: "chilli",
   quiches: "quiche",
   brioches: "brioche",
+  ganaches: "ganache",
+  mousses: "mousse",
+  roes: "roe",
 };
 
 // Words ending in "s" that are not plurals.
