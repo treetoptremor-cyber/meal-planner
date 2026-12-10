@@ -1,0 +1,282 @@
+// Verifier (final acceptance): the §5 journey of V1_BUILD_PLAN.md from an empty database at
+// 375×812 with mocked services. One screenshot per step in verification/final/.
+// Run: npx playwright test --config tests/verifier/final-journey.config.ts
+import path from "node:path";
+import { expect, test, type Page } from "@playwright/test";
+import { E2E_PASSWORD } from "../e2e/env";
+import { shelfPhoto } from "../fixtures/photos";
+
+const NOW = "2027-06-08T12:00:00"; // a Tuesday
+const WEEK = "2027-06-07";
+const TODAY = "2027-06-08";
+const SHOTS = path.resolve(process.cwd(), "verification/final");
+const SESAME = /sesame|tahin|za.?atar|hummus|halva|gomasio|benne/i;
+
+interface Meal {
+  id: number;
+  slot: "lunch" | "dinner";
+  date: string;
+  kind: string;
+  title: string | null;
+  eaters: number[];
+  guests: number;
+  servings: number;
+  source: string | null;
+  sourceUrl: string | null;
+  state: string;
+  ingredients: { name: string }[];
+}
+interface Item {
+  id: number;
+  name: string;
+  qty: number | null;
+  grams: number | null;
+  unit: string | null;
+  status: string;
+}
+type Totals = Record<string, number | null>;
+interface DiaryState {
+  entries: { id: number; totals: Totals; isEstimate: boolean }[];
+  day: { entries: number; totals: Totals };
+}
+
+const button = (page: Page, name: string | RegExp) => page.getByRole("button", { name, exact: true });
+const heading = (page: Page, name: string) => page.getByRole("heading", { name, exact: true });
+const meal = (page: Page, name: string) => page.getByRole("listitem", { name, exact: true });
+const summary = (page: Page, name: string) => meal(page, name).locator("button[aria-expanded]");
+const nav = (page: Page, name: string) => page.getByRole("navigation").getByRole("link", { name, exact: true });
+const home = (page: Page) => page.getByRole("link", { name: "Meal Planner", exact: true }).click();
+
+const pantry = async (page: Page) => (await (await page.request.get("/api/pantry")).json()).items as Item[];
+const planState = async (page: Page) =>
+  (await (await page.request.get(`/api/plan?week=${WEEK}`)).json()) as {
+    days: { date: string; meals: Meal[] }[];
+    shopping: { name: string; checked: boolean }[];
+  };
+const meals = async (page: Page) => (await planState(page)).days.flatMap((d) => d.meals);
+const mealAt = async (page: Page, day: number, slot: "lunch" | "dinner") =>
+  (await planState(page)).days[day].meals.find((m) => m.slot === slot)!;
+const diary = async (page: Page) => (await (await page.request.get(`/api/intake?date=${TODAY}`)).json()) as DiaryState;
+const snapshot = (items: Item[]) =>
+  items
+    .map((i) => `${i.name}|${i.qty}|${i.unit}|${i.grams}|${i.status}`)
+    .sort()
+    .join("\n");
+
+/** No horizontal scroll, no visible tap target under 44 px, then a full-page screenshot. */
+async function step(page: Page, name: string) {
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  expect(overflow, `${name}: horizontal overflow`).toBeLessThanOrEqual(0);
+  const small = await page
+    .locator("a, button, input, select, textarea, summary, [role=button], [role=checkbox]")
+    .evaluateAll((els) =>
+      els
+        .filter((el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden")
+        .map((el) => ({ box: el.getBoundingClientRect(), text: el.outerHTML.slice(0, 100) }))
+        .filter(({ box }) => box.width < 44 - 0.1 || box.height < 44 - 0.1)
+        .map(({ text, box }) => `${Math.round(box.width)}x${Math.round(box.height)} ${text}`),
+    );
+  expect(small, `${name}: tap targets under 44 px`).toEqual([]);
+  expect(await page.locator("body").innerText(), `${name}: sesame on screen`).not.toMatch(
+    /(?<!no )sesame(?! allergy)|tahin|za.?atar|hummus|halva/i,
+  );
+  await page.screenshot({ path: path.join(SHOTS, `${name}.png`), scale: "css", fullPage: true });
+}
+
+test("§5 final acceptance journey (mocked, phone size)", async ({ page }) => {
+  test.setTimeout(240_000);
+  const problems: string[] = [];
+  page.on("pageerror", (e) => problems.push(e.message));
+  await page.clock.setFixedTime(new Date(NOW));
+
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/login$/);
+  await page.getByLabel("Password").fill(E2E_PASSWORD);
+  await button(page, "Log in").click();
+
+  // 1. Onboard 2 people, Sam with a sesame allergy.
+  await page.getByRole("link", { name: "Set up your household" }).click();
+  for (const name of ["Sam", "Alex"]) {
+    await page.getByLabel("Add a person").fill(name);
+    await button(page, "Add").click();
+    await expect(page.getByLabel(`Name of ${name}`)).toBeVisible();
+  }
+  await button(page, "Next").click();
+  await expect(heading(page, "Hard rules")).toBeVisible();
+  await button(page, "Sesame").click();
+  await expect(page.getByText(/Allergy · \d+ foods blocked/)).toBeVisible();
+  await button(page, "Next").click();
+  await expect(heading(page, "Check the lists")).toBeVisible();
+  for (const title of ["Tastes and targets", "Your kitchen"]) {
+    await button(page, "Next").click();
+    await expect(heading(page, title)).toBeVisible();
+  }
+  await button(page, "Finish setup").click();
+  await expect(page.getByText("Cooking for Sam, Alex.")).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("Cooking for Sam, Alex.")).toBeVisible();
+  const household = (await (await page.request.get("/api/household")).json()) as {
+    people: { id: number; name: string; isPrimary: boolean; hardRules: { label: string; terms: string[] }[] }[];
+  };
+  expect(household.people.map((p) => p.name).sort()).toEqual(["Alex", "Sam"]);
+  expect(household.people.filter((p) => p.isPrimary)).toHaveLength(1);
+  const sam = household.people.find((p) => p.name === "Sam")!;
+  const alex = household.people.find((p) => p.name === "Alex")!;
+  expect(sam.hardRules.find((r) => /sesame/i.test(r.label))!.terms.map((t) => t.toLowerCase())).toContain("tahini");
+  expect(alex.hardRules).toEqual([]);
+  await step(page, "01-onboarded");
+
+  // 2. Pantry from a photo, then from a typed list.
+  await nav(page, "Pantry").click();
+  await button(page, "Photo").click();
+  await page.getByLabel("Photos").setInputFiles([{ name: "shelf.png", mimeType: "image/png", buffer: shelfPhoto(3, 400, 300) }]);
+  await button(page, "Read photo").click();
+  const savePhoto = page.getByRole("button", { name: /^Save \d+ items?$/ });
+  await expect(savePhoto).toBeVisible();
+  expect(await pantry(page), "nothing saved before confirming").toEqual([]);
+  await step(page, "02a-photo-review");
+  await savePhoto.click();
+  await expect.poll(async () => (await pantry(page)).length).toBeGreaterThan(0);
+  const fromPhoto = (await pantry(page)).length;
+  await button(page, "Type").click();
+  await page.getByLabel("What do you have?").fill("3 carrots, 1 bag of spinach, 1 lb ground turkey, 2 lb rice, cumin");
+  await button(page, "Read items").click();
+  await page.getByRole("button", { name: /^Save 5 items$/ }).click();
+  await expect.poll(async () => (await pantry(page)).length).toBe(fromPhoto + 5);
+  const names = (await pantry(page)).map((i) => i.name.toLowerCase()).join("|");
+  for (const want of ["carrot", "spinach", "turkey", "rice", "cumin"]) expect(names).toContain(want);
+  await step(page, "02b-pantry");
+
+  // 3. Add 3 library links at once.
+  await nav(page, "Library").click();
+  const links = [
+    "https://recipes.example.com/lemon-chickpea-skillet",
+    "https://blog.example.com/weeknight-tofu",
+    "https://recipes.example.com/lentil-apple-salad",
+  ];
+  await page.getByLabel("Add recipes by link").fill(links.join("\n"));
+  await button(page, "Add to library").click();
+  const cards = page.getByRole("list", { name: "Recipes" }).getByRole("listitem");
+  await expect(cards).toHaveCount(3);
+  for (const link of links) await expect(page.locator(`a[href="${link}"]`).first()).toBeAttached();
+  await step(page, "03-library");
+
+  // 4. Generate a week.
+  await home(page);
+  await button(page, "Plan my week").click();
+  await button(page, "Make the plan").click();
+  await expect(page.getByRole("listitem", { name: /(lunch|dinner)$/ })).toHaveCount(14, { timeout: 30_000 });
+  const planned = await meals(page);
+  expect(planned).toHaveLength(14);
+  for (const m of planned) {
+    const words = [m.title ?? "", ...m.ingredients.map((i) => i.name)].join(" ");
+    expect(words, `${m.date} ${m.slot}`).not.toMatch(SESAME);
+    if (m.kind === "idea") expect(m.source, `${m.date} ${m.slot} source`).toMatch(/library|ai/);
+  }
+  const fromLibrary = planned.filter((m) => m.source === "library");
+  expect(fromLibrary.length, "library cards are used first").toBeGreaterThan(0);
+  for (const m of fromLibrary) expect(links).toContain(m.sourceUrl);
+  expect(planned.find((m) => m.date === WEEK && m.slot === "lunch")!.kind, "first-week Monday lunch").toBe("idea");
+  await step(page, "04-week");
+
+  // 5. Swap Thursday dinner, switch Friday lunch off leftovers, take Alex off Saturday dinner.
+  const thuBefore = await mealAt(page, 3, "dinner");
+  await summary(page, "Thursday dinner").click();
+  await meal(page, "Thursday dinner").getByRole("button", { name: "Swap" }).click();
+  await expect(meal(page, "Thursday dinner").getByTestId("meal-title")).not.toHaveText(thuBefore.title!);
+  expect((await mealAt(page, 3, "dinner")).servings).toBe(4);
+  const shopBefore = JSON.stringify((await planState(page)).shopping);
+
+  await summary(page, "Friday lunch").click();
+  const lunch = meal(page, "Friday lunch");
+  await expect(lunch).toContainText("Leftovers from Thursday");
+  await lunch.getByRole("button", { name: "Give it its own meal" }).click();
+  await expect(lunch).not.toContainText("Leftovers from");
+  await expect.poll(async () => (await mealAt(page, 3, "dinner")).servings).toBe(2);
+  expect((await mealAt(page, 4, "lunch")).kind).toBe("idea");
+  expect(JSON.stringify((await planState(page)).shopping), "shopping list recalculated").not.toBe(shopBefore);
+
+  const satBefore = await mealAt(page, 5, "dinner");
+  await summary(page, "Saturday dinner").click();
+  const saturday = meal(page, "Saturday dinner");
+  await saturday.getByRole("button", { name: "Alex", exact: true }).click();
+  await expect(saturday.getByRole("button", { name: "Alex", exact: true })).toHaveAttribute("aria-pressed", "false");
+  await expect.poll(async () => (await mealAt(page, 5, "dinner")).servings).toBe(satBefore.servings - 1);
+  expect((await mealAt(page, 5, "dinner")).eaters).not.toContain(alex.id);
+  await step(page, "05-changes");
+
+  // 6. Shopping list: check off 3 items; each lands in the pantry with an amount.
+  await page.getByRole("button", { name: /^Shopping list \(\d+\)$/ }).click();
+  const had = await pantry(page);
+  for (let n = 1; n <= 3; n++) {
+    await page.getByRole("checkbox", { checked: false }).first().click();
+    await expect(page.getByRole("checkbox", { checked: true })).toHaveCount(n);
+  }
+  const after = await pantry(page);
+  expect(after.length).toBe(had.length + 3);
+  for (const item of after.filter((i) => !had.some((h) => h.id === i.id)))
+    expect(item.grams ?? item.qty, `${item.name} has an amount`).toBeGreaterThan(0);
+  expect((await planState(page)).shopping.filter((s) => s.checked)).toHaveLength(3);
+  await step(page, "06-shopping");
+
+  // 7. Cook Monday and Tuesday dinners; the pantry changes.
+  await button(page, "Meals").click();
+  const beforeCook: Record<string, string> = {};
+  for (const day of ["Monday", "Tuesday"]) {
+    const dinner = meal(page, `${day} dinner`);
+    await summary(page, `${day} dinner`).click();
+    beforeCook[day] = snapshot(await pantry(page));
+    await dinner.getByRole("button", { name: "Cooked", exact: true }).click();
+    await expect(dinner.getByRole("heading", { name: "Take from the pantry" })).toBeVisible();
+    expect(await dinner.getByRole("list", { name: "From the pantry" }).getByRole("listitem").count()).toBeGreaterThan(0);
+    if (day === "Monday") await step(page, "07a-cook-preview");
+    await dinner.getByRole("button", { name: "Confirm cooked" }).click();
+    await expect(dinner.getByRole("button", { name: "Undo cooking" })).toBeVisible();
+    expect(snapshot(await pantry(page)), `${day}: pantry updated`).not.toBe(beforeCook[day]);
+  }
+  const afterTuesday = snapshot(await pantry(page));
+  for (const i of await pantry(page)) expect(i.qty ?? 0, `${i.name} not negative`).toBeGreaterThanOrEqual(0);
+  await step(page, "07b-cooked");
+
+  // 8. Day view shows macros; totals equal the sum of the entries.
+  await nav(page, "Diary").click();
+  await expect(heading(page, "Diary")).toBeVisible();
+  await expect(page.getByTestId("total-kcal")).toContainText(/[1-9][\d,]* kcal/);
+  const eaten = page.getByRole("list", { name: "Eaten" });
+  await expect(eaten.locator(":scope > li")).toHaveCount(1);
+  await expect(eaten.getByTestId("entry-totals").first()).toContainText("protein");
+  const day8 = await diary(page);
+  expect(day8.entries).toHaveLength(1);
+  expect(day8.day.totals.kcal).toBeGreaterThan(0);
+  await step(page, "08-day-macros");
+
+  // 9. Quick-log a snack.
+  await page.getByLabel(/^Quick log/).fill("a banana");
+  await button(page, "Add").click();
+  await expect(eaten.getByRole("listitem", { name: "a banana" })).toBeVisible();
+  await expect(eaten.locator(":scope > li")).toHaveCount(2);
+  const day9 = await diary(page);
+  expect(day9.entries).toHaveLength(2);
+  for (const key of Object.keys(day9.day.totals)) {
+    const sum = day9.entries.reduce((s, e) => s + (e.totals[key] ?? 0), 0);
+    expect(day9.day.totals[key] ?? 0, `day ${key} = sum of entries`).toBeCloseTo(sum, 1);
+  }
+  expect(day9.day.totals.kcal!).toBeGreaterThan(day8.day.totals.kcal!);
+  await step(page, "09-snack");
+
+  // 10. Undo Tuesday's cooking: the pantry returns exactly to its state before Tuesday.
+  expect(snapshot(await pantry(page))).toBe(afterTuesday);
+  await home(page);
+  await summary(page, "Tuesday dinner").click();
+  const tuesday = meal(page, "Tuesday dinner");
+  await tuesday.getByRole("button", { name: "Undo cooking" }).click();
+  await expect(tuesday.getByRole("button", { name: "Cooked", exact: true })).toBeVisible();
+  expect(snapshot(await pantry(page))).toBe(beforeCook.Tuesday);
+  await expect(meal(page, "Monday dinner")).toContainText("· Cooked");
+  await step(page, "10-undone");
+  const day10 = await diary(page);
+  expect(day10.entries, "undo removes the cooked meal's log, keeps the snack").toHaveLength(1);
+
+  expect(await page.content()).not.toMatch(/e2e-test-session-secret|e2e-test-password|OPENAI_API_KEY|FDC_API_KEY/);
+  expect(problems).toEqual([]);
+});
