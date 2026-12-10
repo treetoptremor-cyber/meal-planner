@@ -20,6 +20,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       <nav className="flex gap-2 border-b border-stone-200">
         {[
           ["/pantry", "Pantry"],
+          ["/library", "Library"],
           ["/foods", "Foods"],
           ["/profile", "Profile"],
         ].map(([href, label]) => (

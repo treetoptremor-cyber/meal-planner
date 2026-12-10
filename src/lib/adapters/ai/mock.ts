@@ -1,4 +1,5 @@
 import { mockIngredientMatch } from "./mock-ingredients";
+import { mockLibraryExtract } from "./mock-library";
 import { mockPantryParse } from "./mock-pantry";
 import type { AiPrompt, AiTransport } from "./types";
 
@@ -22,6 +23,7 @@ const DEFAULT_FIXTURES: Record<string, MockAiResponder> = {
   smoke: { ok: true },
   "pantry-parse": mockPantryParse,
   "ingredient-match": mockIngredientMatch,
+  "library-extract": mockLibraryExtract,
   "rule-terms": (prompt: AiPrompt) => {
     const { labels } = JSON.parse(prompt.input) as { labels: string[] };
     return { rules: labels.map((label) => ({ label, terms: MOCK_RULE_TERMS[label] ?? [] })) };

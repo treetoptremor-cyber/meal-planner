@@ -2,7 +2,7 @@
 import type { AiPrompt } from "./types";
 
 /** Our own round numbers for one of each unit, not data from any source. */
-const GRAMS_PER_UNIT: Record<string, number> = {
+export const GRAMS_PER_UNIT: Record<string, number> = {
   item: 100,
   bunch: 200,
   head: 500,

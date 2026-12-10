@@ -24,6 +24,30 @@ export const isSectionEnd = (line: string) => SECTION_END.test(line.trim());
 const isDirection = (sentence: string) =>
   !METADATA.test(sentence) && (NUMBERED_STEP.test(sentence) || DIRECTION.test(sentence) || TIMED_VERB.test(sentence));
 
+// Split after sentence punctuation, but not after a bare list number like "1.".
+const sentencesOf = (line: string) => line.split(/(?<=[^\d\s][.!?])\s+/);
+
+/**
+ * A step written where a short value belongs, such as an ingredient name or a tag.
+ * "Roast beef" is a food; "Roast the beef." is a step.
+ */
+export const isStepLike = (line: string) => {
+  const text = line.trim();
+  return (
+    NUMBERED_STEP.test(text) ||
+    TIMED_VERB.test(text) ||
+    (DIRECTION.test(text) && /\b(?:the|until|into|over|together|minutes?|mins?|degrees)\b|°|[.!]$/i.test(text))
+  );
+};
+
+/** How many sentences or headings of free text read as cooking directions. */
+export const countDirections = (text: string): number =>
+  text
+    .split(/\r?\n/)
+    .flatMap(sentencesOf)
+    .map((sentence) => sentence.trim())
+    .filter((sentence) => sentence && (isInstructionHeading(sentence) || isDirection(sentence))).length;
+
 /** Removes cooking directions from free text, keeping ingredient lines and other details. */
 export function stripInstructions(text: string): string {
   const kept: string[] = [];
@@ -39,9 +63,7 @@ export function stripInstructions(text: string): string {
       if (!isSectionEnd(line)) continue;
       skipping = false;
     }
-    // Split after sentence punctuation, but not after a bare list number like "1.".
-    const sentences = line.split(/(?<=[^\d\s][.!?])\s+/);
-    const clean = sentences.filter((sentence) => !isDirection(sentence.trim())).join(" ");
+    const clean = sentencesOf(line).filter((sentence) => !isDirection(sentence.trim())).join(" ");
     if (clean) kept.push(clean);
   }
   return kept.join("\n");

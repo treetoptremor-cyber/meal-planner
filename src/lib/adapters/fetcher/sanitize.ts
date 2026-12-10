@@ -1,5 +1,5 @@
 import * as cheerio from "cheerio";
-import { stripInstructions } from "./instructions";
+import { isStepLike, stripInstructions } from "./instructions";
 
 /** The only schema.org Recipe fields kept. Anything else, including steps, is dropped. */
 export interface PageRecipe {
@@ -14,6 +14,8 @@ export interface PageRecipe {
   category: string[];
   keywords: string[];
   yield?: string;
+  /** True when a listed "ingredient" was really a cooking step and was left out. */
+  dropped?: boolean;
 }
 
 export interface Page {
@@ -45,17 +47,21 @@ const personName = (value: unknown): string | undefined => {
 
 function toRecipe(node: Record<string, unknown>): PageRecipe {
   const description = text(node.description, 1000);
+  // Some pages put steps among the ingredients or keywords.
+  const listed = list(node.recipeIngredient ?? node.ingredients);
+  const ingredients = listed.filter((line) => !isStepLike(line));
   return {
     name: text(node.name ?? node.headline),
     description: description ? stripInstructions(description).slice(0, 300) || undefined : undefined,
     author: personName(node.author),
-    ingredients: list(node.recipeIngredient ?? node.ingredients),
+    ingredients,
+    ...(ingredients.length < listed.length ? { dropped: true } : {}),
     prepTime: text(node.prepTime, 30),
     cookTime: text(node.cookTime, 30),
     totalTime: text(node.totalTime, 30),
     cuisine: list(node.recipeCuisine, 60),
     category: list(node.recipeCategory, 60),
-    keywords: list(node.keywords, 200),
+    keywords: list(node.keywords, 200).filter((line) => !isStepLike(line)),
     yield: list(node.recipeYield, 40)[0],
   };
 }

@@ -17,6 +17,7 @@ import { SEARCH_OPTIONS } from "../src/lib/nutrition/engine";
 import { estimateIngredients } from "../src/lib/nutrition/estimate";
 import { per100gOf } from "../src/lib/nutrition/macros";
 import { parsePantry } from "../src/lib/pantry/parse";
+import { extractRecipes } from "../src/lib/library/extract";
 import { readEnv } from "../src/lib/env";
 
 nextEnv.loadEnvConfig(process.cwd(), true, { info: () => {}, error: console.error });
@@ -69,10 +70,14 @@ const checks: Check[] = [
         instructions: "Reply with ok set to true.",
         input: "Connection check.",
       });
-      // Also checks that OpenAI accepts the pantry and ingredient schemas.
+      // Also checks that OpenAI accepts the pantry, ingredient and library schemas.
       const pantry = await parsePantry({ text: "2 carrots, cumin" }, localToday(), ai);
       const [estimate] = await estimateIngredients([{ name: "carrots", qty: 2, unit: "item" }], ai);
-      return `model ${ai.model} answered, read ${pantry.items.length} pantry items and suggested "${estimate.query}"`;
+      const [card] = await extractRecipes(
+        [{ kind: "page-text", title: "Tomato soup", text: "Ingredients\n4 tomatoes\n1 onion" }],
+        ai,
+      );
+      return `model ${ai.model} answered, read ${pantry.items.length} pantry items, suggested "${estimate.query}" and listed ${card.ingredients.length} recipe ingredients`;
     },
   },
   {

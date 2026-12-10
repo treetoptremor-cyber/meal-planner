@@ -39,5 +39,26 @@ export const PAGE_FIXTURES: Record<string, () => string> = {
     <h2>Notes</h2><p>Keeps for three days.</p>
     </article></body></html>`,
 
+  "https://recipes.example.com/lentil-apple-salad": () => `<!doctype html><html><head><title>Lentil Apple Salad</title>
+    <script type="application/ld+json">${JSON.stringify({
+      "@context": "https://schema.org",
+      "@type": "Recipe",
+      name: "Lentil Apple Salad",
+      author: "Test Kitchen",
+      recipeIngredient: ["200 g lentils", "2 apples", "1 lemon"],
+      totalTime: "PT25M",
+      recipeCuisine: "French",
+      recipeCategory: "Lunch",
+      recipeYield: "2 servings",
+      recipeInstructions: "FIXTURE-STEP: Simmer the lentils until tender.",
+    })}</script>
+    </head><body><h1>Lentil Apple Salad</h1></body></html>`,
+
+  "https://blog.example.com/banana-oat-bowl": () => `<!doctype html><html><head><title>Banana Oat Bowl</title></head>
+    <body><article><h1>Banana Oat Bowl</h1>
+    <h2>Ingredients</h2><ul><li>2 bananas</li><li>1 cup rolled oats</li><li>1 cup greek yogurt</li></ul>
+    <h2>Method</h2><p>FIXTURE-STEP: Soak the oats overnight.</p>
+    </article></body></html>`,
+
   "https://big.example.com/huge": () => `<!doctype html><html><body>${"x".repeat(10 * 1024 * 1024)}</body></html>`,
 };

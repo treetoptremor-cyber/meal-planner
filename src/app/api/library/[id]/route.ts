@@ -1,0 +1,16 @@
+import { apiRoute, readBody } from "@/lib/api";
+import { deleteCard, getLibraryState, updateCard } from "@/lib/library/store";
+import { cardBody, cardId } from "@/lib/library/validation";
+
+type Context = { params: Promise<{ id: string }> };
+
+export const PUT = apiRoute<Context>(async (request, { params }) => {
+  const id = cardId.parse((await params).id);
+  await updateCard(id, await readBody(request, cardBody));
+  return getLibraryState();
+});
+
+export const DELETE = apiRoute<Context>(async (_request, { params }) => {
+  await deleteCard(cardId.parse((await params).id));
+  return getLibraryState();
+});

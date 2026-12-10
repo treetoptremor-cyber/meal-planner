@@ -1,0 +1,20 @@
+CREATE TABLE "library_cards" (
+	"id" serial PRIMARY KEY NOT NULL,
+	"title" text NOT NULL,
+	"summary" text DEFAULT '' NOT NULL,
+	"source_url" text,
+	"source_type" text NOT NULL,
+	"creator" text,
+	"ingredients" jsonb NOT NULL,
+	"tags" jsonb NOT NULL,
+	"cuisine" text,
+	"cook_minutes" integer,
+	"meal_types" jsonb NOT NULL,
+	"note" text DEFAULT '' NOT NULL,
+	"macros_per_serving" jsonb,
+	"source_lines" jsonb NOT NULL,
+	"partial" boolean DEFAULT false NOT NULL,
+	"read_problem" text,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "library_cards_source_url_unique" UNIQUE("source_url")
+);

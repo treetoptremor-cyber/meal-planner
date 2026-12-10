@@ -1,7 +1,8 @@
 import { sql } from "drizzle-orm";
 import { boolean, date, doublePrecision, index, integer, jsonb, pgTable, serial, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 import type { HardRule, MacroTargets, Preferences, Units, WeekStart } from "@/lib/household/types";
-import type { Per100g } from "@/lib/nutrition/types";
+import type { MealType, SourceType, StoredIngredient } from "@/lib/library/types";
+import type { MacroResult, Per100g } from "@/lib/nutrition/types";
 import type { Category, ItemKind, ItemSource, StockLevel, Unit } from "@/lib/pantry/types";
 
 // Later phases add their tables here, then run `npm run db:generate`.
@@ -96,4 +97,31 @@ export const ingredientFoods = pgTable("ingredient_foods", {
   /** Example (mock) matches are never used once a real FDC key is set. */
   source: text("source").$type<"live" | "mock">().notNull(),
   matchedAt: timestamp("matched_at", { withTimezone: true }).notNull(),
+});
+
+/** Recipe ideas saved from links. Cooking instructions are never stored. */
+export const libraryCards = pgTable("library_cards", {
+  id: serial("id").primaryKey(),
+  title: text("title").notNull(),
+  summary: text("summary").notNull().default(""),
+  // One card per link. Cards without a link (manual or seed) may repeat null.
+  sourceUrl: text("source_url").unique(),
+  sourceType: text("source_type").$type<SourceType>().notNull(),
+  creator: text("creator"),
+  /** Amounts are for one serving. */
+  ingredients: jsonb("ingredients").$type<StoredIngredient[]>().notNull(),
+  tags: jsonb("tags").$type<string[]>().notNull(),
+  cuisine: text("cuisine"),
+  /** Total time, including preparation. */
+  cookMinutes: integer("cook_minutes"),
+  mealTypes: jsonb("meal_types").$type<MealType[]>().notNull(),
+  note: text("note").notNull().default(""),
+  macrosPerServing: jsonb("macros_per_serving").$type<MacroResult>(),
+  /** The page's own ingredient lines, so hard rules can also be checked against the original wording. */
+  sourceLines: jsonb("source_lines").$type<string[]>().notNull(),
+  /** True when the ingredient list may be missing things, e.g. read from a video title only. */
+  partial: boolean("partial").notNull().default(false),
+  /** Why the link couldn't be read, until the user fills the card in. */
+  readProblem: text("read_problem"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });

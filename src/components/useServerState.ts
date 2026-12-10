@@ -64,12 +64,12 @@ export function useServerState<T>(initial: T, url: string) {
   }
 
   /** A request whose answer is the new saved value. `then` also runs if a retry succeeds. */
-  const send = (method: string, target: string, body?: unknown, working = "Saving…", then?: () => void) =>
+  const send = (method: string, target: string, body?: unknown, working = "Saving…", then?: (next: T) => void) =>
     run(working, async () => {
       const next = await request<T>(method, target, body);
       latest.current = next;
       setValue(next);
-      then?.();
+      then?.(next);
       return next;
     });
 
