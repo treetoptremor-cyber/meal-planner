@@ -18,6 +18,7 @@ import { estimateIngredients } from "../src/lib/nutrition/estimate";
 import { per100gOf } from "../src/lib/nutrition/macros";
 import { parsePantry } from "../src/lib/pantry/parse";
 import { extractRecipes } from "../src/lib/library/extract";
+import { askForIdeas } from "../src/lib/plan/ideas";
 import { readEnv } from "../src/lib/env";
 
 nextEnv.loadEnvConfig(process.cwd(), true, { info: () => {}, error: console.error });
@@ -70,14 +71,29 @@ const checks: Check[] = [
         instructions: "Reply with ok set to true.",
         input: "Connection check.",
       });
-      // Also checks that OpenAI accepts the pantry, ingredient and library schemas.
+      // Also checks that OpenAI accepts the pantry, ingredient, library and planner schemas.
       const pantry = await parsePantry({ text: "2 carrots, cumin" }, localToday(), ai);
       const [estimate] = await estimateIngredients([{ name: "carrots", qty: 2, unit: "item" }], ai);
       const [card] = await extractRecipes(
         [{ kind: "page-text", title: "Tomato soup", text: "Ingredients\n4 tomatoes\n1 onion" }],
         ai,
       );
-      return `model ${ai.model} answered, read ${pantry.items.length} pantry items, suggested "${estimate.query}" and listed ${card.ingredients.length} recipe ingredients`;
+      const slot = { day: "Monday", meal: "dinner" as const, servings: 2, max_minutes: 30 };
+      const [ideas] = await askForIdeas(
+        {
+          week_start: "2026-01-05",
+          pantry: [{ name: "rice", amount: null, use_by: null, staple: false }],
+          use_first: [],
+          planned: [],
+          avoid: [],
+          slots: [{ ...slot, rules: [], likes: [], dislikes: [], eating_style: [], rejected: [] }],
+          round: 1,
+        },
+        [],
+        [[]],
+        ai,
+      );
+      return `model ${ai.model} answered, read ${pantry.items.length} pantry items, suggested "${estimate.query}", listed ${card.ingredients.length} recipe ingredients and offered ${ideas.safe.length} meal ideas`;
     },
   },
   {

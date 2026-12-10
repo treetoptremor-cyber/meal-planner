@@ -1,0 +1,124 @@
+// Who eats what in a week, how many servings that makes, and what may be shown. These are
+// the rules of plan §4 phase 5, over rows held in memory.
+import type { libraryCards, planMeals } from "@/lib/db/schema";
+import { hardRulesForEaters } from "@/lib/household/rules";
+import type { HardRule, Person, Settings } from "@/lib/household/types";
+import { addDays } from "@/lib/pantry/amounts";
+import type { PantryItem } from "@/lib/pantry/types";
+import { dishFromCard, isSafe } from "./dish";
+import type { Dish, MealSource } from "./types";
+import { dayName } from "./week";
+
+export type MealRow = typeof planMeals.$inferSelect;
+export type CardRow = typeof libraryCards.$inferSelect;
+
+export interface Context {
+  people: Person[];
+  settings: Settings;
+  cards: Map<number, CardRow>;
+  /** Sorted by use-by date. */
+  pantry: PantryItem[];
+}
+
+export interface Board {
+  /** The Monday. */
+  week: string;
+  /** This week's 14 meals, in day order, lunch before dinner. */
+  rows: MealRow[];
+  /** Last week's Sunday dinner, if that week is planned. */
+  previousSunday: MealRow | null;
+  /** Next week's Monday lunch, if that week is planned. */
+  nextMonday: MealRow | null;
+}
+
+const everyRow = (board: Board) =>
+  [board.previousSunday, ...board.rows, board.nextMonday].filter((row): row is MealRow => row !== null);
+
+export const findRow = (board: Board, id: number | null) => everyRow(board).find((row) => row.id === id) ?? null;
+
+/** The people eating, from the current household. Someone removed is no longer counted. */
+export function eatersOf(row: MealRow, people: readonly Person[]): number[] {
+  const everyone = people.map((person) => person.id);
+  if (!row.attendees) return everyone;
+  const still = everyone.filter((id) => row.attendees!.includes(id));
+  // A meal can't be left with nobody because the people chosen for it were removed.
+  return still.length || row.guests ? still : everyone;
+}
+
+const portions = (row: MealRow, ctx: Context) => eatersOf(row, ctx.people).length + row.guests;
+
+/** The lunches made from this dinner's leftovers. */
+const lunchesFrom = (dinner: MealRow, board: Board) =>
+  everyRow(board).filter((row) => row.kind === "leftover" && row.leftoverOf === dinner.id);
+
+/** True for a Sunday dinner whose next Monday isn't planned yet but is expected to use it. */
+const awaitsNextWeek = (row: MealRow, board: Board, ctx: Context) =>
+  row.slot === "dinner" && row.date === addDays(board.week, 6) && !board.nextMonday && ctx.settings.leftoversDefault;
+
+/**
+ * Everyone a meal must be safe for: its eaters, plus, for a dinner not yet cooked, whoever
+ * eats its leftovers. Until next week is planned, Sunday's leftovers are for everyone.
+ */
+export function requiredEaters(row: MealRow, board: Board, ctx: Context): number[] {
+  const ids = new Set(eatersOf(row, ctx.people));
+  if (row.slot === "dinner" && row.status === "planned") {
+    for (const lunch of lunchesFrom(row, board)) for (const id of eatersOf(lunch, ctx.people)) ids.add(id);
+    if (awaitsNextWeek(row, board, ctx)) for (const person of ctx.people) ids.add(person.id);
+  }
+  return ctx.people.map((person) => person.id).filter((id) => ids.has(id));
+}
+
+export const rulesFor = (row: MealRow, board: Board, ctx: Context): HardRule[] =>
+  hardRulesForEaters(ctx.people, requiredEaters(row, board, ctx));
+
+/** Servings to cook. A dinner that has been cooked keeps what it was cooked with. */
+export function servingsOf(row: MealRow, board: Board, ctx: Context): number {
+  if (row.status !== "planned") return row.servings;
+  if (row.slot !== "dinner") return portions(row, ctx);
+  const leftovers = lunchesFrom(row, board).reduce((sum, lunch) => sum + portions(lunch, ctx), 0);
+  return portions(row, ctx) + leftovers + (awaitsNextWeek(row, board, ctx) ? ctx.people.length : 0);
+}
+
+/** The meal's own dish: the library card as it is now, else the copy kept with the plan. */
+export function dishOf(row: MealRow, ctx: Context): Dish | null {
+  const card = row.cardId === null ? undefined : ctx.cards.get(row.cardId);
+  return card ? dishFromCard(card) : row.idea;
+}
+
+export type Outlook =
+  | { dish: Dish; source: MealSource; problem: null }
+  | { dish: null; source: null; problem: string };
+
+const hidden = (problem: string): Outlook => ({ dish: null, source: null, problem });
+
+/** "Ana and Bo": those among `ids` whose own rules the dish breaks. */
+function unsafeFor(dish: Dish, ids: readonly number[], ctx: Context): string | null {
+  if (isSafe(dish, hardRulesForEaters(ctx.people, ids))) return null;
+  const names = ctx.people
+    .filter((person) => ids.includes(person.id) && !isSafe(dish, person.hardRules))
+    .map((person) => person.name);
+  return names.join(" and ") || "everyone eating it";
+}
+
+/**
+ * What may be shown for a meal. This is the gate every meal passes on its way to the screen:
+ * a dish that breaks a rule of someone it is for never leaves the server (plan §3.2), even
+ * if it was fine when it was planned.
+ */
+export function outlookFor(row: MealRow, board: Board, ctx: Context): Outlook {
+  if (row.kind === "leftover") {
+    const dinner = findRow(board, row.leftoverOf);
+    if (!dinner) return hidden("There's no dinner to take leftovers from. Switch this lunch to its own idea.");
+    if (dinner.status === "skipped") return hidden("That dinner was skipped. Switch this lunch to its own idea.");
+    const from = outlookFor(dinner, board, ctx);
+    if (!from.dish) return hidden(`Waiting for a pick for ${dayName(dinner.date)} dinner.`);
+    const who = unsafeFor(from.dish, eatersOf(row, ctx.people), ctx);
+    if (who) return hidden(`${dayName(dinner.date)}'s dinner isn't safe for ${who}. Switch this lunch to its own idea.`);
+    return from;
+  }
+  const dish = dishOf(row, ctx);
+  if (!dish) return hidden("Needs a pick.");
+  const who = unsafeFor(dish, requiredEaters(row, board, ctx), ctx);
+  if (who) return hidden(`Needs a pick. The planned meal isn't safe for ${who}.`);
+  return { dish, source: row.source ?? "ai", problem: null };
+}

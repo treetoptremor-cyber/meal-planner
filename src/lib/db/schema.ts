@@ -4,6 +4,7 @@ import type { HardRule, MacroTargets, Preferences, Units, WeekStart } from "@/li
 import type { MealType, SourceType, StoredIngredient } from "@/lib/library/types";
 import type { MacroResult, Per100g } from "@/lib/nutrition/types";
 import type { Category, ItemKind, ItemSource, StockLevel, Unit } from "@/lib/pantry/types";
+import type { Dish, MealKind, MealSource, MealStatus, Slot } from "@/lib/plan/types";
 
 // Later phases add their tables here, then run `npm run db:generate`.
 
@@ -125,3 +126,65 @@ export const libraryCards = pgTable("library_cards", {
   readProblem: text("read_problem"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/** One planned week. */
+export const plans = pgTable("plans", {
+  id: serial("id").primaryKey(),
+  /** The Monday. */
+  weekStart: date("week_start", { mode: "string" }).notNull().unique(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const planMeals = pgTable(
+  "plan_meals",
+  {
+    id: serial("id").primaryKey(),
+    planId: integer("plan_id")
+      .notNull()
+      .references(() => plans.id, { onDelete: "cascade" }),
+    date: date("date", { mode: "string" }).notNull(),
+    slot: text("slot").$type<Slot>().notNull(),
+    kind: text("kind").$type<MealKind>().notNull(),
+    /** The dinner a leftover lunch comes from. For Monday it is in the week before. */
+    leftoverOf: integer("leftover_of"),
+    /** A Monday lunch with its own idea only because the week before had no plan. */
+    fallback: boolean("fallback").notNull().default(false),
+    /** The library card, if the meal is one. Not a foreign key: `idea` outlives the card. */
+    cardId: integer("card_id"),
+    /** The meal as planned: the AI's idea, or a copy of the card in case it is deleted. */
+    idea: jsonb("idea").$type<Dish>(),
+    source: text("source").$type<MealSource>(),
+    /** Person ids; null means everyone in the household. */
+    attendees: jsonb("attendees").$type<number[]>(),
+    guests: integer("guests").notNull().default(0),
+    servings: integer("servings").notNull().default(0),
+    locked: boolean("locked").notNull().default(false),
+    status: text("status").$type<MealStatus>().notNull().default("planned"),
+    macrosPerServing: jsonb("macros_per_serving").$type<MacroResult>(),
+    /** Spare ideas for swaps. Never sent to the browser. */
+    alternates: jsonb("alternates").$type<Dish[]>().notNull(),
+    /** What this slot has already shown, so a swap moves on. */
+    seen: jsonb("seen").$type<string[]>().notNull(),
+    /** How many times the AI has been asked about this slot after planning. */
+    asks: integer("asks").notNull().default(0),
+  },
+  (table) => [uniqueIndex("plan_meals_slot_idx").on(table.planId, table.date, table.slot)],
+);
+
+export const shoppingItems = pgTable(
+  "shopping_items",
+  {
+    id: serial("id").primaryKey(),
+    planId: integer("plan_id")
+      .notNull()
+      .references(() => plans.id, { onDelete: "cascade" }),
+    /** The food, so a line keeps its identity when the list is worked out again. */
+    key: text("key").notNull(),
+    name: text("name").notNull(),
+    qty: doublePrecision("qty"),
+    unit: text("unit").$type<Unit>(),
+    section: text("section").$type<Category>().notNull(),
+    checked: boolean("checked").notNull().default(false),
+  },
+  (table) => [uniqueIndex("shopping_items_food_idx").on(table.planId, table.key)],
+);

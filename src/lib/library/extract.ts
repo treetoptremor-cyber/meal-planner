@@ -140,7 +140,8 @@ export function cleanSummary(summary: string, source: string): string {
     : `${clean.slice(0, LIBRARY_LIMITS.summary - 1).replace(/\s+\S*$/, "")}…`;
 }
 
-const isSearch = (query: string, name: string) =>
+/** A food search may only add food words to the name. */
+export const isSearch = (query: string, name: string) =>
   !isStepLike(query) &&
   wordsOf(plain(query)).every((word) => wordsOf(plain(name)).includes(word) || isFoodPhrase(word, "free"));
 

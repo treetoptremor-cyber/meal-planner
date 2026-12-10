@@ -1,0 +1,191 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import { Intake } from "@/components/pantry/Intake";
+import { usePantry } from "@/components/pantry/usePantry";
+import { Status } from "@/components/Status";
+import { buttonClass, Toggle } from "@/components/ui";
+import { useServerState } from "@/components/useServerState";
+import { addDays, formatDate, localToday } from "@/lib/pantry/amounts";
+import type { PantryState } from "@/lib/pantry/types";
+import type { PlanState } from "@/lib/plan/types";
+import { dayName, mondayOf } from "@/lib/plan/week";
+import { MealCard } from "./MealCard";
+import { ShoppingList } from "./ShoppingList";
+
+function usePlan(firstWeek: string) {
+  const { value, ...state } = useServerState<PlanState | null>(null, `/api/plan?week=${firstWeek}`);
+  return { ...state, plan: value };
+}
+
+export type PlanStore = ReturnType<typeof usePlan>;
+
+/** "Anything new?": the pantry's own typed, photo and by-hand input, then the plan. */
+function AnythingNew({
+  initial,
+  disabled,
+  onPlan,
+  onCancel,
+}: {
+  initial: PantryState;
+  disabled: boolean;
+  onPlan: () => void;
+  onCancel: () => void;
+}) {
+  const store = usePantry(initial);
+  const [reviewing, setReviewing] = useState(false);
+  return (
+    <section className="flex flex-col gap-4" aria-labelledby="new-heading">
+      <div>
+        <h2 id="new-heading" className="text-xl font-semibold">
+          Anything new?
+        </h2>
+        <p className="text-stone-600">Add food you&apos;ve bought since last time, or go straight to the plan.</p>
+      </div>
+      <Intake store={store} initialMode={null} onReviewing={setReviewing} />
+      {!reviewing && (
+        <div className="flex flex-col gap-2 border-t border-stone-200 pt-4">
+          <button type="button" className={buttonClass.primary} disabled={disabled || store.disabled} onClick={onPlan}>
+            Make the plan
+          </button>
+          <button type="button" className={buttonClass.secondary} onClick={onCancel}>
+            Cancel
+          </button>
+        </div>
+      )}
+      <Status store={store} />
+    </section>
+  );
+}
+
+/** The week of the phone's own date, with the weeks either side a tap away. */
+export function Week({ pantry }: { pantry: PantryState }) {
+  const [firstWeek] = useState(() => mondayOf(localToday()));
+  const store = usePlan(firstWeek);
+  const [asking, setAsking] = useState(false);
+  const [view, setView] = useState<"meals" | "shopping">("meals");
+  const { plan } = store;
+
+  function go(week: string) {
+    setAsking(false);
+    void store.send("GET", `/api/plan?week=${week}`, undefined, "Loading…");
+  }
+
+  const generate = (week: string) =>
+    void store.send("POST", "/api/plan", { week }, "Planning your meals…", () => {
+      setAsking(false);
+      setView("meals");
+    });
+
+  return (
+    <div className="flex flex-col gap-4 pb-32">
+      {!plan ? (
+        <p className="text-stone-600">{store.ready ? "The plan didn't load." : "Loading the plan…"}</p>
+      ) : (
+        <>
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              aria-label="Previous week"
+              className={buttonClass.secondary}
+              disabled={store.disabled}
+              onClick={() => go(addDays(plan.week, -7))}
+            >
+              ‹
+            </button>
+            <h2 className="text-center text-lg font-semibold">Week of {formatDate(plan.week)}</h2>
+            <button
+              type="button"
+              aria-label="Next week"
+              className={buttonClass.secondary}
+              disabled={store.disabled}
+              onClick={() => go(addDays(plan.week, 7))}
+            >
+              ›
+            </button>
+          </div>
+
+          {plan.warnings.map((warning) => (
+            <p key={warning} className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-900">
+              {warning}
+            </p>
+          ))}
+
+          {!plan.planned && !asking && (
+            <>
+              <p className="text-stone-600">Nothing planned for this week yet.</p>
+              <button type="button" className={buttonClass.primary} disabled={store.disabled} onClick={() => setAsking(true)}>
+                Plan my week
+              </button>
+              {pantry.items.length === 0 && (
+                <Link
+                  href="/pantry"
+                  className="flex min-h-12 items-center justify-center rounded-lg border border-stone-300 bg-white px-4 font-medium"
+                >
+                  Fill your pantry
+                </Link>
+              )}
+            </>
+          )}
+          {!plan.planned && asking && (
+            <AnythingNew
+              initial={pantry}
+              disabled={store.disabled}
+              onPlan={() => generate(plan.week)}
+              onCancel={() => setAsking(false)}
+            />
+          )}
+
+          {plan.planned && (
+            <>
+              <div className="grid grid-cols-2 gap-2">
+                <Toggle pressed={view === "meals"} onClick={() => setView("meals")}>
+                  Meals
+                </Toggle>
+                <Toggle pressed={view === "shopping"} onClick={() => setView("shopping")}>
+                  Shopping list ({plan.shopping.length})
+                </Toggle>
+              </div>
+              {view === "shopping" ? (
+                <ShoppingList plan={plan} />
+              ) : (
+                <>
+                  <div className="flex flex-col gap-1">
+                    <button
+                      type="button"
+                      className={buttonClass.secondary}
+                      disabled={store.disabled}
+                      onClick={() => void store.send("POST", "/api/plan/replan", { week: plan.week }, "Planning again…")}
+                    >
+                      Re-plan unlocked
+                    </button>
+                    <p className="text-sm text-stone-600">Locked meals stay as they are.</p>
+                  </div>
+                  {plan.aiMock && plan.days.some((day) => day.meals.some((meal) => meal.source === "ai")) && (
+                    <p className="text-sm text-amber-800">
+                      No OpenAI key is set, so meals marked AI are made-up examples.
+                    </p>
+                  )}
+                  {plan.days.map((day) => (
+                    <section key={day.date} className="flex flex-col gap-2">
+                      <h3 className="text-lg font-semibold">
+                        {dayName(day.date)}, {formatDate(day.date).replace(/, \d{4}$/, "")}
+                      </h3>
+                      <ul className="flex flex-col gap-2">
+                        {day.meals.map((meal) => (
+                          <MealCard key={meal.id} store={store} plan={plan} meal={meal} />
+                        ))}
+                      </ul>
+                    </section>
+                  ))}
+                </>
+              )}
+            </>
+          )}
+        </>
+      )}
+      <Status store={store} />
+    </div>
+  );
+}

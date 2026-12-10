@@ -12,6 +12,8 @@ export interface AiPrompt {
   /** The content that changes per request. Sent last. */
   input: string;
   images?: AiImage[];
+  /** How long to wait for an answer, when it is longer than usual. Not part of the cache key. */
+  timeoutMs?: number;
 }
 
 export interface AiTransportResult {
