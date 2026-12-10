@@ -25,7 +25,9 @@ function segmentsOf(text: string): string[][] {
       // Letters that don't come apart into a letter and an accent: "œuf", "kiełbasa".
       .replace(/[œæłø]/g, (letter) => PLAIN_LETTERS[letter])
       .replace(/['’‘`ʼ]/g, "")
-      .split(/[,;()[\]{}|/\\:.!?•\n\r\t]+| [-–—] /)
+      // "chicken & meatballs" is two foods, not "chicken meatballs".
+      .replace(/[&+]/g, " and ")
+      .split(/[,;()[\]{}|/\\:.!?•—\n\r\t]+| [-–] /)
       .map(tokensOf)
       .filter((tokens) => tokens.length)
   );
@@ -99,7 +101,10 @@ function cleared(tokens: string[], [start, end]: Span, rule: string, term: strin
       entry.clears.some((word) => squash(word) === wanted) &&
       entry.phrases.some((phrase) => {
         const parts = words(phrase);
-        return tokens.some((_, at) => at <= start && at + parts.length >= end && startsAt(tokens, parts, at));
+        return tokens.some(
+          (_, at) =>
+            at <= start && at + parts.length >= end && startsAt(tokens, parts, at) && !entry.notAfter?.includes(tokens[at - 1]),
+        );
       }),
   );
   if (safe) return true;

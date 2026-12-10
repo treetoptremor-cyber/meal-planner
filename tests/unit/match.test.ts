@@ -167,3 +167,58 @@ describe("plain foods and other spellings on every built-in list", () => {
     expect(blocked(rule, food)).toBe(false);
   });
 });
+
+// A look-alike clears only the exact safe wording: both directions for each.
+describe("a dish named with a meat the rule allows", () => {
+  it.each(
+    cases({
+      "pork-free":
+        "beef meatballs, all-beef frankfurters, chicken frankfurters, turkey deli meat, turkey cold cuts, turkey lunch meat, " +
+        "fish meatballs, chicken al pastor, turkey rashers, spaghetti and beef meatballs",
+      "beef-free": "pork bulgogi, chicken bulgogi, chicken birria, pork barbacoa, pork frankfurters, pork meatballs, lamb rump, pork tongue",
+      "red-meat-free": "chicken merguez, chicken frankfurters, turkey meatballs, chicken mince, turkey deli meat",
+      wheat: "vermicelli rice noodles",
+      "gluten-free": "vermicelli rice noodles, corn tortilla wrap, cornmeal porridge",
+      vegetarian: "cauliflower wings, vegetable mince, moringa drumsticks",
+      milk: "crema de coco",
+    }),
+  )("%s allows %s", (rule, food) => {
+    expect(blocked(rule, food)).toBe(false);
+  });
+
+  it.each(
+    cases({
+      "pork-free":
+        "meatballs, frankfurters, deli meat, cold cuts, pork meatballs, pork frankfurters, beef and pork meatballs, " +
+        "pork and beef meatballs, beef & pork meatballs, beef/pork meatballs, ham and turkey cold cuts, " +
+        "salami & turkey deli meat, chicken & meatballs, chicken + meatballs, chicken and meatballs, " +
+        "turkey—cold cuts, non-beef meatballs, beef-free meatballs, meatballs and beef meatballs, " +
+        "wild boar and beef meatballs, boar meat and beef meatballs, chicken frankfurters in hog casings",
+      "beef-free":
+        "meatballs, frankfurters, bulgogi, birria, barbacoa, beef bulgogi, beef meatballs, beef and pork meatballs, " +
+        "pork and beef bulgogi, veal and pork meatballs, chicken & bulgogi, non-pork frankfurters, rump, pork and rump",
+      "red-meat-free":
+        "merguez, frankfurters, pork meatballs, beef frankfurters, lamb merguez, chicken and merguez, " +
+        "lamb and chicken meatballs, turkey and bacon meatballs",
+      wheat: "vermicelli, vermicelli & rice noodles, wheat vermicelli rice noodles, flour and corn tortilla wraps",
+      "gluten-free": "tortilla wrap, porridge, cornmeal & porridge",
+      vegetarian:
+        "chicken wings, cauliflower & wings, cauliflower and chicken wings, beef and vegetable mince, " +
+        "vegetable & mince, chicken drumsticks, moringa and chicken drumsticks, beef meatballs, turkey deli meat",
+      vegan: "crema, crema de coco and leche",
+      milk: "crema, crema & coco",
+    }),
+  )("%s blocks %s", (rule, food) => {
+    expect(blocked(rule, food)).toBe(true);
+  });
+
+  it("still blocks when a person who can't have the named meat eats too", () => {
+    expect(findViolations(["beef meatballs"], rules("pork-free, beef-free")).map((found) => found.rule.key)).toEqual(["beef-free"]);
+  });
+
+  it("reads '&' as 'and' inside a food's own name", () => {
+    expect(blocked("milk", "half & half")).toBe(true);
+    expect(blocked("wheat", "mac & cheese")).toBe(true);
+    expect(blocked("wheat", "bread & butter pickles")).toBe(false);
+  });
+});

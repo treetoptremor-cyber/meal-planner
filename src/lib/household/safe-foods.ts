@@ -20,7 +20,25 @@ export interface SafePhrase {
   /** The blocked words these phrases don't contain after all. */
   clears: readonly string[];
   phrases: readonly string[];
+  /** Words that, just before a phrase, mean it no longer says what the food is. */
+  notAfter?: readonly string[];
 }
+
+// A dish usually made with a forbidden meat, named with one the rule allows: "beef meatballs".
+// Only the allowed meat directly before the dish clears it. Plain "meatballs", "beef and pork
+// meatballs" and "non-beef meatballs" stay blocked.
+const namedMeat = (rule: string, meats: string, dishes: string): SafePhrase[] =>
+  list(dishes).map((dish) => ({
+    rules: [rule],
+    clears: [dish],
+    phrases: list(meats).map((meat) => `${meat} ${dish}`),
+    notAfter: ["no", "non", "not"],
+  }));
+
+// Dishes and cuts on both the pork and beef lists, or on one of them. "No red meat" has all.
+const EITHER_DISHES = "meatball, frankfurter, wiener";
+const PORK_DISHES = "chipolata, deli meat, lunch meat, cold cut, rasher, lardon, al pastor";
+const BEEF_DISHES = "mince, bulgogi, galbi, birria, barbacoa, pot roast, tongue, flank, rump";
 
 export const SAFE_PHRASES: readonly SafePhrase[] = [
   {
@@ -51,7 +69,7 @@ export const SAFE_PHRASES: readonly SafePhrase[] = [
   },
   { rules: DAIRY_RULES, clears: ["kefir"], phrases: list("water kefir, coconut kefir") },
   { rules: DAIRY_RULES, clears: ["creme"], phrases: list("coconut creme, creme of coconut, creme of tartar, creme de cassis, creme de menthe, creme de cacao") },
-  { rules: DAIRY_RULES, clears: ["crema"], phrases: list("cashew crema") },
+  { rules: DAIRY_RULES, clears: ["crema"], phrases: list("cashew crema, crema de coco") },
   { rules: DAIRY_RULES, clears: ["leche"], phrases: list("leche de coco") },
   { rules: DAIRY_RULES, clears: ["milk"], phrases: list("milk cap") },
   { rules: DAIRY_RULES, clears: ["caramel"], phrases: list("caramel color, caramel colour") },
@@ -89,7 +107,7 @@ export const SAFE_PHRASES: readonly SafePhrase[] = [
   {
     rules: WHEAT_RULES,
     clears: ["vermicelli"],
-    phrases: list("rice vermicelli, bean vermicelli, mung bean vermicelli, glass vermicelli, sweet potato vermicelli, bean thread vermicelli"),
+    phrases: list("rice vermicelli, bean vermicelli, mung bean vermicelli, glass vermicelli, sweet potato vermicelli, bean thread vermicelli, vermicelli rice noodle"),
   },
   { rules: WHEAT_RULES, clears: ["sevai"], phrases: list("rice sevai") },
   { rules: WHEAT_RULES, clears: ["rava"], phrases: list("rice rava, idli rava") },
@@ -98,9 +116,9 @@ export const SAFE_PHRASES: readonly SafePhrase[] = [
   { rules: WHEAT_RULES, clears: ["nugget"], phrases: list("nugget potato") },
   { rules: WHEAT_RULES, clears: ["galette"], phrases: list("potato galette, rice galette, corn galette") },
   { rules: WHEAT_RULES, clears: ["empanada"], phrases: list("corn empanada") },
-  { rules: WHEAT_RULES, clears: ["porridge"], phrases: list("rice porridge, millet porridge, corn porridge, quinoa porridge, chia porridge") },
+  { rules: WHEAT_RULES, clears: ["porridge"], phrases: list("rice porridge, millet porridge, corn porridge, quinoa porridge, chia porridge, cornmeal porridge") },
   { rules: WHEAT_RULES, clears: ["bread"], phrases: list("bread and butter pickle") },
-  { rules: WHEAT_RULES, clears: ["wrap"], phrases: list("lettuce wrap, rice paper wrap, collard wrap, nori wrap, corn wrap") },
+  { rules: WHEAT_RULES, clears: ["wrap"], phrases: list("lettuce wrap, rice paper wrap, collard wrap, nori wrap, corn wrap, corn tortilla wrap") },
   // Vietnamese "bún" is rice noodles.
   { rules: WHEAT_RULES, clears: ["bun"], phrases: list("bun cha, bun bo, bun rieu") },
   { rules: [...WHEAT_RULES, ...ALCOHOL_RULES], clears: ["ale"], phrases: list("ginger ale") },
@@ -161,8 +179,8 @@ export const SAFE_PHRASES: readonly SafePhrase[] = [
     clears: ["turkey", "goose", "partridge", "kangaroo", "alligator", "hog", "ostrich"],
     phrases: list("turkey tail, turkey berry, goose berry, partridge berry, kangaroo apple, alligator pear, hog plum, ostrich fern"),
   },
-  { rules: MEAT_RULES, clears: ["wing"], phrases: list("wing bean, skate wing") },
-  { rules: MEAT_RULES, clears: ["drumstick"], phrases: list("drumstick leaf, drumstick pod") },
+  { rules: MEAT_RULES, clears: ["wing"], phrases: list("wing bean, skate wing, cauliflower wing") },
+  { rules: MEAT_RULES, clears: ["drumstick"], phrases: list("drumstick leaf, drumstick pod, moringa drumstick") },
   { rules: MEAT_RULES, clears: ["loin"], phrases: list("tuna loin, cod loin, salmon loin, swordfish loin, fish loin") },
   {
     rules: MEAT_RULES,
@@ -178,11 +196,13 @@ export const SAFE_PHRASES: readonly SafePhrase[] = [
       pate brisee, pate sucree, pate sablee, pate a choux`),
   },
   { rules: MEAT_RULES, clears: ["jerky"], phrases: list("mushroom jerky, coconut jerky, salmon jerky, tuna jerky") },
-  { rules: MEAT_RULES, clears: ["mince"], phrases: list("soy mince, soya mince, quorn mince, mushroom mince, lentil mince, plant mince, fish mince") },
+  { rules: MEAT_RULES, clears: ["mince"], phrases: list("soy mince, soya mince, quorn mince, mushroom mince, lentil mince, plant mince, fish mince, vegetable mince") },
   // The verb, in an ingredient line. A named meat beside it is still blocked on its own.
   { rules: MEAT_RULES, clears: ["mince"], phrases: list("finely mince, mince finely, mince the, mince garlic, mince ginger") },
-  { rules: ["beef-free"], clears: ["mince"], phrases: list("turkey mince, chicken mince, pork mince, lamb mince") },
-  { rules: ["pork-free"], clears: ["meatball"], phrases: list("turkey meatball, chicken meatball, lamb meatball, fish meatball") },
+  ...namedMeat("pork-free", "beef, chicken, turkey, lamb", `${EITHER_DISHES}, ${PORK_DISHES}`),
+  ...namedMeat("beef-free", "pork, chicken, turkey, lamb", `${EITHER_DISHES}, ${BEEF_DISHES}`),
+  ...namedMeat("red-meat-free", "chicken, turkey", `${EITHER_DISHES}, ${PORK_DISHES}, ${BEEF_DISHES}, merguez`),
+  { rules: ["pork-free", "beef-free", "red-meat-free"], clears: ["meatball"], phrases: list("fish meatball") },
   { rules: ["pork-free"], clears: ["wiener"], phrases: list("wiener schnitzel") },
   { rules: MEAT_RULES, clears: ["suet"], phrases: list("vegetable suet") },
   { rules: MEAT_RULES, clears: ["tonkatsu"], phrases: list("tonkatsu sauce") },
@@ -379,7 +399,8 @@ export const ALSO_KNOWN: Record<string, readonly string[]> = {
   // Meat.
   gelatin: list("aspic, isinglass, gummy, collagen, jell o"),
   meat: list("haggis, black pudding, bone marrow, gravy, bolognese sauce, carbonara sauce, goat curry"),
-  pork: list("tonkotsu"),
+  // A pig too, and not on the pork list by name. Not "boar" alone: "Boar's Head" is a deli brand.
+  pork: list("tonkotsu, wild boar, boar meat"),
   chicken: list("buffalo wing, hot wing"),
   prosciutto: list("proscuitto"),
   salami: list("salame"),

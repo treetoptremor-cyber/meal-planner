@@ -84,3 +84,23 @@ Re-plan after adding the OpenAI key; run `db:migrate` and `smoke:live` and time 
 - Some safe foods are still blocked, on purpose or as the price of a short word: "ladies finger" for okra (egg, wheat, gluten, vegan), jackfruit "carnitas" or "barbacoa" unless marked vegan.
 - The vegan review list is now a long scroll on a phone, and live planning sends the longer lists to the AI (more tokens).
 - A food the user once typed in and removed, now built in, comes back once.
+
+## Fix round 2: plain foods the longer lists newly blocked
+
+**Fixed (report item 1).** All 20 foods are allowed again, and plain "meatballs", "frankfurters" and "bulgogi", "pork meatballs" (pork-free) and "beef bulgogi" (beef-free) stay blocked. No term was removed from any list.
+
+- `safe-foods.ts`: a dish word is cleared only when a meat the rule allows is directly before it (`namedMeat`), for pork-free, beef-free and "no red meat". "non-", "not" or "no" before the phrase cancels it ("non-beef meatballs"). The plant foods are single exact phrases.
+- Same defect, beyond the report's list: lunch meat, wiener, chipolata, rasher, lardon, al pastor, mince, galbi, pot roast, tongue, flank and rump, named with an allowed meat.
+
+**Tightened, so the new entries open no hole**
+- `match.ts` now reads "&" and "+" as "and", and splits at a long dash. Before, "chicken & meatballs" read as "chicken meatballs".
+- "wild boar" and "boar meat" now count as pork. Otherwise "wild boar and beef meatballs" would have passed pork-free.
+
+**Checks (empty environment, outbound network blocked):** `typecheck`, `lint` pass; `test` 1204 passed (includes the verifier's phase 5 tests); `e2e` 57 passed; `smoke:live` skips all six. Build with canary secrets: no values or key names in `.next/static`. New tests, both directions, at the end of `match.test.ts`. A one-off comparison with the previous commit put every listed food of each rule beside each newly cleared phrase (98,440 wordings): none got through.
+
+**Limits**
+- A pig named only as "boar", or by breed, beside an allowed dish ("boar and beef meatballs") is not caught.
+- "beef meatballs" and the like are trusted by name. Shop-bought ones can mix meats, hence "Always check labels".
+- Other meat-and-dish pairings stay blocked (for example "beef bangers" for pork-free).
+
+**Mocked:** unchanged. Nothing added to `USER_TODO.md`.
