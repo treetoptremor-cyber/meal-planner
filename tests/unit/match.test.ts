@@ -174,7 +174,7 @@ describe("a dish named with a meat the rule allows", () => {
     cases({
       "pork-free":
         "beef meatballs, all-beef frankfurters, chicken frankfurters, turkey deli meat, turkey cold cuts, turkey lunch meat, " +
-        "fish meatballs, chicken al pastor, turkey rashers, spaghetti and beef meatballs",
+        "fish meatballs, chicken al pastor, turkey rashers, spaghetti with beef meatballs, 2 lb lean swedish beef meatballs",
       "beef-free": "pork bulgogi, chicken bulgogi, chicken birria, pork barbacoa, pork frankfurters, pork meatballs, lamb rump, pork tongue",
       "red-meat-free": "chicken merguez, chicken frankfurters, turkey meatballs, chicken mince, turkey deli meat",
       wheat: "vermicelli rice noodles",
@@ -193,7 +193,8 @@ describe("a dish named with a meat the rule allows", () => {
         "pork and beef meatballs, beef & pork meatballs, beef/pork meatballs, ham and turkey cold cuts, " +
         "salami & turkey deli meat, chicken & meatballs, chicken + meatballs, chicken and meatballs, " +
         "turkey—cold cuts, non-beef meatballs, beef-free meatballs, meatballs and beef meatballs, " +
-        "wild boar and beef meatballs, boar meat and beef meatballs, chicken frankfurters in hog casings",
+        "wild boar and beef meatballs, boar meat and beef meatballs, chicken frankfurters in hog casings, " +
+        "spaghetti and beef meatballs",
       "beef-free":
         "meatballs, frankfurters, bulgogi, birria, barbacoa, beef bulgogi, beef meatballs, beef and pork meatballs, " +
         "pork and beef bulgogi, veal and pork meatballs, chicken & bulgogi, non-pork frankfurters, rump, pork and rump",
@@ -220,5 +221,114 @@ describe("a dish named with a meat the rule allows", () => {
     expect(blocked("milk", "half & half")).toBe(true);
     expect(blocked("wheat", "mac & cheese")).toBe(true);
     expect(blocked("wheat", "bread & butter pickles")).toBe(false);
+  });
+});
+
+// Every exception fails closed. "zorb" stands for any meat, grain or milk the lists lack.
+describe("an exception applies only beside words known not to change the food", () => {
+  const joined = (food: string) =>
+    ["zorb and ", "zorb & ", "zorb + ", "zorb or ", "zorb n ", "zorb-", "zorb ", "zorb—", "zorb/", "zorb and 500g lean "].map(
+      (before) => before + food,
+    );
+
+  it.each(
+    [
+      ["pork-free", "beef meatballs"],
+      ["beef-free", "pork bulgogi"],
+      ["red-meat-free", "chicken merguez"],
+      ["vegetarian", "cauliflower wings"],
+      ["vegetarian", "vegetable mince"],
+      ["vegetarian", "moringa drumsticks"],
+      ["vegetarian", "tofu steaks"],
+      ["milk", "coconut milk"],
+      ["milk", "peanut butter"],
+      ["wheat", "rice noodles"],
+      ["wheat", "corn tortillas"],
+      ["wheat", "rice cakes"],
+      ["tree nut", "water chestnuts"],
+    ].flatMap(([rule, food]) => joined(food).map((wording) => [rule, wording])),
+  )("%s blocks %s", (rule, food) => {
+    expect(blocked(rule, food)).toBe(true);
+  });
+
+  it.each(
+    cases({
+      milk:
+        "whole and coconut milk, goat and oat milk, salted and peanut butter, double and soy cream, greek or coconut yogurt, " +
+        "semi-skimmed/oat milk, garlic butter beans, garlic butter lettuce wraps, dairy and non-dairy milk, " +
+        "regular or vegan butter, not dairy-free ice cream, goat—coconut milk, cow's milk, green tea with milk cap",
+      wheat:
+        "plain and rice flour, 00 and rice flour, egg and rice noodles, white and corn tortillas, " +
+        "hokkien and rice noodles, regular or gluten-free pasta, chicken nugget potato bake",
+      "tree nut": "pine and tiger nuts, sweet and water chestnuts",
+      vegetarian:
+        "chicken egg fried rice, chicken egg noodle soup, turkey egg salad, beef tomato stew, ground beef tomato sauce, " +
+        "lamb lettuce wraps, turkey berry sauce, goose berry glaze, hog plum glaze, goat butter masala, goat yogurt curry, " +
+        "cow butter curry, smoked turkey tails, wood pigeon pea puree, roast duck sauce, mushroom steak pie, " +
+        "mushroom schnitzel, non-vegetarian chicken curry, not vegan sausages, vegan mayo chicken sandwich, " +
+        "vegan sour cream chicken enchiladas, vegan bacon chicken wrap, vegan cheese chicken quesadilla, " +
+        "chicken free from antibiotics, vegetarian or chicken sausages, mince garlic bread, vegetarian multi grain chicken wrap",
+      vegan: "vegan cheese omelette, vegan sour cream omelette, vegan butter eggs, vegan chicken omelette",
+      egg: "lady finger banana pudding, egg plant-based sausage muffin, vegan cheese quiche",
+      shellfish: "crab apple salad, seared scallop squash purée",
+      "beef-free": "beef tomato soup",
+      "pork-free": "beef—meatballs, boar's head turkey deli meat",
+    }),
+  )("%s blocks %s", (rule, food) => {
+    expect(blocked(rule, food)).toBe(true);
+  });
+
+  it.each(
+    cases({
+      milk:
+        "1 (14 oz) can coconut milk, 400ml tin of coconut milk, 1/2 cup unsweetened almond milk, ½ cup oat milk, " +
+        "Chickpea and coconut milk curry, tomatoes and coconut milk, Thai coconut milk broth, oat milk or almond milk, " +
+        "coconut milk and coconut cream, pasta and vegan cheese, egg and dairy free brownies, tomato and butter bean stew",
+      wheat:
+        "250g flat rice noodles, 4 6-inch corn tortillas, brown rice flour, chicken rice noodle soup, " +
+        "beef and rice noodle stir-fry, stir-fried rice noodles, rice noodles/glass noodles",
+      "tree nut": "bamboo shoots and water chestnuts",
+      vegetarian:
+        "rich red onion gravy, crispy buffalo cauliflower wings, 2 duck eggs, salted duck egg yolks, rice and pigeon peas, " +
+        "2 large beef tomatoes, pancakes with duck sauce, 4 brioche hot dog buns, vegan chicken nuggets",
+      "pork-free": "500g lean ground beef meatballs, Swedish-style beef meatballs, turkey meatballs in tomato sauce",
+    }),
+  )("%s allows %s", (rule, food) => {
+    expect(blocked(rule, food)).toBe(false);
+  });
+});
+
+describe("a long dash", () => {
+  it.each(
+    cases({ "pork-free": "hot—dog, head—cheese, baby—back rib", "beef-free": "bone—broth, demi—glace", sesame: "everything—bagel" }),
+  )("%s blocks %s", (rule, food) => {
+    expect(blocked(rule, food)).toBe(true);
+  });
+});
+
+describe("the animal's own names", () => {
+  it.each(
+    cases({
+      "pork-free": "boar ragu, piglet, kurobuta, mangalitsa, siu yuk, schweinefleisch, javelina, peccary",
+      "beef-free": "ox stew, oxen, cow heel, cattle, steer, heifer, kobe, picanha, bavette, ossobuco, osso buco, rindfleisch, carne de res",
+      "red-meat-free": "deer stew, yak, camel",
+      vegetarian: "boar ragu, cow heel soup, deer stew",
+    }),
+  )("%s blocks %s", (rule, food) => {
+    expect(blocked(rule, food)).toBe(true);
+  });
+
+  it.each(
+    cases({
+      "beef-free": "cow's milk, cow milk, cows' milk, cowpeas, cow peas, ox heart tomatoes",
+      vegetarian: "cow's milk, camel milk, yak butter",
+    }),
+  )("%s allows %s", (rule, food) => {
+    expect(blocked(rule, food)).toBe(false);
+  });
+
+  it("reaches a rule saved before the names were added", () => {
+    const [saved] = rules("pork-free");
+    expect(findViolations(["piglet"], [{ ...saved, terms: ["pork"] }])).toHaveLength(1);
   });
 });

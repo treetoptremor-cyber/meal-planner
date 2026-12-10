@@ -104,3 +104,36 @@ Re-plan after adding the OpenAI key; run `db:migrate` and `smoke:live` and time 
 - Other meat-and-dish pairings stay blocked (for example "beef bangers" for pork-free).
 
 **Mocked:** unchanged. Nothing added to `USER_TODO.md`.
+
+## Fix round 3: exceptions now fail closed
+
+**Fixed (all 3 report items).**
+
+1. **Clearing.** Every safe-food entry (`safe-foods.ts`) now says what may stand around it. By default only amounts and listed descriptions may come before it, back to the start or to "with", "in", "on", "over" or "of". Anything else keeps the word blocked: "and", "or", "n", "&", "+", "/", a hyphen or an unknown word. Dishes named with a meat have the shortest description list. Plant look-alikes of meat words ("cauliflower wings", "vegetable mince", "moringa drumsticks") follow the same full rule, not only the joining words the report named.
+2. **Long dash.** Without spaces it joins words ("hot—dog" is blocked), and no safe phrase or free-from label reaches across it.
+3. **Animal names.** All the report's pork, beef and red-meat names are blocked, plus mangalica, duroc, iberico, razorback, siew yuk, bullock, hereford and charolais. "Cow's milk", "cow peas", "camel milk" and "yak butter" stay allowed.
+
+**The same hole elsewhere, found by going through every entry and closed**
+- Animal eggs: "chicken egg fried rice", "chicken egg noodle soup".
+- Words that only look like a plant: "beef tomato stew", "lamb lettuce wraps", "turkey berry sauce", "hog plum glaze", "goat butter masala", "turkey tails", "wood pigeon pea purée", "crab apple salad", "milk cap" on a drink, "lady finger banana pudding".
+- Free-from labels: "non-vegetarian chicken", "vegan mayo chicken", "vegan sour cream omelette", "vegan cheese quiche", "regular or vegan butter", "chicken free from antibiotics".
+- Removed as unsure: "mushroom steak" ("portobello mushroom steak" stays), "mushroom schnitzel", "mince garlic", "mince ginger", "mince the".
+
+**Judgement call.** For milk, noodle, flour, nut and butter-bean exceptions only, a listed plant or common protein may come before, also with "and" ("tomatoes and coconut milk", "beef and rice noodles"). An adjective or unknown word may not ("whole and coconut milk", "egg and rice noodles"). Blocking every "and" would have rejected much ordinary recipe wording. Meat exceptions have no such allowance.
+
+**Deviation.** The new animal names are in `ALSO_KNOWN` (other wording for "pork", "beef", "venison"), not a new list layer. So saved rules get them at once, and the verifier's test that expects list version 2 still holds. They don't show in the review list, and removing "pork", "beef" or "venison" removes them too.
+
+**Now blocked that could be allowed** (so a few more meals may show "Needs a pick")
+- "spaghetti and beef meatballs" (accepted in the report), "turkey and beef meatballs".
+- A description that isn't listed: "honey garlic chicken meatballs", "buffalo chicken meatballs".
+- "mash and onion gravy", "pork bun cha", "roasted pigeon peas", "pear and lamb's lettuce salad".
+
+**Limits**
+- A meat the lists don't name still passes when no listed word is near it.
+- A comma, a spaced dash or "with" is read as starting another food.
+- Where the blocked word only describes the next one ("kidney beans", "goat cheese", "oyster mushrooms", "wine vinegar"), the words before are not checked.
+- "mushroom gravy", "mushroom bulgogi" and "vegan chicken" are trusted by name, hence "Always check labels".
+
+**Checks (copy of the working tree with the existing `node_modules`, empty environment, outbound network blocked):** `typecheck`, `lint` pass; `test` 1595 passed (includes all the verifier's tests); `e2e` 57 passed; `smoke:live` skips all six. Build with canary secrets: no values or key names in `.next/static`. A one-off comparison with `656283f` over 859,520 rule and wording pairs found none blocked before and allowed now. One builder expectation changed ("spaghetti and beef meatballs" is now blocked).
+
+**Mocked:** unchanged. Nothing added to `USER_TODO.md`.
