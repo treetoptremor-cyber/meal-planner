@@ -1,6 +1,6 @@
 // The shopping list: what the week's meals need, less what is in the pantry, plus staples
 // that are low or out. Pure arithmetic.
-import { isWeightUnit } from "@/lib/pantry/amounts";
+import { gramsFor, gramsPerUnit, isWeightUnit } from "@/lib/pantry/amounts";
 import type { Category, ItemKind, StockLevel, Unit } from "@/lib/pantry/types";
 import { foodKey, isWater, sectionOf } from "./foods";
 
@@ -28,7 +28,16 @@ export interface ShoppingEntry {
   name: string;
   qty: number | null;
   unit: Unit | null;
+  /** What that amount weighs, if known. */
+  grams: number | null;
   section: Category;
+}
+
+/** An amount to buy; `each` is what one of the unit weighs, if known. */
+interface Amount {
+  qty: number;
+  unit: Unit;
+  each: number | null;
 }
 
 const COUNTED = new Set<Unit>(["item", "bunch", "head", "clove", "slice", "can", "jar", "bottle", "bag", "box", "package"]);
@@ -51,28 +60,36 @@ function sharedUnit(parts: { qty: number | null; unit: Unit | null }[]): Unit | 
   return first && parts.every((part) => part.qty !== null && part.unit === first.unit) ? first.unit : null;
 }
 
+/** What one of the parts' shared unit weighs, going by all of them together. */
+function weightEach(unit: Unit, parts: { qty: number | null; grams: number | null }[]): number | null {
+  return gramsPerUnit({ unit, qty: total(parts.map((part) => part.qty)), grams: total(parts.map((part) => part.grams)) });
+}
+
 /** How much more is needed; `null` when there is enough, or no way to tell. */
-function shortfall(needs: Need[], stock: Stocked[]): { qty: number; unit: Unit } | null {
+function shortfall(needs: Need[], stock: Stocked[]): Amount | null {
   const unit = sharedUnit(needs);
   // The same unit compares directly: 4 carrots against 3 carrots.
   if (unit && sharedUnit(stock) === unit && !isWeightUnit(unit)) {
     const short = total(needs.map((need) => need.qty))! - total(stock.map((item) => item.qty))!;
-    return short > 0.01 ? { qty: short, unit } : null;
+    return short > 0.01 ? { qty: short, unit, each: weightEach(unit, needs) ?? weightEach(unit, stock) } : null;
   }
   const wanted = total(needs.map((need) => need.grams));
   const have = total(stock.map((item) => item.grams));
   if (wanted === null || have === null) return null;
   const short = wanted - have;
   if (short <= 0.5) return null;
-  if (unit) return { qty: (total(needs.map((need) => need.qty))! * short) / wanted, unit };
-  return { qty: short, unit: "g" };
+  if (unit) {
+    const qty = total(needs.map((need) => need.qty))!;
+    return { qty: (qty * short) / wanted, unit, each: wanted / qty };
+  }
+  return { qty: short, unit: "g", each: 1 };
 }
 
-function amountFor(needs: Need[]): { qty: number; unit: Unit } | null {
+function amountFor(needs: Need[]): Amount | null {
   const unit = sharedUnit(needs);
-  if (unit) return { qty: total(needs.map((need) => need.qty))!, unit };
+  if (unit) return { qty: total(needs.map((need) => need.qty))!, unit, each: weightEach(unit, needs) };
   const grams = total(needs.map((need) => need.grams));
-  return grams ? { qty: grams, unit: "g" } : null;
+  return grams ? { qty: grams, unit: "g", each: 1 } : null;
 }
 
 export function shoppingList(needs: readonly Need[], pantry: readonly Stocked[]): ShoppingEntry[] {
@@ -89,14 +106,12 @@ export function shoppingList(needs: readonly Need[], pantry: readonly Stocked[])
   }
 
   const entries = new Map<string, ShoppingEntry>();
-  const add = (key: string, name: string, amount: { qty: number; unit: Unit } | null, section: Category) =>
-    entries.set(key, {
-      key,
-      name: name.toLowerCase(),
-      qty: amount ? roundUp(amount.qty, amount.unit) : null,
-      unit: amount?.unit ?? null,
-      section,
-    });
+  const add = (key: string, name: string, amount: Amount | null, section: Category) => {
+    const qty = amount ? roundUp(amount.qty, amount.unit) : null;
+    const unit = amount?.unit ?? null;
+    const estimate = amount?.each ? Math.round(qty! * amount.each * 10) / 10 : null;
+    entries.set(key, { key, name: name.toLowerCase(), qty, unit, grams: gramsFor({ qty, unit }, undefined, estimate), section });
+  };
 
   for (const [key, list] of wanted) {
     const here = stocked.get(key) ?? [];

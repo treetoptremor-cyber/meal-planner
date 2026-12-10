@@ -24,6 +24,42 @@ export function gramsFor(next: Pick<Amount, "qty" | "unit">, previous?: Amount, 
   return next.qty && previous.qty ? round((previous.grams * next.qty) / previous.qty) : null;
 }
 
+const ML_PER_VOLUME_UNIT: Partial<Record<Unit, number>> = {
+  ml: 1,
+  l: 1000,
+  tsp: 4.92892,
+  tbsp: 14.7868,
+  "fl oz": 29.5735,
+  cup: 236.588,
+  quart: 946.353,
+  gallon: 3785.41,
+};
+
+/**
+ * `amount` counted in the unit of `item`: 2 cups out of a bag weighed in grams, say. The
+ * same unit, two weights or two volumes convert directly; anything else goes through the
+ * weight in grams. `null` when there is no way to tell.
+ */
+export function amountIn(amount: Amount, item: Amount): number | null {
+  if (!item.unit) return null;
+  const weight = amount.unit ? GRAMS_PER_WEIGHT_UNIT[amount.unit] : undefined;
+  if (amount.qty !== null && amount.unit !== null) {
+    if (amount.unit === item.unit) return amount.qty;
+    if (weight && isWeightUnit(item.unit)) return (amount.qty * weight) / GRAMS_PER_WEIGHT_UNIT[item.unit]!;
+    const volume = ML_PER_VOLUME_UNIT[amount.unit];
+    if (volume && ML_PER_VOLUME_UNIT[item.unit]) return (amount.qty * volume) / ML_PER_VOLUME_UNIT[item.unit]!;
+  }
+  const grams = weight && amount.qty !== null ? amount.qty * weight : amount.grams;
+  const each = gramsPerUnit(item);
+  return grams !== null && each !== null ? grams / each : null;
+}
+
+/** What one of the item's unit weighs, or null if unknown. */
+export function gramsPerUnit({ qty, unit, grams }: Amount): number | null {
+  if (isWeightUnit(unit)) return GRAMS_PER_WEIGHT_UNIT[unit!]!;
+  return qty && grams ? grams / qty : null;
+}
+
 /** Makes an item consistent: staples have no amount, tracked items always do. */
 export function normalizeDraft(draft: ItemDraft): ItemDraft {
   const name = draft.name.trim();

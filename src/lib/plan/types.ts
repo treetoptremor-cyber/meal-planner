@@ -1,7 +1,7 @@
 // Shared by server and browser code, so this file must not import anything server-only.
 import type { SourceType, StoredIngredient } from "@/lib/library/types";
 import type { MacroResult } from "@/lib/nutrition/types";
-import type { Category, Unit } from "@/lib/pantry/types";
+import type { Category, ItemKind, ItemSource, StockLevel, Unit } from "@/lib/pantry/types";
 
 export type Slot = "lunch" | "dinner";
 export type MealKind = "idea" | "leftover";
@@ -79,6 +79,65 @@ export interface PlanState {
   warnings: string[];
   /** True while no OpenAI key is set, so AI meals are placeholder examples. */
   aiMock: boolean;
+}
+
+/** A tracked pantry entry as the cooking screen lists it, in the entry's own unit. */
+export interface CookItem {
+  itemId: number;
+  name: string;
+  unit: Unit;
+  have: number;
+  useBy: string | null;
+}
+
+/** What marking a meal cooked would take from the pantry, before the user confirms. */
+export interface CookPreview {
+  title: string;
+  servings: number;
+  /** `take` is 0 when the amount couldn't be worked out: the user sets it. */
+  lines: (CookItem & { take: number })[];
+  /** Never deducted. The user says whether they're running low. */
+  staples: { itemId: number; name: string; status: StockLevel }[];
+  /** Ingredients the pantry doesn't have, or not enough of. */
+  missing: string[];
+  short: string[];
+  /** The rest of the tracked pantry, in case something else was used. */
+  others: CookItem[];
+}
+
+export interface CookEdits {
+  /** What to take, in each entry's unit. Left out: take what the preview suggests. */
+  takes?: { itemId: number; qty: number }[];
+  staples?: { itemId: number; status: StockLevel }[];
+}
+
+/** A pantry row as it was, with its date as text so it can be kept as JSON. */
+export interface PantrySnapshot {
+  id: number;
+  name: string;
+  normalizedName: string;
+  category: Category;
+  kind: ItemKind;
+  qty: number | null;
+  unit: Unit | null;
+  grams: number | null;
+  status: StockLevel;
+  addedAt: string;
+  useBy: string | null;
+  source: ItemSource;
+}
+
+/** What one cooking changed. */
+export interface Deductions {
+  /** `after` is null when the entry was used up and removed. */
+  items: { before: PantrySnapshot; after: { qty: number; grams: number | null } | null }[];
+  staples: { itemId: number; from: StockLevel; to: StockLevel }[];
+}
+
+/** What ticking off a shopping line did: added an entry, or restocked staples. */
+export interface PantryChange {
+  added: PantrySnapshot | null;
+  restocked: PantrySnapshot[];
 }
 
 export const PLAN_LIMITS = { guests: 20 } as const;

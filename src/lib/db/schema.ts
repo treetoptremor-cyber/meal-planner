@@ -4,7 +4,7 @@ import type { HardRule, MacroTargets, Preferences, Units, WeekStart } from "@/li
 import type { MealType, SourceType, StoredIngredient } from "@/lib/library/types";
 import type { MacroResult, Per100g } from "@/lib/nutrition/types";
 import type { Category, ItemKind, ItemSource, StockLevel, Unit } from "@/lib/pantry/types";
-import type { Dish, MealKind, MealSource, MealStatus, Slot } from "@/lib/plan/types";
+import type { Deductions, Dish, MealKind, MealSource, MealStatus, PantryChange, Slot } from "@/lib/plan/types";
 
 // Later phases add their tables here, then run `npm run db:generate`.
 
@@ -184,7 +184,28 @@ export const shoppingItems = pgTable(
     qty: doublePrecision("qty"),
     unit: text("unit").$type<Unit>(),
     section: text("section").$type<Category>().notNull(),
+    /** What the amount weighs, if known. */
+    grams: doublePrecision("grams"),
     checked: boolean("checked").notNull().default(false),
+    /** What ticking it off did to the pantry, so that unticking can take it back. */
+    pantryChange: jsonb("pantry_change").$type<PantryChange>(),
   },
-  (table) => [uniqueIndex("shopping_items_food_idx").on(table.planId, table.key)],
+  // One line still to buy per food. Ticked lines stay beside it.
+  (table) => [uniqueIndex("shopping_items_food_idx").on(table.planId, table.key).where(sql`not ${table.checked}`)],
+);
+
+/** One time a meal was marked cooked, and what that took from the pantry. */
+export const cookEvents = pgTable(
+  "cook_events",
+  {
+    id: serial("id").primaryKey(),
+    planMealId: integer("plan_meal_id")
+      .notNull()
+      .references(() => planMeals.id, { onDelete: "cascade" }),
+    deductions: jsonb("deductions").$type<Deductions>().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    undoneAt: timestamp("undone_at", { withTimezone: true }),
+  },
+  // A meal can't be cooked twice over, even by two requests at once.
+  (table) => [uniqueIndex("cook_events_active_idx").on(table.planMealId).where(sql`${table.undoneAt} is null`)],
 );

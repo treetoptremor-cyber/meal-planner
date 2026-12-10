@@ -1,13 +1,15 @@
 import { and, asc, eq, sql } from "drizzle-orm";
 import { normalizeIngredientName } from "@/lib/cache/normalize";
-import { getDb } from "@/lib/db";
+import { getDb, type Db } from "@/lib/db";
 import { pantryItems } from "@/lib/db/schema";
 import { UserError } from "@/lib/errors";
 import { getHousehold } from "@/lib/household/store";
 import { gramsFor, normalizeDraft } from "./amounts";
 import type { ItemDraft, ItemSource, PantryItem, PantryState } from "./types";
 
-const toItem = (row: typeof pantryItems.$inferSelect): PantryItem => ({
+export type PantryRow = typeof pantryItems.$inferSelect;
+
+export const toItem = (row: PantryRow): PantryItem => ({
   id: row.id,
   name: row.name,
   category: row.category,
@@ -41,9 +43,10 @@ const columns = (draft: ItemDraft) => ({ ...draft, normalizedName: normalizeIngr
  * Saves confirmed items. Tracked items are added as separate entries, so each keeps its
  * own use-by date. A staple already in the pantry is updated instead of listed twice.
  */
-export async function addItems(drafts: ItemDraft[], source: ItemSource): Promise<void> {
-  const db = await getDb();
-  await db.transaction(async (tx) => {
+export async function addItems(drafts: ItemDraft[], source: ItemSource, within?: Db): Promise<PantryRow[]> {
+  const db = within ?? (await getDb());
+  return db.transaction(async (tx) => {
+    const saved: PantryRow[] = [];
     for (const draft of drafts) {
       const values = columns(normalizeDraft(draft));
       if (values.kind === "staple") {
@@ -52,15 +55,19 @@ export async function addItems(drafts: ItemDraft[], source: ItemSource): Promise
           .from(pantryItems)
           .where(and(eq(pantryItems.kind, "staple"), eq(pantryItems.normalizedName, values.normalizedName)));
         if (existing) {
-          await tx
-            .update(pantryItems)
-            .set({ ...values, source, addedAt: new Date() })
-            .where(eq(pantryItems.id, existing.id));
+          saved.push(
+            ...(await tx
+              .update(pantryItems)
+              .set({ ...values, source, addedAt: new Date() })
+              .where(eq(pantryItems.id, existing.id))
+              .returning()),
+          );
           continue;
         }
       }
-      await tx.insert(pantryItems).values({ ...values, source });
+      saved.push(...(await tx.insert(pantryItems).values({ ...values, source }).returning()));
     }
+    return saved;
   });
 }
 

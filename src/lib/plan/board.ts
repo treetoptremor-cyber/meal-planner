@@ -45,7 +45,8 @@ export function eatersOf(row: MealRow, people: readonly Person[]): number[] {
   return still.length || row.guests ? still : everyone;
 }
 
-const portions = (row: MealRow, ctx: Context) => eatersOf(row, ctx.people).length + row.guests;
+/** How many servings this meal's own eaters and guests need. */
+export const portions = (row: MealRow, ctx: Context) => eatersOf(row, ctx.people).length + row.guests;
 
 /** The lunches made from this dinner's leftovers. */
 const lunchesFrom = (dinner: MealRow, board: Board) =>
@@ -75,7 +76,10 @@ export const rulesFor = (row: MealRow, board: Board, ctx: Context): HardRule[] =
 export function servingsOf(row: MealRow, board: Board, ctx: Context): number {
   if (row.status !== "planned") return row.servings;
   if (row.slot !== "dinner") return portions(row, ctx);
-  const leftovers = lunchesFrom(row, board).reduce((sum, lunch) => sum + portions(lunch, ctx), 0);
+  // A skipped lunch is not cooked for.
+  const leftovers = lunchesFrom(row, board)
+    .filter((lunch) => lunch.status !== "skipped")
+    .reduce((sum, lunch) => sum + portions(lunch, ctx), 0);
   return portions(row, ctx) + leftovers + (awaitsNextWeek(row, board, ctx) ? ctx.people.length : 0);
 }
 

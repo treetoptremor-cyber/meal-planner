@@ -63,12 +63,17 @@ export function useServerState<T>(initial: T, url: string) {
     return result;
   }
 
+  /** Shows a value the server has just returned, for tasks that call `request` themselves. */
+  function accept(next: T) {
+    latest.current = next;
+    setValue(next);
+  }
+
   /** A request whose answer is the new saved value. `then` also runs if a retry succeeds. */
   const send = (method: string, target: string, body?: unknown, working = "Saving…", then?: (next: T) => void) =>
     run(working, async () => {
       const next = await request<T>(method, target, body);
-      latest.current = next;
-      setValue(next);
+      accept(next);
       then?.(next);
       return next;
     });
@@ -86,6 +91,7 @@ export function useServerState<T>(initial: T, url: string) {
     /** The newest value, for use after an `await`. */
     latest,
     request,
+    accept,
     run,
     send,
     ready,

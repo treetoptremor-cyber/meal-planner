@@ -2,7 +2,7 @@
 // and working out what the screen shows. Every change refreshes servings and shopping.
 import { and, eq } from "drizzle-orm";
 import { isDeepStrictEqual } from "node:util";
-import { getAi } from "@/lib/adapters/ai";
+import { AiError, getAi } from "@/lib/adapters/ai";
 import { getNutrition } from "@/lib/adapters/nutrition";
 import { normalizeIngredientName } from "@/lib/cache/normalize";
 import { getDb } from "@/lib/db";
@@ -20,6 +20,7 @@ import {
   eatersOf,
   findRow,
   outlookFor,
+  portions,
   rulesFor,
   servingsOf,
   type Board,
@@ -38,13 +39,13 @@ import { dayName, weekDates, weekday } from "./week";
 // Changes read the week, decide, then write, so they take turns.
 const globalQueue = globalThis as typeof globalThis & { __mealPlannerPlanQueue?: Promise<unknown> };
 
-function inTurn<T>(task: () => Promise<T>): Promise<T> {
+export function inTurn<T>(task: () => Promise<T>): Promise<T> {
   const result = (globalQueue.__mealPlannerPlanQueue ?? Promise.resolve()).then(task);
   globalQueue.__mealPlannerPlanQueue = result.catch(() => {});
   return result;
 }
 
-async function loadContext(): Promise<Context> {
+export async function loadContext(): Promise<Context> {
   const [{ people, settings }, cards, pantry] = await Promise.all([getHousehold(), listCards(), listPantry()]);
   return { people, settings, cards: new Map(cards.map(({ row }) => [row.id, row])), pantry };
 }
@@ -162,8 +163,9 @@ async function syncShopping(planId: number, needs: Need[], ctx: Context): Promis
   const db = await getDb();
   const entries = shoppingList(needs, ctx.pantry);
   const existing = await db.select().from(shoppingItems).where(eq(shoppingItems.planId, planId));
-  const byKey = new Map(existing.map((row) => [row.key, row]));
-  const rows: (typeof shoppingItems.$inferSelect)[] = [];
+  // Ticked lines are history: they stay as they were, and more of that food is a new line.
+  const byKey = new Map(existing.filter((row) => !row.checked).map((row) => [row.key, row]));
+  const rows = existing.filter((row) => row.checked);
   for (const entry of entries) {
     const old = byKey.get(entry.key);
     byKey.delete(entry.key);
@@ -175,21 +177,16 @@ async function syncShopping(planId: number, needs: Need[], ctx: Context): Promis
       rows.push(saved);
     } else {
       const next = { ...old, ...entry };
-      if (!old.checked && !isDeepStrictEqual(old, next)) {
-        await db.update(shoppingItems).set(entry).where(eq(shoppingItems.id, old.id));
-        rows.push(next);
-      } else {
-        rows.push(old);
-      }
+      if (!isDeepStrictEqual(old, next)) await db.update(shoppingItems).set(entry).where(eq(shoppingItems.id, old.id));
+      rows.push(next);
     }
   }
-  for (const old of byKey.values()) {
-    // Something ticked off stays on the list.
-    if (old.checked) rows.push(old);
-    else await db.delete(shoppingItems).where(eq(shoppingItems.id, old.id));
-  }
+  for (const old of byKey.values()) await db.delete(shoppingItems).where(eq(shoppingItems.id, old.id));
   return rows
-    .sort((a, b) => CATEGORIES.indexOf(a.section) - CATEGORIES.indexOf(b.section) || a.name.localeCompare(b.name))
+    .sort(
+      (a, b) =>
+        CATEGORIES.indexOf(a.section) - CATEGORIES.indexOf(b.section) || a.name.localeCompare(b.name) || a.id - b.id,
+    )
     .map(({ id, name, qty, unit, section, checked }) => ({ id, name, qty, unit, section, checked }));
 }
 
@@ -238,7 +235,7 @@ async function stateOf(week: string): Promise<PlanState> {
 }
 
 /** A change can reach into the weeks either side: Sunday's dinner feeds Monday's lunch. */
-async function refreshAround(week: string): Promise<PlanState> {
+export async function refreshAround(week: string): Promise<PlanState> {
   for (const other of [addDays(week, -7), addDays(week, 7)]) if (await planFor(other)) await stateOf(other);
   return stateOf(week);
 }
@@ -298,7 +295,7 @@ export const generatePlan = (week: string) =>
       const lunch =
         leftovers && from !== null
           ? draft(lunchId, date, "lunch", "leftover", from)
-          : { ...draft(lunchId, date, "lunch", "idea"), fallback: leftovers && day === 0 && !previousSunday };
+          : { ...draft(lunchId, date, "lunch", "idea"), fallback: leftovers && day === 0 };
       return [lunch, dinner];
     });
     // If next week was planned first, its Monday lunch can now be this Sunday's leftovers.
@@ -361,7 +358,7 @@ export const replanWeek = (week: string) =>
     return refreshAround(week);
   });
 
-async function findMeal(id: number): Promise<{ week: string; board: Board; row: MealRow }> {
+export async function findMeal(id: number): Promise<{ week: string; board: Board; row: MealRow }> {
   const db = await getDb();
   const [found] = await db
     .select({ week: plans.weekStart })
@@ -373,7 +370,7 @@ async function findMeal(id: number): Promise<{ week: string; board: Board; row: 
   return { week: found.week, board, row: findRow(board, id)! };
 }
 
-const requirePlanned = (row: MealRow) => {
+export const requirePlanned = (row: MealRow) => {
   if (row.status !== "planned") throw new UserError("That meal is already done, so it can't be changed.");
 };
 
@@ -415,7 +412,40 @@ export const swapMeal = (id: number) =>
     return refreshAround(week);
   });
 
+/**
+ * Sunday's dinner feeds next week's Monday lunch. Skipped, that lunch gets an idea of its
+ * own; not skipped after all, it goes back to leftovers.
+ */
+async function followSunday(week: string, sunday: MealRow, board: Board, ctx: Context): Promise<void> {
+  const monday = board.nextMonday;
+  if (!monday || monday.status !== "planned") return;
+
+  if (sunday.status !== "skipped") {
+    if (!monday.fallback || monday.kind !== "idea" || monday.locked || !ctx.settings.leftoversDefault) return;
+    const dish = dishOf(sunday, ctx);
+    const linked: MealRow = { ...monday, kind: "leftover", leftoverOf: sunday.id, fallback: false };
+    if (dish && isSafe(dish, rulesFor(linked, board, ctx))) await save([linked]);
+    return;
+  }
+
+  if (monday.kind !== "leftover" || monday.leftoverOf !== sunday.id) return;
+  await save([{ ...monday, kind: "idea", leftoverOf: null, fallback: true }]);
+  const next = await requireBoard(addDays(week, 7));
+  const lunch = findRow(next, monday.id)!;
+  const own = dishOf(lunch, ctx);
+  if (own && isSafe(own, rulesFor(lunch, next, ctx))) return;
+  try {
+    await fillSlots([lunch], next, ctx);
+    await save([lunch]);
+  } catch (error) {
+    // The skip stands; the lunch shows "Needs a pick" until one is found.
+    if (!(error instanceof AiError)) throw error;
+  }
+}
+
 export interface MealPatch {
+  /** Skip a meal, or take that back. Cooking has its own request. */
+  status?: "planned" | "skipped";
   locked?: boolean;
   kind?: MealKind;
   /** Null for everyone. */
@@ -428,6 +458,15 @@ export const updateMeal = (id: number, patch: MealPatch) =>
     const { week, board, row } = await findMeal(id);
     const ctx = await loadContext();
     const changed = new Set<MealRow>();
+
+    const skipping = patch.status !== undefined && patch.status !== row.status;
+    if (skipping) {
+      if (row.status !== "planned" && row.status !== "skipped") {
+        throw new UserError("That meal is already done. Undo it first.");
+      }
+      row.status = patch.status!;
+      changed.add(row);
+    }
 
     if (patch.attendees !== undefined || patch.guests !== undefined) {
       requirePlanned(row);
@@ -461,6 +500,10 @@ export const updateMeal = (id: number, patch: MealPatch) =>
         if (!dinner || dinner.status === "skipped") {
           throw new UserError("There's no dinner the night before to take leftovers from.");
         }
+        // A dinner already cooked can't make any more.
+        if (dinner.status !== "planned" && dinner.servings - portions(dinner, ctx) < portions(row, ctx)) {
+          throw new UserError(`${dayName(date)}'s dinner didn't make enough for this lunch.`);
+        }
         const dish = dishOf(dinner, ctx);
         const lunchRules = rulesFor({ ...row, kind: "leftover" }, board, ctx);
         if (dish && !isSafe(dish, lunchRules)) {
@@ -479,6 +522,7 @@ export const updateMeal = (id: number, patch: MealPatch) =>
     }
 
     await save([...changed]);
+    if (skipping && row.slot === "dinner" && weekday(row.date) === 6) await followSunday(week, row, board, ctx);
     return refreshAround(week);
   });
 

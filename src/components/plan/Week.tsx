@@ -144,11 +144,11 @@ export function Week({ pantry }: { pantry: PantryState }) {
                   Meals
                 </Toggle>
                 <Toggle pressed={view === "shopping"} onClick={() => setView("shopping")}>
-                  Shopping list ({plan.shopping.length})
+                  Shopping list ({plan.shopping.filter((item) => !item.checked).length})
                 </Toggle>
               </div>
               {view === "shopping" ? (
-                <ShoppingList plan={plan} />
+                <ShoppingList store={store} plan={plan} />
               ) : (
                 <>
                   <div className="flex flex-col gap-1">
