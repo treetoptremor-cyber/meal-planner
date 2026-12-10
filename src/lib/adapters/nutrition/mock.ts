@@ -16,7 +16,7 @@ export const mockNutritionTransport: NutritionTransport = {
       .filter(({ food }) => wanted.includes(words(food.description)[0]))
       .sort((a, b) => b.score - a.score)
       .slice(0, pageSize)
-      .map(({ food: { fdcId, description, dataType } }) => ({ fdcId, description, dataType }));
+      .map(({ food }) => structuredClone(food));
   },
   async foods(ids) {
     return ids.map((id) => structuredClone(FOOD_FIXTURES.find((food) => food.fdcId === id) ?? null));

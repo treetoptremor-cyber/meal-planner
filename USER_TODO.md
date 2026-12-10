@@ -21,3 +21,6 @@ The app builds and tests without any of these. Add values to `.env.local` (see `
 - [ ] (phase 1) Until `OPENAI_API_KEY` is set, "AI" suggestions are placeholder examples. After adding it, open Profile and tap "Get AI suggestions"
 - [ ] (phase 2) Until `OPENAI_API_KEY` is set, the pantry reader is a placeholder: it only knows a few foods in typed lists, and **every photo returns the same four example items**. Don't save those as your real pantry
 - [ ] (phase 2) After adding the key, run `npm run smoke:live` (it now reads a two-item list), then try real photos and check the amounts, weights and use-by dates, which are AI estimates
+- [ ] (phase 3) Until `FDC_API_KEY` is set, nutrition values are examples for about 30 foods. After adding it, open **Foods** and tap "Look up pantry foods" again (example matches are dropped automatically)
+- [ ] (phase 3) With the real key, check the matches on **Foods**: they are picked automatically from the food's name and a few can be wrong or missing. Anything with no match is left out of macros
+- [ ] (phase 3) After adding both keys, run `npm run smoke:live`: the real food-details response has not been checked yet (the public demo key was over its limit)

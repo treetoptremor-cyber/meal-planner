@@ -12,6 +12,10 @@ import { getYouTube } from "../src/lib/adapters/youtube";
 import { Cache } from "../src/lib/cache";
 import { createPgliteDb, type Db } from "../src/lib/db";
 import { localToday } from "../src/lib/pantry/amounts";
+import { chooseFood } from "../src/lib/nutrition/choose";
+import { SEARCH_OPTIONS } from "../src/lib/nutrition/engine";
+import { estimateIngredients } from "../src/lib/nutrition/estimate";
+import { per100gOf } from "../src/lib/nutrition/macros";
 import { parsePantry } from "../src/lib/pantry/parse";
 import { readEnv } from "../src/lib/env";
 
@@ -65,9 +69,10 @@ const checks: Check[] = [
         instructions: "Reply with ok set to true.",
         input: "Connection check.",
       });
-      // Also checks that OpenAI accepts the pantry schema.
+      // Also checks that OpenAI accepts the pantry and ingredient schemas.
       const pantry = await parsePantry({ text: "2 carrots, cumin" }, localToday(), ai);
-      return `model ${ai.model} answered and read ${pantry.items.length} pantry items`;
+      const [estimate] = await estimateIngredients([{ name: "carrots", qty: 2, unit: "item" }], ai);
+      return `model ${ai.model} answered, read ${pantry.items.length} pantry items and suggested "${estimate.query}"`;
     },
   },
   {
@@ -75,11 +80,12 @@ const checks: Check[] = [
     skip: demoFdc ? null : need("FDC_API_KEY"),
     async run(cache) {
       const nutrition = getNutrition({ cache, apiKey: demoFdc ? "DEMO_KEY" : undefined });
-      const [hit] = await nutrition.search("carrots raw", { pageSize: 1 });
-      if (!hit) throw new Error("search returned nothing");
+      const hit = chooseFood("carrots raw", await nutrition.search("carrots raw", SEARCH_OPTIONS));
+      if (!hit) throw new Error("search found no usable food");
       const [food] = await nutrition.getFoods([hit.fdcId]);
-      if (!food?.nutrients.length) throw new Error("food details had no nutrients");
-      return `found "${food.description}"${demoFdc ? " using DEMO_KEY" : ""}`;
+      const kcal = food && per100gOf(food.nutrients).kcal;
+      if (!food || kcal === null || kcal === undefined) throw new Error("food details had no energy value");
+      return `found "${food.description}", ${Math.round(kcal)} kcal per 100 g${demoFdc ? " using DEMO_KEY" : ""}`;
     },
   },
   {

@@ -4,6 +4,8 @@ export interface FoodSearchHit {
   fdcId: number;
   description: string;
   dataType: string;
+  /** Per 100 g, so a food without an energy value can be passed over before fetching details. */
+  nutrients?: FoodNutrient[];
 }
 
 export interface FoodNutrient {

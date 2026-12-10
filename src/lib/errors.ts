@@ -2,7 +2,7 @@
 export class UserError extends Error {
   constructor(
     message: string,
-    readonly status: 400 | 404 | 413 = 400,
+    readonly status: 400 | 404 | 413 | 502 = 400,
   ) {
     super(message);
     this.name = "UserError";

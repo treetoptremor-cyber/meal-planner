@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { boolean, date, doublePrecision, index, integer, jsonb, pgTable, serial, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 import type { HardRule, MacroTargets, Preferences, Units, WeekStart } from "@/lib/household/types";
+import type { Per100g } from "@/lib/nutrition/types";
 import type { Category, ItemKind, ItemSource, StockLevel, Unit } from "@/lib/pantry/types";
 
 // Later phases add their tables here, then run `npm run db:generate`.
@@ -78,3 +79,21 @@ export const pantryItems = pgTable(
   },
   (table) => [index("pantry_items_name_idx").on(table.normalizedName)],
 );
+
+/** Which USDA food each ingredient name counts as. */
+export const ingredientFoods = pgTable("ingredient_foods", {
+  id: serial("id").primaryKey(),
+  normalizedName: text("normalized_name").notNull().unique(),
+  name: text("name").notNull(),
+  /** The search that found (or failed to find) the food. */
+  query: text("query").notNull(),
+  // These four are null together when there is no match.
+  fdcId: integer("fdc_id"),
+  description: text("description"),
+  dataType: text("data_type"),
+  nutrients: jsonb("nutrients").$type<Per100g>(),
+  userConfirmed: boolean("user_confirmed").notNull().default(false),
+  /** Example (mock) matches are never used once a real FDC key is set. */
+  source: text("source").$type<"live" | "mock">().notNull(),
+  matchedAt: timestamp("matched_at", { withTimezone: true }).notNull(),
+});

@@ -9,6 +9,19 @@ interface RawFood {
   foodNutrients?: { nutrient?: { id: number; unitName: string }; amount?: number }[];
 }
 
+/** Search results list nutrients in a flatter shape than food details do. */
+interface RawHit {
+  fdcId: number;
+  description: string;
+  dataType: string;
+  foodNutrients?: { nutrientId?: number; unitName?: string; value?: number }[];
+}
+
+const macroNutrient = (id: number | undefined, unit: string | undefined, amount: number | undefined) =>
+  id !== undefined && typeof amount === "number" && MACRO_NUTRIENT_IDS.has(id)
+    ? [{ id, unit: (unit ?? "").toLowerCase(), amount }]
+    : [];
+
 export function liveNutritionTransport(apiKey: string): NutritionTransport {
   async function post<T>(path: string, body: unknown): Promise<T> {
     const response = await fetch(`${BASE}${path}`, {
@@ -24,8 +37,13 @@ export function liveNutritionTransport(apiKey: string): NutritionTransport {
 
   return {
     async search(query, dataTypes, pageSize) {
-      const data = await post<{ foods?: RawFood[] }>("/foods/search", { query, dataType: dataTypes, pageSize });
-      return (data.foods ?? []).map(({ fdcId, description, dataType }) => ({ fdcId, description, dataType }));
+      const data = await post<{ foods?: RawHit[] }>("/foods/search", { query, dataType: dataTypes, pageSize });
+      return (data.foods ?? []).map(({ fdcId, description, dataType, foodNutrients }) => ({
+        fdcId,
+        description,
+        dataType,
+        nutrients: foodNutrients?.flatMap((n) => macroNutrient(n.nutrientId, n.unitName, n.value)),
+      }));
     },
     async foods(ids) {
       const data = await post<RawFood[]>("/foods", { fdcIds: ids, format: "full" });
@@ -37,9 +55,7 @@ export function liveNutritionTransport(apiKey: string): NutritionTransport {
             description: food.description,
             dataType: food.dataType,
             nutrients: (food.foodNutrients ?? []).flatMap(({ nutrient, amount }) =>
-              nutrient && typeof amount === "number" && MACRO_NUTRIENT_IDS.has(nutrient.id)
-                ? [{ id: nutrient.id, unit: nutrient.unitName.toLowerCase(), amount }]
-                : [],
+              macroNutrient(nutrient?.id, nutrient?.unitName, amount),
             ),
           },
         ]),
