@@ -11,6 +11,8 @@ import { getStorage } from "../src/lib/adapters/storage";
 import { getYouTube } from "../src/lib/adapters/youtube";
 import { Cache } from "../src/lib/cache";
 import { createPgliteDb, type Db } from "../src/lib/db";
+import { localToday } from "../src/lib/pantry/amounts";
+import { parsePantry } from "../src/lib/pantry/parse";
 import { readEnv } from "../src/lib/env";
 
 nextEnv.loadEnvConfig(process.cwd(), true, { info: () => {}, error: console.error });
@@ -63,7 +65,9 @@ const checks: Check[] = [
         instructions: "Reply with ok set to true.",
         input: "Connection check.",
       });
-      return `model ${ai.model} answered`;
+      // Also checks that OpenAI accepts the pantry schema.
+      const pantry = await parsePantry({ text: "2 carrots, cumin" }, localToday(), ai);
+      return `model ${ai.model} answered and read ${pantry.items.length} pantry items`;
     },
   },
   {

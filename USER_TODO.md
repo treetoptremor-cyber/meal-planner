@@ -15,7 +15,9 @@ The app builds and tests without any of these. Add values to `.env.local` (see `
 ## Added during the build
 - [ ] (phase 0) To log in locally, `APP_PASSWORD` and `SESSION_SECRET` (16+ characters) must be in `.env.local`; until then `npm run dev` shows "Login isn't set up yet"
 - [ ] (phase 0) `OPENAI_MODEL` defaults to `gpt-6.1-terra` (accepts images and Structured Outputs per OpenAI's model docs); change it if you prefer another
-- [ ] (phase 0) Create the Vercel Blob store with **private** access (pantry photos are stored privately)
+- [ ] (phase 0) Create the Vercel Blob store with **private** access (updated in phase 2: pantry photos are read and not kept, so nothing is written to the store yet)
 - [ ] (phase 0) Run `npm run db:migrate` with `DATABASE_URL` set before the first deploy and after each update that adds a migration
 - [ ] (phase 1) Check each person's blocked-food lists (Profile > Edit > Review list). The built-in lists were written by the build agent, not checked against a medical or official source, and matching is by ingredient name, so always check labels
 - [ ] (phase 1) Until `OPENAI_API_KEY` is set, "AI" suggestions are placeholder examples. After adding it, open Profile and tap "Get AI suggestions"
+- [ ] (phase 2) Until `OPENAI_API_KEY` is set, the pantry reader is a placeholder: it only knows a few foods in typed lists, and **every photo returns the same four example items**. Don't save those as your real pantry
+- [ ] (phase 2) After adding the key, run `npm run smoke:live` (it now reads a two-item list), then try real photos and check the amounts, weights and use-by dates, which are AI estimates

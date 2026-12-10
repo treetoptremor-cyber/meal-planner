@@ -16,7 +16,7 @@ import {
 } from "./fields";
 import { AddPerson, PersonBasics } from "./PersonBasics";
 import { AddRules, EMPTY_RULE_DRAFT, LabelNote, PendingSuggestions, RuleList, type RuleDraft } from "./Rules";
-import { Status } from "./Status";
+import { Status } from "@/components/Status";
 import { useHousehold } from "./useHousehold";
 
 const STEPS = ["Who eats?", "Hard rules", "Check the lists", "Tastes and targets", "Your kitchen"];

@@ -16,7 +16,7 @@ import {
 } from "./fields";
 import { AddPerson, PersonBasics } from "./PersonBasics";
 import { AddRules, EMPTY_RULE_DRAFT, LabelNote, PendingSuggestions, RuleList } from "./Rules";
-import { Status } from "./Status";
+import { Status } from "@/components/Status";
 import { useHousehold, type HouseholdStore } from "./useHousehold";
 
 function PersonDetails({ store, person }: { store: HouseholdStore; person: Person }) {

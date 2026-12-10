@@ -20,6 +20,8 @@ export interface AiRequest<S extends z.ZodType> extends AiPrompt {
   cacheInput?: unknown;
   /** Defaults to no expiry. */
   ttlMs?: number | null;
+  /** Called when the answer came from the cache, so no call was made. */
+  onCacheHit?: () => void;
 }
 
 /** One AI call answering many items, with each item's answer cached on its own. */
@@ -140,6 +142,7 @@ export function getAi(deps: { cache?: Cache; db?: () => Promise<Db> } = {}): AiA
         parse: (stored) => request.schema.parse(stored),
       });
       if (cached) {
+        request.onCacheHit?.();
         await log({ purpose: request.purpose, latencyMs: Date.now() - started, success: true, cached: true });
       }
       return value;

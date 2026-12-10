@@ -1,10 +1,16 @@
 "use client";
 
 import { buttonClass } from "@/components/ui";
-import type { HouseholdStore } from "./useHousehold";
+import type { Failure } from "@/components/useServerState";
+
+interface StatusStore {
+  busy: string | null;
+  failure: Failure | null;
+  setFailure: (failure: Failure | null) => void;
+}
 
 /** Progress and errors, pinned to the bottom of the phone screen. */
-export function Status({ store }: { store: HouseholdStore }) {
+export function Status({ store }: { store: StatusStore }) {
   const { busy, failure, setFailure } = store;
   if (!busy && !failure) return null;
   return (

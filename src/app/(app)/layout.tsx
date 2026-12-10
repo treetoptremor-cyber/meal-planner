@@ -11,17 +11,22 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         <Link href="/" className="inline-flex min-h-11 items-center text-lg font-semibold">
           Meal Planner
         </Link>
-        <nav className="flex items-center gap-2">
-          <Link href="/profile" className="inline-flex min-h-11 min-w-11 items-center justify-center px-2 font-medium">
-            Profile
-          </Link>
-          <form method="post" action="/api/auth/logout">
-            <button type="submit" className="min-h-11 rounded-lg border border-stone-300 bg-white px-4">
-              Log out
-            </button>
-          </form>
-        </nav>
+        <form method="post" action="/api/auth/logout">
+          <button type="submit" className="min-h-11 rounded-lg border border-stone-300 bg-white px-4">
+            Log out
+          </button>
+        </form>
       </header>
+      <nav className="flex gap-2 border-b border-stone-200">
+        {[
+          ["/pantry", "Pantry"],
+          ["/profile", "Profile"],
+        ].map(([href, label]) => (
+          <Link key={href} href={href} className="inline-flex min-h-11 min-w-11 items-center px-2 font-medium">
+            {label}
+          </Link>
+        ))}
+      </nav>
       <main className="py-6">{children}</main>
     </div>
   );

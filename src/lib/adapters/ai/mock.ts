@@ -1,3 +1,4 @@
+import { mockPantryParse } from "./mock-pantry";
 import type { AiPrompt, AiTransport } from "./types";
 
 export type MockAiResponder = unknown | ((prompt: AiPrompt) => unknown);
@@ -18,6 +19,7 @@ const MOCK_RULE_TERMS: Record<string, string[]> = {
 // Later phases add their default fixtures here, keyed by purpose.
 const DEFAULT_FIXTURES: Record<string, MockAiResponder> = {
   smoke: { ok: true },
+  "pantry-parse": mockPantryParse,
   "rule-terms": (prompt: AiPrompt) => {
     const { labels } = JSON.parse(prompt.input) as { labels: string[] };
     return { rules: labels.map((label) => ({ label, terms: MOCK_RULE_TERMS[label] ?? [] })) };

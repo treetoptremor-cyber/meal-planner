@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
-import { boolean, index, integer, jsonb, pgTable, serial, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
+import { boolean, date, doublePrecision, index, integer, jsonb, pgTable, serial, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 import type { HardRule, MacroTargets, Preferences, Units, WeekStart } from "@/lib/household/types";
+import type { Category, ItemKind, ItemSource, StockLevel, Unit } from "@/lib/pantry/types";
 
 // Later phases add their tables here, then run `npm run db:generate`.
 
@@ -57,3 +58,23 @@ export const settings = pgTable("settings", {
   leftoversDefault: boolean("leftovers_default").notNull().default(true),
   onboardedAt: timestamp("onboarded_at", { withTimezone: true }),
 });
+
+export const pantryItems = pgTable(
+  "pantry_items",
+  {
+    id: serial("id").primaryKey(),
+    name: text("name").notNull(),
+    normalizedName: text("normalized_name").notNull(),
+    category: text("category").$type<Category>().notNull(),
+    kind: text("kind").$type<ItemKind>().notNull(),
+    // Staples have no amount. `grams` is an estimate, and null means unknown.
+    qty: doublePrecision("qty"),
+    unit: text("unit").$type<Unit>(),
+    grams: doublePrecision("grams"),
+    status: text("status").$type<StockLevel>().notNull().default("in"),
+    addedAt: timestamp("added_at", { withTimezone: true }).notNull().defaultNow(),
+    useBy: date("use_by", { mode: "string" }),
+    source: text("source").$type<ItemSource>().notNull(),
+  },
+  (table) => [index("pantry_items_name_idx").on(table.normalizedName)],
+);

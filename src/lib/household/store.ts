@@ -2,6 +2,7 @@ import { asc, eq, ne } from "drizzle-orm";
 import { adapterMode } from "@/lib/adapters/mode";
 import { getDb, type Db } from "@/lib/db";
 import { people, settings } from "@/lib/db/schema";
+import { UserError } from "@/lib/errors";
 import { addTerms, needsSuggestions, newRule, parseRuleInput, removeTerms, starterTerms } from "./rules";
 import {
   DEFAULT_EQUIPMENT,
@@ -16,13 +17,9 @@ import {
   type Settings,
 } from "./types";
 
-/** A problem the user can fix. The message is shown as is. */
-export class HouseholdError extends Error {
-  constructor(
-    message: string,
-    readonly status: 400 | 404 = 400,
-  ) {
-    super(message);
+export class HouseholdError extends UserError {
+  constructor(message: string, status: 400 | 404 = 400) {
+    super(message, status);
     this.name = "HouseholdError";
   }
 }

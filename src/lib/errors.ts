@@ -1,0 +1,10 @@
+/** A problem the user can fix. The message is shown as is. */
+export class UserError extends Error {
+  constructor(
+    message: string,
+    readonly status: 400 | 404 | 413 = 400,
+  ) {
+    super(message);
+    this.name = "UserError";
+  }
+}
