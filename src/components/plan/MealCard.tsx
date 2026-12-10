@@ -5,7 +5,7 @@ import { buttonClass, Toggle } from "@/components/ui";
 import { describePer100g as describeNutrients } from "@/lib/nutrition/macros";
 import { formatAmount, formatWeight } from "@/lib/pantry/amounts";
 import { PLAN_LIMITS, SLOT_LABELS, type MealView, type PlanState } from "@/lib/plan/types";
-import { dayName } from "@/lib/plan/week";
+import { dayName, weekday } from "@/lib/plan/week";
 import { CookPanel } from "./CookPanel";
 import type { PlanStore } from "./Week";
 import { WhoAte } from "./WhoAte";
@@ -123,7 +123,13 @@ function Details({ store, plan, meal }: { store: PlanStore; plan: PlanState; mea
               type="button"
               className={buttonClass.secondary}
               disabled={store.disabled || meal.leftoversEaten}
-              onClick={() => change({ status: "skipped" })}
+              onClick={() =>
+                // Skipping Sunday's dinner finds next Monday a lunch, which can take the AI.
+                change(
+                  { status: "skipped" },
+                  meal.slot === "dinner" && weekday(meal.date) === 6 ? "Updating next week's lunch…" : "Saving…",
+                )
+              }
             >
               Skipped
             </button>

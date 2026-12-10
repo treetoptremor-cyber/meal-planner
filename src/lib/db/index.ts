@@ -24,7 +24,11 @@ export async function createPgliteDb(dataDir: string): Promise<Db> {
 async function createPostgresDb(url: string): Promise<Db> {
   const { Pool } = (await import("pg")).default;
   const { drizzle } = await import("drizzle-orm/node-postgres");
-  return drizzle(new Pool({ connectionString: url, max: 5 }), { schema }) as unknown as Db;
+  const pool = new Pool({ connectionString: url, max: 5 });
+  // A hosted database closes idle connections. Unheard, that would end the process; the
+  // pool opens a new one for the next query anyway.
+  pool.on("error", (error) => console.error("Database connection lost:", error.message));
+  return drizzle(pool, { schema }) as unknown as Db;
 }
 
 // Kept on globalThis so every Next.js route bundle and hot reload shares one connection.

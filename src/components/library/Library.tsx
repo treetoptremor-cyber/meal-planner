@@ -300,6 +300,14 @@ export function Library({ initial }: { initial: LibraryState }) {
           <p role="status" className="text-sm text-stone-600">
             {shown.length} of {cards.length} {cards.length === 1 ? "card" : "cards"}
           </p>
+          {shown.length === 0 && (
+            <div className="flex flex-col items-start gap-3">
+              <p className="text-stone-600">No cards match.</p>
+              <button type="button" className={buttonClass.secondary} onClick={() => setFilter(NO_FILTER)}>
+                Clear search and filters
+              </button>
+            </div>
+          )}
           <ul className="flex flex-col gap-2" aria-label="Recipes">
             {shown.map((card) => (
               <CardRow key={card.id} store={store} card={card} />

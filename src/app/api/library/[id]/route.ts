@@ -4,6 +4,9 @@ import { cardBody, cardId } from "@/lib/library/validation";
 
 type Context = { params: Promise<{ id: string }> };
 
+// Saving an edit may ask the AI for weights.
+export const maxDuration = 120;
+
 export const PUT = apiRoute<Context>(async (request, { params }) => {
   const id = cardId.parse((await params).id);
   await updateCard(id, await readBody(request, cardBody));

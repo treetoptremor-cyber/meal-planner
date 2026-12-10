@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, date, doublePrecision, index, integer, jsonb, pgTable, serial, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
+import { boolean, date, doublePrecision, index, integer, jsonb, pgTable, primaryKey, serial, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 import type { HardRule, MacroTargets, Preferences, Units, WeekStart } from "@/lib/household/types";
 import type { QuickPart } from "@/lib/intake/types";
 import type { MealType, SourceType, StoredIngredient } from "@/lib/library/types";
@@ -239,4 +239,15 @@ export const intakeLogs = pgTable(
     index("intake_logs_person_day_idx").on(table.personId, table.date),
     uniqueIndex("intake_logs_meal_person_idx").on(table.planMealId, table.personId),
   ],
+);
+
+/** How often something has happened in one fixed window of time. See `lib/rate-limit.ts`. */
+export const rateLimits = pgTable(
+  "rate_limits",
+  {
+    bucket: text("bucket").notNull(),
+    windowStart: timestamp("window_start", { withTimezone: true }).notNull(),
+    count: integer("count").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.bucket, table.windowStart] })],
 );

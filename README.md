@@ -1,0 +1,115 @@
+# Meal Planner
+
+A phone-first web app for one household: who eats and what they can't have, what is in the
+pantry, a library of recipe ideas, a weekly plan with a shopping list, and a food diary.
+
+It runs with no accounts and no keys. Each outside service is replaced by a placeholder
+until you add its key, and the screens say so.
+
+**Check labels.** Allergy and diet rules are matched against ingredient names, not against
+real products, and the blocked-food lists were not checked against a medical or official
+source. The app also doesn't know what guests can't eat.
+
+## Setup
+
+You need Node 22 or newer.
+
+```sh
+npm install
+cp .env.example .env.local    # then set APP_PASSWORD and SESSION_SECRET
+npm run dev                   # http://localhost:3000
+```
+
+The first run creates a local database in `.data/pglite`. Log in and tap **Set up your
+household**.
+
+## Environment variables
+
+Put them in `.env.local` locally, and in the project settings on Vercel. Never commit them.
+An empty value counts as not set.
+
+| Variable | Needed | What it does |
+| --- | --- | --- |
+| `APP_PASSWORD` | Yes | The one password for the app. Use a long one that you use nowhere else. |
+| `SESSION_SECRET` | Yes | Signs the login cookie. At least 16 characters: `openssl rand -base64 32`. |
+| `DATABASE_URL` | On Vercel | Postgres. Empty means the local database. |
+| `OPENAI_API_KEY` | For real AI | Reads pantry lists, photos and recipe links, plans meals, estimates quick logs. |
+| `OPENAI_MODEL` | No | Defaults to `gpt-6.1-terra`. It must accept images and Structured Outputs. |
+| `FDC_API_KEY` | For real nutrition | USDA FoodData Central (free from api.data.gov). |
+| `YOUTUBE_API_KEY` | No | Adds video descriptions. Without it only a video's title and channel are read. |
+| `BLOB_READ_WRITE_TOKEN` | No | Vercel Blob, private store. Pantry photos are read and not kept, so the app stores nothing there yet. |
+| `AI_LIMIT_PER_MINUTE` | No | Most AI requests a minute. Defaults to 20. |
+| `AI_LIMIT_PER_DAY` | No | Most AI requests a day (UTC). Defaults to 300. |
+| `MOCK_EXTERNAL` | No | `1` forces every outside service to its placeholder. |
+| `PGLITE_DIR`, `STORAGE_DIR` | No | Where local data goes. |
+
+Changing `APP_PASSWORD` or `SESSION_SECRET` signs every phone out.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Local server. |
+| `npm run build`, `npm start` | Production build and server. |
+| `npm run typecheck` | TypeScript. |
+| `npm run lint` | ESLint. |
+| `npm test` | Unit tests. No network, no keys. |
+| `npm run e2e` | Browser tests at phone size, with placeholders. Installs Chromium the first time. |
+| `npm run e2e:journey` | One run through the whole app from an empty database. |
+| `npm run smoke:live` | One small real call to each service that has a key. Costs a little. |
+| `npm run db:generate` | Writes a migration after a change to `src/lib/db/schema.ts`. |
+| `npm run db:migrate` | Applies migrations to `DATABASE_URL`, or to the local database. |
+
+Set `SCREENSHOTS_DIR` to an existing folder to save screenshots from the browser tests.
+
+## Going live (Vercel)
+
+No `vercel.json` is needed: the slow routes set their own time limits.
+
+1. Create a Vercel project from this repository.
+2. In the project, add **Neon Postgres** from the Marketplace and check that `DATABASE_URL`
+   was set. Pick a database region close to the function region.
+3. Add `APP_PASSWORD`, `SESSION_SECRET`, `OPENAI_API_KEY` and `FDC_API_KEY` (and
+   `YOUTUBE_API_KEY` if you want it) for **Production**. A preview deployment that has the
+   same `DATABASE_URL` reads and changes your real data, so give previews their own
+   database or none.
+4. Create the tables, from your computer: put the production `DATABASE_URL` in `.env.local`
+   and run `npm run db:migrate`. Do this **before** the first deploy and again before any
+   update that adds a file to `drizzle/`. Without it, logging in says the app can't check
+   your password.
+5. With your keys in `.env.local`, run `npm run smoke:live`. Then take the production
+   `DATABASE_URL` out of `.env.local`, so that `npm run dev` uses the local database again.
+6. Deploy. Vercel picks the Node.js version from `engines` in `package.json`, over the
+   project setting: `>=22` means the newest it offers. To stay on one, change it to, say,
+   `24.x`.
+7. Open the site on your phone, log in, set up your household, and add it to your home
+   screen. Plan one real week and see how long it takes.
+
+Also set a monthly spending limit in your OpenAI account.
+
+### Limits to know
+
+- **Planning time.** A week is one long AI answer. The app waits up to 4 minutes, and the
+  route is allowed 300 seconds, the most on Vercel's Hobby plan. It has not been timed with
+  a real key.
+- **AI requests.** Past the limits above, the app says to wait. Answers already saved
+  don't count.
+- **Login attempts.** 10 wrong passwords from one address block it for up to 15 minutes,
+  and 100 from all addresses together in an hour block everyone for up to an hour. Off
+  Vercel the address can be faked, so only the second limit holds there.
+- **Uploads.** Up to 5 photos (JPEG, PNG, GIF or WebP), 4 MB together.
+- **One household.** There are no separate user accounts.
+- **Security updates.** Next.js's own upgrade reminders are switched off in
+  `next.config.ts`. Run `npm audit` and `npm outdated` now and then.
+
+## How it is put together
+
+- `src/app` holds pages and API routes; `src/proxy.ts` turns away anyone not logged in,
+  and each route checks again.
+- `src/lib/adapters` holds the outside services, each with a live and a placeholder
+  version. Their calls go through `src/lib/cache`, so a repeated request costs nothing.
+- Recipe pages are fetched only from public web addresses, and cooking instructions are
+  never stored.
+- `tests/unit`, `tests/e2e` and `tests/journey` are the builder's tests; `tests/verifier`
+  belongs to the verifier.
+- `V1_BUILD_PLAN.md` is the plan, and `USER_TODO.md` lists what still needs you.

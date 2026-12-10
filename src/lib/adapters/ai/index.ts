@@ -6,6 +6,7 @@ import { DEFAULT_OPENAI_MODEL, readEnv } from "@/lib/env";
 import { storable } from "@/lib/storable";
 import { callCounters } from "../counter";
 import { adapterMode } from "../mode";
+import { takeAiSlot } from "./limit";
 import { liveAiTransport } from "./live";
 import { mockAiTransport } from "./mock";
 import type { AiPrompt, AiTransport } from "./types";
@@ -47,6 +48,17 @@ export class AiError extends Error {
   }
 }
 
+/** Too many AI requests. Nothing was sent to the AI. */
+export class AiRateLimitError extends AiError {
+  constructor(
+    message: string,
+    readonly retryAfterSeconds: number,
+  ) {
+    super(message);
+    this.name = "AiRateLimitError";
+  }
+}
+
 export interface AiAdapter {
   mode: "live" | "mock";
   model: string;
@@ -74,8 +86,13 @@ export function getAi(deps: { cache?: Cache; db?: () => Promise<Db> } = {}): AiA
     }
   }
 
-  /** Calls the model, validating the answer; one retry if it does not match the schema. */
+  /**
+   * Calls the model, validating the answer; one retry if it does not match the schema.
+   * Counted once against the rate limit, retry included.
+   */
   async function callValidated<S extends z.ZodType>(request: AiRequest<S>): Promise<z.infer<S>> {
+    const refused = await takeAiSlot(await db());
+    if (refused) throw new AiRateLimitError(refused.message, refused.retryAfterSeconds);
     for (let attempt = 1; attempt <= 2; attempt++) {
       const started = Date.now();
       calls.record(request.purpose);

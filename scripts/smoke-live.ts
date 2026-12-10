@@ -53,7 +53,8 @@ const checks: Check[] = [
       const client = new Client({ connectionString: readEnv("DATABASE_URL") });
       await client.connect();
       try {
-        await client.query("select 1 from api_cache limit 1");
+        // The newest table, so a missed `npm run db:migrate` shows here.
+        await client.query("select 1 from rate_limits limit 1");
         return "connected, tables present";
       } finally {
         await client.end();

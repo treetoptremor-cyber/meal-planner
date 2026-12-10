@@ -38,3 +38,7 @@ The app builds and tests without any of these. Add values to `.env.local` (see `
 - [ ] (phase 7) Run `npm run db:migrate` before deploying this update (new table)
 - [ ] (phase 7) Until `OPENAI_API_KEY` is set, the quick log is a placeholder: it knows a handful of foods and gives everything else the same 600 kcal "estimate". Remove entries logged before then
 - [ ] (phase 7) After adding the keys, run `npm run smoke:live` (it now checks the quick log), then log a few real foods and check the grams and matches. After adding `FDC_API_KEY`, tap "Look up nutrition" in the **Diary** for earlier days
+- [ ] (phase 8) Deploy: nothing has been deployed. Follow **Going live** in `README.md`
+- [ ] (phase 8) Run `npm run db:migrate` with the production `DATABASE_URL` before deploying this update (new table). Without it, nobody can log in
+- [ ] (phase 8) Use a long `APP_PASSWORD` that you use nowhere else; it is the only thing between the internet and your household's data. Set a monthly spending limit in your OpenAI account too
+- [ ] (phase 8) The app stops at 20 AI requests a minute and 300 a day. Change `AI_LIMIT_PER_MINUTE` / `AI_LIMIT_PER_DAY` if that gets in your way

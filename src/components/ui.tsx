@@ -72,3 +72,15 @@ export function ConfirmButton({ label, confirm, onConfirm }: { label: string; co
     </button>
   );
 }
+
+/** For a screen whose data never arrived. Stays after the error message is dismissed. */
+export function LoadFailed({ what, disabled, onRetry }: { what: string; disabled: boolean; onRetry: () => void }) {
+  return (
+    <div className="flex flex-col items-start gap-3">
+      <p className="text-stone-600">{what} didn&apos;t load.</p>
+      <button type="button" className={buttonClass.primary} disabled={disabled} onClick={onRetry}>
+        Load again
+      </button>
+    </div>
+  );
+}

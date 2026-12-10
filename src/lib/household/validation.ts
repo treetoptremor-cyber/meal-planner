@@ -1,12 +1,17 @@
 import { z } from "zod";
+import { storable } from "@/lib/storable";
 import { LIMITS, MACRO_KEYS, MACRO_LABELS, MACRO_LIMITS } from "./types";
 
 // Request body shapes for the household API.
 
+// Pasted text can carry characters the database refuses, so those are dropped.
 const text = (max: number, name: string) =>
-  z.string().trim().max(max, `${name} can be up to ${max} characters.`);
+  z
+    .string()
+    .transform((value) => (storable(value) as string).trim())
+    .pipe(z.string().max(max, `${name} can be up to ${max} characters.`));
 
-const name = text(LIMITS.nameLength, "A name").min(1, "Enter a name.");
+const name = text(LIMITS.nameLength, "A name").pipe(z.string().min(1, "Enter a name."));
 
 const list = (max: number, name: string) =>
   z
@@ -47,7 +52,7 @@ export const personPatchBody = z.strictObject({
 });
 
 export const newRuleBody = z.strictObject({
-  text: text(200, "A rule").min(1, "Type a food or diet."),
+  text: text(200, "A rule").pipe(z.string().min(1, "Type a food or diet.")),
   kind: z.enum(["allergy", "diet", "avoid"]).default("avoid"),
 });
 

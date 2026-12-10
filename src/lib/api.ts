@@ -1,27 +1,97 @@
 import { z } from "zod";
-import { AiError } from "@/lib/adapters/ai";
+import { AiError, AiRateLimitError } from "@/lib/adapters/ai";
 import { hasSession, unauthorized } from "@/lib/auth/server";
+import { readCapped } from "@/lib/body";
 import { UserError } from "@/lib/errors";
+import { PROGRESS_TYPE, type ProgressLine, type Report } from "@/lib/progress";
 
-const fail = (error: string, status: number) => Response.json({ error }, { status });
+/** Far more than any screen sends. Photos have their own limit (`lib/pantry/upload`). */
+export const MAX_JSON_BYTES = 256 * 1024;
+
+interface Failure {
+  error: string;
+  status: number;
+  headers?: Record<string, string>;
+}
+
+/** What to tell the person about an error. Details of unexpected ones stay in the log. */
+function failureOf(error: unknown): Failure {
+  if (error instanceof UserError) return { error: error.message, status: error.status };
+  if (error instanceof z.ZodError) return { error: error.issues[0]?.message ?? "That input isn't valid.", status: 400 };
+  if (error instanceof SyntaxError) return { error: "Expected a JSON body.", status: 400 };
+  if (error instanceof AiRateLimitError) {
+    return { error: error.message, status: 429, headers: { "Retry-After": String(error.retryAfterSeconds) } };
+  }
+  if (error instanceof AiError) return { error: error.message, status: 502 };
+  console.error("API error:", error);
+  return { error: "Something went wrong. Please try again.", status: 500 };
+}
+
+// Household data is never to be kept by a browser or a shared cache.
+const NO_STORE = { "Cache-Control": "no-store" };
+
+async function answer(work: () => Promise<unknown>): Promise<Response> {
+  try {
+    return Response.json(await work(), { headers: NO_STORE });
+  } catch (error) {
+    const { error: message, status, headers } = failureOf(error);
+    return Response.json({ error: message }, { status, headers: { ...NO_STORE, ...headers } });
+  }
+}
 
 /** Wraps an API handler: checks the session, and turns errors into readable JSON. */
 export function apiRoute<C>(handler: (request: Request, context: C) => Promise<unknown>) {
   return async (request: Request, context: C): Promise<Response> => {
     if (!(await hasSession())) return unauthorized();
-    try {
-      return Response.json(await handler(request, context));
-    } catch (error) {
-      if (error instanceof UserError) return fail(error.message, error.status);
-      if (error instanceof z.ZodError) return fail(error.issues[0]?.message ?? "That input isn't valid.", 400);
-      if (error instanceof SyntaxError) return fail("Expected a JSON body.", 400);
-      if (error instanceof AiError) return fail(error.message, 502);
-      console.error("API error:", error);
-      return fail("Something went wrong. Please try again.", 500);
+    return answer(() => handler(request, context));
+  };
+}
+
+/** One JSON object per line: each step as it starts, then the result or the error. */
+function streamed(work: (report: Report) => Promise<unknown>): Response {
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const send = (line: ProgressLine) => {
+        try {
+          controller.enqueue(encoder.encode(`${JSON.stringify(line)}\n`));
+        } catch {
+          // The phone went away. The work still finishes and is saved.
+        }
+      };
+      try {
+        send({ type: "done", data: await work((progress) => send({ type: "step", progress })) });
+      } catch (error) {
+        const { error: message, status } = failureOf(error);
+        send({ type: "error", error: message, status });
+      }
+      try {
+        controller.close();
+      } catch {
+        // Already cancelled.
+      }
+    },
+  });
+  // "no-transform" stops compression from holding lines back.
+  return new Response(stream, { headers: { "Content-Type": PROGRESS_TYPE, "Cache-Control": "no-store, no-transform" } });
+}
+
+/**
+ * Like `apiRoute`, for long work. A caller that asks for progress gets it line by line;
+ * anyone else gets the same answers as from `apiRoute`.
+ */
+export function progressRoute<C>(handler: (request: Request, report: Report, context: C) => Promise<unknown>) {
+  return async (request: Request, context: C): Promise<Response> => {
+    if (!(await hasSession())) return unauthorized();
+    if (!request.headers.get("accept")?.includes(PROGRESS_TYPE)) {
+      return answer(() => handler(request, () => {}, context));
     }
+    return streamed((report) => handler(request, report, context));
   };
 }
 
 export async function readBody<S extends z.ZodType>(request: Request, schema: S): Promise<z.infer<S>> {
-  return schema.parse(await request.json());
+  const body = await readCapped(request, MAX_JSON_BYTES);
+  if (!body) throw new UserError("That's too much to send at once.", 413);
+  return schema.parse(JSON.parse(new TextDecoder().decode(body)));
 }

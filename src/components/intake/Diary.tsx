@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { Fragment, useState } from "react";
 import { Status } from "@/components/Status";
-import { buttonClass, ConfirmButton, Field, inputClass, Toggle } from "@/components/ui";
+import { buttonClass, ConfirmButton, Field, inputClass, LoadFailed, Toggle } from "@/components/ui";
 import { useServerState } from "@/components/useServerState";
 import { MACRO_KEYS, type MacroKey } from "@/lib/household/types";
 import { INTAKE_LIMITS, type DaySummary, type DiaryState, type EntryView, type Totals } from "@/lib/intake/types";
@@ -202,7 +202,11 @@ export function Diary() {
     <div className="flex flex-col gap-4 pb-32">
       <h1 className="text-2xl font-semibold">Diary</h1>
       {!diary ? (
-        <p className="text-stone-600">{store.ready ? "The diary didn't load." : "Loading the diary…"}</p>
+        store.ready ? (
+          <LoadFailed what="The diary" disabled={store.disabled} onRetry={() => show(today, null)} />
+        ) : (
+          <p className="text-stone-600">Loading the diary…</p>
+        )
       ) : diary.person === null ? (
         <>
           <p className="text-stone-600">Add the people you cook for to keep a diary.</p>

@@ -1,4 +1,5 @@
 import type { AiImage } from "@/lib/adapters/ai";
+import { formFrom, readCapped } from "@/lib/body";
 import { UserError } from "@/lib/errors";
 import { localToday } from "./amounts";
 import type { PantryInput } from "./parse";
@@ -21,11 +22,12 @@ const tooLarge = () => new UserError("Those photos are too large. Try fewer at a
 
 /** Reads and checks the upload form: typed `text`, or up to 5 `photos`. */
 export async function readPantryUpload(request: Request): Promise<{ input: PantryInput; today: string }> {
-  // Refused before reading when the sender says how big it is. Allows for the form's own overhead.
-  if (Number(request.headers.get("content-length")) > PANTRY_LIMITS.uploadBytes + 100_000) throw tooLarge();
+  // Never more than this is read, whatever the sender says. Allows for the form's own overhead.
+  const body = await readCapped(request, PANTRY_LIMITS.uploadBytes + 100_000);
+  if (!body) throw tooLarge();
   let form: FormData;
   try {
-    form = await request.formData();
+    form = await formFrom(request, body);
   } catch {
     throw new UserError("Type some items or choose a photo.");
   }

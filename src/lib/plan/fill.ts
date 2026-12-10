@@ -7,10 +7,12 @@ import { TTL } from "@/lib/cache";
 import { getDb } from "@/lib/db";
 import { matchFoods, storedFoods } from "@/lib/nutrition/engine";
 import { addDays } from "@/lib/pantry/amounts";
+import type { Report } from "@/lib/progress";
 import { eatersOf, dishOf, rulesFor, servingsOf, type Board, type Context, type MealRow } from "./board";
 import { dishFromCard, dishKey, isSafe } from "./dish";
 import { foodKey, mainProtein } from "./foods";
 import { askForIdeas, OPTIONS_PER_SLOT, type IdeaRequest, type IdeaSlot, type SlotIdeas } from "./ideas";
+import { planStep } from "./progress";
 import {
   foodsOf,
   pantryUse,
@@ -169,13 +171,15 @@ const unique = (dishes: Dish[]) => [...new Map(dishes.map((dish) => [normalizeTe
  * One call for all the open slots. Every slot left short of safe options goes into one
  * retry call. A slot with none after that stays empty: it "needs a pick".
  */
-async function askAi(open: MealRow[], board: Board, ctx: Context, avoid: string[]): Promise<void> {
+async function askAi(open: MealRow[], board: Board, ctx: Context, avoid: string[], report: Report): Promise<void> {
   const rules = open.map((row) => rulesFor(row, board, ctx));
+  planStep.ai(report, open.length);
   const first = await askForIdeas(ideaRequest(open, board, ctx, { avoid }), ctx.settings.equipment, rules);
 
   const short = open.flatMap((_, index) => (unique(first[index].safe).length < OPTIONS_PER_SLOT ? [index] : []));
   const second = new Map<number, SlotIdeas>();
   if (short.length) {
+    planStep.retry(report, short.length);
     const request = ideaRequest(
       short.map((index) => open[index]),
       board,
@@ -268,6 +272,8 @@ export interface FillOptions {
   recentCards?: ReadonlySet<number>;
   /** Titles the AI should not repeat. */
   avoid?: string[];
+  /** Told as each step starts. */
+  report?: Report;
 }
 
 /**
@@ -275,6 +281,8 @@ export interface FillOptions {
  * answer, and then nothing should be saved.
  */
 export async function fillSlots(slots: MealRow[], board: Board, ctx: Context, options: FillOptions = {}): Promise<void> {
+  const report = options.report ?? (() => {});
+  planStep.library(report);
   const open = new Set(slots);
   const pantry: PantryUse = pantryUse(ctx.pantry, board.week);
   const cards = library(ctx);
@@ -334,9 +342,11 @@ export async function fillSlots(slots: MealRow[], board: Board, ctx: Context, op
       board,
       ctx,
       options.avoid ?? [],
+      report,
     );
     if (dinners.length > 1) reorder(open, board, ctx);
   }
 
+  planStep.nutrition(report);
   await lookUpNewFoods(slots.flatMap((row) => [...(row.idea ? [row.idea] : []), ...row.alternates]));
 }

@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Intake } from "@/components/pantry/Intake";
 import { usePantry } from "@/components/pantry/usePantry";
 import { Status } from "@/components/Status";
-import { buttonClass, Toggle } from "@/components/ui";
+import { buttonClass, LoadFailed, Toggle } from "@/components/ui";
 import { useServerState } from "@/components/useServerState";
 import { addDays, formatDate, localToday } from "@/lib/pantry/amounts";
 import type { PantryState } from "@/lib/pantry/types";
@@ -73,7 +73,7 @@ export function Week({ pantry }: { pantry: PantryState }) {
   }
 
   const generate = (week: string) =>
-    void store.send("POST", "/api/plan", { week }, "Planning your meals…", () => {
+    void store.sendWithProgress("POST", "/api/plan", { week }, "Planning your meals…", () => {
       setAsking(false);
       setView("meals");
     });
@@ -81,7 +81,15 @@ export function Week({ pantry }: { pantry: PantryState }) {
   return (
     <div className="flex flex-col gap-4 pb-32">
       {!plan ? (
-        <p className="text-stone-600">{store.ready ? "The plan didn't load." : "Loading the plan…"}</p>
+        store.ready ? (
+          <LoadFailed
+            what="The plan"
+            disabled={store.disabled}
+            onRetry={() => void store.send("GET", `/api/plan?week=${firstWeek}`, undefined, "Loading…")}
+          />
+        ) : (
+          <p className="text-stone-600">Loading the plan…</p>
+        )
       ) : (
         <>
           <div className="flex items-center justify-between gap-2">
@@ -156,7 +164,9 @@ export function Week({ pantry }: { pantry: PantryState }) {
                       type="button"
                       className={buttonClass.secondary}
                       disabled={store.disabled}
-                      onClick={() => void store.send("POST", "/api/plan/replan", { week: plan.week }, "Planning again…")}
+                      onClick={() =>
+                        void store.sendWithProgress("POST", "/api/plan/replan", { week: plan.week }, "Planning again…")
+                      }
                     >
                       Re-plan unlocked
                     </button>

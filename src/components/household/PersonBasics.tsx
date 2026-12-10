@@ -36,7 +36,7 @@ export function PersonBasics({
           onChange={(event) => onDraft(event.target.value)}
         />
         {name !== person.name && (
-          <button type="submit" className={buttonClass.secondary}>
+          <button type="submit" className={`${buttonClass.secondary} shrink-0`}>
             Save
           </button>
         )}

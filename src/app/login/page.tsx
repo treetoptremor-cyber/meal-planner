@@ -4,6 +4,12 @@ import { authConfig, MIN_SECRET_LENGTH } from "@/lib/auth/session";
 
 export const dynamic = "force-dynamic";
 
+const PROBLEMS: Record<string, string> = {
+  password: "That password isn't right. Try again.",
+  wait: "Too many tries. Wait 15 minutes, then try again. If it still says this, try again in an hour.",
+  unavailable: "The app can't check your password right now. Try again in a moment.",
+};
+
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   if (await hasSession()) redirect("/");
   const { error } = await searchParams;
@@ -29,9 +35,9 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
               className="min-h-12 w-full rounded-lg border border-stone-300 bg-white px-3 text-base"
             />
           </label>
-          {error === "password" && (
+          {error && Object.hasOwn(PROBLEMS, error) && (
             <p role="alert" className="text-red-700">
-              That password isn&apos;t right. Try again.
+              {PROBLEMS[error]}
             </p>
           )}
           <button type="submit" className="min-h-12 rounded-lg bg-emerald-700 px-4 font-semibold text-white">

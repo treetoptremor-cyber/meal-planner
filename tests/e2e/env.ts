@@ -7,6 +7,9 @@ export const E2E_ENV: Record<string, string> = {
   APP_PASSWORD: E2E_PASSWORD,
   SESSION_SECRET: "e2e-test-session-secret-not-for-production",
   MOCK_EXTERNAL: "1",
+  // The whole suite runs in about a minute, far busier than a person.
+  AI_LIMIT_PER_MINUTE: "100000",
+  AI_LIMIT_PER_DAY: "1000000",
   DATABASE_URL: "",
   PGLITE_DIR: "memory://",
   STORAGE_DIR: ".data/e2e-blobs",

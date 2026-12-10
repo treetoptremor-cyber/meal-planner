@@ -1,4 +1,4 @@
-import { apiRoute, readBody } from "@/lib/api";
+import { apiRoute, progressRoute, readBody } from "@/lib/api";
 import { generatePlan, getPlanState } from "@/lib/plan/store";
 import { weekBody, weekParam } from "@/lib/plan/validation";
 
@@ -10,4 +10,6 @@ export const GET = apiRoute(async (request) =>
 );
 
 /** Plans the week. A week already planned is returned unchanged. */
-export const POST = apiRoute(async (request) => generatePlan((await readBody(request, weekBody)).week));
+export const POST = progressRoute(async (request, report) =>
+  generatePlan((await readBody(request, weekBody)).week, report),
+);

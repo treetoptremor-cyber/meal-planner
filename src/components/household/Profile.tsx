@@ -114,6 +114,7 @@ export function Profile({ initial }: { initial: Household }) {
       <PendingSuggestions store={store} />
       <section className="flex flex-col gap-3">
         <h2 className="text-xl font-semibold">People</h2>
+        {people.length === 0 && <p className="text-stone-600">No one added yet. Add everyone you cook for.</p>}
         {people.map((person) => (
           <div key={person.id} className="rounded-lg border border-stone-300 bg-white">
             <button

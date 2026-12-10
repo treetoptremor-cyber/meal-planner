@@ -15,6 +15,7 @@ import { computeMacros } from "@/lib/nutrition/macros";
 import { addDays } from "@/lib/pantry/amounts";
 import { listPantry } from "@/lib/pantry/store";
 import { CATEGORIES } from "@/lib/pantry/types";
+import type { Report } from "@/lib/progress";
 import {
   dishOf,
   eatersOf,
@@ -33,6 +34,7 @@ import { dishKey, isSafe } from "./dish";
 import { fillSlots, ideaRequest, putCard, putIdea, rankCards, takeAlternate } from "./fill";
 import { sectionOf } from "./foods";
 import { askForIdeas, OPTIONS_PER_SLOT } from "./ideas";
+import { planStep } from "./progress";
 import { shoppingList, type Need } from "./shopping";
 import type { MealKind, MealView, PlanState, ShoppingView, Slot } from "./types";
 import { dayName, weekDates, weekday } from "./week";
@@ -299,7 +301,7 @@ const draft = (id: number, date: string, slot: Slot, kind: MealKind, leftoverOf:
 });
 
 /** Plans a week that isn't planned yet; a planned week is returned as it is. */
-export const generatePlan = (week: string) =>
+export const generatePlan = (week: string, report: Report = () => {}) =>
   inTurn(async () => {
     if (await planFor(week)) return stateOf(week);
     const ctx = await loadContext();
@@ -330,7 +332,9 @@ export const generatePlan = (week: string) =>
       rows.filter((row) => row.kind === "idea"),
       board,
       ctx,
+      { report },
     );
+    planStep.saving(report);
 
     await (await getDb()).transaction(async (tx) => {
       const [plan] = await tx.insert(plans).values({ weekStart: week }).onConflictDoNothing().returning();
@@ -362,7 +366,7 @@ async function requireBoard(week: string): Promise<Board> {
 }
 
 /** New meals for every slot that is not locked. Who is eating and leftovers stay as set. */
-export const replanWeek = (week: string) =>
+export const replanWeek = (week: string, report: Report = () => {}) =>
   inTurn(async () => {
     const board = await requireBoard(week);
     const ctx = await loadContext();
@@ -376,7 +380,8 @@ export const replanWeek = (week: string) =>
     for (const row of [...open, ...resting]) {
       Object.assign(row, { cardId: null, idea: null, source: null, alternates: [], seen: [] });
     }
-    if (open.length) await fillSlots(open, board, ctx, { recentCards, avoid });
+    if (open.length) await fillSlots(open, board, ctx, { recentCards, avoid, report });
+    planStep.saving(report);
     await save([...open, ...resting]);
     return refreshAround(week);
   });

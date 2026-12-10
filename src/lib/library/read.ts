@@ -1,5 +1,5 @@
 // Reads links into cards: fetch (cached), one AI call (cached per link), nothing saved here.
-import { AiError, getAi, type AiAdapter } from "@/lib/adapters/ai";
+import { AiError, AiRateLimitError, getAi, type AiAdapter } from "@/lib/adapters/ai";
 import { FetchError, getFetcher, type Page, type PageRecipe } from "@/lib/adapters/fetcher";
 import { getYouTube, type Video } from "@/lib/adapters/youtube";
 import { gramsFor, isWeightUnit } from "@/lib/pantry/amounts";
@@ -228,7 +228,8 @@ export async function readLinks(links: readonly Link[], deps: ReadDeps = {}): Pr
         deps.ai ?? getAi(),
       );
     } catch (error) {
-      if (!(error instanceof AiError)) throw error;
+      // Over the rate limit nothing is saved: the same paste works a little later.
+      if (!(error instanceof AiError) || error instanceof AiRateLimitError) throw error;
       aiProblem = error.message;
     }
   }

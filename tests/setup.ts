@@ -18,6 +18,9 @@ const secretVars = [
 ];
 for (const name of secretVars) delete process.env[name];
 process.env.MOCK_EXTERNAL = "1";
+// Many tests make far more AI calls a minute than a person would. The limit has its own tests.
+process.env.AI_LIMIT_PER_MINUTE = "100000";
+process.env.AI_LIMIT_PER_DAY = "1000000";
 process.env.PGLITE_DIR = "memory://";
 process.env.STORAGE_DIR = mkdtempSync(path.join(tmpdir(), "mp-blobs-"));
 
