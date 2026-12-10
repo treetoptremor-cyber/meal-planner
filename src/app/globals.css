@@ -1,0 +1,6 @@
+@import "tailwindcss";
+
+body {
+  @apply bg-stone-50 text-stone-900 antialiased;
+  overflow-wrap: anywhere;
+}

@@ -1,0 +1,108 @@
+import type { z } from "zod";
+import { getCache, TTL, type Cache } from "@/lib/cache";
+import { getDb, type Db } from "@/lib/db";
+import { aiCalls } from "@/lib/db/schema";
+import { DEFAULT_OPENAI_MODEL, readEnv } from "@/lib/env";
+import { callCounters } from "../counter";
+import { adapterMode } from "../mode";
+import { liveAiTransport } from "./live";
+import { mockAiTransport } from "./mock";
+import type { AiPrompt, AiTransport } from "./types";
+
+export { mockAi } from "./mock";
+export type { AiImage, AiPrompt } from "./types";
+
+export interface AiRequest<S extends z.ZodType> extends AiPrompt {
+  /** Bump whenever the instructions or schema change: it is part of the cache key. */
+  promptVersion: string;
+  schema: S;
+  /** What identifies this request in the cache. Defaults to context, input and images. */
+  cacheInput?: unknown;
+  /** Defaults to no expiry. */
+  ttlMs?: number | null;
+}
+
+export class AiError extends Error {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = "AiError";
+  }
+}
+
+export interface AiAdapter {
+  mode: "live" | "mock";
+  model: string;
+  calls: (typeof callCounters)["ai"];
+  /** One cached, schema-validated AI call. Throws `AiError` with a user-readable message. */
+  generate<S extends z.ZodType>(request: AiRequest<S>): Promise<z.infer<S>>;
+}
+
+export function getAi(deps: { cache?: Cache; db?: () => Promise<Db> } = {}): AiAdapter {
+  const mode = adapterMode("ai");
+  const model = mode === "live" ? (readEnv("OPENAI_MODEL") ?? DEFAULT_OPENAI_MODEL) : "mock";
+  const transport: AiTransport =
+    mode === "live" ? liveAiTransport(readEnv("OPENAI_API_KEY")!, model) : mockAiTransport;
+  const cache = deps.cache ?? getCache();
+  const db = deps.db ?? getDb;
+  const calls = callCounters.ai;
+
+  async function log(entry: Omit<typeof aiCalls.$inferInsert, "model">) {
+    try {
+      await (await db()).insert(aiCalls).values({ ...entry, model });
+    } catch (error) {
+      console.error("Could not record AI call:", error instanceof Error ? error.message : error);
+    }
+  }
+
+  /** Calls the model, validating the answer; one retry if it does not match the schema. */
+  async function callValidated<S extends z.ZodType>(request: AiRequest<S>): Promise<z.infer<S>> {
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      const started = Date.now();
+      calls.record(request.purpose);
+      let result;
+      try {
+        result = await transport(request, request.schema);
+      } catch (error) {
+        await log({ purpose: request.purpose, latencyMs: Date.now() - started, success: false });
+        throw new AiError("The AI service could not be reached. Please try again.", { cause: error });
+      }
+      const parsed = request.schema.safeParse(result.output);
+      await log({
+        purpose: request.purpose,
+        inputTokens: result.inputTokens,
+        outputTokens: result.outputTokens,
+        latencyMs: Date.now() - started,
+        success: parsed.success,
+      });
+      if (parsed.success) return parsed.data;
+    }
+    throw new AiError("The AI returned an answer the app could not use. Please try again.");
+  }
+
+  return {
+    mode,
+    model,
+    calls,
+    async generate<S extends z.ZodType>(request: AiRequest<S>) {
+      const started = Date.now();
+      const { value, cached } = await cache.fetch<z.infer<S>>({
+        service: "ai",
+        purpose: request.purpose,
+        model,
+        promptVersion: request.promptVersion,
+        input: request.cacheInput ?? {
+          context: request.context ?? "",
+          input: request.input,
+          images: (request.images ?? []).map((image) => image.bytes),
+        },
+        ttlMs: request.ttlMs === undefined ? TTL.ai : request.ttlMs,
+        load: () => callValidated(request),
+        parse: (stored) => request.schema.parse(stored),
+      });
+      if (cached) {
+        await log({ purpose: request.purpose, latencyMs: Date.now() - started, success: true, cached: true });
+      }
+      return value;
+    },
+  };
+}

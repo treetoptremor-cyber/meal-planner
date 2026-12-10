@@ -1,0 +1,310 @@
+# Weekly Meal Planner — v1 Build Plan
+
+A personal web app built for phones first. You set up your household, dietary rules and pantry once. Each week you add new groceries, and the app plans lunch and dinner for Monday to Sunday from what you have. It uses your saved recipe library first and AI to fill gaps, then gives you a shopping list, a pantry that updates as you cook, and basic macro tracking.
+
+---
+
+## 0. How this build runs
+
+**Roles**
+- **Builder (Sonnet):** writes the code, one phase at a time, in order.
+- **Verifier (Opus):** checks each phase independently. It runs every command itself, adds tests (including adversarial ones), and never edits app code.
+
+**Loop for each phase**
+1. The builder builds and runs the phase's checks, commits as `phase-N: <summary>`, and writes `verification/phase-N/BUILD_NOTES.md` covering what was built, any deviations, and what is mocked.
+2. The verifier checks every **Done when** item plus the global invariants (§3). It writes `verification/phase-N/REPORT.md` with PASS/FAIL for each item, evidence (command output, screenshot paths), and a numbered fix list for any FAIL.
+3. On a FAIL, the builder fixes and the verifier checks again. After 3 failed rounds, log the problem in `verification/BLOCKERS.md` and move on to the next phase that doesn't depend on it.
+
+**Phase dependencies:** every phase needs Phase 0. Phase 4 needs 3. Phase 5 needs 1–4. Phase 6 needs 5. Phase 7 needs 3, 5 and 6. Phase 8 needs all of them.
+
+**Never wait for the user**
+- No phase needs API keys, accounts or the user's source links to finish. Every external service sits behind an adapter with a mock (§2), and live mode turns on automatically when the env var is set.
+- Anything that needs the user goes in `USER_TODO.md` (starting list in §6). Then keep going.
+- Agents never create accounts, sign up for keys, or enter credentials.
+
+---
+
+## 1. Locked decisions
+
+- **Users:** one user, one login behind a password gate. Hosted on Vercel and designed for phones first (375 px wide).
+- **Household:** named people, each with their own hard rules, preferences and optional macro targets. For each meal you choose who is eating, plus a guest count.
+- **Plan:** Monday to Sunday, lunch and dinner, so 14 slots. By default lunch is leftovers from the previous dinner, and any lunch can switch to its own idea. Monday lunch is leftovers from the previous week's Sunday dinner. It gets its own idea only in the very first week, or when that Sunday dinner was skipped.
+- **Engine:** the recipe library comes first, and the OpenAI API fills any empty slots. Every meal shows where it came from: a library link, or "AI".
+- **Meal cards:** short ideas (name, 1–2 lines, key ingredients). Rough amounts are stored behind the scenes and shown when you tap a card.
+- **Hard rules** (allergies, never-eat foods, strict diets) are enforced in code, not just in the AI prompt.
+- **Library:** paste a blog or YouTube link to get a short idea card with a link back. Never store full cooking instructions.
+- **Pantry:** filled at onboarding from photos or a typed list (AI parses, the user confirms). It updates itself when a meal is marked cooked, and shopping items you check off are added to it.
+- **Nutrition:** USDA FoodData Central (FDC) values per 100 g, multiplied by AI-estimated grams. Tracking covers planned meals you ate, plus a quick log for other food.
+- **AI:** OpenAI API, called only from the server.
+- **API calls are batched and cached.** This is a requirement, not an optimization: every external call goes through the cache layer and must stay within the call budgets in §2a.
+
+**Defaults** (easy to change later): the week starts Monday; US units with a metric toggle; macros are kcal, protein, carbs, fat and fiber; spices, oils and condiments are "staples" tracked as in/low/out rather than by amount, and cooking doesn't subtract from them.
+
+---
+
+## 2. Architecture
+
+- **App:** Next.js (App Router, TypeScript strict) with Tailwind, deployed on Vercel.
+- **Database:** Postgres through Drizzle ORM. Local dev and tests use PGlite (no Docker, no account). Production uses Neon from the Vercel Marketplace (`DATABASE_URL`).
+- **Adapters:** each has a `live` and a `mock` version. The mock is used when the adapter's env var is missing or `MOCK_EXTERNAL=1`.
+  - `ai`: the OpenAI SDK with Structured Outputs (JSON schema). Every response is validated with zod. The model comes from `OPENAI_MODEL`; the builder checks OpenAI's docs for a current model that accepts images. The mock returns fixtures.
+  - `nutrition`: FDC food search and food details, with results cached in the database. The mock uses fixtures for about 30 common foods. If FDC still accepts api.data.gov's `DEMO_KEY`, `smoke:live` can use it until a real key exists.
+  - `storage`: Vercel Blob for photos. The mock writes to local disk.
+  - `fetcher`: fetches library links on the server. It allows only http/https, blocks private, localhost and metadata IPs, and caps requests at 10 s and 2 MB. The mock serves saved fixture pages.
+  - `youtube`: YouTube Data API v3 (title and description) when `YOUTUBE_API_KEY` is set. Otherwise oEmbed (title and channel only).
+- **Auth:** `APP_PASSWORD` is checked once, then a signed httpOnly cookie (`SESSION_SECRET`) keeps you logged in. Middleware guards every page and API route except login.
+- **AI call log:** every AI call records its purpose, tokens, latency and whether it succeeded, in `ai_calls`.
+- **Test fixtures** are written by us. Never copy content from real websites into them.
+
+**Data model (minimum)**
+- `people`: name, is_primary, hard_rules[{label, terms[]}], preferences {diet, dislikes, cuisines}, macro_targets (optional)
+- `settings`: units, week_start, max cook minutes (weekday and weekend), equipment[], leftovers_default
+- `pantry_items`: name, normalized_name, category, kind (tracked|staple), qty, unit, grams, status (in|low|out), added_at, use_by, source
+- `ingredient_foods`: normalized_name → fdc_id, description, nutrients per 100 g, user_confirmed
+- `library_cards`: title, summary, source_url, source_type (blog|youtube|seed|manual), creator, ingredients[{name, qty, unit, grams}] per serving, tags, cook_minutes, meal_types, note, macros_per_serving
+- `plans`: week_start
+- `plan_meals`: date, slot (lunch|dinner), kind (idea|leftover), leftover_of, card_id or ai_idea, source, attendees[], guests, servings, locked, status (planned|cooked|eaten|skipped), macros_per_serving
+- `shopping_items`: plan_id, name, qty, unit, section, checked
+- `cook_events`: plan_meal_id, deductions, undone_at
+- `intake_logs`: person_id, date, plan_meal_id (optional), text (optional), servings, macros, is_estimate
+- `ai_calls` (including a `cached` flag)
+- `api_cache`: key, service, purpose, response JSON, created_at, expires_at, hit_count
+
+---
+
+## 2a. API calls: batch and cache (required)
+
+**Batching: one call per user action, not one per item**
+- Each AI call does all the work for that action at once. For example, a pantry parse also returns category, staple flag, grams and use-by for every item. A library extraction also returns grams and FDC search queries for every ingredient.
+- Several photos or several links submitted together go in one call (up to 5 links per call; split if the content is too big).
+- When a plan is generated, each AI-filled slot comes with 2 alternates, so swaps usually need no new call.
+- Quick log returns a fallback estimate up front, so a failed FDC match never triggers a second AI call.
+- Retries are batched too: all rejected plan slots go in one retry call.
+- FDC: look up each unique ingredient once, and fetch food details in batches (the multi-ID `foods` endpoint, up to 20 per request).
+- YouTube: one `videos.list` request for up to 50 video IDs.
+- Background bulk work (library seeding, re-matching ingredients after a prompt change) uses OpenAI's Batch API, which is asynchronous and cheaper.
+
+**Caching**
+- Every external call (the `ai`, `nutrition`, `fetcher` and `youtube` adapters) goes through one cache layer backed by `api_cache`. The key is a sha256 of service + purpose + model + prompt_version + normalized input.
+- Inputs are normalized before hashing: lowercase, trimmed, singular ingredient names, sorted lists. Images are keyed by the hash of their bytes.
+- How long entries last:
+
+  | What | Kept for |
+  |---|---|
+  | FDC foods and matches | 180 days |
+  | Hard-rule terms (shared across people, keyed by the rule's label) | No expiry |
+  | YouTube metadata | 30 days |
+  | Fetched pages | 30 days |
+  | AI parse and extraction results | Until `prompt_version` changes |
+
+- Identical requests that arrive at the same time share one in-flight promise.
+- Prompts put stable content (instructions, schema, household rules) first and changing content last, so OpenAI's automatic prompt caching can reuse the shared start of the prompt.
+
+**Call budgets** (the verifier measures these with mock call counters)
+
+| Action | OpenAI calls | Other calls |
+|---|---|---|
+| Add to pantry (any number of items or photos) | 1 | none |
+| Expand hard rules (all people) | 1, only for rules not yet cached | none |
+| Add library links (up to 5 at once) | 1 | FDC only for uncached ingredients; details in batches of 20 or fewer |
+| Generate a plan | 1, plus 1 batched retry if needed | FDC only for new ingredients |
+| Swap a meal | 0 while alternates remain, otherwise 1 (returns 3 new alternates) | none |
+| Quick log | 1 | FDC only for uncached ingredients |
+| Any exact repeat of an earlier input | 0 | 0 |
+
+---
+
+## 3. Global invariants (the verifier checks these every phase)
+
+1. `npm run typecheck`, `lint`, `test` and `e2e` all pass with no network access and no keys.
+2. No meal that breaks the hard rules of anyone eating it ever reaches the UI.
+3. No secret reaches the browser. Grep the client build output (`.next/static`) for key names and values.
+4. Every AI response is validated against its schema. An invalid response gets one retry, then a clear error state; the app doesn't crash.
+5. At 375×812 there is no horizontal scrolling and tap targets are at least 44 px. Screenshots go in `verification/phase-N/`.
+6. Full recipe instructions are never stored anywhere.
+7. Every action stays within its call budget in §2a, and repeating an identical input makes zero new external calls. Measure this with the mock adapters' call counters.
+
+---
+
+## 4. Phases
+
+### Phase 0: Foundation
+**Build:** git repo; Next.js scaffold; Drizzle, PGlite and migrations; the five adapters with mocks, each exposing a call counter; the shared cache layer from §2a (`api_cache`, key normalization, in-flight dedupe); the password gate; scripts `dev`, `typecheck`, `lint`, `test` (Vitest), `e2e` (Playwright, phone viewport) and `smoke:live`; `.env.example`; and `USER_TODO.md` copied from §6.
+**Done when:**
+- From a fresh clone with no env vars, `npm i && npm test && npm run e2e` passes.
+- Login rejects a wrong password and accepts the right one.
+- Requests to pages and API routes without a session are blocked.
+- `smoke:live` skips each service that has no key and says which ones it skipped.
+- Cache layer tests pass: a repeated call is a cache hit; equivalent inputs ("Carrots " and "carrot") share one key; 5 concurrent identical calls make 1 underlying call; bumping `prompt_version` causes a miss; expired entries are refetched.
+
+### Phase 1: Household and onboarding
+**Build:** an onboarding wizard plus an editable Profile page covering:
+- people (add, remove, rename; exactly one primary)
+- hard rules, preferences and optional macro targets for each person
+- units, cook-time limits, kitchen equipment, and the leftovers default
+
+Each hard rule expands into a list of ingredient terms to match against. The code ships starter lists for the 9 major US allergens and common diets (vegetarian, vegan, gluten-free, pork-free and so on). AI suggests extra terms, and the user can review and edit the list.
+
+**Done when:**
+- The wizard can be completed at phone size.
+- Every value survives a reload and can be edited afterwards.
+- A "sesame" rule produces terms that include tahini.
+- Deleting a person removes their rules from future plans.
+- Expanding rules for 3 people with 6 rules makes 1 AI call; adding a person whose rules are already cached makes 0.
+
+### Phase 2: Pantry
+**Build:** a pantry list grouped by category. Items can be added three ways: typed free text (AI turns it into items), a photo (upload, then AI reads the image into items), or manually. Typed and photo results go to a review screen, and nothing is saved until the user confirms. AI estimates grams and a use-by date for each item. Staples use in/low/out.
+**Done when:**
+- "3 carrots, bunch of kale, 1 lb ground turkey, cumin" becomes 4 correct items, with cumin as a staple.
+- A photo fixture produces a list the user can edit.
+- Cancelling the review saves nothing.
+- Editing and deleting items work.
+- Items sort by use-by date.
+- A 20-item typed list makes 1 AI call, 3 photos together make 1 AI call, and re-uploading the same photo makes 0.
+
+### Phase 3: Nutrition engine
+**Build:** matching each ingredient to an FDC food. AI suggests a search query and a gram amount; code searches FDC, prefers Foundation and SR Legacy foods, and caches the match in `ingredient_foods`. Macros are computed as the sum of grams ÷ 100 × each food's per-100 g values. A screen lets the user see and correct a match.
+**Done when:**
+- Computed macros match the fixture FDC values to within 1%.
+- The cache prevents repeat lookups (check the mock's call count). A recipe with 25 uncached ingredients makes one search per unique ingredient and fetches details in 2 batched requests.
+- Energy is still found for Foundation foods, which may report it under a different nutrient ID than usual.
+- Ingredients with no match are flagged, never counted as zero.
+
+### Phase 4: Recipe library
+**Build:**
+- **Blog links:** fetch the page and read its schema.org `Recipe` JSON-LD (ingredients, times, cuisine, category). If the page has none, AI extracts the same details from the page text.
+- **YouTube links:** get the title and description (Data API) or the title only (oEmbed), and AI extracts the details.
+- **Each link becomes a card** with: title, a summary of at most 2 sentences in our own words, ingredients with per-serving amounts and grams, tags, cook time, source link, creator, and macros from Phase 3.
+- **If extraction fails**, open a blank, editable card that keeps the link.
+- **Library list** with search and filters; cards can be edited and deleted.
+- **Optional seeding:** read the terms of TheMealDB and Spoonacular. Build an importer only for a source whose terms allow storing its data; otherwise note it in `USER_TODO.md`.
+
+**Done when:**
+- A blog fixture with JSON-LD becomes a correct card.
+- A blog fixture without JSON-LD becomes a card through AI extraction.
+- A YouTube fixture becomes a card in both modes (Data API and oEmbed).
+- `file://`, `http://localhost`, `169.254.169.254` and a 10 MB page are all rejected.
+- No stored record contains instruction text.
+- 5 links pasted together make 1 AI call, 3 YouTube links make 1 `videos.list` request, and pasting a link again makes 0 calls.
+
+### Phase 5: Weekly planner and shopping list
+**Build:**
+1. **Plan my week** opens with a quick "anything new?" step that reuses Phase 2's typed and photo input, then generates the plan.
+2. **Who a meal must be safe for:** the hard rules of everyone eating it. For a dinner whose leftovers make the next day's lunch, include that lunch's eaters too. For Sunday dinner, that lunch is next Monday's, so assume the usual eaters until next week is planned.
+3. **Dinners come from the library first.** Code filters out cards that break the hard rules, then scores the rest on how much of the pantry they use, earliest use-by dates, preferences, cook time and variety (no repeat of the main protein or cuisine on back-to-back days).
+4. **Lunches** are leftovers of the previous dinner, so that dinner's servings = dinner eaters + next lunch's eaters + guests. Every Sunday dinner is cooked with extra servings for next Monday's lunch. Monday lunch gets its own idea only when there's no previous week's plan or its Sunday dinner was skipped. Any lunch switched off leftovers gets its own idea, and if its source dinner hasn't been cooked yet, that dinner's servings drop to match.
+5. **AI fills the gaps.** All empty slots go to one OpenAI call with the pantry, the rules and the meals already chosen. It returns structured meals with ingredient amounts, plus 2 alternates for each slot.
+6. **AI meals are checked in code** against the hard rules, alternates included. Every rejected slot goes into one batched retry call; a slot that fails again is marked "needs a pick". Swaps use the next-best library card or a stored alternate before making any new call.
+7. **Shopping list** = ingredients needed minus what's in the pantry (compared in grams when units differ), plus staples marked low or out, grouped by store section.
+8. **UI:** a week view of day cards, each with lunch and dinner. Tapping a meal shows its amounts and macros. Each slot can be swapped, locked, switched between leftovers and its own idea, and have its eaters and guests changed. A "re-plan unlocked" button regenerates everything not locked. Any change to a meal recalculates servings and the shopping list.
+
+**Done when** (with mocked AI):
+- When the library fixtures cover at least 7 dinners, the AI is not called.
+- With an empty library, the AI fills every slot in exactly 1 call (2 if a retry is needed).
+- The first two swaps of an AI-filled slot make 0 calls.
+- 50 randomized plans with peanut, shellfish and vegetarian rules contain zero violations. This includes mock AI responses that deliberately sneak in forbidden or compound ingredients (pesto, fish sauce, Worcestershire, ghee).
+- The 3 pantry items with the earliest use-by dates are used by Wednesday.
+- Switching a lunch between leftovers and its own idea updates the dinner's servings and the shopping list.
+- Week 2's Monday lunch is leftovers of week 1's Sunday dinner, and that dinner's servings include it. In the first week, Monday lunch is its own idea.
+- Nothing already in the pantry appears on the shopping list.
+- Locked meals survive a re-plan.
+
+### Phase 6: Cooking and pantry auto-update
+**Build:**
+- **Cooked**, on a dinner or any meal that is its own idea, shows a preview of what comes out of the pantry (scaled to the servings cooked, including leftovers). The user can edit it, then confirms, and the pantry updates.
+- Leftover lunches deduct nothing, because their ingredients were counted at dinner.
+- Cooking can be undone, and **Skipped** deducts nothing.
+- Amounts never go below zero, and items that reach zero are removed. Staples are never deducted; instead the app asks "running low?".
+- Checking off a shopping item adds it to the pantry with grams and a use-by date.
+
+**Done when:**
+- Cooking a meal leaves exactly the expected pantry amounts.
+- Undo restores them exactly.
+- Mixed units (cups and grams) deduct correctly.
+- Checking off "2 lb chicken thighs" adds it to the pantry.
+
+### Phase 7: Nutrition tracking
+**Build:**
+- Marking a meal **Cooked**, or a leftover lunch **Ate it**, logs one serving for each person eating it. Who ate and how many servings can be edited.
+- **Quick log:** the user types food such as "2 eggs and toast" or "burrito bowl from a restaurant". AI breaks it into ingredients and grams, and FDC supplies the macros. Dishes that can't be matched get an AI estimate, labeled "estimate".
+- A daily view for each person (with a switcher that defaults to the primary person) shows totals against their targets, plus a 7-day summary.
+
+**Done when:**
+- Daily totals equal the sum of the logged entries.
+- Editing servings updates the totals.
+- Estimates are clearly labeled.
+- A person without targets sees totals only.
+- A quick log entry makes 1 AI call even when the FDC match fails, and logging the same text again makes 0.
+
+### Phase 8: Hardening and deploy-ready
+**Build:** loading states for every AI call (with progress shown during plan generation), friendly errors with a retry button, empty states, a basic rate limit on AI routes, Vercel config if needed, and a README covering setup, env vars and going live.
+**Done when:**
+- The verifier runs the final acceptance test (§5) with mocks and it passes.
+- A full security pass finds no problems: auth on every route, the fetcher's address blocking, no secrets in client code, and type and size limits on uploads.
+- `npm run build` succeeds.
+
+The deploy itself waits in `USER_TODO.md`.
+
+---
+
+## 5. Final acceptance test (verifier: mocked now, live once keys exist)
+
+From a fresh database at phone size, run this journey:
+1. Onboard 2 people, one with a sesame allergy.
+2. Fill the pantry from a photo and from a typed list.
+3. Add 3 library links.
+4. Generate a week.
+5. Swap one dinner, switch one lunch off leftovers, and take one person off one dinner.
+6. Open the shopping list and check off 3 items.
+7. Mark 2 meals cooked and confirm the pantry updated.
+8. Confirm the day view shows macros.
+9. Quick-log a snack.
+10. Undo one cooked meal.
+
+Save a screenshot for each step in `verification/final/`, along with a PASS/FAIL table. When keys exist, run the journey again with `smoke:live` and real photos.
+
+---
+
+## 6. `USER_TODO.md` starting list (agents add to it)
+
+- [ ] Create a Vercel project and link the repo; add Neon Postgres and Vercel Blob from the Vercel Marketplace
+- [ ] `OPENAI_API_KEY` (and confirm `OPENAI_MODEL`)
+- [ ] `FDC_API_KEY` (free from api.data.gov)
+- [ ] `YOUTUBE_API_KEY` (optional; adds video descriptions)
+- [ ] `APP_PASSWORD`, `SESSION_SECRET`
+- [ ] Favorite YouTube channels and blogs, plus a few sample links
+- [ ] Real photos of the pantry, spice rack and fridge for the live smoke test
+- [ ] Run `npm run smoke:live`, then deploy
+
+---
+
+## 7. Not in v1
+
+- Automatically following channels or blogs
+- Grocery delivery
+- More than one login
+- Barcode scanning
+- Micronutrients
+- Batch-prep mode
+- Notifications
+
+---
+
+## 8. Known risks
+
+- **Hard-rule matching is only as good as the term lists.** Compound and packaged ingredients are the weak spot, so meals for anyone with an allergy show "always check labels".
+- **Amounts are approximate.** Grams are estimated for counted and volume amounts, so macros and pantry quantities are approximate too.
+- **Thin YouTube cards without a key.** Without a YouTube API key the app gets only the video title, so those cards will have little detail.
+- **Recipe sites may block server fetches.** When that happens, the app falls back to an editable card with the link.
+
+---
+
+## Appendix: kickoff prompts
+
+These roles are also set up as Claude Code agents in `.claude/agents/builder.md` and `.claude/agents/verifier.md`. Typing `/build-v1` in a Claude Code session in this folder runs the whole loop. The prompts below are for handing off by hand.
+
+**Builder (Sonnet)**
+> You are the builder. Read `V1_BUILD_PLAN.md` in full. Build Phase 0, then each phase in order. At the end of each phase, run every check in its "Done when" list and the global invariants, commit as `phase-N: <summary>`, write `verification/phase-N/BUILD_NOTES.md`, and hand off to the verifier. Fix everything in the verifier's `REPORT.md` before moving on. Never wait for the user: mock external services and add anything that needs the user to `USER_TODO.md`. Never create accounts, sign up for keys or enter credentials.
+
+**Verifier (Opus)**
+> You are the verifier for phase N of `V1_BUILD_PLAN.md`. Don't trust `BUILD_NOTES.md`; check everything yourself. Run every command from a clean state. Check each "Done when" item and every global invariant. Add tests wherever coverage is missing, especially adversarial hard-rule tests (mock AI responses that sneak in forbidden ingredients). Don't edit app code. Write `verification/phase-N/REPORT.md` with PASS/FAIL for each item, the command output or screenshot path as evidence, and a numbered fix list for the builder on any FAIL.

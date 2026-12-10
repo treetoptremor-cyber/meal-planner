@@ -1,0 +1,24 @@
+export interface AiImage {
+  bytes: Uint8Array;
+  mimeType: "image/jpeg" | "image/png" | "image/webp" | "image/gif";
+}
+
+export interface AiPrompt {
+  purpose: string;
+  /** Stable instructions. Sent first so OpenAI's prompt caching can reuse them. */
+  instructions: string;
+  /** Slow-changing content such as household rules. Sent before `input`. */
+  context?: string;
+  /** The content that changes per request. Sent last. */
+  input: string;
+  images?: AiImage[];
+}
+
+export interface AiTransportResult {
+  /** Parsed JSON from the model, not yet validated. */
+  output: unknown;
+  inputTokens: number;
+  outputTokens: number;
+}
+
+export type AiTransport = (prompt: AiPrompt, schema: import("zod").ZodType) => Promise<AiTransportResult>;

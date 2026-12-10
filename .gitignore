@@ -1,0 +1,17 @@
+node_modules/
+.next/
+out/
+.data/
+test-results/
+playwright-report/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+.DS_Store
+.vercel/
+
+# secrets: .env.example is the only env file that may be committed
+.env
+.env.*
+!.env.example
+.claude/settings.local.json

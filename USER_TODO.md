@@ -1,0 +1,19 @@
+# Things that need you
+
+The app builds and tests without any of these. Add values to `.env.local` (see `.env.example`).
+
+## From the build plan (§6)
+- [ ] Create a Vercel project and link the repo; add Neon Postgres and Vercel Blob from the Vercel Marketplace
+- [ ] `OPENAI_API_KEY` (and confirm `OPENAI_MODEL`)
+- [ ] `FDC_API_KEY` (free from api.data.gov)
+- [ ] `YOUTUBE_API_KEY` (optional; adds video descriptions)
+- [ ] `APP_PASSWORD`, `SESSION_SECRET`
+- [ ] Favorite YouTube channels and blogs, plus a few sample links
+- [ ] Real photos of the pantry, spice rack and fridge for the live smoke test
+- [ ] Run `npm run smoke:live`, then deploy
+
+## Added during the build
+- [ ] (phase 0) To log in locally, `APP_PASSWORD` and `SESSION_SECRET` (16+ characters) must be in `.env.local`; until then `npm run dev` shows "Login isn't set up yet"
+- [ ] (phase 0) `OPENAI_MODEL` defaults to `gpt-6.1-terra` (accepts images and Structured Outputs per OpenAI's model docs); change it if you prefer another
+- [ ] (phase 0) Create the Vercel Blob store with **private** access (pantry photos are stored privately)
+- [ ] (phase 0) Run `npm run db:migrate` with `DATABASE_URL` set before the first deploy and after each update that adds a migration
