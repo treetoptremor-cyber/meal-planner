@@ -4,11 +4,15 @@ import { and, eq, isNull } from "drizzle-orm";
 import { getDb, type Db } from "@/lib/db";
 import { cookEvents, intakeLogs, pantryItems, planMeals } from "@/lib/db/schema";
 import { UserError } from "@/lib/errors";
-import { dishMacros, mealEntry } from "@/lib/intake/meals";
+import { findViolations } from "@/lib/household/match";
+import { hardRulesForEaters } from "@/lib/household/rules";
+import type { HardRule } from "@/lib/household/types";
+import { dishMacros, eatenDish, mealEntry } from "@/lib/intake/meals";
 import { amountIn, gramsFor } from "@/lib/pantry/amounts";
 import { listPantry, toItem, type PantryRow } from "@/lib/pantry/store";
 import type { PantryItem } from "@/lib/pantry/types";
-import { eatersOf, outlookFor, servingsOf } from "./board";
+import { eatersOf, outlookFor, requiredEaters, servingsOf } from "./board";
+import { insideDish } from "./dish";
 import { remainderOf, suggestDeductions, type Suggestion } from "./deduct";
 import { snapshotOf } from "./snapshot";
 import { lockMeal } from "./lock";
@@ -29,89 +33,128 @@ async function cookable(id: number) {
   // A meal that isn't safe is never shown, so there is nothing to confirm.
   if (!dish) throw new UserError("Pick a meal here before marking it cooked.");
   const servings = servingsOf(row, board, ctx);
-  const needs = dish.ingredients.map(({ name, qty, unit, grams }) => ({
+  const needs = dish.ingredients.map(({ name, qty, unit, grams, query }) => ({
     name,
     qty: qty === null ? null : qty * servings,
     unit,
     grams: grams === null ? null : grams * servings,
+    query,
   }));
-  return { ...found, dish, servings, needs, eaters: eatersOf(row, ctx.people) };
+  const rules = hardRulesForEaters(ctx.people, requiredEaters(row, board, ctx));
+  return { ...found, dish, servings, needs, eaters: eatersOf(row, ctx.people), preps: ctx.preps, rules };
 }
 
-const cookItem = (item: PantryItem): CookItem => ({
-  itemId: item.id,
-  name: item.name,
-  unit: item.unit ?? "item",
-  have: item.qty ?? 0,
-  useBy: item.useBy,
-});
+/** Says so when this prepped entry holds something an eater can't have. */
+export function prepWarning(item: PantryItem, rules: readonly HardRule[]): string | null {
+  if (!item.madeFrom) return null;
+  const broken = findViolations([item.name, ...item.madeFrom.contents], rules);
+  const words = [...new Set(broken.map((violation) => violation.term))];
+  return words.length ? `Holds ${words.join(", ")}, which someone eating this can't have.` : null;
+}
 
-function previewOf(title: string, servings: number, pantry: PantryItem[], suggestion: Suggestion): CookPreview {
+export function cookItem(item: PantryItem, rules: readonly HardRule[] = []): CookItem {
+  const warning = prepWarning(item, rules);
+  return {
+    itemId: item.id,
+    name: item.name,
+    unit: item.unit ?? "item",
+    have: item.qty ?? 0,
+    useBy: item.useBy,
+    ...(warning && { warning }),
+  };
+}
+
+export function previewOf(
+  title: string,
+  servings: number,
+  pantry: PantryItem[],
+  suggestion: Suggestion,
+  rules: readonly HardRule[] = [],
+): CookPreview {
   const tracked = pantry.filter((item) => item.kind === "tracked");
   return {
     title,
     servings,
     lines: tracked
       .filter((item) => suggestion.takes.has(item.id))
-      .map((item) => ({ ...cookItem(item), take: suggestion.takes.get(item.id)! })),
+      .map((item) => ({ ...cookItem(item, rules), take: suggestion.takes.get(item.id)! })),
     staples: suggestion.staples.map(({ id, name, status }) => ({ itemId: id, name, status })),
     missing: suggestion.missing,
     short: suggestion.short,
-    others: tracked.filter((item) => !suggestion.takes.has(item.id)).map(cookItem),
+    others: tracked.filter((item) => !suggestion.takes.has(item.id)).map((item) => cookItem(item, rules)),
   };
 }
 
 /** What cooking this meal would take from the pantry. Changes nothing. */
 export const cookPreview = (id: number) =>
   inTurn(async () => {
-    const { dish, servings, needs } = await cookable(id);
+    const { dish, servings, needs, rules } = await cookable(id);
     const pantry = await listPantry();
-    return previewOf(dish.title, servings, pantry, suggestDeductions(needs, pantry));
+    return previewOf(dish.title, servings, pantry, suggestDeductions(needs, pantry), rules);
   });
 
-const changed = () => new UserError("The pantry has changed since this list was made. Close it and open it again.", 404);
+export const changed = () =>
+  new UserError("The pantry has changed since this list was made. Close it and open it again.", 404);
+
+/**
+ * Takes the confirmed amounts out of the pantry, inside a transaction. Returns what changed,
+ * for undoing, and what was inside any prepped food taken.
+ */
+export async function takeOut(
+  tx: Db,
+  takes: NonNullable<CookEdits["takes"]>,
+  staples: NonNullable<CookEdits["staples"]>,
+): Promise<{ deductions: Deductions; contents: string[] }> {
+  const rows = await tx.select().from(pantryItems).for("update");
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  const deductions: Deductions = { items: [], staples: [] };
+  const contents: string[] = [];
+
+  for (const { itemId, qty } of takes) {
+    if (!qty) continue;
+    const row = byId.get(itemId);
+    if (!row) throw changed();
+    if (row.kind === "staple") throw new UserError(`${row.name} is a staple, so no amount is taken from it.`);
+    // Never below zero: taking more than there is takes all of it.
+    const after = remainderOf(row, qty);
+    if (after) await tx.update(pantryItems).set(after).where(eq(pantryItems.id, itemId));
+    else await tx.delete(pantryItems).where(eq(pantryItems.id, itemId));
+    deductions.items.push({ before: snapshotOf(row), after });
+    if (row.madeFrom) contents.push(row.name, row.madeFrom.recipeName, ...row.madeFrom.contents);
+  }
+
+  for (const { itemId, status } of staples) {
+    const row = byId.get(itemId);
+    if (!row || row.kind !== "staple") throw changed();
+    if (row.status === status) continue;
+    await tx.update(pantryItems).set({ status }).where(eq(pantryItems.id, itemId));
+    deductions.staples.push({ itemId, from: row.status, to: status });
+  }
+  return { deductions, contents };
+}
 
 /** Takes the confirmed amounts out of the pantry, marks the meal cooked and logs who ate. */
 export const cookMeal = (id: number, edits: CookEdits = {}) =>
   inTurn(async () => {
-    const { week, row: meal, dish, servings, needs, eaters } = await cookable(id);
+    const { week, row: meal, dish, servings, needs, eaters, preps } = await cookable(id);
     const db = await getDb();
-    const macros = await dishMacros(dish);
     const suggested = suggestDeductions(needs, await listPantry()).takes;
     const takes = edits.takes ?? [...suggested].map(([itemId, qty]) => ({ itemId, qty }));
+    const eaten = eatenDish(dish, preps);
+    const macros = await dishMacros(eaten);
 
     await db.transaction(async (tx) => {
       requirePlanned(await lockMeal(tx, id));
-      const rows = await tx.select().from(pantryItems).for("update");
-      const byId = new Map(rows.map((row) => [row.id, row]));
-      const deductions: Deductions = { items: [], staples: [] };
-
-      for (const { itemId, qty } of takes) {
-        if (!qty) continue;
-        const row = byId.get(itemId);
-        if (!row) throw changed();
-        if (row.kind === "staple") throw new UserError(`${row.name} is a staple, so no amount is taken from it.`);
-        // Never below zero: taking more than there is takes all of it.
-        const after = remainderOf(row, qty);
-        if (after) await tx.update(pantryItems).set(after).where(eq(pantryItems.id, itemId));
-        else await tx.delete(pantryItems).where(eq(pantryItems.id, itemId));
-        deductions.items.push({ before: snapshotOf(row), after });
-      }
-
-      for (const { itemId, status } of edits.staples ?? []) {
-        const row = byId.get(itemId);
-        if (!row || row.kind !== "staple") throw changed();
-        if (row.status === status) continue;
-        await tx.update(pantryItems).set({ status }).where(eq(pantryItems.id, itemId));
-        deductions.staples.push({ itemId, from: row.status, to: status });
-      }
-
+      const { deductions, contents } = await takeOut(tx, takes, edits.staples ?? []);
       await tx.insert(cookEvents).values({ planMealId: id, deductions });
+      // What went into it stays with the meal, so its leftovers are checked against it too.
+      const prepContents = [...new Set([...insideDish(dish, preps), ...contents])];
       // What it was cooked for stays, however the week changes later.
-      await tx.update(planMeals).set({ status: "cooked", servings }).where(eq(planMeals.id, id));
+      await tx.update(planMeals).set({ status: "cooked", servings, prepContents }).where(eq(planMeals.id, id));
       // One serving each for whoever is eating it; guests have no diary.
       if (eaters.length) {
-        await tx.insert(intakeLogs).values(eaters.map((person) => mealEntry(meal, dish, macros, person)));
+        const logged = { ...eaten, extra: [...new Set([...eaten.extra, ...contents])] };
+        await tx.insert(intakeLogs).values(eaters.map((person) => mealEntry(meal, logged, macros, person)));
       }
     });
     return refreshAround(week);
@@ -123,7 +166,7 @@ const round = (value: number) => Math.round(value * 10_000) / 10_000;
  * Puts back what one cooking took from one entry. An entry untouched since gets exactly its
  * old amount. One that has changed since keeps the change and gets back what was taken.
  */
-async function putBack(tx: Db, { before, after }: Deductions["items"][number]): Promise<void> {
+export async function putBack(tx: Db, { before, after }: Deductions["items"][number]): Promise<void> {
   const [row] = await tx.select().from(pantryItems).where(eq(pantryItems.id, before.id)).for("update");
   const taken = {
     qty: round((before.qty ?? 0) - (after?.qty ?? 0)),
@@ -160,7 +203,7 @@ async function putBack(tx: Db, { before, after }: Deductions["items"][number]): 
   await tx.update(pantryItems).set({ qty, grams }).where(eq(pantryItems.id, row.id));
 }
 
-async function putBackStaple(tx: Db, { itemId, from, to }: Deductions["staples"][number]): Promise<void> {
+export async function putBackStaple(tx: Db, { itemId, from, to }: Deductions["staples"][number]): Promise<void> {
   const [row]: PantryRow[] = await tx.select().from(pantryItems).where(eq(pantryItems.id, itemId)).for("update");
   // Left alone if it has been set to something else since.
   if (row?.kind === "staple" && row.status === to) {
@@ -182,7 +225,7 @@ export const undoCook = (id: number) =>
         await tx.update(cookEvents).set({ undoneAt: new Date() }).where(eq(cookEvents.id, event.id));
       }
       await tx.delete(intakeLogs).where(eq(intakeLogs.planMealId, id));
-      await tx.update(planMeals).set({ status: "planned" }).where(eq(planMeals.id, id));
+      await tx.update(planMeals).set({ status: "planned", prepContents: [] }).where(eq(planMeals.id, id));
     });
     return refreshAround(week);
   });

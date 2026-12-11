@@ -5,8 +5,10 @@ import { mentions } from "@/lib/household/match";
 import { STARTER_TERMS } from "@/lib/household/starter-terms";
 import type { Preferences } from "@/lib/household/types";
 import { daysBetween } from "@/lib/pantry/amounts";
+import type { MadeFrom } from "@/lib/prep/types";
+import { keysOf } from "./cover";
 import { checkedTexts } from "./dish";
-import { foodKey, mainProtein } from "./foods";
+import { mainProtein, matchKey } from "./foods";
 import type { Dish } from "./types";
 
 /** Foods with the earliest use-by dates must be on the table by Wednesday. */
@@ -21,7 +23,7 @@ export interface PantryUse {
 }
 
 export function pantryUse(
-  items: readonly { name: string; kind: string; status: string; useBy: string | null }[],
+  items: readonly { name: string; kind: string; status: string; useBy: string | null; madeFrom?: MadeFrom | null }[],
   weekStart: string,
 ): PantryUse {
   const stock = new Map<string, number | null>();
@@ -29,14 +31,15 @@ export function pantryUse(
   // The list arrives sorted by use-by date, earliest first.
   for (const item of items) {
     if (item.status === "out") continue;
-    const key = foodKey(item.name);
-    if (!stock.has(key)) stock.set(key, item.useBy ? daysBetween(weekStart, item.useBy) : null);
-    if (item.kind === "tracked" && item.useBy && urgent.size < URGENT_COUNT) urgent.add(key);
+    // Prepped food counts for every food it stands in for, and as one to use up.
+    const keys = keysOf(item);
+    for (const key of keys) if (!stock.has(key)) stock.set(key, item.useBy ? daysBetween(weekStart, item.useBy) : null);
+    if (item.kind === "tracked" && item.useBy && urgent.size < URGENT_COUNT) urgent.add(keys[0]);
   }
   return { stock, urgent };
 }
 
-export const foodsOf = (dish: Dish): Set<string> => new Set(dish.ingredients.map((item) => foodKey(item.name)));
+export const foodsOf = (dish: Dish): Set<string> => new Set(dish.ingredients.map((item) => matchKey(item.name)));
 
 export interface Taste {
   preferences: Preferences[];

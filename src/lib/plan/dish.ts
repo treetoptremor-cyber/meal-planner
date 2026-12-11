@@ -3,6 +3,7 @@ import { normalizeIngredientName, normalizeText } from "@/lib/cache/normalize";
 import { findViolations } from "@/lib/household/match";
 import type { HardRule } from "@/lib/household/types";
 import type { libraryCards } from "@/lib/db/schema";
+import { insideOf, type PrepBook } from "@/lib/prep/book";
 import type { Dish } from "./types";
 
 export function dishFromCard(card: typeof libraryCards.$inferSelect): Dish {
@@ -37,14 +38,29 @@ export function checkedTexts(dish: Dish): string[] {
   ].filter(Boolean);
 }
 
+/** What is inside the prepped food this dish would use. */
+export const insideDish = (dish: Dish, preps: PrepBook) =>
+  insideOf(
+    checkedTexts(dish),
+    dish.ingredients.map((item) => item.name),
+    preps,
+  );
+
+/** The dish with that written into it, so it still says so once the food is used up. */
+export function withContents(dish: Dish, preps: PrepBook): Dish {
+  const inside = insideDish(dish, preps);
+  return inside.length ? { ...dish, extra: [...new Set([...dish.extra, ...inside])] } : dish;
+}
+
 /**
- * The one test of whether a dish may be shown to or planned for people with these rules.
+ * The one test of whether a dish may be shown to or planned for people with these rules,
+ * counting what went into any prepped food it uses.
  * A list that may be missing things can't be vouched for if anyone has a rule at all.
  */
-export function isSafe(dish: Dish, rules: readonly HardRule[]): boolean {
+export function isSafe(dish: Dish, rules: readonly HardRule[], preps: PrepBook): boolean {
   if (!rules.length) return true;
   if (dish.partial || !dish.ingredients.length) return false;
-  return findViolations(checkedTexts(dish), rules).length === 0;
+  return findViolations([...checkedTexts(dish), ...insideDish(dish, preps)], rules).length === 0;
 }
 
 /** Identifies a dish a slot has already shown. */

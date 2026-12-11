@@ -1,7 +1,8 @@
 // Telling when two names mean the same food, which aisle it is in, and which ingredient is
 // a meal's main protein. None of this is used for hard rules: see household/match.ts.
 import { normalizeIngredientName } from "@/lib/cache/normalize";
-import type { Category } from "@/lib/pantry/types";
+import type { Category, Unit } from "@/lib/pantry/types";
+import { PREP_TABLE } from "@/lib/prep/table";
 
 /** Words that don't change which food to buy. */
 const DESCRIPTORS = new Set(
@@ -41,6 +42,45 @@ export function foodKey(name: string): string {
 
 /** Nobody shops for these. */
 export const isWater = (name: string) => /^(?:(?:hot|cold|warm|boiling|tap|iced?) )?(?:water|ice)$/.test(foodKey(name));
+
+/** Other names the prep table gives for the very same food. */
+const ALIASES = new Map(
+  PREP_TABLE.flatMap((row) => (row.aliases ?? []).map((alias) => [foodKey(alias), foodKey(row.name)] as const)),
+);
+const TABLE_FOODS = new Set(PREP_TABLE.map((row) => foodKey(row.name)));
+
+/**
+ * The key the pantry, the shopping list and prep match on: `foodKey`, with broth and stock
+ * as one thing, words that only say it was made earlier dropped, and the table's aliases.
+ */
+export function matchKey(name: string): string {
+  let key = foodKey(name).replace(/\b(?:home ?made|leftover|prepped) /g, "").replace(/\bbroth\b/g, "stock");
+  if (/\bstock$/.test(key)) key = key.replace(/\b(?:(?:low|reduced|no) (?:sodium|salt)|unsalted|bone(?= stock)) /g, "");
+  const plain = key.replace(/^(?:dry|steamed|boiled|precooked|prepared) /, "");
+  if (TABLE_FOODS.has(ALIASES.get(plain) ?? plain)) key = plain;
+  return ALIASES.get(key) ?? key;
+}
+
+/** Whether an amount is weighed dry or raw, or as it is eaten. Cooked weight is not dry weight. */
+export type Form = "dry" | "cooked" | "canned";
+
+const COOKED = /\b(?:cooked|precooked|leftover|prepped|prepared|steamed|boiled)\b/i;
+const CANNED = /\b(?:canned|tinned|jarred)\b/i;
+
+/**
+ * `query`, the search text kept for nutrition, says which weight was meant when the name
+ * doesn't: "chickpeas" searched as "chickpeas canned" is weighed out of the can.
+ */
+export function formOf(name: string, unit: Unit | null = null, query = ""): Form {
+  if (CANNED.test(name) || unit === "can" || unit === "jar") return "canned";
+  if (COOKED.test(name)) return "cooked";
+  if (CANNED.test(query)) return "canned";
+  return COOKED.test(query) ? "cooked" : "dry";
+}
+
+/** "Cooked brown rice" -> "brown rice": what to buy to make it. */
+export const dryName = (name: string) =>
+  name.replace(new RegExp(`${COOKED.source}|${CANNED.source}`, "gi"), " ").replace(/\s+/g, " ").trim() || name;
 
 // First match wins, so the more specific wording comes first.
 const SECTIONS: [Category, RegExp][] = [

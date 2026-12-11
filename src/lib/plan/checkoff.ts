@@ -8,7 +8,7 @@ import { addDays, localToday } from "@/lib/pantry/amounts";
 import { shelfLifeDays } from "@/lib/pantry/shelf-life";
 import { addItems } from "@/lib/pantry/store";
 import { isStapleCategory } from "@/lib/pantry/types";
-import { foodKey } from "./foods";
+import { matchKey } from "./foods";
 import { snapshotOf } from "./snapshot";
 import { inTurn, refreshAround } from "./store";
 import type { PantryChange, PantrySnapshot } from "./types";
@@ -16,7 +16,10 @@ import type { PantryChange, PantrySnapshot } from "./types";
 type Line = typeof shoppingItems.$inferSelect;
 
 async function buy(tx: Db, line: Line, today: string): Promise<PantryChange> {
-  const here = (await tx.select().from(pantryItems).for("update")).filter((item) => foodKey(item.name) === line.key);
+  // Bought food is never a prepped entry.
+  const here = (await tx.select().from(pantryItems).for("update")).filter(
+    (item) => !item.madeFrom && matchKey(item.name) === line.key,
+  );
   const staples = here.filter((item) => item.kind === "staple");
   const tracked = here.some((item) => item.kind === "tracked");
 

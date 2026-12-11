@@ -59,6 +59,11 @@ function ItemRow({ store, item, today }: { store: PantryStore; item: PantryItem;
         <span className="text-sm">
           <UseBy date={item.useBy} today={today} />
         </span>
+        {item.madeFrom && (
+          <span className="text-sm text-stone-600 [overflow-wrap:anywhere]">
+            Made from {item.madeFrom.inputs.map((input) => input.name).join(", ")}
+          </span>
+        )}
       </button>
       {item.kind === "staple" && !open && (
         <div className="mt-2 grid grid-cols-3 gap-2" role="group" aria-label={`Stock of ${item.name}`}>

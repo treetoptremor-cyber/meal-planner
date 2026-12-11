@@ -1,4 +1,5 @@
 // Shared by server and browser code, so this file must not import anything server-only.
+import type { MadeFrom } from "@/lib/prep/types";
 
 export const CATEGORY_LABELS = {
   produce: "Produce",
@@ -54,7 +55,7 @@ export const STOCK_LEVELS = ["in", "low", "out"] as const;
 export type StockLevel = (typeof STOCK_LEVELS)[number];
 export const STOCK_LABELS: Record<StockLevel, string> = { in: "In", low: "Low", out: "Out" };
 
-export type ItemSource = "typed" | "photo" | "manual" | "shopping";
+export type ItemSource = "typed" | "photo" | "manual" | "shopping" | "prep";
 
 /** The editable values of a pantry item, before or after it is saved. */
 export interface ItemDraft {
@@ -74,6 +75,8 @@ export interface PantryItem extends ItemDraft {
   id: number;
   source: ItemSource;
   addedAt: string;
+  /** Set by batch prep: what went into it. Hard rules are checked against that too. */
+  madeFrom?: MadeFrom | null;
 }
 
 export interface PantryState {

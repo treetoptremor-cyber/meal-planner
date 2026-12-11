@@ -20,6 +20,7 @@ import { parsePantry } from "../src/lib/pantry/parse";
 import { askQuickLog } from "../src/lib/intake/quick";
 import { extractRecipes } from "../src/lib/library/extract";
 import { askForIdeas } from "../src/lib/plan/ideas";
+import { emptyBook } from "../src/lib/prep/book";
 import { readEnv } from "../src/lib/env";
 
 nextEnv.loadEnvConfig(process.cwd(), true, { info: () => {}, error: console.error });
@@ -54,7 +55,7 @@ const checks: Check[] = [
       await client.connect();
       try {
         // The newest table, so a missed `npm run db:migrate` shows here.
-        await client.query("select 1 from rate_limits limit 1");
+        await client.query("select 1 from prep_batches limit 1");
         return "connected, tables present";
       } finally {
         await client.end();
@@ -93,6 +94,7 @@ const checks: Check[] = [
         },
         [],
         [[]],
+        emptyBook(),
         ai,
       );
       const eaten = await askQuickLog("2 eggs and toast", ai);

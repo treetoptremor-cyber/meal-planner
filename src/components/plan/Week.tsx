@@ -136,6 +136,14 @@ export function Week({ pantry }: { pantry: PantryState }) {
               )}
             </>
           )}
+          {!plan.planned && !asking && plan.shopping.length > 0 && (
+            <section aria-labelledby="batch-shopping" className="flex flex-col gap-2">
+              <h3 id="batch-shopping" className="text-lg font-semibold">
+                Shopping for batch prep
+              </h3>
+              <ShoppingList store={store} plan={plan} />
+            </section>
+          )}
           {!plan.planned && asking && (
             <AnythingNew
               initial={pantry}

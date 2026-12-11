@@ -1,7 +1,8 @@
 # Meal Planner
 
 A phone-first web app for one household: who eats and what they can't have, what is in the
-pantry, a library of recipe ideas, a weekly plan with a shopping list, and a food diary.
+pantry, batch prep, a library of recipe ideas, a weekly plan with a shopping list, and a
+food diary.
 
 It runs with no accounts and no keys. Each outside service is replaced by a placeholder
 until you add its key, and the screens say so.
@@ -9,6 +10,21 @@ until you add its key, and the screens say so.
 **Check labels.** Allergy and diet rules are matched against ingredient names, not against
 real products, and the blocked-food lists were not checked against a medical or official
 source. The app also doesn't know what guests can't eat.
+
+## Batch prep
+
+The **Prep** screen holds templates for grains, beans and lentils, stocks and dressings. Copy
+or change any of them, switch the main ingredient (the water, yield, time and keeping time
+follow), type in one the app doesn't know, or write your own. Plan a batch and what you lack
+joins the week's shopping list. **Made it** takes the inputs out of the pantry and puts the
+result in, with a use-by date; the week's meals then use it, and hard rules are checked
+against everything that went into it. It makes no AI calls.
+
+The water, yields, weights and cooking times are rough figures written by the build agent,
+not from a published source. Keeping times follow US food-safety guidance, taking the shorter
+figure where unsure. All of them can be edited.
+
+To teach it another grain, legume or stock, add a row to `src/lib/prep/table.ts`.
 
 ## Setup
 
@@ -99,6 +115,9 @@ Also set a monthly spending limit in your OpenAI account.
   Vercel the address can be faked, so only the second limit holds there.
 - **Uploads.** Up to 5 photos (JPEG, PNG, GIF or WebP), 4 MB together.
 - **One household.** There are no separate user accounts.
+- **Prepped food and rules.** A prepped item that breaks someone's rule hides meals that
+  would use it, rather than planning to buy a fresh one. Once you have made a dressing or
+  sauce, meals naming it are checked against what went into it, even after it is used up.
 - **Security updates.** Next.js's own upgrade reminders are switched off in
   `next.config.ts`. Run `npm audit` and `npm outdated` now and then.
 

@@ -5,6 +5,7 @@ import { hardRulesForEaters } from "@/lib/household/rules";
 import type { HardRule, Person, Settings } from "@/lib/household/types";
 import { addDays } from "@/lib/pantry/amounts";
 import type { PantryItem } from "@/lib/pantry/types";
+import { emptyBook, settled, type PrepBook } from "@/lib/prep/book";
 import { dishFromCard, isSafe } from "./dish";
 import type { Dish, MealSource } from "./types";
 import { dayName } from "./week";
@@ -18,6 +19,8 @@ export interface Context {
   cards: Map<number, CardRow>;
   /** Sorted by use-by date. */
   pantry: PantryItem[];
+  /** What prepped food is made of, which hard rules follow. */
+  preps: PrepBook;
 }
 
 export interface Board {
@@ -87,11 +90,19 @@ export function servingsOf(row: MealRow, board: Board, ctx: Context): number {
   return portions(row, ctx) + leftovers + (awaitsNextWeek(row, board, ctx) ? ctx.people.length : 0);
 }
 
-/** The meal's own dish: the library card as it is now, else the copy kept with the plan. */
+/**
+ * The meal's own dish: the library card as it is now, else the copy kept with the plan. Once
+ * cooked, it also says what was inside the prepped food that went into it.
+ */
 export function dishOf(row: MealRow, ctx: Context): Dish | null {
   const card = row.cardId === null ? undefined : ctx.cards.get(row.cardId);
-  return card ? dishFromCard(card) : row.idea;
+  const dish = card ? dishFromCard(card) : row.idea;
+  return dish && row.prepContents.length ? { ...dish, extra: [...dish.extra, ...row.prepContents] } : dish;
 }
+
+/** Which prepped food counts for a meal: for one already cooked, no longer what is in stock. */
+export const prepsFor = (row: MealRow, ctx: Context): PrepBook =>
+  row.status === "cooked" ? settled(ctx.preps) : ctx.preps;
 
 export type Outlook =
   | { dish: Dish; source: MealSource; problem: null }
@@ -99,11 +110,17 @@ export type Outlook =
 
 const hidden = (problem: string): Outlook => ({ dish: null, source: null, problem });
 
+/** Why a dish is hidden: for whom, and whether only because of prepped food it would use. */
+function whyHidden(dish: Dish, who: string, ids: readonly number[], ctx: Context): string {
+  const onItsOwn = isSafe(dish, hardRulesForEaters(ctx.people, ids), emptyBook());
+  return onItsOwn ? `would use prepped food that isn't safe for ${who}` : `isn't safe for ${who}`;
+}
+
 /** "Ana and Bo": those among `ids` whose own rules the dish breaks. */
-function unsafeFor(dish: Dish, ids: readonly number[], ctx: Context): string | null {
-  if (isSafe(dish, hardRulesForEaters(ctx.people, ids))) return null;
+function unsafeFor(dish: Dish, ids: readonly number[], ctx: Context, preps: PrepBook): string | null {
+  if (isSafe(dish, hardRulesForEaters(ctx.people, ids), preps)) return null;
   const names = ctx.people
-    .filter((person) => ids.includes(person.id) && !isSafe(dish, person.hardRules))
+    .filter((person) => ids.includes(person.id) && !isSafe(dish, person.hardRules, preps))
     .map((person) => person.name);
   return names.join(" and ") || "everyone eating it";
 }
@@ -120,13 +137,17 @@ export function outlookFor(row: MealRow, board: Board, ctx: Context): Outlook {
     if (dinner.status === "skipped") return hidden("That dinner was skipped. Switch this lunch to its own idea.");
     const from = outlookFor(dinner, board, ctx);
     if (!from.dish) return hidden(`Waiting for a pick for ${dayName(dinner.date)} dinner.`);
-    const who = unsafeFor(from.dish, eatersOf(row, ctx.people), ctx);
-    if (who) return hidden(`${dayName(dinner.date)}'s dinner isn't safe for ${who}. Switch this lunch to its own idea.`);
+    const who = unsafeFor(from.dish, eatersOf(row, ctx.people), ctx, prepsFor(dinner, ctx));
+    if (who) {
+      const why = whyHidden(from.dish, who, eatersOf(row, ctx.people), ctx);
+      return hidden(`${dayName(dinner.date)}'s dinner ${why}. Switch this lunch to its own idea.`);
+    }
     return from;
   }
   const dish = dishOf(row, ctx);
   if (!dish) return hidden("Needs a pick.");
-  const who = unsafeFor(dish, requiredEaters(row, board, ctx), ctx);
-  if (who) return hidden(`Needs a pick. The planned meal isn't safe for ${who}.`);
+  const eaters = requiredEaters(row, board, ctx);
+  const who = unsafeFor(dish, eaters, ctx, prepsFor(row, ctx));
+  if (who) return hidden(`Needs a pick. The planned meal ${whyHidden(dish, who, eaters, ctx)}.`);
   return { dish, source: row.source ?? "ai", problem: null };
 }

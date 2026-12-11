@@ -1,8 +1,9 @@
-// The shopping list: what the week's meals need, less what is in the pantry, plus staples
-// that are low or out. Pure arithmetic.
+// The shopping list: what the week's meals and planned batches need, less what is in the
+// pantry, plus staples that are low or out. Pure arithmetic.
 import { gramsFor, gramsPerUnit, isWeightUnit } from "@/lib/pantry/amounts";
 import type { Category, ItemKind, StockLevel, Unit } from "@/lib/pantry/types";
-import { foodKey, isWater, sectionOf } from "./foods";
+import { asDry, conversion, dryGrams, formOfItem, formOfNeed, keysOf, type PrepInfo } from "./cover";
+import { isWater, matchKey, sectionOf } from "./foods";
 
 /** One ingredient of one meal, for all its servings. */
 export interface Need {
@@ -10,6 +11,8 @@ export interface Need {
   qty: number | null;
   unit: Unit | null;
   grams: number | null;
+  /** The nutrition search text, if known. */
+  query?: string;
 }
 
 export interface Stocked {
@@ -20,6 +23,16 @@ export interface Stocked {
   unit: Unit | null;
   grams: number | null;
   status: StockLevel;
+  /** Set for food made by batch prep, and for what a planned batch is about to make. */
+  madeFrom?: PrepInfo | null;
+}
+
+/** What batch prep adds to a week's list. */
+export interface Batches {
+  /** The inputs of its planned batches. */
+  needs: readonly Need[];
+  /** What those batches will make, which the week's meals can use. */
+  coming: readonly Stocked[];
 }
 
 export interface ShoppingEntry {
@@ -92,18 +105,74 @@ function amountFor(needs: Need[]): Amount | null {
   return grams ? { qty: grams, unit: "g", each: 1 } : null;
 }
 
-export function shoppingList(needs: readonly Need[], pantry: readonly Stocked[]): ShoppingEntry[] {
-  const wanted = new Map<string, Need[]>();
+/**
+ * Takes the needs out of ready food, weighing grains and legumes dry. Returns what is still
+ * needed and how much ready food is left. Where weights are unknown, there is enough.
+ */
+function takeFrom(needs: Need[], supply: number, ratio: number): { left: Need[]; supply: number } {
+  const left: Need[] = [];
   for (const need of needs) {
-    if (isWater(need.name)) continue;
-    const key = foodKey(need.name);
-    wanted.set(key, [...(wanted.get(key) ?? []), need]);
+    const wanted = need.grams === null ? null : dryGrams(need.grams, formOfNeed(need), ratio);
+    if (wanted === null) {
+      if (supply <= 0) left.push(need);
+      continue;
+    }
+    const taken = Math.min(wanted, supply);
+    supply -= taken;
+    const share = wanted > 0 ? (wanted - taken) / wanted : 0;
+    if (taken <= 0) left.push(need);
+    else if (wanted - taken > 0.5) {
+      left.push({ ...need, qty: need.qty === null ? null : need.qty * share, grams: need.grams! * share });
+    }
   }
-  const stocked = new Map<string, Stocked[]>();
-  for (const item of pantry) {
-    const key = foodKey(item.name);
-    stocked.set(key, [...(stocked.get(key) ?? []), item]);
+  return { left, supply };
+}
+
+const supplyOf = (items: readonly Stocked[], ratio: number) =>
+  items.reduce(
+    (sum, item) => sum + (item.grams === null ? Infinity : dryGrams(item.grams, formOfItem(item), ratio)),
+    0,
+  );
+
+/**
+ * Groups the foods that share a pantry entry, so that nothing is counted twice: a renamed
+ * dressing covers both its names, say.
+ */
+function grouper(wanted: ReadonlySet<string>, held: readonly Stocked[]) {
+  const parent = new Map<string, string>();
+  const find = (key: string): string => {
+    const next = parent.get(key);
+    return next === undefined || next === key ? key : find(next);
+  };
+  for (const item of held) {
+    const [first, ...rest] = keysOf(item).filter((key) => wanted.has(key));
+    for (const key of rest) if (find(key) !== find(first)) parent.set(find(key), find(first));
   }
+  return (item: Stocked) => find(keysOf(item).find((key) => wanted.has(key)) ?? keysOf(item)[0]);
+}
+
+export function shoppingList(
+  needs: readonly Need[],
+  pantry: readonly Stocked[],
+  batches: Batches = { needs: [], coming: [] },
+): ShoppingEntry[] {
+  const meals = needs.filter((need) => !isWater(need.name));
+  const inputs = batches.needs.filter((need) => !isWater(need.name));
+  const keys = new Set([...meals, ...inputs].map((need) => matchKey(need.name)));
+  const groupOfItem = grouper(keys, [...pantry, ...batches.coming]);
+  const groupOfKey = (key: string) => {
+    const item = [...pantry, ...batches.coming].find((held) => keysOf(held).includes(key));
+    return item ? groupOfItem(item) : key;
+  };
+  const by = <T>(list: readonly T[], keyOf: (item: T) => string) => {
+    const map = new Map<string, T[]>();
+    for (const item of list) map.set(keyOf(item), [...(map.get(keyOf(item)) ?? []), item]);
+    return map;
+  };
+  const wantedMeals = by(meals, (need) => groupOfKey(matchKey(need.name)));
+  const wantedInputs = by(inputs, (need) => groupOfKey(matchKey(need.name)));
+  const stocked = by(pantry, groupOfItem);
+  const coming = by(batches.coming, groupOfItem);
 
   const entries = new Map<string, ShoppingEntry>();
   const add = (key: string, name: string, amount: Amount | null, section: Category) => {
@@ -113,17 +182,41 @@ export function shoppingList(needs: readonly Need[], pantry: readonly Stocked[])
     entries.set(key, { key, name: name.toLowerCase(), qty, unit, grams: gramsFor({ qty, unit }, undefined, estimate), section });
   };
 
-  for (const [key, list] of wanted) {
+  for (const key of new Set([...wantedMeals.keys(), ...wantedInputs.keys()])) {
     const here = stocked.get(key) ?? [];
+    const soon = coming.get(key) ?? [];
     const staples = here.filter((item) => item.kind === "staple");
     const tracked = here.filter((item) => item.kind === "tracked");
     // A staple that is in stock covers any amount.
     if (staples.some((item) => item.status === "in")) continue;
-    if (tracked.length) {
-      const short = shortfall(list, tracked);
-      if (short) add(key, list[0].name, short, tracked[0].category);
+
+    let forMeals = wantedMeals.get(key) ?? [];
+    let forBatches = wantedInputs.get(key) ?? [];
+    const dry = conversion(key, [...forMeals, ...forBatches], [...tracked, ...soon]);
+    const ratio = dry?.ratio ?? 1;
+    // Cooked food can't go back to being dry, so it is set apart from what a batch can use.
+    const ready = dry ? tracked.filter((item) => formOfItem(item) !== "dry") : [];
+    const raw = tracked.filter((item) => !ready.includes(item));
+
+    if (ready.length) {
+      const asked = forBatches.filter((need) => formOfNeed(need) !== "dry");
+      const used = takeFrom(asked, supplyOf(ready, ratio), ratio);
+      forBatches = [...forBatches.filter((need) => !asked.includes(need)), ...used.left];
+      forMeals = takeFrom(forMeals, used.supply + supplyOf(soon, ratio), ratio).left;
+    } else if (soon.length) {
+      forMeals = takeFrom(forMeals, supplyOf(soon, ratio), ratio).left;
+    }
+
+    let wanted = [...forMeals, ...forBatches];
+    if (dry) wanted = wanted.map((need) => asDry(need, ratio));
+    if (!wanted.length) continue;
+    if (raw.length) {
+      const short = shortfall(wanted, raw);
+      if (short) add(key, wanted[0].name, short, raw[0].category);
     } else if (!staples.length) {
-      add(key, list[0].name, amountFor(list), sectionOf(list[0].name));
+      add(key, wanted[0].name, amountFor(wanted), sectionOf(wanted[0].name));
+    } else if (tracked.length) {
+      add(key, staples[0].name, null, staples[0].category);
     }
     // Otherwise it is a staple that is low or out, listed below.
   }

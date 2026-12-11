@@ -2,6 +2,7 @@
 import type { SourceType, StoredIngredient } from "@/lib/library/types";
 import type { MacroResult } from "@/lib/nutrition/types";
 import type { Category, ItemKind, ItemSource, StockLevel, Unit } from "@/lib/pantry/types";
+import type { MadeFrom } from "@/lib/prep/types";
 
 export type Slot = "lunch" | "dinner";
 export type MealKind = "idea" | "leftover";
@@ -21,6 +22,8 @@ export interface Dish {
   extra: string[];
   /** The ingredient list may be missing things, so it isn't safe for anyone with a hard rule. */
   partial: boolean;
+  /** In the diary only: what it counted as when eaten, if prepped food was in it. */
+  counted?: { name: string; grams: number | null; query: string }[];
   sourceUrl: string | null;
   sourceType: SourceType | null;
 }
@@ -92,6 +95,8 @@ export interface CookItem {
   unit: Unit;
   have: number;
   useBy: string | null;
+  /** Prepped food that holds something one of the eaters can't have. */
+  warning?: string;
 }
 
 /** What marking a meal cooked would take from the pantry, before the user confirms. */
@@ -129,6 +134,8 @@ export interface PantrySnapshot {
   addedAt: string;
   useBy: string | null;
   source: ItemSource;
+  /** Absent on snapshots saved before batch prep. */
+  madeFrom?: MadeFrom | null;
 }
 
 /** What one cooking changed. */

@@ -6,6 +6,7 @@ import type { MealType, SourceType, StoredIngredient } from "@/lib/library/types
 import type { MacroResult, Per100g } from "@/lib/nutrition/types";
 import type { Category, ItemKind, ItemSource, StockLevel, Unit } from "@/lib/pantry/types";
 import type { Deductions, Dish, MealKind, MealSource, MealStatus, PantryChange, Slot } from "@/lib/plan/types";
+import type { MadeFrom, PrepKind, PrepRecipe, Storage } from "@/lib/prep/types";
 
 // Later phases add their tables here, then run `npm run db:generate`.
 
@@ -79,6 +80,8 @@ export const pantryItems = pgTable(
     addedAt: timestamp("added_at", { withTimezone: true }).notNull().defaultNow(),
     useBy: date("use_by", { mode: "string" }),
     source: text("source").$type<ItemSource>().notNull(),
+    /** Only for food made by batch prep. */
+    madeFrom: jsonb("made_from").$type<MadeFrom>(),
   },
   (table) => [index("pantry_items_name_idx").on(table.normalizedName)],
 );
@@ -168,6 +171,8 @@ export const planMeals = pgTable(
     seen: jsonb("seen").$type<string[]>().notNull(),
     /** How many times the AI has been asked about this slot after planning. */
     asks: integer("asks").notNull().default(0),
+    /** Once cooked: what was inside the prepped food it used. Rules are checked against it. */
+    prepContents: jsonb("prep_contents").$type<string[]>().notNull().default([]),
   },
   (table) => [uniqueIndex("plan_meals_slot_idx").on(table.planId, table.date, table.slot)],
 );
@@ -251,3 +256,52 @@ export const rateLimits = pgTable(
   },
   (table) => [primaryKey({ columns: [table.bucket, table.windowStart] })],
 );
+
+/** Batch prep templates, for one batch each. Cooking steps are never stored. */
+export const prepRecipes = pgTable("prep_recipes", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  kind: text("kind").$type<PrepKind>().notNull(),
+  mainInput: text("main_input").notNull().default(""),
+  inputs: jsonb("inputs").$type<PrepRecipe["inputs"]>().notNull(),
+  yieldGrams: doublePrecision("yield_grams").notNull(),
+  minutes: integer("minutes").notNull(),
+  fridgeDays: integer("fridge_days").notNull(),
+  /** Null: not to be frozen. */
+  freezerDays: integer("freezer_days"),
+  note: text("note").notNull().default(""),
+  /** The figures are a kind's defaults rather than known for this ingredient. */
+  guess: boolean("guess").notNull().default(false),
+  /** A built-in starter nobody has changed. */
+  starter: boolean("starter").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** One row once the starter templates have been added, so deleted ones stay deleted. */
+export const prepSeed = pgTable("prep_seed", {
+  id: integer("id").primaryKey(),
+  seededAt: timestamp("seeded_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** A batch that is planned or has been made. */
+export const prepBatches = pgTable("prep_batches", {
+  id: serial("id").primaryKey(),
+  /** The template it came from. Not a foreign key: `recipe` outlives the template. */
+  recipeId: integer("recipe_id"),
+  /** The template as it was when planned, for one batch. */
+  recipe: jsonb("recipe").$type<PrepRecipe>().notNull(),
+  scale: doublePrecision("scale").notNull(),
+  status: text("status").$type<"planned" | "made">().notNull().default("planned"),
+  /** The Monday of the week whose shopping list it is on. */
+  weekStart: date("week_start", { mode: "string" }).notNull(),
+  storage: text("storage").$type<Storage>(),
+  madeAt: date("made_at", { mode: "string" }),
+  pantryItemId: integer("pantry_item_id"),
+  madeFrom: jsonb("made_from").$type<MadeFrom>(),
+  /** What making it took from the pantry, and what it added, so that it can be undone. */
+  deductions: jsonb("deductions").$type<Deductions & { added: { qty: number; unit: Unit; grams: number } }>(),
+  /** Every name the pantry entry has been given. */
+  names: jsonb("names").$type<string[]>().notNull().default([]),
+  undoneAt: timestamp("undone_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});

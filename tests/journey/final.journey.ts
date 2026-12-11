@@ -217,5 +217,47 @@ test("the whole week, from an empty app", async ({ page }) => {
   // Tuesday's dinner is gone from the day. (Only the entries, not their breakdowns.)
   await expect(eaten.locator(":scope > li")).toHaveCount(1);
 
+  // 11. Switch a grain template to another grain, plan the batch, make it, and see it in the
+  // pantry.
+  await nav(page, "Prep").click();
+  await expect(heading(page, "Templates")).toBeVisible();
+  const grain = (name: string) => {
+    const header = page.getByRole("button", { name: new RegExp(`^${name}\\s*Makes`) });
+    const row = page.getByRole("list", { name: "Grains", exact: true }).getByRole("listitem").filter({ has: header });
+    return { row, header: row.getByRole("button", { name: new RegExp(`^${name}\\s*Makes`) }) };
+  };
+  await grain("Quinoa").header.click();
+  await grain("Quinoa").row.getByRole("button", { name: "Edit" }).click();
+  await grain("Quinoa").row.getByLabel("Main ingredient").selectOption("bulgur");
+  await expect(grain("Quinoa").row.getByLabel("Name", { exact: true })).toHaveValue("Bulgur");
+  await expect(grain("Quinoa").row.getByLabel("Makes (grams)")).toHaveValue("392");
+  await checkPhoneLayout(page, "journey-11a-swap-grain");
+  await grain("Quinoa").row.getByRole("button", { name: "Save template" }).click();
+  await grain("Bulgur").row.getByRole("button", { name: "Plan this batch" }).click();
+  const batches = page.getByRole("list", { name: "Planned batches" });
+  await expect(batches).toContainText(/Still to buy: bulgur/);
+  await checkPhoneLayout(page, "journey-11b-planned");
+
+  // Buy it from the week's list, then make it.
+  await home(page);
+  await page.getByRole("button", { name: /^Shopping list \(\d+\)$/ }).click();
+  await page.getByRole("checkbox", { name: /bulgur/ }).click();
+  await expect(page.getByRole("checkbox", { name: /bulgur/ })).toBeChecked();
+  const dryGrams = async () => (await pantry(page)).find((item) => item.name === "bulgur");
+  expect(await dryGrams()).toBeTruthy();
+  await nav(page, "Prep").click();
+  await batches.getByRole("button", { name: "Made it" }).click();
+  await expect(batches.getByRole("list", { name: "From the pantry" })).toContainText("bulgur");
+  await checkPhoneLayout(page, "journey-11c-made-it");
+  await batches.getByRole("button", { name: "Add to pantry" }).click();
+  await expect(page.getByRole("list", { name: "Made batches" })).toContainText("Bulgur");
+  expect(await dryGrams()).toBeUndefined();
+
+  await nav(page, "Pantry").click();
+  const result = page.getByRole("listitem").filter({ hasText: "cooked bulgur" });
+  await expect(result).toContainText("Made from bulgur");
+  await expect(result).toContainText("Use by");
+  await checkPhoneLayout(page, "journey-11d-pantry");
+
   expect(problems).toEqual([]);
 });

@@ -17,15 +17,16 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           </button>
         </form>
       </header>
-      <nav className="flex flex-wrap gap-x-1 border-b border-stone-200">
+      <nav className="flex flex-wrap justify-between border-b border-stone-200">
         {[
           ["/pantry", "Pantry"],
+          ["/prep", "Prep"],
           ["/library", "Library"],
           ["/foods", "Foods"],
           ["/diary", "Diary"],
           ["/profile", "Profile"],
         ].map(([href, label]) => (
-          <Link key={href} href={href} className="inline-flex min-h-11 min-w-11 items-center px-2 font-medium">
+          <Link key={href} href={href} className="inline-flex min-h-11 min-w-11 items-center justify-center px-1 font-medium">
             {label}
           </Link>
         ))}

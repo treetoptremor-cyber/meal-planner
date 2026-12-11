@@ -1,6 +1,6 @@
 # Weekly Meal Planner — v1 Build Plan
 
-A personal web app built for phones first. You set up your household, dietary rules and pantry once. Each week you add new groceries, and the app plans lunch and dinner for Monday to Sunday from what you have. It uses your saved recipe library first and AI to fill gaps, then gives you a shopping list, a pantry that updates as you cook, and basic macro tracking.
+A personal web app built for phones first. You set up your household, dietary rules and pantry once. Each week you add new groceries, and the app plans lunch and dinner for Monday to Sunday from what you have. It uses your saved recipe library first and AI to fill gaps, then gives you a shopping list, a pantry that updates as you cook, batch prep of basics such as grains, beans, stock and dressings, and basic macro tracking.
 
 ---
 
@@ -15,7 +15,7 @@ A personal web app built for phones first. You set up your household, dietary ru
 2. The verifier checks every **Done when** item plus the global invariants (§3). It writes `verification/phase-N/REPORT.md` with PASS/FAIL for each item, evidence (command output, screenshot paths), and a numbered fix list for any FAIL.
 3. On a FAIL, the builder fixes and the verifier checks again. After 3 failed rounds, log the problem in `verification/BLOCKERS.md` and move on to the next phase that doesn't depend on it.
 
-**Phase dependencies:** every phase needs Phase 0. Phase 4 needs 3. Phase 5 needs 1–4. Phase 6 needs 5. Phase 7 needs 3, 5 and 6. Phase 8 needs all of them.
+**Phase dependencies:** every phase needs Phase 0. Phase 4 needs 3. Phase 5 needs 1–4. Phase 6 needs 5. Phase 7 needs 3, 5 and 6. Phase 8 needs 0–7. Phase 9 (batch prep, added after 0–8 passed) needs all of them.
 
 **Never wait for the user**
 - No phase needs API keys, accounts or the user's source links to finish. Every external service sits behind an adapter with a mock (§2), and live mode turns on automatically when the env var is set.
@@ -36,6 +36,7 @@ A personal web app built for phones first. You set up your household, dietary ru
 - **Pantry:** filled at onboarding from photos or a typed list (AI parses, the user confirms). It updates itself when a meal is marked cooked, and shopping items you check off are added to it.
 - **Nutrition:** USDA FoodData Central (FDC) values per 100 g, multiplied by AI-estimated grams. Tracking covers planned meals you ate, plus a quick log for other food.
 - **AI:** OpenAI API, called only from the server.
+- **Batch prep:** make basics ahead (grains, legumes, stock, dressings, sauces). Each prep is a template with swappable inputs, so rice can become farro and black beans can become chickpeas. What you make goes into the pantry, and the planner uses it.
 - **API calls are batched and cached.** This is a requirement, not an optimization: every external call goes through the cache layer and must stay within the call budgets in §2a.
 
 **Defaults** (easy to change later): the week starts Monday; US units with a metric toggle; macros are kcal, protein, carbs, fat and fiber; spices, oils and condiments are "staples" tracked as in/low/out rather than by amount, and cooking doesn't subtract from them.
@@ -68,6 +69,9 @@ A personal web app built for phones first. You set up your household, dietary ru
 - `cook_events`: plan_meal_id, deductions, undone_at
 - `intake_logs`: person_id, date, plan_meal_id (optional), text (optional), servings, macros, is_estimate
 - `ai_calls` (including a `cached` flag)
+- `prep_recipes`: name, kind (grain|legume|stock|dressing|sauce|other), inputs[{name, qty, unit, grams}] for one batch, main_input, yield_grams, minutes, fridge_days, freezer_days, note
+- `prep_batches`: recipe snapshot, scale, status (planned|made), storage (fridge|freezer), made_at, pantry_item_id, deductions, undone_at
+- `pantry_items` also records what a prepped item was made from (Phase 9)
 - `api_cache`: key, service, purpose, response JSON, created_at, expires_at, hit_count
 
 ---
@@ -110,6 +114,7 @@ A personal web app built for phones first. You set up your household, dietary ru
 | Generate a plan | 1, plus 1 batched retry if needed | FDC only for new ingredients |
 | Swap a meal | 0 while alternates remain, otherwise 1 (returns 3 new alternates) | none |
 | Quick log | 1 | FDC only for uncached ingredients |
+| Add, swap, scale or make a batch prep | 0 | FDC only for uncached ingredients |
 | Any exact repeat of an earlier input | 0 | 0 |
 
 ---
@@ -245,6 +250,29 @@ Each hard rule expands into a list of ingredient terms to match against. The cod
 
 The deploy itself waits in `USER_TODO.md`.
 
+### Phase 9: Batch prep
+**Build:**
+- **A Prep screen** with starter templates the user can copy, edit and delete: grains (white rice, brown rice, farro, quinoa, barley), legumes from dry (black beans, chickpeas, lentils, white beans), stocks (chicken, vegetable, beef) and dressings or sauces (vinaigrette, lemon tahini, yogurt herb).
+- **Modular inputs.** Changing a template's main input (rice to farro, chickpeas to black beans) updates the water, yield, time and keeping time from a built-in table in code. Any other grain, legume or ingredient can be typed in: it gets the kind's defaults, which are marked as guesses and can be edited. Any other input can be added, removed or swapped, and the user can make a template from scratch.
+- **Batch size** scales every input and the yield. When this week's plan uses what the template makes, offer the amount those meals need.
+- **Plan a batch:** inputs the pantry lacks join this week's shopping list.
+- **Made it:** preview and edit what comes out of the pantry (as in Phase 6), choose fridge or freezer, then add the result to the pantry with its weight, a use-by date and what it was made from. It can be undone.
+- **The planner and shopping list use prepped food.** A prepped grain or legume covers the dry ingredient at the right ratio (cooked weight is not dry weight), stock covers stock or broth of the same kind, and a dressing or sauce covers its own name. Prepped food counts toward use-by scoring, and cooking a meal deducts it.
+- **Hard rules follow the contents.** A meal that uses prepped food is also checked against everything that went into it, for everyone eating it, including the next day's leftover lunch. This applies to library meals, AI meals, alternates, swaps and meals already planned. A prepped item whose name hides an ingredient ("house dressing" made with tahini) must still be caught. The Prep screen warns when a batch breaks someone's rule.
+- **Nutrition:** grains and legumes count as their dry equivalent, dressings and sauces as the sum of their inputs, and stock as the matching FDC food, not the sum of what was strained out.
+- **No cooking instructions** are stored (invariant 6): inputs, amounts, yield, times, keeping days and a short note only.
+- Keeping times follow current official US food-safety guidance (check the source and cite it in BUILD_NOTES). Dry kidney beans carry a visible warning that they must be fully boiled.
+
+**Done when:**
+- A starter template can be switched from rice to farro, and from chickpeas to black beans, and the amounts, yield and keeping time update.
+- A typed-in input that isn't in the table (for example, freekeh) can be saved, planned and made.
+- A planned batch puts exactly the missing inputs on the shopping list, and removing it takes them off.
+- Making a batch leaves exactly the expected pantry amounts and adds the result; undo restores them exactly.
+- With enough cooked rice in the pantry, rice isn't on the shopping list; with too little, only the dry shortfall is.
+- With a sesame rule, no planned meal, alternate or swap uses a tahini dressing, including one renamed to hide it.
+- Batch prep makes 0 OpenAI calls, and repeating an action makes 0 new external calls.
+- Every screen works at 375×812, and §5 still passes.
+
 ---
 
 ## 5. Final acceptance test (verifier: mocked now, live once keys exist)
@@ -260,6 +288,7 @@ From a fresh database at phone size, run this journey:
 8. Confirm the day view shows macros.
 9. Quick-log a snack.
 10. Undo one cooked meal.
+11. (From Phase 9) Switch a grain template to another grain, plan the batch, make it, and confirm the pantry shows the result.
 
 Save a screenshot for each step in `verification/final/`, along with a PASS/FAIL table. When keys exist, run the journey again with `smoke:live` and real photos.
 
@@ -285,7 +314,6 @@ Save a screenshot for each step in `verification/final/`, along with a PASS/FAIL
 - More than one login
 - Barcode scanning
 - Micronutrients
-- Batch-prep mode
 - Notifications
 
 ---

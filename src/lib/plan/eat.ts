@@ -4,8 +4,9 @@ import { and, eq, inArray } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { intakeLogs, planMeals } from "@/lib/db/schema";
 import { UserError } from "@/lib/errors";
-import { dishMacros, mealEntry } from "@/lib/intake/meals";
-import { dishOf, eatersOf, findRow, outlookFor, servingsOf } from "./board";
+import { dishMacros, eatenDish, mealEntry } from "@/lib/intake/meals";
+import { settled } from "@/lib/prep/book";
+import { dishOf, eatersOf, findRow, outlookFor, prepsFor, servingsOf } from "./board";
 import { isSafe } from "./dish";
 import { lockMeal } from "./lock";
 import { findMeal, inTurn, loadContext, refreshAround, requirePlanned } from "./store";
@@ -18,8 +19,10 @@ export const eatLeftovers = (id: number) =>
     if (row.status === "skipped") throw new UserError("That meal is marked skipped. Take that back first.");
     requirePlanned(row);
     const ctx = await loadContext();
-    const { dish } = outlookFor(row, board, ctx);
-    if (!dish) throw new UserError("There are no leftovers to eat here yet.");
+    const { dish: shown } = outlookFor(row, board, ctx);
+    if (!shown) throw new UserError("There are no leftovers to eat here yet.");
+    const dinner = findRow(board, row.leftoverOf);
+    const dish = eatenDish(shown, dinner ? prepsFor(dinner, ctx) : ctx.preps);
     const servings = servingsOf(row, board, ctx);
     const eaters = eatersOf(row, ctx.people);
     const macros = await dishMacros(dish);
@@ -58,13 +61,15 @@ export const setAte = (id: number, ate: { personId: number; servings: number }[]
     const logged = await db.select().from(intakeLogs).where(eq(intakeLogs.planMealId, id));
     const source = row.kind === "leftover" ? findRow(board, row.leftoverOf) : row;
     // What was eaten is the meal as already logged; with nobody logged yet, the meal as planned.
-    const dish = logged.find((entry) => entry.dish)?.dish ?? (source && dishOf(source, ctx));
+    const before = logged.find((entry) => entry.dish)?.dish;
+    const planned = before ? null : source && dishOf(source, ctx);
+    const dish = before ?? (planned ? eatenDish(planned, prepsFor(source!, ctx)) : null);
     const added = ate.filter((entry) => !logged.some((old) => old.personId === entry.personId));
     for (const { personId } of added) {
       const person = ctx.people.find((item) => item.id === personId);
       if (!person) throw new UserError("Someone chosen is no longer in the household.", 404);
       if (!dish) throw new UserError("There's no meal here to log.");
-      if (!isSafe(dish, person.hardRules)) {
+      if (!isSafe(dish, person.hardRules, settled(ctx.preps))) {
         throw new UserError(
           `This meal doesn't fit ${person.name}'s rules, so it isn't logged for them. If they ate something else, add it in their diary.`,
         );

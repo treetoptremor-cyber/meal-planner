@@ -1,7 +1,7 @@
 import { and, asc, eq, sql } from "drizzle-orm";
 import { normalizeIngredientName } from "@/lib/cache/normalize";
 import { getDb, type Db } from "@/lib/db";
-import { pantryItems } from "@/lib/db/schema";
+import { pantryItems, prepBatches } from "@/lib/db/schema";
 import { UserError } from "@/lib/errors";
 import { getHousehold } from "@/lib/household/store";
 import { gramsFor, normalizeDraft } from "./amounts";
@@ -21,6 +21,7 @@ export const toItem = (row: PantryRow): PantryItem => ({
   useBy: row.useBy,
   source: row.source,
   addedAt: row.addedAt.toISOString(),
+  madeFrom: row.madeFrom,
 });
 
 /** Earliest use-by first; items without a date last. */
@@ -71,6 +72,15 @@ export async function addItems(drafts: ItemDraft[], source: ItemSource, within?:
   });
 }
 
+async function rememberName(tx: Db, batchId: number, names: string[]): Promise<void> {
+  const [batch] = await tx.select({ names: prepBatches.names }).from(prepBatches).where(eq(prepBatches.id, batchId));
+  if (!batch) return;
+  await tx
+    .update(prepBatches)
+    .set({ names: [...new Set([...batch.names, ...names])] })
+    .where(eq(prepBatches.id, batchId));
+}
+
 const notFound = () => new UserError("That item is no longer in the pantry.", 404);
 
 export async function updateItem(id: number, patch: Partial<ItemDraft>): Promise<void> {
@@ -93,6 +103,8 @@ export async function updateItem(id: number, patch: Partial<ItemDraft>): Promise
     const previous = current.kind === "staple" ? { ...current, qty: next.qty, unit: next.unit } : current;
     next.grams = next.kind === "staple" && patch.grams === undefined ? current.grams : gramsFor(next, previous, patch.grams);
     await tx.update(pantryItems).set(columns(normalizeDraft(next))).where(eq(pantryItems.id, id));
+    // A new name for something prepped is remembered, so renaming it can't hide what's in it.
+    if (row.madeFrom && next.name !== row.name) await rememberName(tx, row.madeFrom.batchId, [row.name, next.name]);
   });
 }
 

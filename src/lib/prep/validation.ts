@@ -1,0 +1,106 @@
+import { z } from "zod";
+import { countDirections, isStepLike } from "@/lib/adapters/fetcher/instructions";
+import { PANTRY_LIMITS, UNITS } from "@/lib/pantry/types";
+import { today } from "@/lib/pantry/validation";
+import { cookBody, weekParam } from "@/lib/plan/validation";
+import { storable } from "@/lib/storable";
+import { PREP_KINDS, PREP_LIMITS } from "./types";
+
+// Request body shapes for the prep API. Batch prep never holds cooking steps, so text that
+// reads as steps is turned away.
+
+const NO_STEPS = "Batch prep doesn't keep cooking steps. Just the ingredients, amounts and times.";
+
+const name = (max: number, what: string) =>
+  z
+    .string()
+    .trim()
+    .max(max, `Keep the ${what} under ${max} characters.`)
+    // The database cannot store some of these.
+    .refine((text) => !/\p{Cc}/u.test(text), `The ${what} can't contain line breaks or control characters.`)
+    .refine((text) => !isStepLike(text), NO_STEPS);
+
+const note = z
+  .string()
+  .transform((text) => (storable(text) as string).replace(/\s+/g, " ").trim())
+  .pipe(
+    z
+      .string()
+      .max(PREP_LIMITS.note, `Keep the note under ${PREP_LIMITS.note} characters.`)
+      .refine((text) => countDirections(text) < 2 && !isStepLike(text), NO_STEPS),
+  );
+
+const amount = (what: string, max: number) =>
+  z.number().positive(`${what} must be more than zero.`).max(max, `That ${what.toLowerCase()} looks too high.`).nullable();
+
+const input = z.strictObject({
+  name: name(PANTRY_LIMITS.nameLength, "ingredient name").pipe(z.string().min(1, "Every input needs a name.")),
+  qty: amount("Amount", PANTRY_LIMITS.maxQty),
+  unit: z.enum(UNITS).nullable(),
+  grams: amount("Weight", PANTRY_LIMITS.maxGrams),
+});
+
+const whole = (what: string, min: number, max: number) =>
+  z
+    .number({ message: `Enter the ${what}.` })
+    .int(`Give the ${what} as a whole number.`)
+    .min(min, `The ${what} must be at least ${min}.`)
+    .max(max, `The ${what} can be up to ${max}.`);
+
+const recipe = {
+  kind: z.enum(PREP_KINDS),
+  mainInput: name(PANTRY_LIMITS.nameLength, "main ingredient"),
+  yieldGrams: z
+    .number()
+    .positive("The yield must be more than zero.")
+    .max(PREP_LIMITS.maxYield, "That yield looks too high.")
+    .nullable(),
+  minutes: whole("time in minutes", 0, PREP_LIMITS.maxMinutes),
+  fridgeDays: whole("days in the fridge", 1, PREP_LIMITS.maxFridgeDays),
+  freezerDays: whole("days in the freezer", 1, PREP_LIMITS.maxFreezerDays).nullable(),
+  note,
+};
+
+export const templateBody = z.strictObject({
+  ...recipe,
+  name: name(PREP_LIMITS.name, "name").pipe(z.string().min(1, "Give it a name.")),
+  inputs: z
+    .array(input)
+    .min(1, "Add at least one ingredient.")
+    .max(PREP_LIMITS.inputs, `A batch can have up to ${PREP_LIMITS.inputs} ingredients.`),
+});
+
+/** A template still being written: it may have no name or inputs yet. */
+export const adaptBody = z.strictObject({
+  recipe: z.strictObject({
+    ...recipe,
+    name: name(PREP_LIMITS.name, "name"),
+    inputs: z.array(input).max(PREP_LIMITS.inputs),
+  }),
+  mainInput: name(PANTRY_LIMITS.nameLength, "main ingredient").pipe(z.string().min(1, "Name the main ingredient.")),
+});
+
+const id = z.number().int().positive().max(2_147_483_647);
+
+const scale = z
+  .number({ message: "Say how many batches." })
+  .min(PREP_LIMITS.minScale, `Make at least ${PREP_LIMITS.minScale} of a batch.`)
+  .max(PREP_LIMITS.maxScale, `Up to ${PREP_LIMITS.maxScale} batches at once.`);
+
+export const planBody = z.strictObject({ recipeId: id, scale });
+export const scaleBody = z.strictObject({ scale });
+
+export const makeBody = cookBody.extend({
+  storage: z.enum(["fridge", "freezer"]),
+  yieldGrams: z
+    .number()
+    .positive("The weight must be more than zero.")
+    .max(PREP_LIMITS.maxYield, "That weight looks too high.")
+    .optional(),
+  today,
+});
+
+export const prepId = z.coerce.number().int().positive().max(2_147_483_647);
+
+/** Every change answers with the screen for this week. */
+export const weekOf = (request: Request) => weekParam.parse(new URL(request.url).searchParams.get("week"));

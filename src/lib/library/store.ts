@@ -16,6 +16,8 @@ import { estimateIngredients } from "@/lib/nutrition/estimate";
 import { computeMacros } from "@/lib/nutrition/macros";
 import type { MacroResult } from "@/lib/nutrition/types";
 import { gramsFor } from "@/lib/pantry/amounts";
+import { countedList, type PrepBook } from "@/lib/prep/book";
+import { loadPrepBook } from "@/lib/prep/load";
 import { findLinks, readLink, type Link } from "./links";
 import { readLinks, type ReadCard } from "./read";
 import { LIBRARY_LIMITS, type CardDraft, type LibraryState, type LinkResult, type StoredIngredient } from "./types";
@@ -25,15 +27,27 @@ export type CardRow = typeof libraryCards.$inferSelect;
 const keyOf = (ingredient: { name: string }) => normalizeIngredientName(ingredient.name);
 
 /** Per serving, from the food matches already stored. Makes no external calls. */
-function macrosFor(ingredients: readonly StoredIngredient[], foods: Map<string, FoodRow>): MacroResult | null {
+function macrosFor(
+  ingredients: readonly StoredIngredient[],
+  foods: Map<string, FoodRow>,
+  preps: PrepBook,
+): MacroResult | null {
   if (!ingredients.length) return null;
   return computeMacros(
-    ingredients.map((item) => ({ name: item.name, grams: item.grams, per100g: foods.get(keyOf(item))?.nutrients ?? null })),
+    countedList(ingredients, preps).map((item) => ({
+      name: item.name,
+      grams: item.grams,
+      per100g: foods.get(keyOf(item))?.nutrients ?? null,
+    })),
   );
 }
 
-const foodsFor = async (ingredients: readonly StoredIngredient[]) =>
-  storedFoods(ingredients.map(keyOf), getNutrition().mode, await getDb());
+const foodsFor = async (ingredients: readonly StoredIngredient[], preps: PrepBook) =>
+  storedFoods(countedList(ingredients, preps).map(keyOf), getNutrition().mode, await getDb());
+
+/** Looks up, in one go, the foods these ingredients count as that have no match yet. */
+const matchCounted = async (ingredients: readonly StoredIngredient[], preps: PrepBook) =>
+  ingredients.length ? (await matchFoods(countedList(ingredients, preps))).foods : new Map<string, FoodRow>();
 
 /**
  * Every card, newest first, with macros brought up to date with the current food matches,
@@ -42,16 +56,20 @@ const foodsFor = async (ingredients: readonly StoredIngredient[]) =>
 export async function listCards(): Promise<{ row: CardRow; needsLookup: boolean }[]> {
   const db = await getDb();
   const rows = await db.select().from(libraryCards).orderBy(desc(libraryCards.createdAt), desc(libraryCards.id));
-  const foods = await foodsFor(rows.flatMap((row) => row.ingredients));
+  const preps = await loadPrepBook(db);
+  const foods = await foodsFor(
+    rows.flatMap((row) => row.ingredients),
+    preps,
+  );
   const cards = [];
   for (const row of rows) {
-    const macros = macrosFor(row.ingredients, foods);
+    const macros = macrosFor(row.ingredients, foods, preps);
     if (!isDeepStrictEqual(macros, row.macrosPerServing)) {
       await db.update(libraryCards).set({ macrosPerServing: macros }).where(eq(libraryCards.id, row.id));
     }
     cards.push({
       row: { ...row, macrosPerServing: macros },
-      needsLookup: row.ingredients.some((item) => !foods.has(keyOf(item))),
+      needsLookup: countedList(row.ingredients, preps).some((item) => !foods.has(keyOf(item))),
     });
   }
   return cards;
@@ -146,14 +164,17 @@ export async function addLinks(text: string): Promise<LinkResult[]> {
 
   // All the new ingredients together, so food details come in as few requests as possible.
   // A lookup that fails leaves the card with a button to try again.
-  const ingredients = cards.flatMap(({ card }) => card.ingredients);
-  const foods = ingredients.length ? (await matchFoods(ingredients)).foods : new Map<string, FoodRow>();
+  const preps = await loadPrepBook(db);
+  const foods = await matchCounted(
+    cards.flatMap(({ card }) => card.ingredients),
+    preps,
+  );
 
   // Last first, so the list (newest first) shows them in the order they were pasted.
   for (const { card, link, index } of cards.toReversed()) {
     const inserted = await db
       .insert(libraryCards)
-      .values({ ...card, sourceUrl: link.url, sourceType: link.kind, macrosPerServing: macrosFor(card.ingredients, foods) })
+      .values({ ...card, sourceUrl: link.url, sourceType: link.kind, macrosPerServing: macrosFor(card.ingredients, foods, preps) })
       .onConflictDoNothing({ target: libraryCards.sourceUrl })
       .returning({ id: libraryCards.id });
     // Saved by another request in the meantime.
@@ -206,7 +227,8 @@ export async function updateCard(id: number, draft: CardDraft): Promise<void> {
     };
   });
   const ingredients = await fillGrams(edited, newNames);
-  const foods = ingredients.length ? (await matchFoods(ingredients)).foods : new Map<string, FoodRow>();
+  const preps = await loadPrepBook();
+  const foods = await matchCounted(ingredients, preps);
 
   const names = (list: StoredIngredient[]) => [...new Set(list.map(keyOf))].sort();
   // A changed list is the user's own: the page's wording no longer describes it.
@@ -216,7 +238,7 @@ export async function updateCard(id: number, draft: CardDraft): Promise<void> {
     .set({
       ...draft,
       ingredients,
-      macrosPerServing: macrosFor(ingredients, foods),
+      macrosPerServing: macrosFor(ingredients, foods, preps),
       sourceLines: rewritten ? [] : row.sourceLines,
       partial: rewritten ? false : row.partial,
       readProblem: null,
@@ -236,13 +258,14 @@ export async function readCardAgain(id: number): Promise<void> {
   const [result] = await readLinks([readLink(row.sourceUrl)]);
   if ("rejected" in result) throw new UserError(result.rejected);
   const { card } = result;
-  const foods = card.ingredients.length ? (await matchFoods(card.ingredients)).foods : new Map<string, FoodRow>();
+  const preps = await loadPrepBook();
+  const foods = await matchCounted(card.ingredients, preps);
   await (await getDb())
     .update(libraryCards)
     .set(
       card.readProblem
         ? { readProblem: card.readProblem }
-        : { ...card, macrosPerServing: macrosFor(card.ingredients, foods) },
+        : { ...card, macrosPerServing: macrosFor(card.ingredients, foods, preps) },
     )
     .where(eq(libraryCards.id, id));
 }
@@ -250,6 +273,6 @@ export async function readCardAgain(id: number): Promise<void> {
 /** Looks up the card's ingredients that have no food match recorded yet. */
 export async function lookUpCard(id: number): Promise<void> {
   const row = await findCard(id);
-  const { failed } = await matchFoods(row.ingredients);
+  const { failed } = await matchFoods(countedList(row.ingredients, await loadPrepBook()));
   if (failed.size) throw new UserError("Couldn't reach FoodData Central. Please try again.", 502);
 }

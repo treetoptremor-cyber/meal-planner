@@ -7,10 +7,12 @@ import { TTL } from "@/lib/cache";
 import { getDb } from "@/lib/db";
 import { matchFoods, storedFoods } from "@/lib/nutrition/engine";
 import { addDays } from "@/lib/pantry/amounts";
+import { countedList, type PrepBook } from "@/lib/prep/book";
 import type { Report } from "@/lib/progress";
 import { eatersOf, dishOf, rulesFor, servingsOf, type Board, type Context, type MealRow } from "./board";
+import { keysOf } from "./cover";
 import { dishFromCard, dishKey, isSafe } from "./dish";
-import { foodKey, mainProtein } from "./foods";
+import { mainProtein } from "./foods";
 import { askForIdeas, OPTIONS_PER_SLOT, type IdeaRequest, type IdeaSlot, type SlotIdeas } from "./ideas";
 import { planStep } from "./progress";
 import {
@@ -77,7 +79,7 @@ export function rankCards(row: MealRow, board: Board, ctx: Context, reuse = fals
 
   return library(ctx)
     .filter(({ mealTypes }) => mealTypes.includes("dinner") || (row.slot === "lunch" && mealTypes.includes("lunch")))
-    .filter(({ id, dish }) => (reuse || !timesUsed(id)) && !seen.has(dishKey(dish, id)) && isSafe(dish, rules))
+    .filter(({ id, dish }) => (reuse || !timesUsed(id)) && !seen.has(dishKey(dish, id)) && isSafe(dish, rules, ctx.preps))
     .map(({ id, dish, mealTypes }) => {
       const repeated = neighbors.reduce((sum, near) => sum + repeats(near ? shapeOf(near) : null, shapeOf(dish)), 0);
       const lunchBonus = row.slot === "lunch" && mealTypes.includes("lunch") ? 10 : 0;
@@ -103,7 +105,7 @@ export function putIdea(row: MealRow, dish: Dish): void {
 export function takeAlternate(row: MealRow, board: Board, ctx: Context): boolean {
   const rules = rulesFor(row, board, ctx);
   const seen = new Set(row.seen);
-  const index = row.alternates.findIndex((dish) => !seen.has(dishKey(dish, null)) && isSafe(dish, rules));
+  const index = row.alternates.findIndex((dish) => !seen.has(dishKey(dish, null)) && isSafe(dish, rules, ctx.preps));
   if (index < 0) return false;
   putIdea(row, row.alternates[index]);
   row.alternates = row.alternates.filter((_, other) => other !== index);
@@ -132,10 +134,11 @@ export function ideaRequest(
       amount: item.qty === null ? null : `${item.qty} ${item.unit}`,
       use_by: item.useBy,
       staple: item.kind === "staple",
+      ...(item.madeFrom && { made_from: item.madeFrom.contents }),
     })),
     use_first: [...pantry.urgent]
       .filter((food) => !early.has(food))
-      .map((food) => stocked.find((item) => foodKey(item.name) === food)!.name),
+      .map((food) => stocked.find((item) => keysOf(item).includes(food))!.name),
     planned: planned.map(({ row, dish }) => ({
       day: dayName(row.date),
       meal: row.slot,
@@ -174,7 +177,7 @@ const unique = (dishes: Dish[]) => [...new Map(dishes.map((dish) => [normalizeTe
 async function askAi(open: MealRow[], board: Board, ctx: Context, avoid: string[], report: Report): Promise<void> {
   const rules = open.map((row) => rulesFor(row, board, ctx));
   planStep.ai(report, open.length);
-  const first = await askForIdeas(ideaRequest(open, board, ctx, { avoid }), ctx.settings.equipment, rules);
+  const first = await askForIdeas(ideaRequest(open, board, ctx, { avoid }), ctx.settings.equipment, rules, ctx.preps);
 
   const short = open.flatMap((_, index) => (unique(first[index].safe).length < OPTIONS_PER_SLOT ? [index] : []));
   const second = new Map<number, SlotIdeas>();
@@ -204,6 +207,7 @@ async function askAi(open: MealRow[], board: Board, ctx: Context, avoid: string[
         request,
         ctx.settings.equipment,
         short.map((index) => rules[index]),
+        ctx.preps,
       );
       short.forEach((index, position) => second.set(index, answers[position]));
     } catch (error) {
@@ -235,7 +239,7 @@ function reorder(open: ReadonlySet<MealRow>, board: Board, ctx: Context): void {
     pantryUse(ctx.pantry, board.week).urgent,
     (from, to) => {
       const dish = dishOf(dinners[from], ctx);
-      return !dish || isSafe(dish, rules[to]);
+      return !dish || isSafe(dish, rules[to], ctx.preps);
     },
   );
   const contents = (row: MealRow) => ({
@@ -252,9 +256,12 @@ function reorder(open: ReadonlySet<MealRow>, board: Board, ctx: Context): void {
 }
 
 /** FoodData Central only for ingredients with no match on file. */
-export async function lookUpNewFoods(dishes: Dish[]): Promise<void> {
+export async function lookUpNewFoods(dishes: Dish[], preps: PrepBook): Promise<void> {
   const nutrition = getNutrition();
-  const ingredients = dishes.flatMap((dish) => dish.ingredients);
+  const ingredients = countedList(
+    dishes.flatMap((dish) => dish.ingredients),
+    preps,
+  );
   const stored = await storedFoods(
     ingredients.map((item) => normalizeIngredientName(item.name)),
     nutrition.mode,
@@ -304,7 +311,7 @@ export async function fillSlots(slots: MealRow[], board: Board, ctx: Context, op
       return {
         day: dayIndex(board.week, row.date),
         options: cards
-          .filter((card) => card.mealTypes.includes("dinner") && isSafe(card.dish, rules))
+          .filter((card) => card.mealTypes.includes("dinner") && isSafe(card.dish, rules, ctx.preps))
           .map((card) => ({
             candidate: card,
             score: scoreDish(card.dish, taste, pantry) - (options.recentCards?.has(card.id) ? RECENT_PENALTY : 0),
@@ -348,5 +355,8 @@ export async function fillSlots(slots: MealRow[], board: Board, ctx: Context, op
   }
 
   planStep.nutrition(report);
-  await lookUpNewFoods(slots.flatMap((row) => [...(row.idea ? [row.idea] : []), ...row.alternates]));
+  await lookUpNewFoods(
+    slots.flatMap((row) => [...(row.idea ? [row.idea] : []), ...row.alternates]),
+    ctx.preps,
+  );
 }

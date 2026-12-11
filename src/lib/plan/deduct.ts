@@ -1,7 +1,8 @@
 // What cooking takes out of the pantry. Pure arithmetic: nothing here reads or saves.
 import { amountIn, gramsFor, gramsPerUnit } from "@/lib/pantry/amounts";
 import type { PantryItem, Unit } from "@/lib/pantry/types";
-import { foodKey, isWater } from "./foods";
+import { conversion, dryGrams, formOfItem, formOfNeed, keysOf } from "./cover";
+import { isWater, matchKey } from "./foods";
 import type { Need } from "./shopping";
 
 const round = (value: number) => Math.round(value * 10_000) / 10_000;
@@ -15,11 +16,25 @@ export interface Suggestion {
 }
 
 /**
- * Takes what the meal needs from the entries of the same food, the one to use soonest
- * first. Staples are only reported, never taken from. `pantry` is sorted by use-by date
- * and `needs` are for all the servings cooked.
+ * The need as it is measured against this entry: across cooked and dry, by dry weight.
+ * Without a conversion, or between like and like, it stays as it is.
  */
-export function suggestDeductions(needs: readonly Need[], pantry: readonly PantryItem[]): Suggestion {
+function against(need: Need, item: PantryItem, ratio: number | null) {
+  const form = formOfNeed(need);
+  const held = formOfItem(item);
+  if (!ratio || (form === "dry") === (held === "dry")) return need;
+  const dry = need.grams === null ? null : dryGrams(need.grams, form, ratio);
+  const grams = dry === null ? null : held === "dry" ? dry : dry * (item.madeFrom?.ratio ?? ratio);
+  return { ...need, qty: null, unit: null, grams };
+}
+
+/**
+ * Takes what the meal needs from the entries of the same food, the one to use soonest
+ * first, cooked food before dry. Staples are only reported, never taken from. `pantry` is
+ * sorted by use-by date and `needs` are for all the servings cooked. For a batch (`prep`),
+ * a dry input is never taken from food already cooked.
+ */
+export function suggestDeductions(needs: readonly Need[], pantry: readonly PantryItem[], prep = false): Suggestion {
   const left = new Map(pantry.map((item) => [item.id, item.qty ?? 0]));
   const takes = new Map<number, number>();
   const staples = new Map<number, PantryItem>();
@@ -28,12 +43,18 @@ export function suggestDeductions(needs: readonly Need[], pantry: readonly Pantr
 
   for (const need of needs) {
     if (isWater(need.name)) continue;
-    const key = foodKey(need.name);
-    const here = pantry.filter((item) => foodKey(item.name) === key);
+    const key = matchKey(need.name);
+    const here = pantry.filter((item) => keysOf(item).includes(key));
     for (const item of here) if (item.kind === "staple") staples.set(item.id, item);
-    const stock = here.filter((item) => item.kind === "tracked");
+    let stock = here.filter((item) => item.kind === "tracked");
+    const ratio = conversion(key, [need], stock)?.ratio ?? null;
+    if (ratio) {
+      const ready = stock.filter((item) => formOfItem(item) !== "dry");
+      const dry = stock.filter((item) => formOfItem(item) === "dry");
+      stock = prep && formOfNeed(need) === "dry" ? dry : [...ready, ...dry];
+    }
     if (!stock.length) {
-      if (!here.length) missing.add(need.name);
+      if (!here.some((item) => item.kind === "staple")) missing.add(need.name);
       continue;
     }
 
@@ -42,11 +63,12 @@ export function suggestDeductions(needs: readonly Need[], pantry: readonly Pantr
     const unclear: number[] = [];
     let compared = false;
     for (const item of stock) {
+      const asked = against(need, item, ratio);
       const wanted = amountIn(
         {
-          qty: need.qty === null ? null : need.qty * open,
-          unit: need.unit,
-          grams: need.grams === null ? null : need.grams * open,
+          qty: asked.qty === null ? null : asked.qty * open,
+          unit: asked.unit,
+          grams: asked.grams === null ? null : asked.grams * open,
         },
         item,
       );

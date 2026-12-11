@@ -24,7 +24,7 @@ export function gramsFor(next: Pick<Amount, "qty" | "unit">, previous?: Amount, 
   return next.qty && previous.qty ? round((previous.grams * next.qty) / previous.qty) : null;
 }
 
-const ML_PER_VOLUME_UNIT: Partial<Record<Unit, number>> = {
+export const ML_PER_VOLUME_UNIT: Partial<Record<Unit, number>> = {
   ml: 1,
   l: 1000,
   tsp: 4.92892,

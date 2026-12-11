@@ -13,6 +13,8 @@ import { matchFoods, storedFoods, type FoodRow } from "@/lib/nutrition/engine";
 import { computeMacros } from "@/lib/nutrition/macros";
 import { addDays } from "@/lib/pantry/amounts";
 import { isSafe } from "@/lib/plan/dish";
+import { settled, type PrepBook } from "@/lib/prep/book";
+import { loadPrepBook } from "@/lib/prep/load";
 import { askQuickLog, readsLikeSteps } from "./quick";
 import { averageTotals, quickMacros, scaled, sumTotals } from "./totals";
 import type { DaySummary, DiaryState, EntryView } from "./types";
@@ -21,7 +23,7 @@ type Row = typeof intakeLogs.$inferSelect;
 
 /** The ingredients an entry is made of. */
 const itemsOf = (row: Row): { name: string; query: string }[] =>
-  row.dish?.ingredients ?? row.parts?.flatMap((part) => part.items) ?? [];
+  row.dish?.counted ?? row.dish?.ingredients ?? row.parts?.flatMap((part) => part.items) ?? [];
 
 const weekOf = async (personId: number, date: string) =>
   (await getDb())
@@ -36,7 +38,7 @@ async function foodsFor(rows: Row[]): Promise<Map<string, FoodRow>> {
 }
 
 /** Works an entry out from the food matches as they are now, so a corrected match counts. */
-function resolve(row: Row, foods: Map<string, FoodRow>, person: Person) {
+function resolve(row: Row, foods: Map<string, FoodRow>, person: Person, preps: PrepBook) {
   const per100g = (name: string) => foods.get(normalizeIngredientName(name))?.nutrients ?? null;
   if (row.parts) {
     const { macros, estimated } = quickMacros(row.parts, per100g);
@@ -56,9 +58,10 @@ function resolve(row: Row, foods: Map<string, FoodRow>, person: Person) {
     };
   }
   const dish = row.dish!;
-  const macros = computeMacros(dish.ingredients.map(({ name, grams }) => ({ name, grams, per100g: per100g(name) })));
+  const items = dish.counted ?? dish.ingredients;
+  const macros = computeMacros(items.map(({ name, grams }) => ({ name, grams, per100g: per100g(name) })));
   // A dish that breaks this person's rules is not named, even in their own history (plan §3.2).
-  const hidden = !isSafe(dish, person.hardRules);
+  const hidden = !isSafe(dish, person.hardRules, preps);
   return {
     macros,
     isEstimate: false,
@@ -95,6 +98,7 @@ export async function getDiary(date: string, personId?: number): Promise<DiarySt
   const db = await getDb();
   const rows = person ? await weekOf(person.id, date) : [];
   const foods = await foodsFor(rows);
+  const preps = settled(await loadPrepBook(db));
   const mealIds = rows.flatMap((row) => (row.planMealId === null ? [] : [row.planMealId]));
   const slots = new Map(
     mealIds.length
@@ -106,7 +110,7 @@ export async function getDiary(date: string, personId?: number): Promise<DiarySt
 
   const views: { date: string; entry: EntryView }[] = [];
   for (const row of rows) {
-    const { macros, isEstimate, view, hidden } = resolve(row, foods, person!);
+    const { macros, isEstimate, view, hidden } = resolve(row, foods, person!, preps);
     if (row.isEstimate !== isEstimate || !isDeepStrictEqual(row.macros, macros)) {
       await db.update(intakeLogs).set({ macros, isEstimate }).where(eq(intakeLogs.id, row.id));
     }

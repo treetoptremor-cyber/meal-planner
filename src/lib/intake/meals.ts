@@ -6,17 +6,30 @@ import type { intakeLogs } from "@/lib/db/schema";
 import { storedFoods } from "@/lib/nutrition/engine";
 import { computeMacros } from "@/lib/nutrition/macros";
 import type { MacroResult } from "@/lib/nutrition/types";
+import { countedList, type PrepBook } from "@/lib/prep/book";
+import { withContents } from "@/lib/plan/dish";
 import type { Dish } from "@/lib/plan/types";
+
+/**
+ * The dish as the diary keeps it: with what was in any prepped food written into it, so that
+ * later changes to that food, or using it up, don't change what was eaten.
+ */
+export function eatenDish(dish: Dish, preps: PrepBook): Dish {
+  const counted = countedList(dish.ingredients, preps);
+  const expanded = counted.length !== dish.ingredients.length || counted.some((item, i) => item !== dish.ingredients[i]);
+  return { ...withContents(dish, preps), ...(expanded && { counted }) };
+}
 
 /** For one serving, from the food matches already stored. Never makes a call. */
 export async function dishMacros(dish: Dish): Promise<MacroResult> {
+  const items = dish.counted ?? dish.ingredients;
   const foods = await storedFoods(
-    dish.ingredients.map((item) => normalizeIngredientName(item.name)),
+    items.map((item) => normalizeIngredientName(item.name)),
     getNutrition().mode,
     await getDb(),
   );
   return computeMacros(
-    dish.ingredients.map(({ name, grams }) => ({
+    items.map(({ name, grams }) => ({
       name,
       grams,
       per100g: foods.get(normalizeIngredientName(name))?.nutrients ?? null,
