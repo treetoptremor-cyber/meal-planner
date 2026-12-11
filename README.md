@@ -31,6 +31,10 @@ ferment) takes the inputs out of the pantry and puts the result in, with a use-b
 rules are checked against everything that went into it. A ferment is not used until the day it
 is ready.
 
+For a grain, legume or protein, the weight you enter on **Made it** and the amount you took say
+what that batch's cooked weight stands for dry or raw, which the shopping list, cooking and
+nutrition then use. If you used more than the pantry had, change the amount to what you used.
+
 Pickles are refrigerator pickles and ferments go in the fridge when done. Nothing here is
 canning or safe on a shelf. Ferment figures are for shredded vegetables salted dry (2.25% of
 their weight; the app warns below 2%).

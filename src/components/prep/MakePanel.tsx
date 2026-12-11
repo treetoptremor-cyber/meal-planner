@@ -5,6 +5,7 @@ import { useTakes } from "@/components/plan/Takes";
 import { buttonClass, Field, inputClass, Toggle } from "@/components/ui";
 import { addDays, formatDate, localToday } from "@/lib/pantry/amounts";
 import type { BatchView, MadePreview, Storage } from "@/lib/prep/types";
+import { usualYield } from "@/lib/prep/used";
 import type { PrepStore } from "./Prep";
 
 /** "Made it": what comes out of the pantry, and where the result goes. Nothing is saved until confirmed. */
@@ -31,7 +32,10 @@ export function MakePanel({ store, batch, onClose }: { store: PrepStore; batch: 
 
   const days = storage === "freezer" ? preview.freezerDays! : preview.fridgeDays;
   const ferment = preview.kind === "ferment";
-  const shown = weight ?? String(preview.yieldGrams);
+  // Until a weight is typed, it follows the amount of the main ingredient taken.
+  const entered = takes.read();
+  const expected = "error" in entered ? preview.yieldGrams : usualYield(preview.main, entered.takes, preview.yieldGrams);
+  const shown = weight ?? String(expected);
 
   function confirm() {
     const read = takes.read();

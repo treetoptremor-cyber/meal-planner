@@ -1,6 +1,6 @@
 // Reads what the prep book is built from. Depends only on the database, so the planner, the
 // library and the diary can all use it.
-import { eq } from "drizzle-orm";
+import { asc, desc, eq } from "drizzle-orm";
 import { getDb, type Db } from "@/lib/db";
 import { pantryItems, prepBatches, prepRecipes } from "@/lib/db/schema";
 import { buildBook, type PrepBook } from "./book";
@@ -27,8 +27,13 @@ export const recipeOf = (row: TemplateRow): PrepRecipe => ({
 export async function loadPrepBook(within?: Db): Promise<PrepBook> {
   const db = within ?? (await getDb());
   const [items, batches, templates] = await Promise.all([
-    db.select({ name: pantryItems.name, madeFrom: pantryItems.madeFrom }).from(pantryItems),
-    db.select().from(prepBatches),
+    // Batches of one food can differ in their cooked weight, and the last read wins: the entry
+    // to use soonest, as cooking takes it first, and the latest made.
+    db
+      .select({ name: pantryItems.name, madeFrom: pantryItems.madeFrom })
+      .from(pantryItems)
+      .orderBy(desc(pantryItems.useBy), desc(pantryItems.id)),
+    db.select().from(prepBatches).orderBy(asc(prepBatches.madeAt), asc(prepBatches.id)),
     db.select().from(prepRecipes).where(eq(prepRecipes.starter, false)),
   ]);
   return buildBook({

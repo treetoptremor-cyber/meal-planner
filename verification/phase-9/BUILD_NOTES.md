@@ -3,7 +3,47 @@
 Built twice: first the batch prep screen (commit f7da3e8), then the "Added from the user's
 answers" block (planning around preps, cooking methods, four more kinds). This file covers both.
 
-## Results
+## Fix round 1: the weight entered on "Made it" sets the ratio
+
+**Cause:** `makeBatch` stored the table's cooked-to-dry ratio even when the real weight was given.
+
+**Fix** (`src/lib/prep/used.ts`, `store.ts`):
+
+- A batch's ratio is the weight it came to over the main ingredient actually used, including an
+  edited take (in the entry's own unit, converted to grams).
+- The main ingredient in `madeFrom.inputs` is saved at that weight too, so a protein's
+  nutrition (counted from its inputs) follows it.
+- **Made it** now starts the weight field from the amount taken (100 g of rice shows 300, not
+  555) until a weight is typed. Without this, lowering the take and leaving the weight alone
+  would record a wrong ratio.
+- The "this week's meals use about..." offer compares each cooked entry at its own ratio, so it
+  agrees with the shopping list.
+- With several batches of one food, nutrition uses the one to be used soonest, as cooking does.
+  Before, it depended on database row order.
+
+**Choices to check:**
+
+1. **Short pantry, take left as suggested.** Either that was all there was, or the rest was
+   never entered. The app takes whichever puts the batch nearer the usual ratio (100 g in the
+   pantry, 290 g made: 100 g; 20 g in the pantry, 540 g made: the recipe's 185 g). Confirmed
+   unchanged, it is the recipe's amount, as before.
+2. If nothing is taken of the main ingredient, or its pantry entry has no weight, the recipe's
+   amount is used.
+3. Only pantry entries of the main ingredient count. Rice swapped for another food through
+   "Used something else?" isn't added to it.
+4. Batches made before this fix keep the ratio they were saved with. Nothing is deployed, so no
+   migration.
+
+**My test that changed:** "too little cooked" now uses some of the batch up instead of entering
+a smaller weight, as the report asked; "enough" uses the same setup.
+
+**Checks after the fix:** `typecheck` pass, `lint` pass, `npm test` pass (1910, including the
+verifier's 20), `npm run e2e` pass (84, 1 new), `npm run e2e:journey` pass, the verifier's
+journey with step 11 pass, `npm run build` pass with no secret names in `.next/static`.
+`tests/verifier/` is unchanged. New screenshot: `prep-15-weighed.png`. Nothing new is mocked
+and nothing was added to `USER_TODO.md`.
+
+## Results (before the fix)
 
 | Check | Result |
 | --- | --- |

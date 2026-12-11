@@ -155,6 +155,37 @@ test("a typed-in grain can be saved, planned, made and undone", async ({ page })
   await leave();
 });
 
+test("the weight made follows the amount taken until one is typed", async ({ page }) => {
+  await openPrep(page);
+  const rice = { name: "white rice", category: "grains_pasta", kind: "tracked", qty: 1000, unit: "g", grams: 1000 };
+  const added = await page.request.post("/api/pantry", {
+    data: { source: "manual", items: [{ ...rice, status: "in", useBy: null }] },
+  });
+  expect(added.ok()).toBe(true);
+  await open(page, "Grains", "White rice");
+  await template(page, "Grains", "White rice").getByRole("button", { name: "Plan this batch" }).click();
+  const planned = group(page, "Planned batches");
+  await planned.getByRole("button", { name: "Made it" }).click();
+  const made = planned.getByLabel("How much did it make? (grams)");
+  await expect(made).toHaveValue("555");
+  await planned.getByLabel("Amount of white rice to take").fill("100");
+  await expect(made).toHaveValue("300");
+  await made.fill("280");
+  await planned.getByLabel("Amount of white rice to take").fill("120");
+  await expect(made).toHaveValue("280");
+  await checkPhoneLayout(page, "prep-15-weighed");
+  await planned.getByRole("button", { name: "Add to pantry" }).click();
+  await expect(group(page, "Made batches")).toContainText("White rice");
+
+  await button(page, "Undo making White rice").click();
+  await group(page, "Planned batches").getByRole("button", { name: "Remove batch" }).click();
+  await expect(group(page, "Planned batches")).toHaveCount(0);
+  const items = (await (await page.request.get("/api/pantry")).json()).items as { id: number; name: string }[];
+  for (const item of items.filter((entry) => entry.name === "white rice")) {
+    await page.request.delete(`/api/pantry/${item.id}`);
+  }
+});
+
 test("the Prep screen says who a batch isn't safe for", async ({ page }) => {
   await openPrep(page);
   expect((await page.request.post("/api/people", { data: { name: "Sesa" } })).ok()).toBe(true);

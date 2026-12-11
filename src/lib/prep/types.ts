@@ -77,10 +77,14 @@ export interface MadeFrom {
   mainInput: string;
   /** For stock: the stock it stands for, such as "chicken stock". */
   stockKind: string | null;
-  /** For grains, legumes and proteins: grams cooked from one gram dry or raw. */
+  /**
+   * For grains, legumes and proteins: grams cooked from one gram dry or raw, going by the
+   * weight it came to and what was used.
+   */
   ratio: number | null;
   /** Everything that went in, including what was inside prepped food used for it. */
   contents: string[];
+  /** As listed, with a grain, legume or protein's main ingredient at the weight used. */
   inputs: PrepInput[];
   yieldGrams: number;
   /** The day it was made. Absent on entries made before this was kept. */
@@ -133,10 +137,20 @@ export type TemplateDraft = Omit<PrepRecipe, "guess" | "yieldGrams" | "method" |
   readyDays?: number;
 };
 
+/** Where a grain, legume or protein batch's main ingredient can come from. */
+export interface MainTake {
+  /** What the recipe takes of it, and what the recipe makes. */
+  grams: number | null;
+  yieldGrams: number;
+  /** Its pantry entries: what one of each one's unit weighs, and the amount suggested. */
+  items: { itemId: number; gramsEach: number | null; suggested: number }[];
+}
+
 /** What "Made it" shows before anything is taken out of the pantry. */
 export interface MadePreview extends CookPreview {
   kind: PrepKind;
   yieldGrams: number;
+  main: MainTake | null;
   readyDays: number;
   fridgeDays: number;
   freezerDays: number | null;
