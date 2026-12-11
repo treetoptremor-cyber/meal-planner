@@ -12,7 +12,26 @@ export const weekParam = z
   .string({ message: "Say which week." })
   .refine((text) => isDate(text) && weekday(text) === 0, "A week starts on a Monday.");
 
-export const weekBody = z.strictObject({ week: weekParam });
+const batchId = z.number().int().positive().max(2_147_483_647);
+
+const aDay = z.string().refine(isDate, "That isn't a date.");
+
+/** Which preps to plan around, and when to make the ones not made yet. */
+const prepChoices = z.strictObject({
+  use: z.array(z.strictObject({ id: batchId, day: aDay.optional() })).max(100),
+  skip: z.array(batchId).max(100),
+});
+
+export const generateBody = z.strictObject({
+  week: weekParam,
+  preps: prepChoices.optional(),
+  /** The phone's date, so preps aren't placed on days already gone. */
+  today: today.optional(),
+});
+
+export const replanBody = z.strictObject({ week: weekParam, today: today.optional() });
+
+export const weekPrepBody = z.strictObject({ week: weekParam, id: batchId, use: z.boolean() });
 
 export const mealPatchBody = z
   .strictObject({

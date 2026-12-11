@@ -8,12 +8,12 @@ import { findViolations } from "@/lib/household/match";
 import { hardRulesForEaters } from "@/lib/household/rules";
 import type { HardRule } from "@/lib/household/types";
 import { dishMacros, eatenDish, mealEntry } from "@/lib/intake/meals";
-import { amountIn, gramsFor } from "@/lib/pantry/amounts";
+import { amountIn, formatDate, gramsFor } from "@/lib/pantry/amounts";
 import { listPantry, toItem, type PantryRow } from "@/lib/pantry/store";
 import type { PantryItem } from "@/lib/pantry/types";
 import { eatersOf, outlookFor, requiredEaters, servingsOf } from "./board";
 import { insideDish } from "./dish";
-import { remainderOf, suggestDeductions, type Suggestion } from "./deduct";
+import { notReady, remainderOf, suggestDeductions, type Suggestion } from "./deduct";
 import { snapshotOf } from "./snapshot";
 import { lockMeal } from "./lock";
 import { findMeal, inTurn, loadContext, refreshAround, requirePlanned } from "./store";
@@ -41,7 +41,7 @@ async function cookable(id: number) {
     query,
   }));
   const rules = hardRulesForEaters(ctx.people, requiredEaters(row, board, ctx));
-  return { ...found, dish, servings, needs, eaters: eatersOf(row, ctx.people), preps: ctx.preps, rules };
+  return { ...found, dish, servings, needs, date: row.date, eaters: eatersOf(row, ctx.people), preps: ctx.preps, rules };
 }
 
 /** Says so when this prepped entry holds something an eater can't have. */
@@ -52,8 +52,9 @@ export function prepWarning(item: PantryItem, rules: readonly HardRule[]): strin
   return words.length ? `Holds ${words.join(", ")}, which someone eating this can't have.` : null;
 }
 
-export function cookItem(item: PantryItem, rules: readonly HardRule[] = []): CookItem {
-  const warning = prepWarning(item, rules);
+export function cookItem(item: PantryItem, rules: readonly HardRule[] = [], on?: string): CookItem {
+  const waiting = notReady(item, on) ? `Not ready until ${formatDate(item.madeFrom!.readyOn!)}.` : null;
+  const warning = [prepWarning(item, rules), waiting].filter(Boolean).join(" ") || null;
   return {
     itemId: item.id,
     name: item.name,
@@ -70,6 +71,7 @@ export function previewOf(
   pantry: PantryItem[],
   suggestion: Suggestion,
   rules: readonly HardRule[] = [],
+  on?: string,
 ): CookPreview {
   const tracked = pantry.filter((item) => item.kind === "tracked");
   return {
@@ -77,20 +79,20 @@ export function previewOf(
     servings,
     lines: tracked
       .filter((item) => suggestion.takes.has(item.id))
-      .map((item) => ({ ...cookItem(item, rules), take: suggestion.takes.get(item.id)! })),
+      .map((item) => ({ ...cookItem(item, rules, on), take: suggestion.takes.get(item.id)! })),
     staples: suggestion.staples.map(({ id, name, status }) => ({ itemId: id, name, status })),
     missing: suggestion.missing,
     short: suggestion.short,
-    others: tracked.filter((item) => !suggestion.takes.has(item.id)).map((item) => cookItem(item, rules)),
+    others: tracked.filter((item) => !suggestion.takes.has(item.id)).map((item) => cookItem(item, rules, on)),
   };
 }
 
 /** What cooking this meal would take from the pantry. Changes nothing. */
 export const cookPreview = (id: number) =>
   inTurn(async () => {
-    const { dish, servings, needs, rules } = await cookable(id);
+    const { dish, servings, needs, rules, date } = await cookable(id);
     const pantry = await listPantry();
-    return previewOf(dish.title, servings, pantry, suggestDeductions(needs, pantry), rules);
+    return previewOf(dish.title, servings, pantry, suggestDeductions(needs, pantry, false, date), rules, date);
   });
 
 export const changed = () =>
@@ -136,9 +138,9 @@ export async function takeOut(
 /** Takes the confirmed amounts out of the pantry, marks the meal cooked and logs who ate. */
 export const cookMeal = (id: number, edits: CookEdits = {}) =>
   inTurn(async () => {
-    const { week, row: meal, dish, servings, needs, eaters, preps } = await cookable(id);
+    const { week, row: meal, dish, servings, needs, date, eaters, preps } = await cookable(id);
     const db = await getDb();
-    const suggested = suggestDeductions(needs, await listPantry()).takes;
+    const suggested = suggestDeductions(needs, await listPantry(), false, date).takes;
     const takes = edits.takes ?? [...suggested].map(([itemId, qty]) => ({ itemId, qty }));
     const eaten = eatenDish(dish, preps);
     const macros = await dishMacros(eaten);

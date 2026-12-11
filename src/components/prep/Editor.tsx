@@ -4,12 +4,16 @@ import { useState, type FormEvent } from "react";
 import { buttonClass, Field, inputClass } from "@/components/ui";
 import { formatWeight, gramsFor, isWeightUnit } from "@/lib/pantry/amounts";
 import { PANTRY_LIMITS, UNITS, type Unit } from "@/lib/pantry/types";
-import { KIDNEY_BEAN_WARNING, KIND_DEFAULTS, PREP_TABLE } from "@/lib/prep/table";
+import { fridgeLimit, safetyNote, warningFor } from "@/lib/prep/safety";
+import { KIND_DEFAULTS, PREP_TABLE } from "@/lib/prep/table";
 import {
+  fridgeOnly,
   hasMainInput,
+  METHOD_LABELS,
   PREP_KIND_LABELS,
   PREP_KINDS,
   PREP_LIMITS,
+  type Method,
   type PrepInput,
   type PrepKind,
   type PrepRecipe,
@@ -33,12 +37,17 @@ interface Row {
 interface Form {
   name: string;
   kind: PrepKind;
+  /** Empty until chosen, which leaves it to the household's equipment. */
+  method: Method | "";
+  /** The methods that suit it. */
+  methods: Method[];
   mainInput: string;
   rows: Row[];
   yield: string;
   /** Whether the user typed the yield. Otherwise it is worked out from the amounts. */
   yieldTyped: boolean;
   minutes: string;
+  readyDays: string;
   fridgeDays: string;
   freezerDays: string;
   note: string;
@@ -58,14 +67,19 @@ const rowOf = (input?: PrepInput): Row => ({
   base: input,
 });
 
-const formOf = (recipe: PrepRecipe, yieldShown = true): Form => ({
+const methodsOfKind = (kind: PrepKind) => Object.keys(KIND_DEFAULTS[kind].methods) as Method[];
+
+const formOf = (recipe: PrepRecipe, methods: Method[], yieldShown = true): Form => ({
   name: recipe.name,
   kind: recipe.kind,
+  method: recipe.method,
+  methods,
   mainInput: recipe.mainInput,
   rows: recipe.inputs.map(rowOf),
   yield: yieldShown ? String(recipe.yieldGrams) : "",
   yieldTyped: false,
   minutes: String(recipe.minutes),
+  readyDays: String(recipe.readyDays),
   fridgeDays: String(recipe.fridgeDays),
   freezerDays: text(recipe.freezerDays),
   note: recipe.note,
@@ -73,11 +87,24 @@ const formOf = (recipe: PrepRecipe, yieldShown = true): Form => ({
 });
 
 const blank = (kind: PrepKind): Form => {
-  const { minutes, fridgeDays, freezerDays } = KIND_DEFAULTS[kind];
-  return formOf(
-    { name: "", kind, mainInput: "", inputs: [], yieldGrams: 1, minutes, fridgeDays, freezerDays, note: "", guess: false },
-    false,
-  );
+  const defaults = KIND_DEFAULTS[kind];
+  const methods = methodsOfKind(kind);
+  return {
+    name: "",
+    kind,
+    method: "",
+    methods,
+    mainInput: "",
+    rows: [],
+    yield: "",
+    yieldTyped: false,
+    minutes: String(defaults.methods[methods[0]]!.minutes),
+    readyDays: String(defaults.readyDays ?? 0),
+    fridgeDays: String(defaults.fridgeDays),
+    freezerDays: text(defaults.freezerDays),
+    note: "",
+    guess: false,
+  };
 };
 
 /** A number above zero, `null` if the box is empty, or NaN if it holds something else. */
@@ -117,17 +144,25 @@ function draftOf(form: Form): TemplateDraft | string {
   if (typeof inputs === "string") return inputs;
   const typed = form.yieldTyped ? amount(form.yield) : null;
   if (Number.isNaN(typed)) return "Give the yield in grams, or leave it empty.";
+  const ferment = form.kind === "ferment";
   const minutes = Number(form.minutes);
+  const readyDays = Number(form.readyDays);
   const fridgeDays = Number(form.fridgeDays);
-  const freezerDays = amount(form.freezerDays);
+  const freezerDays = fridgeOnly(form.kind) ? null : amount(form.freezerDays);
   if (!form.minutes.trim() || !Number.isInteger(minutes)) return "Give the time in whole minutes.";
+  if (ferment && (!Number.isInteger(readyDays) || readyDays < 1)) return "Say how many days it takes to ferment.";
   if (!Number.isInteger(fridgeDays) || fridgeDays < 1) return "Say how many days it keeps in the fridge.";
   if (Number.isNaN(freezerDays)) return "Give the freezer days as a number, or leave it empty.";
   const { name, kind, mainInput, note } = form;
-  return { name, kind, mainInput, inputs, yieldGrams: typed, minutes, fridgeDays, freezerDays, note };
+  const draft = { name, kind, mainInput, inputs, yieldGrams: typed, minutes, fridgeDays, freezerDays, note };
+  return { ...draft, ...(form.method && { method: form.method }), ...(ferment && { readyDays }) };
 }
 
 const OTHER = "other";
+
+/** The inputs of a roasted mix that can be traded for another vegetable. */
+const VEGETABLES = PREP_TABLE.filter((row) => row.kind === "roasted_veg").map((row) => row.name);
+const SEASONING = /\b(?:oil|salt|pepper flakes|black pepper|vinegar|sauce|paste|honey|syrup|water|garlic powder|cumin|paprika)\b/i;
 
 export function Editor({
   store,
@@ -139,37 +174,42 @@ export function Editor({
   template?: TemplateView;
   onClose: () => void;
 }) {
-  const [form, setForm] = useState(() => (template ? formOf(template) : blank("grain")));
+  const [form, setForm] = useState(() => (template ? formOf(template, template.methods) : blank("grain")));
   const set = (patch: Partial<Form>) => setForm((now) => ({ ...now, ...patch }));
   const setRow = (key: number, patch: Partial<Row>) =>
     setForm((now) => ({ ...now, rows: now.rows.map((row) => (row.key === key ? { ...row, ...patch } : row)) }));
 
-  const choices = PREP_TABLE.filter((row) => row.kind === form.kind).map((row) => row.name);
+  // A roasted mix is built around nothing in particular: each vegetable swaps on its own.
+  const mix = form.kind === "roasted_veg";
+  const ferment = form.kind === "ferment";
+  const choices = mix ? [] : PREP_TABLE.filter((row) => row.kind === form.kind).map((row) => row.name);
   const known = choices.find((choice) => same(choice, form.mainInput));
   const [chosen, setChosen] = useState(() => (known ?? (form.mainInput ? OTHER : "")));
   const [typed, setTyped] = useState(() => (known ? "" : form.mainInput));
   const locked = hasMainInput(form.kind);
 
-  /** Another main ingredient: the table says what changes with it. */
-  function swapTo(main: string) {
+  /** One change the table has figures for: the amounts and times come back from the server. */
+  function adapt(change: { mainInput: string } | { method: Method } | { swap: { from: string; to: string } }) {
     const inputs = inputsOf(form.rows);
     if (typeof inputs === "string") return store.setFailure({ message: inputs });
-    const figures = KIND_DEFAULTS[form.kind];
+    const defaults = KIND_DEFAULTS[form.kind];
     const whole = (value: string, fallback: number) => (Number.isInteger(Number(value)) && Number(value) > 0 ? Number(value) : fallback);
     const recipe = {
       name: form.name,
       kind: form.kind,
+      ...(form.method && { method: form.method }),
       mainInput: form.mainInput,
       inputs,
       yieldGrams: null,
-      minutes: whole(form.minutes, figures.minutes),
-      fridgeDays: whole(form.fridgeDays, figures.fridgeDays),
+      minutes: whole(form.minutes, 0),
+      readyDays: whole(form.readyDays, defaults.readyDays ?? 0),
+      fridgeDays: whole(form.fridgeDays, defaults.fridgeDays),
       freezerDays: amount(form.freezerDays) || null,
       note: form.note,
     };
     void store.run("Updating the amounts…", async () => {
-      const next = await store.request<PrepRecipe>("POST", "/api/prep/adapt", { recipe, mainInput: main });
-      setForm(formOf(next));
+      const next = await store.request<PrepRecipe & { methods: Method[] }>("POST", "/api/prep/adapt", { recipe, ...change });
+      setForm(formOf(next, next.methods));
     });
   }
 
@@ -182,14 +222,15 @@ export function Editor({
   }
 
   const yieldGrams = amount(form.yield);
-  // Cans and cooked beans are already boiled.
-  const dryKidneyBeans = form.rows.some(
-    (row) =>
-      /\b(?:kidney beans?|cannellini)\b/i.test(row.name) &&
-      !/\b(?:canned|cooked|tinned|jarred)\b/i.test(row.name) &&
-      row.unit !== "can" &&
-      row.unit !== "jar",
+  // Checked as it is typed: kidney beans, and the salt in a ferment.
+  const warning = warningFor(
+    form.rows
+      .filter((row) => row.name.trim())
+      .map((row) => ({ name: row.name, unit: row.unit, grams: amount(shownGrams(row)) || null })),
+    form.kind,
   );
+  const safety = safetyNote(form.kind, form.mainInput);
+  const limit = fridgeLimit(form.kind, form.mainInput);
 
   return (
     <form className="flex flex-col gap-3 border-t border-stone-200 pt-3" onSubmit={save} noValidate>
@@ -221,7 +262,7 @@ export function Editor({
             disabled={store.disabled}
             onChange={(event) => {
               setChosen(event.target.value);
-              if (event.target.value && event.target.value !== OTHER) swapTo(event.target.value);
+              if (event.target.value && event.target.value !== OTHER) adapt({ mainInput: event.target.value });
             }}
           >
             <option value="">Choose…</option>
@@ -250,11 +291,34 @@ export function Editor({
             type="button"
             className={buttonClass.secondary}
             disabled={store.disabled || !typed.trim()}
-            onClick={() => swapTo(typed.trim())}
+            onClick={() => adapt({ mainInput: typed.trim() })}
           >
             Use it
           </button>
         </div>
+      )}
+
+      {(form.methods.length > 1 || form.methods[0] !== "none") && (
+        <Field label="Cooking method" hint="Changing it updates the water, time and yield.">
+          <select
+            className={inputClass}
+            value={form.method}
+            disabled={store.disabled}
+            onChange={(event) => {
+              const method = event.target.value as Method;
+              // With nothing listed yet there is nothing to work out again.
+              if (form.rows.length) adapt({ method });
+              else set({ method });
+            }}
+          >
+            {!form.method && <option value="">Choose…</option>}
+            {form.methods.map((method) => (
+              <option key={method} value={method}>
+                {METHOD_LABELS[method]}
+              </option>
+            ))}
+          </select>
+        </Field>
       )}
 
       <Field label="Name">
@@ -313,6 +377,22 @@ export function Editor({
                   onChange={(event) => setRow(row.key, { grams: event.target.value })}
                 />
               </div>
+              {mix && row.base && same(row.name, row.base.name) && !SEASONING.test(row.name) && (
+                <select
+                  className={inputClass}
+                  aria-label={`Swap ${label} for`}
+                  value=""
+                  disabled={store.disabled}
+                  onChange={(event) => adapt({ swap: { from: row.base!.name, to: event.target.value } })}
+                >
+                  <option value="">Swap {label} for…</option>
+                  {VEGETABLES.filter((name) => !same(name, row.name)).map((name) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              )}
               {!main && (
                 <button
                   type="button"
@@ -335,9 +415,8 @@ export function Editor({
         </button>
       </fieldset>
 
-      {dryKidneyBeans && (
-        <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-900">{KIDNEY_BEAN_WARNING}</p>
-      )}
+      {warning && <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-900">{warning}</p>}
+      {safety && <p className="text-sm text-stone-700">{safety}</p>}
       {form.guess && (
         <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-900">
           The water, yield, time and keeping time here are guesses. Check them and change any that are off.
@@ -353,14 +432,25 @@ export function Editor({
             onChange={(event) => set({ yield: event.target.value, yieldTyped: !!event.target.value.trim() })}
           />
         </Field>
-        <Field label="Time (minutes)">
-          <input
-            className={inputClass}
-            inputMode="numeric"
-            value={form.minutes}
-            onChange={(event) => set({ minutes: event.target.value })}
-          />
-        </Field>
+        {ferment ? (
+          <Field label="Days to ferment">
+            <input
+              className={inputClass}
+              inputMode="numeric"
+              value={form.readyDays}
+              onChange={(event) => set({ readyDays: event.target.value })}
+            />
+          </Field>
+        ) : (
+          <Field label="Time (minutes)">
+            <input
+              className={inputClass}
+              inputMode="numeric"
+              value={form.minutes}
+              onChange={(event) => set({ minutes: event.target.value })}
+            />
+          </Field>
+        )}
         <Field label="Days in fridge">
           <input
             className={inputClass}
@@ -369,24 +459,22 @@ export function Editor({
             onChange={(event) => set({ fridgeDays: event.target.value })}
           />
         </Field>
-        <Field label="Days in freezer">
-          <input
-            className={inputClass}
-            inputMode="numeric"
-            placeholder="Don't freeze"
-            value={form.freezerDays}
-            onChange={(event) => set({ freezerDays: event.target.value })}
-          />
-        </Field>
+        {!fridgeOnly(form.kind) && (
+          <Field label="Days in freezer">
+            <input
+              className={inputClass}
+              inputMode="numeric"
+              placeholder="Don't freeze"
+              value={form.freezerDays}
+              onChange={(event) => set({ freezerDays: event.target.value })}
+            />
+          </Field>
+        )}
       </div>
       {yieldGrams !== null && yieldGrams > 0 && (
         <p className="text-sm text-stone-600">Yield: about {formatWeight(yieldGrams, store.units)}.</p>
       )}
-      {Number(form.fridgeDays) > 4 && (
-        <p className="text-sm text-amber-800">
-          US food-safety guidance for cooked food is 3 to 4 days in the fridge. Keep it longer only if you know it is safe.
-        </p>
-      )}
+      {limit && Number(form.fridgeDays) > limit.days && <p className="text-sm text-amber-800">{limit.text}</p>}
       <Field label="Note" hint="Anything short to remember. Not cooking steps.">
         <input
           className={inputClass}

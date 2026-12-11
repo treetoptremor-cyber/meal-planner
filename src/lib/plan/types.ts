@@ -63,6 +63,28 @@ export interface MealView {
   leftoversEaten: boolean;
   /** Who the diary says ate it, once cooked or eaten. */
   ate: { personId: number; servings: number }[];
+  /** The prepped food it uses, by name. */
+  preps: string[];
+}
+
+/** One prep this week, and what becomes of it. */
+export interface WeekPrepView {
+  /** The batch. */
+  id: number;
+  name: string;
+  status: "made" | "planned";
+  /** The first and last day it can be eaten. */
+  from: string | null;
+  until: string | null;
+  meals: { id: number; date: string; slot: Slot }[];
+  /** The user chose not to plan around it. */
+  leftOut: boolean;
+  /** Why no meal uses it. */
+  problem: string | null;
+  /** What no meal of this week takes, if enough to mention. */
+  leftGrams: number | null;
+  /** Its use-by date falls within the week. */
+  expires: boolean;
 }
 
 export interface ShoppingView {
@@ -86,6 +108,8 @@ export interface PlanState {
   warnings: string[];
   /** True while no OpenAI key is set, so AI meals are placeholder examples. */
   aiMock: boolean;
+  /** Prepped food for this week. Empty until it is planned. */
+  preps: WeekPrepView[];
 }
 
 /** A tracked pantry entry as the cooking screen lists it, in the entry's own unit. */

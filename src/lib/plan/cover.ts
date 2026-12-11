@@ -1,13 +1,14 @@
-// Which food covers which: prepped food stands in for what it was made from, and cooked grains
-// and legumes are converted to their dry weight before anything is compared. Shared by the
+// Which food covers which: prepped food stands in for what it was made from, and cooked grains,
+// legumes and proteins are converted to their dry or raw weight before anything is compared. Shared by the
 // shopping list, cooking, batch prep and the planner's scoring.
-import { coverKeys, rowFor } from "@/lib/prep/recipe";
+import { coverKeys, figuresFor, rowFor } from "@/lib/prep/recipe";
 import { PREP_TABLE } from "@/lib/prep/table";
-import type { MadeFrom } from "@/lib/prep/types";
+import { changesWeight, type MadeFrom } from "@/lib/prep/types";
 import type { Unit } from "@/lib/pantry/types";
 import { dryName, formOf, matchKey, type Form } from "./foods";
 
-export type PrepInfo = Pick<MadeFrom, "kind" | "mainInput" | "stockKind" | "recipeName" | "ratio">;
+export type PrepInfo = Pick<MadeFrom, "kind" | "mainInput" | "stockKind" | "recipeName" | "ratio"> &
+  Partial<Pick<MadeFrom, "batchId" | "inputs" | "readyOn">>;
 
 export interface Holding {
   name: string;
@@ -35,7 +36,7 @@ const GRAIN_KEYS = new Map(
   PREP_TABLE.filter((row) => row.kind === "grain" || row.kind === "legume").map((row) => [matchKey(row.name), row]),
 );
 
-const cookedPrep = (item: Holding) => item.madeFrom?.kind === "grain" || item.madeFrom?.kind === "legume";
+const cookedPrep = (item: Holding) => !!item.madeFrom && changesWeight(item.madeFrom.kind);
 
 export const formOfNeed = (need: Amounted): Form => formOf(need.name, need.unit, need.query);
 
@@ -44,7 +45,8 @@ export const formOfItem = (item: Holding): Form => (cookedPrep(item) ? "cooked" 
 /** Grams cooked from a gram dry: the batch's own figure, else the table's. */
 export function ratioFor(key: string, held: readonly Holding[]): number | null {
   const own = held.find((item) => cookedPrep(item) && item.madeFrom!.ratio)?.madeFrom?.ratio;
-  return own ?? GRAIN_KEYS.get(key)?.yield ?? rowFor("grain", key)?.yield ?? null;
+  const row = own ? null : (GRAIN_KEYS.get(key) ?? rowFor("grain", key));
+  return own ?? (row ? figuresFor(row.kind, row.name).yield : null);
 }
 
 /**

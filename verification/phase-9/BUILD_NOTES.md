@@ -1,14 +1,17 @@
 # Phase 9: batch prep
 
+Built twice: first the batch prep screen (commit f7da3e8), then the "Added from the user's
+answers" block (planning around preps, cooking methods, four more kinds). This file covers both.
+
 ## Results
 
 | Check | Result |
 | --- | --- |
 | `npm run typecheck` | pass |
 | `npm run lint` | pass |
-| `npm test` | pass, 1863 tests (32 new in `tests/unit/prep.test.ts`) |
-| `npm run e2e` | pass, 79 tests (3 new in `tests/e2e/prep.spec.ts`) |
-| `npm run e2e:journey` | pass, now with §5 step 11 |
+| `npm test` | pass, 1881 tests (new this round: 16 in `prep-plan.test.ts`, 1 in `prep-upgrade.test.ts`) |
+| `npm run e2e` | pass, 82 tests (3 new this round in `tests/e2e/prep.spec.ts`) |
+| `npm run e2e:journey` | pass, with §5 step 11 |
 | Client bundle (`.next/static`) | no secret names or test secrets |
 
 `tests/verifier/` is unchanged. Screenshots at 375 px are in this folder (`prep-*`, `journey-*`).
@@ -25,14 +28,81 @@
 | Sesame rule against a tahini dressing, including renamed | unit "hard rules follow the contents" (with a control showing it would otherwise be planned) |
 | 0 AI calls; repeats make 0 external calls | unit "call budgets" |
 | 375x812, and §5 still passes | e2e and journey layout checks |
+| Chosen preps all used in time, 1 AI call (2 with a retry); an unsafe one is named and unused | `prep-plan` "uses every safe prep in time...", "asks once more...", "places cards that use a prep...", "never picks a card..."; e2e "a week is planned around the preps" |
+| Beans or rice between stovetop, pressure cooker, rice cooker update water and time | `prep-plan` "switching rice and beans between methods"; e2e "cooking methods..." |
+| A protein, roasted mix, quick pickle and ferment are planned and made; ferment waits | `prep-plan` "can each be planned and made...", "ready midweek"; e2e "cooking methods..." |
 
 Chickpeas and black beans have the same keeping times, so that switch changes water, yield and
 time only. White rice to farro changes the fridge days from 3 to 4.
 
-## What was built
+## Added from the user's answers
 
-- **One table**, `src/lib/prep/table.ts`: every grain, legume, stock and dressing base, the
-  kind defaults, the starters. A new row needs no other change.
+- **Planning around preps** (`src/lib/plan/preps.ts`, `fill.ts`, `pick.ts`). "Anything new?"
+  now has "This week's preps": tick or untick, set the day to make each, add another. Library
+  picks, the AI question (prompt version 3), the one retry, swaps and "Re-plan unlocked" favor
+  them. The week view lists each prep with its meals, leftover amount, or why no meal uses it,
+  and each meal card says which prep it uses.
+- **Cooking methods** per template, limited to those that suit the food, defaulting to the
+  household's equipment. No slow cooker.
+- **New kinds** and nine more starters: cooked proteins, roasted vegetables, quick pickles,
+  ferments. Safety notes, a ferment salt warning, "Ready on" dates.
+- **Migration** `drizzle/0012_prep_methods.sql` (`prep_recipes.method` and `ready_days`,
+  `prep_batches.prep_date`, `plans.left_out_preps`). It ends with hand-written `UPDATE`s that
+  fill these for rows saved under 0011; `prep-upgrade.test.ts` runs that upgrade.
+- New route `/api/plan/preps` (GET the choices, PATCH leave one out or back in).
+
+### Choices and deviations in this part
+
+1. The prep step is a section of "Anything new?", not a separate screen, so "Make the plan"
+   still works in one tap.
+2. This week's preps start ticked. Frozen ones start unticked (they keep, and would otherwise
+   shape every week), and so do batches left over from earlier weeks. An unticked prep is not
+   favored, but the shopping list still counts it.
+3. When the library can fill the week and no card uses a prep, the planner hands the AI the
+   fewest slots it can (up to 2 preps each). This adds an AI call such a week would not
+   otherwise make, within the budget. A card is replaced only if the idea uses more preps; if
+   the AI fails, the cards stay.
+4. "Use up" means favoring, not exact portioning. Meals are not scaled to finish a batch; what
+   would be left is shown. Preps that fit only the last day or two can outnumber the meals
+   there, and the view then says one is unused. A single swapped or refilled meal takes a card
+   first and never starts an AI call just for a prep.
+5. A prep counts from its prep day (plus days to ferment) to its use-by date, assuming the
+   fridge. A made one counts from the day it was made. Meals on days already past are not
+   chosen to use one. Hard-rule checks are not date-limited, so they stay as strict as before.
+6. Boiled eggs, pickles and ferments never stand in for the plain food: a meal asking for
+   "eggs" or "cucumbers" is not covered by them. It has to name them.
+7. The salt warning is at 2%, stricter than the 1.5% floor some sources give. It warns and
+   does not block, like the kidney bean warning.
+8. A starter's method follows the equipment list only while you haven't changed the starter.
+9. One assertion in my own `tests/unit/prep.test.ts` changed, because roasted mixes have no
+   single main ingredient.
+
+As an extra check (not kept in the repo) 600 random weeks of preps, prep days, rules and
+library cards were planned, re-planned and swapped. It found two placement bugs, both fixed:
+an unusable prep blocked AI slots for the others, and a card could hold the only day another
+prep fit.
+
+### Sources for the new figures
+
+| Used | Source | How read |
+| --- | --- | --- |
+| Sauerkraut: 3 tbsp salt per 5 lb cabbage; 3 to 4 weeks at 70 to 75°F (21 days used); fridge "several months" (60 days used) | [NCHFP, Sauerkraut](https://nchfp.uga.edu/how/ferment/recipes/sauerkraut/) | page |
+| Salt 2 to 2.5% of cabbage weight (2.25% used) | [Colorado State Extension](https://extension.colostate.edu/resource/understanding-and-making-sauerkraut/), [Clemson HGIC](https://hgic.clemson.edu/making-sauerkraut/) | page |
+| Same salt ratio; fermented pickles 4 to 6 months refrigerated | [Oregon State PNW 355](https://extension.oregonstate.edu/catalog/pub/pnw355) | page |
+| Poultry 165°F, egg dishes 160°F, reheat leftovers to 165°F, other meats and fish | [FDA, Safe Food Handling](https://www.fda.gov/food/buy-store-serve-safe-food/safe-food-handling) | page |
+| Hard-cooked eggs within 1 week; cook until firm | [FDA, Egg Safety](https://www.fda.gov/food/buy-store-serve-safe-food/what-you-need-know-about-egg-safety) | page |
+| Cooked poultry 3 to 4 days, 2 to 6 months; don't freeze hard-cooked eggs | [FoodSafety.gov chart](https://www.foodsafety.gov/food-safety-charts/cold-food-storage-charts) | search summary only (refused fetching) |
+| Refrigerator pickles up to 2 weeks | [University of Wisconsin Extension B2267](https://door.extension.wisc.edu/files/2010/10/B2267-Homemade-Pickles-Relishes.pdf) | search summary only (PDF unreadable) |
+
+**The builder's own, with no source:** every water and vinegar ratio, yield, weight per cup or
+item, and cooking time for every method; 3 days in the fridge and 90 in the freezer for chicken,
+tofu and roasted vegetables (the shorter end of the leftovers figure); applying the sauerkraut
+salt ratio, days and fridge time to the other fermented vegetables.
+
+## What was built first
+
+- **One table**, `src/lib/prep/table.ts`: every food a template can be built on, the kind
+  defaults, the starters. A new row needs no other change.
 - **Screen** `/prep` (nav link "Prep"): templates (copy, edit, delete, from scratch), batch
   size, the offer from this week's meals, planned batches, "Made it", undo.
 - **API** under `/api/prep`, each route behind the session check.
@@ -40,7 +110,8 @@ time only. White rice to farro changes the fridge days from 3 to 4.
   that record, so no caller can leave it out.
 - **Shopping and cooking**: `src/lib/plan/cover.ts` converts between cooked and dry; broth and
   stock match.
-- **Migration** `drizzle/0011_batch_prep.sql`. `smoke:live` now checks for it.
+- **Migration** `drizzle/0011_batch_prep.sql`. `smoke:live` now checks for the newest one
+  (0012).
 
 ## Choices and deviations
 
@@ -57,7 +128,8 @@ time only. White rice to farro changes the fridge days from 3 to 4.
    be counted as 2.2 times too much. Conversion applies only when cooked food is involved, so
    cans against cans compare as before.
 5. A week with no meals can now have a shopping list, holding only what its batches lack.
-6. A batch stays on the list of the week it was planned in. An older one says which.
+6. A batch stays on the list of the week it was planned in, and an older one says which.
+   Ticking it for a later week's plan moves it to that week.
 7. **Undo is refused** once any of the result has been used or changed, because putting the
    inputs back would count them twice. Undoing the meal that used it makes it possible again.
 8. "Made it" records as contents what the recipe lists *and* what was taken from the pantry,
@@ -67,10 +139,10 @@ time only. White rice to farro changes the fridge days from 3 to 4.
 10. Beyond §2's fields: `plan_meals.prep_contents` (what was in a cooked meal, for its
     leftovers), `prep_recipes.guess` and `starter`, `prep_batches.week_start`, `made_from` and
     `names`, and in diary entries the foods a meal counted as when eaten.
-11. The planner prompt now says what prepped pantry food contains (prompt version 2), so
-    planner answers saved before this are not reused.
+11. The planner prompt says what prepped pantry food contains and which preps to use
+    (prompt version 3), so planner answers saved before this are not reused.
 
-## Keeping times
+## Keeping times (first round)
 
 | Used | Source |
 | --- | --- |
@@ -92,11 +164,14 @@ figures with **no source**. The README, the table's header and `USER_TODO.md` sa
 - OpenAI and FoodData Central are placeholders, as before. The mock FDC has no dry black beans
   or chickpeas, so with it their cooked forms show canned or missing values. Real matches for
   the table's search texts ("farro raw" and so on) are untested.
+- The mock AI puts each prep it is told it must use into an idea. A real model may not; the
+  one retry asks again, and the week view names any still unused. Not tried with a real key.
 - The quick log in the diary does not know about prepped food.
 - The kidney bean warning is on the Prep screen only.
 - The "Made" list shows the last 15 batches.
 
 ## Added to USER_TODO.md
 
-Run the migration; check the ratios, yields and times; check keeping times on the official
-pages; boil kidney beans; check nutrition matches once the FDC key is in.
+Run both migrations; check the equipment list, ratios, yields and times; check keeping times on
+the official pages; read a tested guide before fermenting; boil kidney beans; check nutrition
+matches and prep use once the keys are in.

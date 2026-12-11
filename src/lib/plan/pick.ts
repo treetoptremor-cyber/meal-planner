@@ -6,6 +6,7 @@ import { STARTER_TERMS } from "@/lib/household/starter-terms";
 import type { Preferences } from "@/lib/household/types";
 import { daysBetween } from "@/lib/pantry/amounts";
 import type { MadeFrom } from "@/lib/prep/types";
+import { addDays } from "@/lib/pantry/amounts";
 import { keysOf } from "./cover";
 import { checkedTexts } from "./dish";
 import { mainProtein, matchKey } from "./foods";
@@ -30,11 +31,14 @@ export function pantryUse(
   const urgent = new Set<string>();
   // The list arrives sorted by use-by date, earliest first.
   for (const item of items) {
-    if (item.status === "out") continue;
+    // A ferment still working this week is no use to it.
+    const ready = item.madeFrom?.readyOn;
+    if (item.status === "out" || (ready && ready > addDays(weekStart, 6))) continue;
     // Prepped food counts for every food it stands in for, and as one to use up.
     const keys = keysOf(item);
     for (const key of keys) if (!stock.has(key)) stock.set(key, item.useBy ? daysBetween(weekStart, item.useBy) : null);
-    if (item.kind === "tracked" && item.useBy && urgent.size < URGENT_COUNT) urgent.add(keys[0]);
+    const early = !ready || ready < addDays(weekStart, URGENT_DAYS);
+    if (item.kind === "tracked" && item.useBy && early && urgent.size < URGENT_COUNT) urgent.add(keys[0]);
   }
   return { stock, urgent };
 }
@@ -102,7 +106,12 @@ export interface DinnerSlot {
   /** 0 for Monday. */
   day: number;
   /** Library dishes allowed here, each with its score for this day. */
-  options: { candidate: Candidate; score: number }[];
+  options: {
+    candidate: Candidate;
+    score: number;
+    /** The preps waiting for a meal that this dish would use on this day, by number. */
+    covers?: number[];
+  }[];
 }
 
 const BEAM = 120;
@@ -116,11 +125,14 @@ interface State {
   score: number;
   filled: number;
   last: Shape | null;
+  /** Preps used so far. */
+  preps: Set<number>;
 }
 
 /**
  * Picks library dinners for the open days, looking at the week as a whole. In order of
- * importance: fill as many days as possible from the library, get the urgent foods used by
+ * importance: get as many preps as the cards can used while they can be eaten, fill as many
+ * days as possible from the library, get the urgent foods used by
  * Wednesday (a day left for the AI can still use them), avoid back-to-back repeats, then score.
  * Returns one card id (or null) per slot.
  */
@@ -130,6 +142,8 @@ export function pickDinners(
   fixed: Map<number, Dish>,
   pantry: PantryUse,
   taken: ReadonlySet<number>,
+  /** How many preps are waiting for a meal. */
+  preps = 0,
 ): (number | null)[] {
   const bySlot = new Map(slots.map((slot, index) => [slot.day, index]));
   const shapes = new Map<number, Shape>();
@@ -161,8 +175,23 @@ export function pickDinners(
       score: 0,
       filled: 0,
       last: fixedShape(-1),
+      preps: new Set(),
     },
   ];
+
+  /** The preps a card uses, or one on a later day still could. */
+  const prepValue = (state: State, day: number) => {
+    let total = 0;
+    for (let prep = 0; prep < preps; prep++) {
+      const stillCan = slots.some(
+        (slot) =>
+          slot.day > day &&
+          slot.options.some((option) => option.covers?.includes(prep) && !state.used.has(option.candidate.id)),
+      );
+      if (state.preps.has(prep) || stillCan) total += 1;
+    }
+    return total;
+  };
 
   for (let day = 0; day < 7; day++) {
     const index = bySlot.get(day);
@@ -175,7 +204,7 @@ export function pickDinners(
     const next: State[] = [];
     for (const state of states) {
       next.push({ ...state, earlyGap: state.earlyGap || day < URGENT_DAYS, last: null });
-      for (const { candidate, score } of slots[index].options) {
+      for (const { candidate, score, covers } of slots[index].options) {
         if (state.used.has(candidate.id)) continue;
         const shape = shapes.get(candidate.id)!;
         const picks = [...state.picks];
@@ -189,6 +218,7 @@ export function pickDinners(
           score: state.score + score,
           filled: state.filled + 1,
           last: shape,
+          preps: covers?.length ? new Set([...state.preps, ...covers]) : state.preps,
         });
       }
     }
@@ -197,7 +227,7 @@ export function pickDinners(
       const left = available.size - state.filled;
       const reachable = state.filled + Math.min(slotsLeft, left);
       const covered = state.earlyGap ? pantry.urgent.size : state.covered.size;
-      return reachable * 1e8 + covered * 1e6 - state.repeats * 1e4 + state.score;
+      return prepValue(state, day) * 1e9 + reachable * 1e8 + covered * 1e6 - state.repeats * 1e4 + state.score;
     };
     states = next
       .map((state) => ({ state, value: value(state) }))
@@ -227,13 +257,15 @@ export function reorderDays(
   previous: Dish | null,
   urgent: ReadonlySet<string>,
   allowed: (from: number, to: number) => boolean,
+  /** More to weigh, such as preps used in time. */
+  extra: (dishes: (Dish | null)[]) => number = () => 0,
 ): [number, number][] {
   // `order[day]` is the index of the dish now served that day.
   const order = week.map((_, index) => index);
   const value = () => {
     const dishes = week.map((_, index) => week[order[index]].dish);
     const early = new Set(dishes.slice(0, URGENT_DAYS).flatMap((dish) => (dish ? [...foodsOf(dish)] : [])));
-    let total = [...urgent].filter((food) => early.has(food)).length * 1000;
+    let total = [...urgent].filter((food) => early.has(food)).length * 1000 + extra(dishes);
     dishes.forEach((dish, day) => {
       const before = day ? dishes[day - 1] : previous;
       total -= repeats(before ? shapeOf(before) : null, dish ? shapeOf(dish) : null) * 100;

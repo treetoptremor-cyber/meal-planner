@@ -60,6 +60,7 @@ interface Slot {
 
 interface Request {
   use_first: string[];
+  preps?: { name: string; slots: number[]; needed: boolean }[];
   planned: { title: string }[];
   avoid: string[];
   slots: Slot[];
@@ -105,14 +106,11 @@ export function mockPlanMeals(prompt: AiPrompt) {
     return { index: slot.index, options };
   });
 
-  // Put each food to use first on an early day, dinners before lunches.
-  const early = request.slots
-    .filter((slot) => ["Monday", "Tuesday", "Wednesday"].includes(slot.day))
-    .sort((a, b) => Number(a.meal === "lunch") - Number(b.meal === "lunch"));
-  let turn = 0;
-  for (const food of request.use_first) {
-    for (let tries = 0; tries < early.length; tries++) {
-      const slot = early[(turn + tries) % early.length];
+  const added = new Map<number, number>();
+  /** Adds the food to the first option of one of these slots, from `start` round. Returns the tries taken, or 0. */
+  const addTo = (food: string, candidates: Slot[], start: number): number => {
+    for (let tries = 0; tries < candidates.length; tries++) {
+      const slot = candidates[(start + tries) % candidates.length];
       const answer = slots.find((entry) => entry.index === slot.index)!;
       const main = answer.options[0];
       if (!main || findViolations([food], rulesFor(slot.rules)).length) continue;
@@ -121,9 +119,31 @@ export function mockPlanMeals(prompt: AiPrompt) {
         title: `${main.title} with ${food}`.slice(0, 120),
         ingredients: [...main.ingredients, line([food, 100, food])],
       };
-      turn += tries + 1;
-      break;
+      added.set(slot.index, (added.get(slot.index) ?? 0) + 1);
+      return tries + 1;
     }
+    return 0;
+  };
+
+  // Each prep still wanting a meal goes into one of the slots it is allowed in, the emptiest first.
+  const used = new Set<string>();
+  for (const prep of request.preps ?? []) {
+    if (!prep.needed) continue;
+    const allowedSlots = request.slots
+      .filter((slot) => prep.slots.includes(slot.index))
+      .sort((a, b) => (added.get(a.index) ?? 0) - (added.get(b.index) ?? 0));
+    if (addTo(prep.name, allowedSlots, 0)) used.add(prep.name);
+  }
+
+  // Put each food to use first on an early day, dinners before lunches.
+  const early = request.slots
+    .filter((slot) => ["Monday", "Tuesday", "Wednesday"].includes(slot.day))
+    .sort((a, b) => Number(a.meal === "lunch") - Number(b.meal === "lunch"));
+  let turn = 0;
+  for (const food of request.use_first) {
+    // A prep goes only where it is allowed, which is done above.
+    if (used.has(food) || request.preps?.some((prep) => prep.name === food)) continue;
+    turn += addTo(food, early, turn);
   }
   return { slots };
 }

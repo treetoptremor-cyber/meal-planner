@@ -5,8 +5,9 @@ import { useState } from "react";
 import { Status } from "@/components/Status";
 import { buttonClass, ConfirmButton, Field, inputClass, LoadFailed } from "@/components/ui";
 import { useServerState } from "@/components/useServerState";
-import { formatAmount, formatDate, formatWeight, localToday } from "@/lib/pantry/amounts";
+import { addDays, formatAmount, formatDate, formatWeight, localToday } from "@/lib/pantry/amounts";
 import {
+  METHOD_LABELS,
   PREP_KIND_LABELS,
   PREP_KINDS,
   PREP_LIMITS,
@@ -15,9 +16,9 @@ import {
   type PrepState,
   type TemplateView,
 } from "@/lib/prep/types";
-import { mondayOf } from "@/lib/plan/week";
+import { dayName, mondayOf, weekDates } from "@/lib/plan/week";
 import { Editor } from "./Editor";
-import { formatKeeping, formatMinutes, formatYield } from "./format";
+import { formatKeeping, formatTime, formatYield } from "./format";
 import { MakePanel } from "./MakePanel";
 
 function usePrep() {
@@ -53,7 +54,7 @@ function Inputs({ inputs, scale, units, label }: { inputs: PrepInput[]; scale: n
   );
 }
 
-function Warnings({ breaks, warning }: { breaks: string[]; warning: string | null }) {
+function Warnings({ breaks, warning, safety }: { breaks: string[]; warning: string | null; safety?: string | null }) {
   return (
     <>
       {breaks.map((line) => (
@@ -64,6 +65,7 @@ function Warnings({ breaks, warning }: { breaks: string[]; warning: string | nul
       {warning && (
         <span className="block rounded-lg border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900">{warning}</span>
       )}
+      {safety && <span className="block text-sm text-stone-700">{safety}</span>}
     </>
   );
 }
@@ -81,6 +83,8 @@ function PlannedBatch({ store, batch }: { store: PrepStore; batch: BatchView }) 
   const [size, setSize] = useState<string | null>(null);
   const { recipe } = batch;
   const shown = size ?? String(batch.scale);
+  const ferment = recipe.kind === "ferment";
+  const how = recipe.method === "none" ? null : METHOD_LABELS[recipe.method];
 
   function resize() {
     const scale = batches(shown);
@@ -94,7 +98,8 @@ function PlannedBatch({ store, batch }: { store: PrepStore; batch: BatchView }) 
         <h3 className="font-semibold">{recipe.name}</h3>
         <p className="text-sm text-stone-600">
           {batch.scale === 1 ? "1 batch" : `${batch.scale} batches`} · {formatYield(recipe, store.units)} ·{" "}
-          {formatMinutes(recipe.minutes)} · {formatKeeping(recipe)}
+          {formatTime(recipe)}
+          {how && ` · ${how}`} · {formatKeeping(recipe)}
         </p>
         {batch.week !== store.week && (
           <p className="text-sm text-amber-800">On the shopping list for the week of {formatDate(batch.week)}.</p>
@@ -104,8 +109,24 @@ function PlannedBatch({ store, batch }: { store: PrepStore; batch: BatchView }) 
             ? `Still to buy: ${batch.missing.map((item) => item.name).join(", ")}.`
             : "Your pantry has everything for it."}
         </p>
-        <Warnings breaks={batch.breaks} warning={batch.warning} />
+        <Warnings breaks={batch.breaks} warning={making ? null : batch.warning} safety={making ? null : batch.safety} />
       </div>
+      <Field label={`Day to ${ferment ? "start" : "make"} it`}>
+        <select
+          className={inputClass}
+          value={batch.prepDate}
+          disabled={store.disabled}
+          onChange={(event) =>
+            void store.send("PATCH", store.at(`/api/prep/batches/${batch.id}`), { day: event.target.value }, "Saving…")
+          }
+        >
+          {weekDates(batch.week).map((date) => (
+            <option key={date} value={date}>
+              {dayName(date)}, {formatDate(date)}
+            </option>
+          ))}
+        </select>
+      </Field>
       <Inputs inputs={recipe.inputs} scale={1} units={store.units} label={`Inputs for ${recipe.name}`} />
       {making ? (
         <MakePanel store={store} batch={batch} onClose={() => setMaking(false)} />
@@ -123,7 +144,7 @@ function PlannedBatch({ store, batch }: { store: PrepStore; batch: BatchView }) 
           </div>
           <div className="flex flex-wrap gap-2">
             <button type="button" className={buttonClass.primary} disabled={store.disabled} onClick={() => setMaking(true)}>
-              Made it
+              {ferment ? "Started it" : "Made it"}
             </button>
             <button
               type="button"
@@ -146,7 +167,10 @@ function MadeBatch({ store, batch }: { store: PrepStore; batch: BatchView }) {
       <span className="min-w-0 [overflow-wrap:anywhere]">
         <span className="block font-semibold">{batch.recipe.name}</span>
         <span className="block text-sm text-stone-600">
-          Made {batch.madeOn && formatDate(batch.madeOn)}, in the {batch.storage}
+          {batch.recipe.kind === "ferment" ? "Started" : "Made"} {batch.madeOn && formatDate(batch.madeOn)}
+          {batch.readyOn && batch.readyOn > localToday()
+            ? `. Ready on ${formatDate(batch.readyOn)}`
+            : `, in the ${batch.storage}`}
         </span>
         <Warnings breaks={batch.breaks} warning={null} />
       </span>
@@ -181,7 +205,8 @@ function Template({
 
   function plan() {
     if (scale === null) return store.setFailure({ message: SCALE_HELP });
-    const body = { recipeId: template.id, scale };
+    // Today, which is in the week shown.
+    const body = { recipeId: template.id, scale, day: localToday() };
     void store.send("POST", store.at("/api/prep/batches"), body, "Planning the batch…", () => {
       setOpen(false);
       setSize(null);
@@ -203,18 +228,24 @@ function Template({
       >
         <span className="font-semibold">{template.name}</span>
         <span className="text-sm text-stone-600">
-          {formatYield(template, store.units)} · {formatMinutes(template.minutes)}
+          {formatYield(template, store.units)} · {formatTime(template)}
+          {template.method !== "none" && ` · ${METHOD_LABELS[template.method]}`}
         </span>
         <span className="text-sm text-stone-600">{formatKeeping(template)}</span>
         {template.guess && <span className="text-sm text-amber-800">Times and yield are guesses</span>}
         {needed && needed.scale > 0 && <span className="text-sm text-emerald-800">Used in this week&apos;s meals</span>}
-        <Warnings breaks={template.breaks} warning={template.warning} />
+        <Warnings breaks={template.breaks} warning={template.warning} safety={template.safety} />
       </button>
 
       {open && editing && <Editor store={store} template={template} onClose={() => setEditing(false)} />}
       {open && !editing && (
         <div className="mt-3 flex flex-col gap-3 border-t border-stone-200 pt-3">
           {template.note && <p className="text-sm [overflow-wrap:anywhere]">{template.note}</p>}
+          {template.readyDays > 0 && (
+            <p className="text-sm text-stone-600">
+              Started today, it would be ready on {formatDate(addDays(localToday(), template.readyDays))}.
+            </p>
+          )}
           {needed && (
             <p className="rounded-lg border border-emerald-200 bg-emerald-50 p-2 text-sm">
               This week&apos;s meals use about {formatWeight(needed.grams, store.units)}
@@ -269,7 +300,7 @@ export function Prep() {
     <div className="flex flex-col gap-6 pb-32">
       <div>
         <h1 className="text-2xl font-semibold">Prep</h1>
-        <p className="text-stone-600">Cook grains, beans, stock and dressings ahead. Your week uses them up.</p>
+        <p className="text-stone-600">Cook, roast, pickle and ferment ahead, and your week is planned around it.</p>
       </div>
 
       {!prep ? (

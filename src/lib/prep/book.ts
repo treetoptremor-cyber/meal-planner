@@ -6,7 +6,7 @@ import { mentions } from "@/lib/household/match";
 import { formOf, isWater, matchKey } from "@/lib/plan/foods";
 import { coverKeys, outputName, ratioOf, rowFor, stockKindOf } from "./recipe";
 import { PREP_TABLE } from "./table";
-import type { MadeFrom, PrepInput, PrepKind, PrepRecipe } from "./types";
+import { changesWeight, type MadeFrom, type PrepInput, type PrepKind, type PrepRecipe } from "./types";
 
 export interface PrepSource {
   /** Words that name this very thing. A meal that says any of them is taken to use it. */
@@ -26,7 +26,7 @@ export interface PrepBook {
   sources: PrepSource[];
   /** How to count an ingredient of this normalized name. */
   nutrition: Map<string, NutritionRule>;
-  /** Grains and legumes by food key, for "cooked ..." under any wording. */
+  /** Grains, legumes and proteins by food key, for "cooked ..." under any wording. */
   cooked: Map<string, NutritionRule>;
 }
 
@@ -44,23 +44,43 @@ export interface PrepRecords {
 export const emptyBook = (): PrepBook => ({ sources: [], nutrition: new Map(), cooked: new Map() });
 
 /** Too general to say that a meal means the household's own. */
-const VAGUE = new Set("batch bean curry dip dressing grain legume oil paste prep rice salad sauce soup stew stock".split(" "));
+const VAGUE = new Set([
+  ..."batch bean chicken curry dip dressing egg grain legume oil paste pickle prep rice salad sauce soup stew stock tofu vegetable".split(" "),
+  "roasted vegetable",
+]);
 const TABLE_FOODS = new Set(PREP_TABLE.map((row) => matchKey(row.name)));
-
-const isCooked = (kind: PrepKind) => kind === "grain" || kind === "legume";
 
 /** Names that mean this thing and not just the plain food, which can be bought. */
 function distinctive(names: string[], kind: PrepKind, mainInput: string, stockKind: string | null): string[] {
   return [...new Set(names.map((name) => name.trim().toLowerCase()))].filter((name) => {
     const key = matchKey(name);
     if (!key || VAGUE.has(key)) return false;
-    if (isCooked(kind)) return key !== matchKey(mainInput) && !TABLE_FOODS.has(key);
-    return kind !== "stock" || key !== matchKey(stockKind ?? "");
+    if (changesWeight(kind)) return key !== matchKey(mainInput) && !TABLE_FOODS.has(key);
+    if (kind === "stock") return key !== matchKey(stockKind ?? "");
+    // A pickle or a ferment named after the plain vegetable doesn't claim every use of it.
+    return !(kind === "pickle" || kind === "ferment") || key !== matchKey(mainInput);
   });
 }
 
 export const textsOf = (recipe: PrepRecipe): string[] =>
   [recipe.name, recipe.mainInput, ...recipe.inputs.map((input) => input.name), recipe.note].filter(Boolean);
+
+/** A grain or legume still dry, which nothing prepped can have gone into. */
+const isDry = (name: string) => (!!rowFor("grain", name) || !!rowFor("legume", name)) && formOf(name) === "dry";
+
+/** The recipe's own words, and what is inside any prepped food among its inputs. */
+export function contentsOf(recipe: PrepRecipe, preps: PrepBook): string[] {
+  const names = recipe.inputs.map((input) => input.name);
+  const inside = insideOf(
+    textsOf(recipe),
+    names.filter((name) => !isDry(name)),
+    preps,
+  );
+  return [...new Set([...textsOf(recipe), ...inside])];
+}
+
+/** What of a pickle's brine stays in the jar, and so isn't counted as eaten. */
+const BRINE = /\b(?:water|vinegar|salt|sugar)\b/i;
 
 export function buildBook({ stocked, planned, made, templates }: PrepRecords): PrepBook {
   const book = emptyBook();
@@ -71,7 +91,7 @@ export function buildBook({ stocked, planned, made, templates }: PrepRecords): P
     names: string[],
     rule: { ratio: number | null; stockKind: string | null; inputs: PrepInput[]; yieldGrams: number },
   ) => {
-    if (isCooked(kind)) {
+    if (kind === "grain" || kind === "legume") {
       if (!rule.ratio || !mainInput) return;
       const dry: NutritionRule = { type: "dry", main: mainInput.toLowerCase(), ratio: rule.ratio };
       book.cooked.set(matchKey(mainInput), dry);
@@ -89,9 +109,15 @@ export function buildBook({ stocked, planned, made, templates }: PrepRecords): P
         book.nutrition.set(normalizeIngredientName(name), { type: "stock", stockKind: rule.stockKind });
       }
     } else {
-      for (const name of names) {
-        book.nutrition.set(normalizeIngredientName(name), { type: "parts", inputs: rule.inputs, yieldGrams: rule.yieldGrams });
+      const inputs = kind === "pickle" ? rule.inputs.filter((input) => !BRINE.test(input.name)) : rule.inputs;
+      const parts: NutritionRule = { type: "parts", inputs, yieldGrams: rule.yieldGrams };
+      const main = matchKey(mainInput);
+      for (const name of kind === "protein" && mainInput ? [...names, `cooked ${mainInput}`] : names) {
+        // The plain food as bought keeps its own values.
+        if (main && matchKey(name) === main && formOf(name) !== "cooked") continue;
+        book.nutrition.set(normalizeIngredientName(name), parts);
       }
+      if (kind === "protein" && rule.ratio) book.cooked.set(main, parts);
     }
   };
 
@@ -111,7 +137,7 @@ export function buildBook({ stocked, planned, made, templates }: PrepRecords): P
     const all = [recipeName, ...names];
     book.sources.push({
       names: distinctive(all, kind, mainInput, stockKind),
-      covers: live ? coverKeys({ kind, mainInput, stockKind, names: all }) : [],
+      covers: live ? coverKeys({ kind, mainInput, stockKind, names: all, inputs: madeFrom.inputs }) : [],
       contents: [recipeName, ...madeFrom.contents],
     });
     learn(kind, mainInput, all, madeFrom);
@@ -166,7 +192,10 @@ export interface Countable {
   query: string;
 }
 
-const queryFor = (name: string) => rowFor("dressing", name)?.query ?? name;
+const OTHER_ROWS = PREP_TABLE.filter((row) => ["protein", "roasted_veg", "pickle", "ferment"].includes(row.kind));
+
+const queryFor = (name: string) =>
+  rowFor("dressing", name)?.query ?? OTHER_ROWS.find((row) => matchKey(row.name) === matchKey(name))?.query ?? name;
 
 function ruleFor(name: string, book: PrepBook): NutritionRule | undefined {
   return (

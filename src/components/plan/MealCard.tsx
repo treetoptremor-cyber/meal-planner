@@ -262,6 +262,9 @@ export function MealCard({ store, plan, meal }: { store: PlanStore; plan: PlanSt
             <span className="text-amber-900">{meal.problem}</span>
           </>
         )}
+        {meal.preps.length > 0 && (
+          <span className="text-sm text-emerald-800">Uses prep: {meal.preps.join(", ")}</span>
+        )}
         <span className="text-sm text-stone-600">
           {facts.join(" · ")}
           {meal.source === "ai" && (

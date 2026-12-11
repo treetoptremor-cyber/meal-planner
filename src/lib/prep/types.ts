@@ -9,13 +9,34 @@ export const PREP_KIND_LABELS = {
   stock: "Stocks",
   dressing: "Dressings",
   sauce: "Sauces",
+  protein: "Cooked proteins",
+  roasted_veg: "Roasted vegetables",
+  pickle: "Quick pickles",
+  ferment: "Ferments",
   other: "Other",
 } as const;
 export type PrepKind = keyof typeof PREP_KIND_LABELS;
 export const PREP_KINDS = Object.keys(PREP_KIND_LABELS) as [PrepKind, ...PrepKind[]];
 
+export const METHOD_LABELS = {
+  stovetop: "Stovetop",
+  oven: "Oven",
+  pressure_cooker: "Pressure cooker",
+  rice_cooker: "Rice cooker",
+  none: "No cooking",
+} as const;
+export type Method = keyof typeof METHOD_LABELS;
+export const METHODS = Object.keys(METHOD_LABELS) as [Method, ...Method[]];
+
 /** These are built around one ingredient, whose weight the water and yield follow. */
-export const hasMainInput = (kind: PrepKind) => kind === "grain" || kind === "legume" || kind === "stock";
+export const hasMainInput = (kind: PrepKind) =>
+  kind === "grain" || kind === "legume" || kind === "stock" || kind === "protein" || kind === "pickle" || kind === "ferment";
+
+/** Weighed differently once cooked, so converted to and from the raw or dry food. */
+export const changesWeight = (kind: PrepKind) => kind === "grain" || kind === "legume" || kind === "protein";
+
+/** Kept only in the fridge: nothing here is canned. */
+export const fridgeOnly = (kind: PrepKind) => kind === "pickle" || kind === "ferment";
 
 export type Storage = "fridge" | "freezer";
 
@@ -31,11 +52,15 @@ export interface PrepInput {
 export interface PrepRecipe {
   name: string;
   kind: PrepKind;
+  method: Method;
   /** The grain, legume or other ingredient it is built around. Empty if none. */
   mainInput: string;
   inputs: PrepInput[];
   yieldGrams: number;
   minutes: number;
+  /** Days before it can be eaten. Zero for anything but a ferment. */
+  readyDays: number;
+  /** Counted from when it is ready. */
   fridgeDays: number;
   /** Null: not worth freezing. */
   freezerDays: number | null;
@@ -52,22 +77,30 @@ export interface MadeFrom {
   mainInput: string;
   /** For stock: the stock it stands for, such as "chicken stock". */
   stockKind: string | null;
-  /** For grains and legumes: grams cooked from one gram dry. */
+  /** For grains, legumes and proteins: grams cooked from one gram dry or raw. */
   ratio: number | null;
   /** Everything that went in, including what was inside prepped food used for it. */
   contents: string[];
   inputs: PrepInput[];
   yieldGrams: number;
+  /** The day it was made. Absent on entries made before this was kept. */
+  madeOn?: string;
+  /** For ferments: the first day it can be eaten. */
+  readyOn?: string | null;
 }
 
 export interface TemplateView extends PrepRecipe {
   id: number;
   /** A built-in starter the user hasn't changed. */
   starter: boolean;
+  /** The cooking methods that make sense for it. */
+  methods: Method[];
   /** Who it isn't safe for, and why. */
   breaks: string[];
-  /** A food-safety warning, such as for dry kidney beans. */
+  /** A food-safety warning, such as for dry kidney beans or too little salt. */
   warning: string | null;
+  /** A short note on cooking or keeping it safely. */
+  safety: string | null;
   /** When this week's meals use what it makes. */
   needed: { grams: number; haveGrams: number; scale: number } | null;
 }
@@ -80,23 +113,35 @@ export interface BatchView {
   status: "planned" | "made";
   /** The Monday of the week whose shopping list it is on. */
   week: string;
+  /** The day it is planned for. */
+  prepDate: string;
   storage: Storage | null;
   madeOn: string | null;
+  /** For a ferment that has been started: the first day it can be eaten. */
+  readyOn: string | null;
   /** What the pantry lacks for it. Only while planned. */
   missing: { name: string; qty: number | null; unit: Unit | null }[];
   breaks: string[];
   warning: string | null;
+  safety: string | null;
 }
 
 /** What the editor saves. The yield is worked out when left out. */
-export type TemplateDraft = Omit<PrepRecipe, "guess" | "yieldGrams"> & { yieldGrams: number | null };
+export type TemplateDraft = Omit<PrepRecipe, "guess" | "yieldGrams" | "method" | "readyDays"> & {
+  yieldGrams: number | null;
+  method?: Method;
+  readyDays?: number;
+};
 
 /** What "Made it" shows before anything is taken out of the pantry. */
 export interface MadePreview extends CookPreview {
+  kind: PrepKind;
   yieldGrams: number;
+  readyDays: number;
   fridgeDays: number;
   freezerDays: number | null;
   warning: string | null;
+  safety: string | null;
 }
 
 export interface PrepState {
@@ -106,6 +151,35 @@ export interface PrepState {
   templates: TemplateView[];
   /** Planned first, then made, newest first. */
   batches: BatchView[];
+  units: "us" | "metric";
+}
+
+/** A prep that could be chosen when planning a week. */
+export interface PrepChoice {
+  batchId: number;
+  name: string;
+  status: "made" | "planned";
+  kind: PrepKind;
+  grams: number | null;
+  /** Planned ones: the day to make it, and whether it is on this week already. */
+  makeOn: string | null;
+  onThisWeek: boolean;
+  /** Whether it starts out chosen: all of this week's, except what is frozen. */
+  ticked: boolean;
+  frozen: boolean;
+  /** Days before it can be eaten once made. */
+  readyDays: number;
+  /** The first day it can be eaten, if not at once. */
+  readyOn: string | null;
+  useBy: string | null;
+  breaks: string[];
+}
+
+export interface PrepChoices {
+  week: string;
+  made: PrepChoice[];
+  planned: PrepChoice[];
+  templates: { id: number; name: string; kind: PrepKind; readyDays: number; breaks: string[]; warning: string | null }[];
   units: "us" | "metric";
 }
 
@@ -119,6 +193,11 @@ export const PREP_LIMITS = {
   maxScale: 20,
   maxYield: 100_000,
   maxMinutes: 2880,
+  maxReadyDays: 90,
   maxFridgeDays: 14,
   maxFreezerDays: 365,
 } as const;
+
+/** Pickles and ferments keep longer than cooked food. */
+export const maxFridgeDays = (kind: PrepKind) =>
+  kind === "ferment" ? 180 : kind === "pickle" ? 30 : PREP_LIMITS.maxFridgeDays;

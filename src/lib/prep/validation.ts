@@ -1,10 +1,11 @@
 import { z } from "zod";
 import { countDirections, isStepLike } from "@/lib/adapters/fetcher/instructions";
+import { isDate } from "@/lib/pantry/amounts";
 import { PANTRY_LIMITS, UNITS } from "@/lib/pantry/types";
 import { today } from "@/lib/pantry/validation";
 import { cookBody, weekParam } from "@/lib/plan/validation";
 import { storable } from "@/lib/storable";
-import { PREP_KINDS, PREP_LIMITS } from "./types";
+import { METHODS, PREP_KINDS, PREP_LIMITS } from "./types";
 
 // Request body shapes for the prep API. Batch prep never holds cooking steps, so text that
 // reads as steps is turned away.
@@ -55,8 +56,11 @@ const recipe = {
     .positive("The yield must be more than zero.")
     .max(PREP_LIMITS.maxYield, "That yield looks too high.")
     .nullable(),
+  method: z.enum(METHODS).optional(),
   minutes: whole("time in minutes", 0, PREP_LIMITS.maxMinutes),
-  fridgeDays: whole("days in the fridge", 1, PREP_LIMITS.maxFridgeDays),
+  readyDays: whole("days to ferment", 0, PREP_LIMITS.maxReadyDays).optional(),
+  // How long is allowed depends on the kind, which the store checks.
+  fridgeDays: whole("days in the fridge", 1, 180),
   freezerDays: whole("days in the freezer", 1, PREP_LIMITS.maxFreezerDays).nullable(),
   note,
 };
@@ -70,15 +74,27 @@ export const templateBody = z.strictObject({
     .max(PREP_LIMITS.inputs, `A batch can have up to ${PREP_LIMITS.inputs} ingredients.`),
 });
 
-/** A template still being written: it may have no name or inputs yet. */
-export const adaptBody = z.strictObject({
-  recipe: z.strictObject({
-    ...recipe,
-    name: name(PREP_LIMITS.name, "name"),
-    inputs: z.array(input).max(PREP_LIMITS.inputs),
-  }),
-  mainInput: name(PANTRY_LIMITS.nameLength, "main ingredient").pipe(z.string().min(1, "Name the main ingredient.")),
-});
+const ingredient = name(PANTRY_LIMITS.nameLength, "ingredient name").pipe(z.string().min(1, "Name the ingredient."));
+
+/** A template still being written, and one change to make to it from the table. */
+export const adaptBody = z
+  .strictObject({
+    recipe: z.strictObject({
+      ...recipe,
+      name: name(PREP_LIMITS.name, "name"),
+      inputs: z.array(input).max(PREP_LIMITS.inputs),
+    }),
+    /** Another main ingredient. */
+    mainInput: ingredient.optional(),
+    /** Another cooking method. */
+    method: z.enum(METHODS).optional(),
+    /** One input swapped for another. */
+    swap: z.strictObject({ from: ingredient, to: ingredient }).optional(),
+  })
+  .refine(
+    (body) => [body.mainInput, body.method, body.swap].filter((change) => change !== undefined).length === 1,
+    "Give one change at a time.",
+  );
 
 const id = z.number().int().positive().max(2_147_483_647);
 
@@ -87,8 +103,12 @@ const scale = z
   .min(PREP_LIMITS.minScale, `Make at least ${PREP_LIMITS.minScale} of a batch.`)
   .max(PREP_LIMITS.maxScale, `Up to ${PREP_LIMITS.maxScale} batches at once.`);
 
-export const planBody = z.strictObject({ recipeId: id, scale });
-export const scaleBody = z.strictObject({ scale });
+const day = z.string().refine(isDate, "That isn't a date.");
+
+export const planBody = z.strictObject({ recipeId: id, scale, day: day.optional() });
+export const batchBody = z
+  .strictObject({ scale: scale.optional(), day: day.optional() })
+  .refine((body) => (body.scale === undefined) !== (body.day === undefined), "Change the size or the day.");
 
 export const makeBody = cookBody.extend({
   storage: z.enum(["fridge", "freezer"]),

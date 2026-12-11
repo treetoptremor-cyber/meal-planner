@@ -10,6 +10,10 @@ export function formatMinutes(minutes: number): string {
   return `${Math.floor(minutes / 60)} hr${rest ? ` ${rest} min` : ""}`;
 }
 
+/** A ferment takes days; everything else, minutes. */
+export const formatTime = ({ kind, minutes, readyDays }: Pick<PrepRecipe, "kind" | "minutes" | "readyDays">) =>
+  kind === "ferment" ? `ferments ${readyDays} days` : formatMinutes(minutes);
+
 export const formatKeeping = ({ fridgeDays, freezerDays }: Pick<PrepRecipe, "fridgeDays" | "freezerDays">) =>
   `${fridgeDays} ${fridgeDays === 1 ? "day" : "days"} in the fridge${
     freezerDays === null ? ", don't freeze" : `, ${freezerDays} in the freezer`

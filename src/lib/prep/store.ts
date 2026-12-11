@@ -6,6 +6,7 @@ import { getDb, type Db } from "@/lib/db";
 import { pantryItems, prepBatches, prepRecipes, prepSeed } from "@/lib/db/schema";
 import { UserError } from "@/lib/errors";
 import { findViolations } from "@/lib/household/match";
+import { getHousehold } from "@/lib/household/store";
 import type { Person } from "@/lib/household/types";
 import { matchFoods } from "@/lib/nutrition/engine";
 import { addDays } from "@/lib/pantry/amounts";
@@ -16,64 +17,74 @@ import { changed, previewOf, putBack, putBackStaple, takeOut } from "@/lib/plan/
 import { dryGrams, formOfItem, formOfNeed, keysOf } from "@/lib/plan/cover";
 import { suggestDeductions } from "@/lib/plan/deduct";
 import { formOf, matchKey } from "@/lib/plan/foods";
+import { cannotEat, weekPreps } from "@/lib/plan/preps";
 import { shoppingList, type Need } from "@/lib/plan/shopping";
 import { inTurn, loadContext, weekNeeds } from "@/lib/plan/store";
 import type { CookEdits } from "@/lib/plan/types";
-import { buildBook, countedList, insideOf, textsOf, type PrepBook } from "./book";
+import { buildBook, contentsOf, countedList } from "./book";
 import { recipeOf, type BatchRow, type TemplateRow } from "./load";
 import {
   coverKeys,
+  expected,
   expectedYield,
   fillGrams,
   mainLine,
+  methodsFor,
   outputName,
+  preferredMethod,
   ratioOf,
-  rowFor,
   scaled,
   starterRecipe,
   stockKindOf,
-  warningFor,
-  figuresFor,
+  withMethod,
 } from "./recipe";
+import { safetyNote, warningFor } from "./safety";
 import { STARTERS } from "./table";
 import {
+  fridgeOnly,
   hasMainInput,
+  maxFridgeDays,
+  METHOD_LABELS,
   PREP_KINDS,
   PREP_LIMITS,
   type BatchView,
   type MadeFrom,
   type MadePreview,
+  type PrepChoice,
+  type PrepChoices,
   type PrepRecipe,
   type PrepState,
   type Storage,
   type TemplateDraft,
   type TemplateView,
 } from "./types";
-import { categoryFor, needsOfBatch } from "./week";
+import { categoryFor, needsOfBatch, windowOf } from "./week";
 
 const MADE_SHOWN = 15;
 
-/** Adds the starter templates the first time. Deleted ones stay deleted. */
+const equipmentNow = async () => (await getHousehold()).settings.equipment;
+
+/**
+ * Adds each wave of starter templates the first time (deleted ones stay deleted), and keeps the
+ * starters nobody has changed on the cooking method that suits the household's equipment.
+ */
 async function seed(): Promise<void> {
   const db = await getDb();
+  const equipment = await equipmentNow();
   await db.transaction(async (tx) => {
-    const [first] = await tx.insert(prepSeed).values({ id: 1 }).onConflictDoNothing().returning();
-    if (first) await tx.insert(prepRecipes).values(STARTERS.map((item) => ({ ...starterRecipe(item), starter: true })));
+    for (const wave of [1, 2]) {
+      const [first] = await tx.insert(prepSeed).values({ id: wave }).onConflictDoNothing().returning();
+      const starters = STARTERS.filter((item) => (item.wave ?? 1) === wave);
+      if (first) {
+        await tx.insert(prepRecipes).values(starters.map((item) => ({ ...starterRecipe(item, equipment), starter: true })));
+      }
+    }
+    for (const row of await tx.select().from(prepRecipes).where(eq(prepRecipes.starter, true))) {
+      const method = preferredMethod(row.kind, row.mainInput, equipment);
+      if (method === row.method) continue;
+      await tx.update(prepRecipes).set(withMethod(recipeOf(row), method)).where(eq(prepRecipes.id, row.id));
+    }
   });
-}
-
-/** A grain or legume still dry, which nothing prepped can have gone into. */
-const isDry = (name: string) => (!!rowFor("grain", name) || !!rowFor("legume", name)) && formOf(name) === "dry";
-
-/** The recipe's own words, and what is inside any prepped food among its inputs. */
-function contentsOf(recipe: PrepRecipe, preps: PrepBook): string[] {
-  const names = recipe.inputs.map((input) => input.name);
-  const inside = insideOf(
-    textsOf(recipe),
-    names.filter((name) => !isDry(name)),
-    preps,
-  );
-  return [...new Set([...textsOf(recipe), ...inside])];
 }
 
 /** "Breaks Sam's Sesame rule (tahini)." */
@@ -113,8 +124,10 @@ function templateView(row: TemplateRow, ctx: Context, needs: readonly Need[]): T
     ...recipe,
     id: row.id,
     starter: row.starter,
+    methods: methodsFor(recipe.kind, recipe.mainInput),
     breaks: breaksFor(contentsOf(recipe, ctx.preps), ctx.people),
-    warning: warningFor(recipe.inputs),
+    warning: warningFor(recipe.inputs, recipe.kind),
+    safety: safetyNote(recipe.kind, recipe.mainInput),
     needed: neededFor(recipe, needs, ctx.pantry),
   };
 }
@@ -127,6 +140,8 @@ function missingFor(recipe: PrepRecipe, pantry: readonly PantryItem[]) {
     .map(({ name, qty, unit }) => ({ name, qty, unit }));
 }
 
+const readyOn = (made: string, readyDays: number) => (readyDays > 0 ? addDays(made, readyDays) : null);
+
 function batchView(row: BatchRow, ctx: Context): BatchView {
   const recipe = scaled(row.recipe, row.scale);
   const texts = row.madeFrom ? [row.madeFrom.recipeName, ...row.names, ...row.madeFrom.contents] : contentsOf(recipe, ctx.preps);
@@ -136,11 +151,14 @@ function batchView(row: BatchRow, ctx: Context): BatchView {
     scale: row.scale,
     status: row.status,
     week: row.weekStart,
+    prepDate: row.prepDate ?? row.weekStart,
     storage: row.storage,
     madeOn: row.madeAt,
+    readyOn: row.madeFrom?.readyOn ?? null,
     missing: row.status === "planned" ? missingFor(recipe, ctx.pantry) : [],
     breaks: breaksFor(texts, ctx.people),
-    warning: warningFor(recipe.inputs),
+    warning: warningFor(recipe.inputs, recipe.kind),
+    safety: safetyNote(recipe.kind, recipe.mainInput),
   };
 }
 
@@ -172,6 +190,77 @@ async function stateOf(week: string): Promise<PrepState> {
 
 export const getPrepState = (week: string) => inTurn(() => stateOf(week));
 
+/** What "Plan my week" offers to build the week around. */
+export const getPrepChoices = (week: string): Promise<PrepChoices> =>
+  inTurn(async () => {
+    await seed();
+    const db = await getDb();
+    const ctx = await loadContext();
+    const templates = await db.select().from(prepRecipes).orderBy(asc(prepRecipes.id));
+    const made = weekPreps(week, ctx)
+      .filter((prep) => prep.status === "made")
+      .map((prep): PrepChoice => {
+        const item = ctx.pantry.find((entry) => entry.madeFrom?.batchId === prep.id)!;
+        return {
+          batchId: prep.id,
+          name: prep.name,
+          status: "made",
+          kind: item.madeFrom!.kind,
+          grams: prep.grams,
+          makeOn: null,
+          onThisWeek: true,
+          ticked: !prep.frozen,
+          frozen: prep.frozen,
+          readyDays: 0,
+          readyOn: prep.from,
+          useBy: prep.until,
+          breaks: cannotEat(prep, ctx),
+        };
+      });
+    const planned = ctx.planned
+      .filter((batch) => batch.week <= week)
+      .map((batch): PrepChoice => {
+        const { recipe } = batch;
+        const onThisWeek = batch.week === week;
+        const name = outputName(recipe);
+        const window = windowOf(recipe, onThisWeek ? batch.prepDate : week);
+        return {
+          batchId: batch.id,
+          name,
+          status: "planned",
+          kind: recipe.kind,
+          grams: recipe.yieldGrams,
+          makeOn: onThisWeek ? batch.prepDate : week,
+          onThisWeek,
+          ticked: onThisWeek,
+          frozen: false,
+          readyDays: recipe.readyDays,
+          readyOn: recipe.readyDays ? window.from : null,
+          useBy: window.until,
+          breaks: cannotEat({ name, texts: [name, ...contentsOf(recipe, ctx.preps)] }, ctx),
+        };
+      });
+    return {
+      week,
+      made,
+      planned,
+      templates: templates
+        .toSorted((a, b) => PREP_KINDS.indexOf(a.kind) - PREP_KINDS.indexOf(b.kind) || a.id - b.id)
+        .map((row) => {
+          const recipe = recipeOf(row);
+          return {
+            id: row.id,
+            name: row.name,
+            kind: row.kind,
+            readyDays: row.readyDays,
+            breaks: cannotEat({ name: row.name, texts: contentsOf(recipe, ctx.preps) }, ctx),
+            warning: warningFor(recipe.inputs, recipe.kind),
+          };
+        }),
+      units: ctx.settings.units,
+    };
+  });
+
 /**
  * Looks up the foods this recipe will be counted as, for the ones not matched before. A lookup
  * that fails leaves a button on the meal to try again.
@@ -195,11 +284,22 @@ async function findTemplate(id: number): Promise<TemplateRow> {
 }
 
 /** The recipe to save: weights filled in, and its figures marked if they are only defaults. */
-export function complete(draft: TemplateDraft): PrepRecipe {
+export function complete(draft: TemplateDraft, equipment?: readonly string[]): PrepRecipe {
   const mainInput = draft.mainInput.toLowerCase();
-  const { name, kind, inputs, minutes, fridgeDays, freezerDays, note } = draft;
+  const { name, kind, inputs, minutes, fridgeDays, note } = draft;
+  const method = draft.method ?? preferredMethod(kind, mainInput, equipment);
+  if (!methodsFor(kind, mainInput).includes(method)) {
+    throw new UserError(`${METHOD_LABELS[method]} doesn't suit this. Choose another method.`);
+  }
+  if (fridgeDays > maxFridgeDays(kind)) {
+    throw new UserError(`The days in the fridge can be up to ${maxFridgeDays(kind)}.`);
+  }
+  const readyDays = kind === "ferment" ? (draft.readyDays ?? expected({ ...draft, method, readyDays: 0, yieldGrams: 1, guess: false }).readyDays) : 0;
+  if (kind === "ferment" && readyDays < 1) throw new UserError("Say how many days it takes to ferment.");
+  // Pickles and ferments are fridge food: nothing here is canned or frozen.
+  const freezerDays = fridgeOnly(kind) ? null : draft.freezerDays;
   // Named one by one, so that nothing else (an id, say) can be written to the row.
-  const fields = { name, kind, inputs, minutes, fridgeDays, freezerDays, note };
+  const fields = { name, kind, method, inputs, minutes, readyDays, fridgeDays, freezerDays, note };
   const filled = fillGrams({ ...fields, mainInput, yieldGrams: draft.yieldGrams ?? 1, guess: false });
   // A dressing or sauce needn't be built around anything: a main ingredient taken out is dropped.
   if (!hasMainInput(filled.kind) && !mainLine(filled)) filled.mainInput = "";
@@ -208,13 +308,14 @@ export function complete(draft: TemplateDraft): PrepRecipe {
     if (!mainLine(filled)) throw new UserError(`Keep ${mainInput} among the inputs, with its amount.`);
   }
   const recipe = { ...filled, yieldGrams: draft.yieldGrams ?? expectedYield(filled) };
-  const figures = figuresFor(recipe.kind, recipe.mainInput);
+  const figures = expected(recipe);
   const defaults =
     recipe.minutes === figures.minutes &&
+    recipe.readyDays === figures.readyDays &&
     recipe.fridgeDays === figures.fridgeDays &&
     recipe.freezerDays === figures.freezerDays &&
-    recipe.yieldGrams === expectedYield(recipe);
-  return { ...recipe, guess: defaults && !rowFor(recipe.kind, recipe.mainInput) };
+    recipe.yieldGrams === figures.yieldGrams;
+  return { ...recipe, guess: defaults && figures.unknown };
 }
 
 /** The weight the yield follows: the main ingredient's, or else everything's. */
@@ -223,10 +324,13 @@ const basis = (recipe: PrepRecipe) =>
   recipe.inputs.reduce((sum, input) => sum + (input.grams ?? 0), 0);
 
 /** A yield left alone keeps pace with the amounts, whatever figure it was set to. */
-function revised(old: PrepRecipe, draft: TemplateDraft): PrepRecipe {
-  const next = complete(draft);
+function revised(old: PrepRecipe, draft: TemplateDraft, equipment: readonly string[]): PrepRecipe {
+  const next = complete({ ...draft, method: draft.method ?? old.method, readyDays: draft.readyDays ?? old.readyDays }, equipment);
   const before = basis(old);
-  if (draft.yieldGrams !== null || next.mainInput !== old.mainInput || before <= 0) return next;
+  // Another ingredient or method has its own figure.
+  if (draft.yieldGrams !== null || next.mainInput !== old.mainInput || next.method !== old.method || before <= 0) {
+    return next;
+  }
   const yieldGrams = Math.min(PREP_LIMITS.maxYield, Math.max(1, Math.round((old.yieldGrams * basis(next)) / before)));
   return { ...next, yieldGrams, guess: old.guess };
 }
@@ -243,7 +347,7 @@ export const createTemplate = (week: string, draft: TemplateDraft) =>
     await seed();
     const db = await getDb();
     await roomForTemplate(db);
-    await db.insert(prepRecipes).values(complete(draft));
+    await db.insert(prepRecipes).values(complete(draft, await equipmentNow()));
     return stateOf(week);
   });
 
@@ -252,7 +356,7 @@ export const updateTemplate = (week: string, id: number, draft: TemplateDraft) =
     const old = recipeOf(await findTemplate(id));
     await (await getDb())
       .update(prepRecipes)
-      .set({ ...revised(old, draft), starter: false })
+      .set({ ...revised(old, draft, await equipmentNow()), starter: false })
       .where(eq(prepRecipes.id, id));
     return stateOf(week);
   });
@@ -285,7 +389,10 @@ async function findPlanned(id: number): Promise<BatchRow> {
   return row;
 }
 
-export const planBatch = (week: string, recipeId: number, scale: number) =>
+/** The day asked for, if it is in the week; else the Monday. */
+const dayOf = (week: string, day: string | undefined) => (day && day >= week && day <= addDays(week, 6) ? day : week);
+
+export const planBatch = (week: string, recipeId: number, scale: number, day?: string) =>
   inTurn(async () => {
     const template = await findTemplate(recipeId);
     const db = await getDb();
@@ -294,7 +401,7 @@ export const planBatch = (week: string, recipeId: number, scale: number) =>
       throw new UserError(`${PREP_LIMITS.plannedBatches} batches are planned already. Make or remove one first.`);
     }
     const recipe = recipeOf(template);
-    await db.insert(prepBatches).values({ recipeId, recipe, scale, weekStart: week });
+    await db.insert(prepBatches).values({ recipeId, recipe, scale, weekStart: week, prepDate: dayOf(week, day) });
     await lookUp(recipe);
     return stateOf(week);
   });
@@ -303,6 +410,14 @@ export const scaleBatch = (week: string, id: number, scale: number) =>
   inTurn(async () => {
     await findPlanned(id);
     await (await getDb()).update(prepBatches).set({ scale }).where(eq(prepBatches.id, id));
+    return stateOf(week);
+  });
+
+export const setPrepDay = (week: string, id: number, day: string) =>
+  inTurn(async () => {
+    const batch = await findPlanned(id);
+    if (dayOf(batch.weekStart, day) !== day) throw new UserError("Choose a day in the week it is planned for.");
+    await (await getDb()).update(prepBatches).set({ prepDate: day }).where(eq(prepBatches.id, id));
     return stateOf(week);
   });
 
@@ -322,10 +437,13 @@ export const makePreview = (id: number): Promise<MadePreview> =>
     const suggestion = suggestDeductions(needsOfBatch(recipe), pantry, true);
     return {
       ...previewOf(recipe.name, 1, pantry, suggestion),
+      kind: recipe.kind,
       yieldGrams: recipe.yieldGrams,
+      readyDays: recipe.readyDays,
       fridgeDays: recipe.fridgeDays,
       freezerDays: recipe.freezerDays,
-      warning: warningFor(recipe.inputs),
+      warning: warningFor(recipe.inputs, recipe.kind),
+      safety: safetyNote(recipe.kind, recipe.mainInput),
     };
   });
 
@@ -374,6 +492,8 @@ export const makeBatch = (week: string, id: number, made: Made) =>
         ],
         inputs: recipe.inputs,
         yieldGrams: grams,
+        madeOn: made.today,
+        readyOn: readyOn(made.today, recipe.readyDays),
       };
       const added = { qty: grams, unit: "g" as const, grams };
       const [item] = await tx
@@ -381,11 +501,12 @@ export const makeBatch = (week: string, id: number, made: Made) =>
         .values({
           name,
           normalizedName: normalizeIngredientName(name),
-          category: categoryFor(recipe.kind, made.storage),
+          category: categoryFor(recipe.kind, made.storage, recipe.mainInput),
           kind: "tracked",
           ...added,
           status: "in",
-          useBy: addDays(made.today, days),
+          // Keeping time starts once it is ready.
+          useBy: addDays(made.today, recipe.readyDays + days),
           source: "prep",
           madeFrom,
         })

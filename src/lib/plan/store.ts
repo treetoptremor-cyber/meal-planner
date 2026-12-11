@@ -1,12 +1,12 @@
 // The weekly plan in the database: generating, re-planning, swapping and changing meals,
 // and working out what the screen shows. Every change refreshes servings and shopping.
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { isDeepStrictEqual } from "node:util";
 import { AiError, getAi } from "@/lib/adapters/ai";
 import { getNutrition } from "@/lib/adapters/nutrition";
 import { normalizeIngredientName } from "@/lib/cache/normalize";
 import { getDb } from "@/lib/db";
-import { intakeLogs, planMeals, plans, shoppingItems } from "@/lib/db/schema";
+import { cookEvents, intakeLogs, planMeals, plans, prepBatches, shoppingItems } from "@/lib/db/schema";
 import { UserError } from "@/lib/errors";
 import { getHousehold } from "@/lib/household/store";
 import { listCards } from "@/lib/library/store";
@@ -17,7 +17,7 @@ import { listPantry } from "@/lib/pantry/store";
 import { CATEGORIES } from "@/lib/pantry/types";
 import { countedList } from "@/lib/prep/book";
 import { loadPrepBook } from "@/lib/prep/load";
-import { weekBatches } from "@/lib/prep/week";
+import { batchesOf, loadPlanned } from "@/lib/prep/week";
 import type { Report } from "@/lib/progress";
 import {
   dishOf,
@@ -35,8 +35,18 @@ import {
   type Outlook,
 } from "./board";
 import { dishKey, isSafe } from "./dish";
-import { fillSlots, ideaRequest, putCard, putIdea, rankCards, takeAlternate } from "./fill";
+import {
+  fillSlots,
+  ideaRequest,
+  openAlternates,
+  putCard,
+  putIdea,
+  rankCards,
+  takeAlternate,
+  usesWaitingPrep,
+} from "./fill";
 import { sectionOf, matchKey } from "./foods";
+import { prepReport, weekPreps, type PrepUse } from "./preps";
 import { askForIdeas, OPTIONS_PER_SLOT } from "./ideas";
 import { planStep } from "./progress";
 import { shoppingList, type Batches, type Need } from "./shopping";
@@ -54,13 +64,14 @@ export function inTurn<T>(task: () => Promise<T>): Promise<T> {
 }
 
 export async function loadContext(): Promise<Context> {
-  const [{ people, settings }, cards, pantry, preps] = await Promise.all([
+  const [{ people, settings }, cards, pantry, preps, planned] = await Promise.all([
     getHousehold(),
     listCards(),
     listPantry(),
     loadPrepBook(),
+    loadPlanned(),
   ]);
-  return { people, settings, cards: new Map(cards.map(({ row }) => [row.id, row])), pantry, preps };
+  return { people, settings, cards: new Map(cards.map(({ row }) => [row.id, row])), pantry, preps, planned };
 }
 
 async function mealOn(date: string, slot: Slot): Promise<MealRow | null> {
@@ -91,6 +102,7 @@ async function loadBoard(week: string): Promise<Board | null> {
     rows: inDayOrder(rows),
     previousSunday: await mealOn(addDays(week, -1), "dinner"),
     nextMonday: await mealOn(addDays(week, 7), "lunch"),
+    leftOut: plan.leftOutPreps,
   };
 }
 
@@ -150,6 +162,7 @@ function viewOf(
       ingredients: [],
       macros: null,
       needsLookup: false,
+      preps: [],
     };
   }
   const keyOf = (name: string) => normalizeIngredientName(name);
@@ -174,6 +187,7 @@ function viewOf(
       })),
     ),
     needsLookup: counted.some((item) => !foods.has(keyOf(item.name))),
+    preps: [],
   };
 }
 
@@ -232,9 +246,10 @@ async function stateOf(week: string): Promise<PlanState> {
     units: ctx.settings.units,
     warnings: warningsFor(ctx),
     aiMock: getAi().mode === "mock",
+    preps: [],
   };
   const db = await getDb();
-  const batches = await weekBatches(week);
+  const batches = batchesOf(week, ctx.planned);
   if (!board) {
     // Batches can be shopped for before the week's meals are planned.
     if (batches.needs.length) await db.insert(plans).values({ weekStart: week }).onConflictDoNothing();
@@ -275,12 +290,40 @@ async function stateOf(week: string): Promise<PlanState> {
     }
   }
 
+  const needs = needsOf(board, ctx);
+  const report = prepReport(board, ctx, needs, await cookedPreps(board));
+  for (const view of views) {
+    if (view.state === "ready" && view.status !== "skipped") view.preps = report.byMeal.get(view.id) ?? [];
+  }
+
   return {
     ...base,
     planned: true,
     days: weekDates(week).map((date) => ({ date, meals: views.filter((view) => view.date === date) })),
-    shopping: await syncShopping((await planFor(week))!.id, needsOf(board, ctx), ctx, batches),
+    shopping: await syncShopping((await planFor(week))!.id, needs, ctx, batches),
+    preps: report.preps,
   };
+}
+
+/** The prepped food that cooked meals of this week took. */
+async function cookedPreps(board: Board): Promise<PrepUse[]> {
+  const events = await (await getDb())
+    .select()
+    .from(cookEvents)
+    .where(
+      and(
+        isNull(cookEvents.undoneAt),
+        inArray(
+          cookEvents.planMealId,
+          board.rows.map((row) => row.id),
+        ),
+      ),
+    );
+  return events.flatMap((event) =>
+    event.deductions.items.flatMap(({ before }) =>
+      before.madeFrom ? [{ prepId: before.madeFrom.batchId, name: before.name, mealId: event.planMealId }] : [],
+    ),
+  );
 }
 
 /** What the meals still to be cooked need. Leftovers were bought for their dinner. */
@@ -288,7 +331,8 @@ const needsOf = (board: Board, ctx: Context): Need[] =>
   board.rows.flatMap((row) => {
     if (row.kind !== "idea" || row.status !== "planned") return [];
     const { dish } = outlookFor(row, board, ctx);
-    return dish ? needsFrom(dish, servingsOf(row, board, ctx)) : [];
+    if (!dish) return [];
+    return needsFrom(dish, servingsOf(row, board, ctx)).map((need) => ({ ...need, date: row.date, ref: row.id }));
   });
 
 /** What this week's meals still need, and whether it has meals at all. Changes nothing. */
@@ -341,12 +385,38 @@ const draft = (id: number, date: string, slot: Slot, kind: MealKind, leftoverOf:
   prepContents: [],
 });
 
+export interface GenerateOptions {
+  /** Which preps to plan around. Left out: every one this week has. */
+  preps?: { use: { id: number; day?: string }[]; skip: number[] };
+  today?: string;
+}
+
+/**
+ * The chosen batches not made yet move onto this week, on their day. Changed in `ctx` here,
+ * and saved with the plan.
+ */
+function bringForward(week: string, ctx: Context, use: NonNullable<GenerateOptions["preps"]>["use"]) {
+  const inWeek = (day: string | undefined) => !!day && day >= week && day <= addDays(week, 6);
+  return use.flatMap(({ id, day }) => {
+    const batch = ctx.planned.find((item) => item.id === id);
+    if (!batch) return [];
+    const prepDate = inWeek(day) ? day! : inWeek(batch.prepDate) ? batch.prepDate : week;
+    Object.assign(batch, { week, prepDate });
+    return [{ id, prepDate }];
+  });
+}
+
 /** Plans a week that isn't planned yet; a planned week is returned as it is. */
-export const generatePlan = (week: string, report: Report = () => {}) =>
+export const generatePlan = (week: string, report: Report = () => {}, options: GenerateOptions = {}) =>
   inTurn(async () => {
     if (await loadBoard(week)) return stateOf(week);
     const ctx = await loadContext();
     if (!ctx.people.length) throw new UserError("Add the people you cook for first.");
+    const moved = bringForward(week, ctx, options.preps?.use ?? []);
+    // With no choice made, frozen food waits: it keeps, and would otherwise shape every week.
+    const leftOut = [
+      ...new Set(options.preps?.skip ?? weekPreps(week, ctx).flatMap((prep) => (prep.frozen ? [prep.id] : []))),
+    ];
     const leftovers = ctx.settings.leftoversDefault;
     const previousSunday = await mealOn(addDays(week, -1), "dinner");
     const nextMonday = await mealOn(addDays(week, 7), "lunch");
@@ -367,13 +437,20 @@ export const generatePlan = (week: string, report: Report = () => {}) =>
       leftovers && nextMonday && nextMonday.fallback && nextMonday.status === "planned" && !nextMonday.locked
         ? { ...nextMonday, kind: "leftover" as const, leftoverOf: rows[13].id, fallback: false }
         : null;
-    const board: Board = { week, rows, previousSunday, nextMonday: adopted ?? nextMonday };
+    const board: Board = {
+      week,
+      rows,
+      previousSunday,
+      nextMonday: adopted ?? nextMonday,
+      leftOut,
+      today: options.today,
+    };
 
     await fillSlots(
       rows.filter((row) => row.kind === "idea"),
       board,
       ctx,
-      { report },
+      { report, askForPreps: true },
     );
     planStep.saving(report);
 
@@ -383,6 +460,10 @@ export const generatePlan = (week: string, report: Report = () => {}) =>
       const [plan] = await tx.select().from(plans).where(eq(plans.weekStart, week)).for("update");
       const [taken] = await tx.select({ id: planMeals.id }).from(planMeals).where(eq(planMeals.planId, plan.id)).limit(1);
       if (taken) return;
+      await tx.update(plans).set({ leftOutPreps: leftOut }).where(eq(plans.id, plan.id));
+      for (const { id, prepDate } of moved) {
+        await tx.update(prepBatches).set({ weekStart: week, prepDate }).where(eq(prepBatches.id, id));
+      }
       const ids = new Map<number, number>();
       const real = (id: number | null) => (id === null ? null : (ids.get(id) ?? id));
       // Dinners first, so lunches can point at them.
@@ -410,9 +491,9 @@ async function requireBoard(week: string): Promise<Board> {
 }
 
 /** New meals for every slot that is not locked. Who is eating and leftovers stay as set. */
-export const replanWeek = (week: string, report: Report = () => {}) =>
+export const replanWeek = (week: string, report: Report = () => {}, today?: string) =>
   inTurn(async () => {
-    const board = await requireBoard(week);
+    const board = { ...(await requireBoard(week)), today };
     const ctx = await loadContext();
     const open = board.rows.filter(
       (row) => row.kind === "idea" && row.status === "planned" && !row.locked && !leftoversEaten(row, board),
@@ -424,7 +505,7 @@ export const replanWeek = (week: string, report: Report = () => {}) =>
     for (const row of [...open, ...resting]) {
       Object.assign(row, { cardId: null, idea: null, source: null, alternates: [], seen: [] });
     }
-    if (open.length) await fillSlots(open, board, ctx, { recentCards, avoid, report });
+    if (open.length) await fillSlots(open, board, ctx, { recentCards, avoid, report, askForPreps: true });
     planStep.saving(report);
     await save([...open, ...resting]);
     return refreshAround(week);
@@ -462,7 +543,9 @@ export const swapMeal = (id: number) =>
     if (current) row.seen = [...new Set([...row.seen, dishKey(current, row.cardId)])];
 
     const [card] = rankCards(row, board, ctx);
-    if (card) {
+    const waits = (dish: Dish) => usesWaitingPrep(dish, row, board, ctx);
+    // A stored idea that uses up a waiting prep goes before a card that doesn't.
+    if (card && (waits(card.dish) || !openAlternates(row, board, ctx).some(waits))) {
       putCard(row, card);
     } else if (!takeAlternate(row, board, ctx)) {
       // Counted before asking, so that asking again is a new question.
@@ -476,10 +559,11 @@ export const swapMeal = (id: number) =>
       });
       const [ideas] = await askForIdeas(request, ctx.settings.equipment, [rulesFor(row, board, ctx)], ctx.preps);
       const seen = new Set(row.seen);
-      const [best, ...rest] = ideas.safe.filter((dish) => !seen.has(dishKey(dish, null)));
+      const fresh = ideas.safe.filter((dish) => !seen.has(dishKey(dish, null)));
+      const best = fresh.find(waits) ?? fresh[0];
       if (!best) throw new UserError("No safe new idea came back. Try again.", 502);
       putIdea(row, best);
-      row.alternates = rest.slice(0, OPTIONS_PER_SLOT - 1);
+      row.alternates = fresh.filter((dish) => dish !== best).slice(0, OPTIONS_PER_SLOT - 1);
     }
     await save([row]);
     return refreshAround(week);
@@ -600,6 +684,19 @@ export const updateMeal = (id: number, patch: MealPatch) =>
     await save([...changed]);
     if (skipping && row.slot === "dinner" && weekday(row.date) === 6) await followSunday(week, row, board, ctx);
     return refreshAround(week);
+  });
+
+/** Plans the week around a prep, or stops doing so. Meals change only on a re-plan or swap. */
+export const setWeekPrep = (week: string, id: number, use: boolean) =>
+  inTurn(async () => {
+    await requireBoard(week);
+    const plan = (await planFor(week))!;
+    const others = plan.leftOutPreps.filter((other) => other !== id);
+    await (await getDb())
+      .update(plans)
+      .set({ leftOutPreps: use ? others : [...others, id] })
+      .where(eq(plans.id, plan.id));
+    return stateOf(week);
   });
 
 /** Looks up this meal's ingredients that have no food match recorded yet. */

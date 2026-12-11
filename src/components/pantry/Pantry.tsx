@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Status } from "@/components/Status";
 import { buttonClass, ConfirmButton, Toggle } from "@/components/ui";
-import { localToday } from "@/lib/pantry/amounts";
+import { formatDate, localToday } from "@/lib/pantry/amounts";
 import {
   CATEGORIES,
   CATEGORY_LABELS,
@@ -62,6 +62,7 @@ function ItemRow({ store, item, today }: { store: PantryStore; item: PantryItem;
         {item.madeFrom && (
           <span className="text-sm text-stone-600 [overflow-wrap:anywhere]">
             Made from {item.madeFrom.inputs.map((input) => input.name).join(", ")}
+            {item.madeFrom.readyOn && today && item.madeFrom.readyOn > today && `. Ready on ${formatDate(item.madeFrom.readyOn)}`}
           </span>
         )}
       </button>

@@ -43,11 +43,16 @@ export function foodKey(name: string): string {
 /** Nobody shops for these. */
 export const isWater = (name: string) => /^(?:(?:hot|cold|warm|boiling|tap|iced?) )?(?:water|ice)$/.test(foodKey(name));
 
+// Vegetables are left out of both: matching them is the pantry's ordinary business.
+const STORE_CUPBOARD = PREP_TABLE.filter((row) => ["grain", "legume", "stock", "dressing"].includes(row.kind));
+
 /** Other names the prep table gives for the very same food. */
 const ALIASES = new Map(
-  PREP_TABLE.flatMap((row) => (row.aliases ?? []).map((alias) => [foodKey(alias), foodKey(row.name)] as const)),
+  [...STORE_CUPBOARD, ...PREP_TABLE.filter((row) => row.kind === "protein")].flatMap((row) =>
+    (row.aliases ?? []).map((alias) => [foodKey(alias), foodKey(row.name)] as const),
+  ),
 );
-const TABLE_FOODS = new Set(PREP_TABLE.map((row) => foodKey(row.name)));
+const TABLE_FOODS = new Set(STORE_CUPBOARD.map((row) => foodKey(row.name)));
 
 /**
  * The key the pantry, the shopping list and prep match on: `foodKey`, with broth and stock

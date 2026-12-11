@@ -12,10 +12,12 @@ export type BatchRow = typeof prepBatches.$inferSelect;
 export const recipeOf = (row: TemplateRow): PrepRecipe => ({
   name: row.name,
   kind: row.kind,
+  method: row.method,
   mainInput: row.mainInput,
   inputs: row.inputs,
   yieldGrams: row.yieldGrams,
   minutes: row.minutes,
+  readyDays: row.readyDays,
   fridgeDays: row.fridgeDays,
   freezerDays: row.freezerDays,
   note: row.note,

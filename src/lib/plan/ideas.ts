@@ -16,7 +16,7 @@ import type { Dish, Slot } from "./types";
 
 export const PLAN_MEALS_PURPOSE = "plan-meals";
 /** Bump whenever the instructions, schema or cleaning of answers change. */
-const PROMPT_VERSION = "2";
+const PROMPT_VERSION = "3";
 export const OPTIONS_PER_SLOT = 3;
 
 const INSTRUCTIONS = `You suggest meal ideas for a household's weekly plan.
@@ -28,7 +28,13 @@ For every slot, copy its index and give exactly ${OPTIONS_PER_SLOT} different op
 Hard rules: each slot lists the keys of the rules its eaters have. No option may contain, or be made with,
 any food those rules forbid, including inside sauces, stocks, dressings and packaged foods. When unsure, leave it out.
 
-A pantry food with "made_from" was prepared at home and contains everything listed there.
+A pantry food with "made_from" was prepared at home and contains everything listed there. One with
+"ready_on" can't be eaten before that date.
+
+"preps" are foods the household has cooked, or will cook, and wants used up. Each lists the indexes of the
+slots it may be used in. Use each prep marked "needed" as an ingredient, under its exact name, in the first
+option of at least one of its slots, and of more of them while its amount lasts. Use preps in other options
+of their slots where they fit. Never use a prep in a slot it doesn't list.
 
 Prefer food from the pantry. Foods in "use_first" must appear in the first option of a Monday, Tuesday or
 Wednesday slot. Respect likes, dislikes and the time limit. Don't repeat a main protein or cuisine on
@@ -63,8 +69,17 @@ export interface IdeaSlot {
 
 export interface IdeaRequest {
   week_start: string;
-  pantry: { name: string; amount: string | null; use_by: string | null; staple: boolean; made_from?: string[] }[];
+  pantry: {
+    name: string;
+    amount: string | null;
+    use_by: string | null;
+    staple: boolean;
+    made_from?: string[];
+    ready_on?: string;
+  }[];
   use_first: string[];
+  /** Left out when there are none. */
+  preps?: { name: string; amount: string | null; slots: number[]; needed: boolean }[];
   planned: { day: string; meal: Slot; title: string; cuisine: string | null; protein: string | null }[];
   avoid: string[];
   slots: IdeaSlot[];

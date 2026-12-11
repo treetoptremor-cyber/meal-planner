@@ -169,3 +169,123 @@ test("the Prep screen says who a batch isn't safe for", async ({ page }) => {
     await page.request.delete(`/api/people/${id}`);
   }
 });
+
+async function empty(page: Page, url: "/api/pantry" | "/api/library", key: "items" | "cards") {
+  const saved = (await (await page.request.get(url)).json())[key] as { id: number }[];
+  for (const entry of saved) await page.request.delete(`${url}/${entry.id}`);
+}
+
+test("a week is planned around the preps chosen for it", async ({ page }) => {
+  await openPrep(page);
+  const leave = await withHousehold(page);
+  await empty(page, "/api/library", "cards");
+  await empty(page, "/api/pantry", "items");
+  await page.getByRole("link", { name: "Meal Planner" }).click();
+  const heading = page.getByRole("heading", { name: /^Week of / });
+  // Far enough ahead that no other test plans or looks at this week.
+  for (let step = 0; step < 9; step++) {
+    const before = await heading.textContent();
+    await button(page, "Next week").click();
+    await expect(heading).not.toHaveText(before!);
+  }
+  await button(page, "Plan my week").click();
+  await expect(page.getByRole("heading", { name: "Anything new?" })).toBeVisible();
+  const picker = page.getByRole("region", { name: "This week's preps" });
+  for (const name of ["White rice", "Chickpeas", "Sauerkraut"]) {
+    await picker.getByLabel("Add another prep").selectOption({ label: name });
+    await picker.getByRole("button", { name: "Add prep" }).click();
+    await expect(picker.getByRole("button", { name: "Add prep" })).toHaveCount(0);
+  }
+  const chosen = picker.getByRole("list", { name: "Preps to plan around" });
+  await expect(chosen.getByRole("button", { name: /cooked white rice/i })).toHaveAttribute("aria-pressed", "true");
+  await expect(chosen).toContainText("ready 21 days after you start it");
+  await checkPhoneLayout(page, "prep-9-picker");
+  await button(page, "Make the plan").click();
+
+  const week = page.getByRole("list", { name: "This week's preps" });
+  const rows = week.getByRole("listitem");
+  await expect(rows.filter({ hasText: "cooked white rice" })).toContainText(/Used in \w+day (lunch|dinner)/);
+  await expect(rows.filter({ hasText: "cooked chickpeas" })).toContainText(/Used in/);
+  await expect(rows.filter({ hasText: "sauerkraut" })).toContainText("Not ready until");
+  await expect(page.getByText(/^Uses prep: .*cooked white rice/).first()).toBeVisible();
+  await checkPhoneLayout(page, "prep-10-week");
+
+  await button(page, "Re-plan unlocked").click();
+  await expect(rows.filter({ hasText: "cooked white rice" })).toContainText(/Used in/);
+
+  await page.getByRole("link", { name: "Prep", exact: true }).click();
+  const planned = group(page, "Planned batches");
+  await expect(planned.getByRole("button", { name: "Remove batch" })).toHaveCount(3);
+  for (let left = 3; left > 0; left--) {
+    await planned.getByRole("button", { name: "Remove batch" }).first().click();
+    await expect(planned.getByRole("button", { name: "Remove batch" })).toHaveCount(left - 1);
+  }
+  await leave();
+});
+
+test("cooking methods, vegetable swaps, the salt warning and a ferment", async ({ page }) => {
+  await openPrep(page);
+  await open(page, "Grains", "White rice");
+  await template(page, "Grains", "White rice").getByRole("button", { name: "Copy" }).click();
+  await open(page, "Grains", "White rice copy");
+  const rice = template(page, "Grains", "White rice copy");
+  await rice.getByRole("button", { name: "Edit" }).click();
+  await expect(rice.getByLabel("Cooking method")).toHaveValue("stovetop");
+  await rice.getByLabel("Cooking method").selectOption("pressure_cooker");
+  await expect(rice.getByLabel("Weight of water in grams")).toHaveValue("259");
+  await expect(rice.getByLabel("Time (minutes)")).toHaveValue("20");
+  await rice.getByLabel("Cooking method").selectOption("rice_cooker");
+  await expect(rice.getByLabel("Weight of water in grams")).toHaveValue("315");
+  await expect(rice.getByLabel("Time (minutes)")).toHaveValue("30");
+  await checkPhoneLayout(page, "prep-11-method");
+  await rice.getByRole("button", { name: "Save template" }).click();
+  await expect(rice.getByRole("button", { name: "Plan this batch" })).toBeVisible();
+  await expect(rice.getByRole("button", { name: /^White rice copy/ })).toContainText("Rice cooker");
+  await deleteTemplate(page, "Grains", "White rice copy");
+
+  await open(page, "Roasted vegetables", "Sheet-pan vegetables");
+  const mix = template(page, "Roasted vegetables", "Sheet-pan vegetables");
+  await mix.getByRole("button", { name: "Edit" }).click();
+  await mix.getByLabel("Swap broccoli for").selectOption("beets");
+  await expect(mix.getByLabel("Name of input 1")).toHaveValue("beets");
+  await expect(mix.getByLabel("Time (minutes)")).toHaveValue("50");
+  await checkPhoneLayout(page, "prep-12-swap-vegetable");
+  await mix.getByRole("button", { name: "Cancel" }).click();
+
+  await open(page, "Cooked proteins", "Chicken thighs");
+  await expect(template(page, "Cooked proteins", "Chicken thighs")).toContainText("165°F");
+
+  await open(page, "Ferments", "Sauerkraut");
+  const kraut = template(page, "Ferments", "Sauerkraut");
+  await kraut.getByRole("button", { name: "Edit" }).click();
+  await expect(kraut.getByLabel("Days to ferment")).toHaveValue("21");
+  await expect(kraut.getByLabel("Days in freezer")).toHaveCount(0);
+  await expect(kraut.getByText(/at least 2%/)).toHaveCount(0);
+  await kraut.getByLabel("Amount of salt").fill("10");
+  await expect(kraut.getByText(/at least 2% to be safe/)).toBeVisible();
+  await checkPhoneLayout(page, "prep-13-salt-warning");
+  await kraut.getByRole("button", { name: "Cancel" }).click();
+  await kraut.getByRole("button", { name: "Plan this batch" }).click();
+
+  const planned = group(page, "Planned batches");
+  await planned.getByRole("button", { name: "Started it" }).click();
+  await expect(planned).toContainText("Ready on");
+  await checkPhoneLayout(page, "prep-14-started-it");
+  await planned.getByRole("button", { name: "Add to pantry" }).click();
+  await expect(group(page, "Made batches")).toContainText("Ready on");
+  await page.getByRole("link", { name: "Pantry", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Pantry", exact: true })).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ hasText: "sauerkraut" })).toContainText("Ready on");
+
+  await page.getByRole("link", { name: "Prep", exact: true }).click();
+  await button(page, "Undo making Sauerkraut").click();
+  await group(page, "Planned batches").getByRole("button", { name: "Remove batch" }).click();
+  await expect(group(page, "Planned batches")).toHaveCount(0);
+});
+
+test("the week's prep choices are closed without a session", async ({ request }) => {
+  for (const method of ["GET", "PATCH", "POST", "DELETE"]) {
+    const response = await request.fetch("/api/plan/preps?week=2026-12-14", { method, maxRedirects: 0 });
+    expect(response.status(), method).toBe(401);
+  }
+});

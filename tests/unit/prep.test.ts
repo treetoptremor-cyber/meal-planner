@@ -169,7 +169,13 @@ describe("the table and swapping the main ingredient", () => {
     );
     expect(names).toHaveLength(STARTERS.length);
     for (const starter of STARTERS) {
-      expect(PREP_TABLE.some((row) => row.kind === starter.kind && row.name === starter.mainInput)).toBe(true);
+      // A roasted mix is built around nothing in particular: its vegetables come from the table.
+      const mains = starter.mainInput
+        ? [starter.mainInput]
+        : starter.others.map(([name]) => name).filter((name) => !["olive oil", "salt"].includes(name));
+      for (const main of mains) {
+        expect(PREP_TABLE.some((row) => row.kind === starter.kind && row.name === main), main).toBe(true);
+      }
     }
   });
 

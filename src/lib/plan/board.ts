@@ -6,6 +6,7 @@ import type { HardRule, Person, Settings } from "@/lib/household/types";
 import { addDays } from "@/lib/pantry/amounts";
 import type { PantryItem } from "@/lib/pantry/types";
 import { emptyBook, settled, type PrepBook } from "@/lib/prep/book";
+import type { Planned } from "@/lib/prep/week";
 import { dishFromCard, isSafe } from "./dish";
 import type { Dish, MealSource } from "./types";
 import { dayName } from "./week";
@@ -21,6 +22,8 @@ export interface Context {
   pantry: PantryItem[];
   /** What prepped food is made of, which hard rules follow. */
   preps: PrepBook;
+  /** Batches planned and not yet made. */
+  planned: Planned[];
 }
 
 export interface Board {
@@ -32,6 +35,10 @@ export interface Board {
   previousSunday: MealRow | null;
   /** Next week's Monday lunch, if that week is planned. */
   nextMonday: MealRow | null;
+  /** Batches the user chose not to plan the week around. */
+  leftOut?: number[];
+  /** While choosing meals: the phone's date. */
+  today?: string;
 }
 
 const everyRow = (board: Board) =>

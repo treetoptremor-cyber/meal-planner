@@ -36,7 +36,7 @@ A personal web app built for phones first. You set up your household, dietary ru
 - **Pantry:** filled at onboarding from photos or a typed list (AI parses, the user confirms). It updates itself when a meal is marked cooked, and shopping items you check off are added to it.
 - **Nutrition:** USDA FoodData Central (FDC) values per 100 g, multiplied by AI-estimated grams. Tracking covers planned meals you ate, plus a quick log for other food.
 - **AI:** OpenAI API, called only from the server.
-- **Batch prep:** make basics ahead (grains, legumes, stock, dressings, sauces). Each prep is a template with swappable inputs, so rice can become farro and black beans can become chickpeas. What you make goes into the pantry, and the planner uses it.
+- **Batch prep:** make food ahead (grains, legumes, stock, dressings, sauces, proteins, roasted vegetables, pickles, ferments). The week is planned around the preps you choose. Each prep is a template with swappable inputs, so rice can become farro and black beans can become chickpeas. What you make goes into the pantry, and the planner uses it.
 - **API calls are batched and cached.** This is a requirement, not an optimization: every external call goes through the cache layer and must stay within the call budgets in §2a.
 
 **Defaults** (easy to change later): the week starts Monday; US units with a metric toggle; macros are kcal, protein, carbs, fat and fiber; spices, oils and condiments are "staples" tracked as in/low/out rather than by amount, and cooking doesn't subtract from them.
@@ -69,7 +69,7 @@ A personal web app built for phones first. You set up your household, dietary ru
 - `cook_events`: plan_meal_id, deductions, undone_at
 - `intake_logs`: person_id, date, plan_meal_id (optional), text (optional), servings, macros, is_estimate
 - `ai_calls` (including a `cached` flag)
-- `prep_recipes`: name, kind (grain|legume|stock|dressing|sauce|other), inputs[{name, qty, unit, grams}] for one batch, main_input, yield_grams, minutes, fridge_days, freezer_days, note
+- `prep_recipes`: name, kind (grain|legume|stock|dressing|sauce|protein|roasted_veg|pickle|ferment|other), method, inputs[{name, qty, unit, grams}] for one batch, main_input, yield_grams, minutes, fridge_days, freezer_days, note
 - `prep_batches`: recipe snapshot, scale, status (planned|made), storage (fridge|freezer), made_at, pantry_item_id, deductions, undone_at
 - `pantry_items` also records what a prepped item was made from (Phase 9)
 - `api_cache`: key, service, purpose, response JSON, created_at, expires_at, hit_count
@@ -263,6 +263,13 @@ The deploy itself waits in `USER_TODO.md`.
 - **No cooking instructions** are stored (invariant 6): inputs, amounts, yield, times, keeping days and a short note only.
 - Keeping times follow current official US food-safety guidance (check the source and cite it in BUILD_NOTES). Dry kidney beans carry a visible warning that they must be fully boiled.
 
+**Added from the user's answers** (these override anything above that differs):
+- **Plan around my preps.** Preps are chosen first. **Plan my week** includes a step to pick this week's preps (new, already planned, or already made and in the pantry), and the week is built to use them up: library picks and the one AI plan call both favor them, each is placed on days before its use-by date, and a prep not yet made counts from the day it is planned for. The week view says which meals use which prep, and names any prep (or leftover amount) that no safe meal could use. "Re-plan unlocked" and swaps keep favoring them. Hard rules always win over using a prep. The call budget for generating a plan is unchanged.
+- **Cooking method.** The user's equipment is stovetop, oven, pressure cooker and rice cooker. Each template has a method, limited to the ones that make sense for it, and changing the method updates water, time and yield from the table. Default to the household's equipment. No slow-cooker figures are needed.
+- **More starter templates:** cooked proteins (chicken thighs or breast, baked tofu, hard-boiled eggs), roasted vegetables (sheet-pan mixes with swappable vegetables, in the oven), quick pickles (red onion, cucumber) and ferments (sauerkraut, with other vegetables swappable). These are modular in the same way.
+- **Safety for the new kinds:** official keeping times and safe cooking temperatures for proteins, shown as a short note. Ferments keep their salt-to-vegetable ratio when scaled, warn when edited below the safe minimum, take days rather than minutes, and are not usable by the planner until ready. Quick pickles are refrigerator pickles only; nothing here is shelf-stable canning.
+- **Directions:** amounts and times only. No steps.
+
 **Done when:**
 - A starter template can be switched from rice to farro, and from chickpeas to black beans, and the amounts, yield and keeping time update.
 - A typed-in input that isn't in the table (for example, freekeh) can be saved, planned and made.
@@ -272,6 +279,9 @@ The deploy itself waits in `USER_TODO.md`.
 - With a sesame rule, no planned meal, alternate or swap uses a tahini dressing, including one renamed to hide it.
 - Batch prep makes 0 OpenAI calls, and repeating an action makes 0 new external calls.
 - Every screen works at 375×812, and §5 still passes.
+- With preps chosen and an empty or suitable library, every safe prep is used by at least one meal before its use-by date, still within 1 AI call (2 with a retry). A prep no one can safely eat is named as unused, and no meal uses it.
+- Switching beans or rice between stovetop and pressure cooker (or rice cooker) updates water and time.
+- A protein, a roasted vegetable mix, a quick pickle and a ferment can each be planned and made; the ferment isn't used before it is ready.
 
 ---
 

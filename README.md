@@ -13,18 +13,34 @@ source. The app also doesn't know what guests can't eat.
 
 ## Batch prep
 
-The **Prep** screen holds templates for grains, beans and lentils, stocks and dressings. Copy
-or change any of them, switch the main ingredient (the water, yield, time and keeping time
-follow), type in one the app doesn't know, or write your own. Plan a batch and what you lack
-joins the week's shopping list. **Made it** takes the inputs out of the pantry and puts the
-result in, with a use-by date; the week's meals then use it, and hard rules are checked
-against everything that went into it. It makes no AI calls.
+The **Prep** screen holds templates for grains, beans and lentils, stocks, dressings, cooked
+proteins, roasted vegetables, quick pickles and ferments. Copy or change any of them, switch
+the main ingredient, a vegetable in a mix, or the cooking method (stovetop, oven, pressure
+cooker, rice cooker); the water, yield, time and keeping time follow. You can also type in one
+the app doesn't know, or write your own. They hold amounts and times, not directions.
 
-The water, yields, weights and cooking times are rough figures written by the build agent,
-not from a published source. Keeping times follow US food-safety guidance, taking the shorter
-figure where unsure. All of them can be edited.
+**Plan my week** starts by asking which preps to use: ones you add there, ones already planned,
+and ones in the pantry. Library meals and AI ideas then favor them, each only on days between
+when it is ready and its use-by date. The week view says which meals use which prep, and what
+would be left over or can't be used. **Re-plan unlocked** and swaps keep favoring them. A prep
+that breaks someone's rule is never planned for them. Planning uses no more AI calls than
+before, and the Prep screen itself makes none.
 
-To teach it another grain, legume or stock, add a row to `src/lib/prep/table.ts`.
+A planned batch puts what you lack on the shopping list. **Made it** (or **Started it** for a
+ferment) takes the inputs out of the pantry and puts the result in, with a use-by date; hard
+rules are checked against everything that went into it. A ferment is not used until the day it
+is ready.
+
+Pickles are refrigerator pickles and ferments go in the fridge when done. Nothing here is
+canning or safe on a shelf. Ferment figures are for shredded vegetables salted dry (2.25% of
+their weight; the app warns below 2%).
+
+The water, vinegar, yields, weights and cooking times are rough figures written by the build
+agent, not from a published source. Keeping times, temperatures and ferment salt follow US
+food-safety and university extension guidance, taking the shorter figure where unsure; which is
+which is in `verification/phase-9/BUILD_NOTES.md`. All of them can be edited.
+
+To teach it another food, add a row to `src/lib/prep/table.ts`.
 
 ## Setup
 
@@ -115,6 +131,9 @@ Also set a monthly spending limit in your OpenAI account.
   Vercel the address can be faked, so only the second limit holds there.
 - **Uploads.** Up to 5 photos (JPEG, PNG, GIF or WebP), 4 MB together.
 - **One household.** There are no separate user accounts.
+- **Planning around preps** favors them; it can't promise to finish them. A big batch can
+  have some left, and preps that only fit the last day or two may not all find a meal. The
+  week view says so.
 - **Prepped food and rules.** A prepped item that breaks someone's rule hides meals that
   would use it, rather than planning to buy a fresh one. Once you have made a dressing or
   sauce, meals naming it are checked against what went into it, even after it is used up.

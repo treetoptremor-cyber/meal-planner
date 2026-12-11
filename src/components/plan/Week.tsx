@@ -12,7 +12,9 @@ import type { PantryState } from "@/lib/pantry/types";
 import type { PlanState } from "@/lib/plan/types";
 import { dayName, mondayOf } from "@/lib/plan/week";
 import { MealCard } from "./MealCard";
+import { PrepPicker, usePrepPicker, type PrepSelection } from "./PrepPicker";
 import { ShoppingList } from "./ShoppingList";
+import { WeekPreps } from "./WeekPreps";
 
 function usePlan(firstWeek: string) {
   const { value, ...state } = useServerState<PlanState | null>(null, `/api/plan?week=${firstWeek}`);
@@ -21,19 +23,22 @@ function usePlan(firstWeek: string) {
 
 export type PlanStore = ReturnType<typeof usePlan>;
 
-/** "Anything new?": the pantry's own typed, photo and by-hand input, then the plan. */
+/** "Anything new?": the pantry's own typed, photo and by-hand input, the week's preps, then the plan. */
 function AnythingNew({
+  week,
   initial,
   disabled,
   onPlan,
   onCancel,
 }: {
+  week: string;
   initial: PantryState;
   disabled: boolean;
-  onPlan: () => void;
+  onPlan: (preps: PrepSelection | undefined) => void;
   onCancel: () => void;
 }) {
   const store = usePantry(initial);
+  const picker = usePrepPicker(week);
   const [reviewing, setReviewing] = useState(false);
   return (
     <section className="flex flex-col gap-4" aria-labelledby="new-heading">
@@ -44,9 +49,16 @@ function AnythingNew({
         <p className="text-stone-600">Add food you&apos;ve bought since last time, or go straight to the plan.</p>
       </div>
       <Intake store={store} initialMode={null} onReviewing={setReviewing} />
+      {!reviewing && <PrepPicker picker={picker} />}
       {!reviewing && (
         <div className="flex flex-col gap-2 border-t border-stone-200 pt-4">
-          <button type="button" className={buttonClass.primary} disabled={disabled || store.disabled} onClick={onPlan}>
+          <button
+            type="button"
+            className={buttonClass.primary}
+            // Not until the preps have loaded or failed to, so a choice isn't lost.
+            disabled={disabled || store.disabled || !picker.store.ready || picker.store.busy !== null}
+            onClick={() => onPlan(picker.selection())}
+          >
             Make the plan
           </button>
           <button type="button" className={buttonClass.secondary} onClick={onCancel}>
@@ -72,11 +84,13 @@ export function Week({ pantry }: { pantry: PantryState }) {
     void store.send("GET", `/api/plan?week=${week}`, undefined, "Loading…");
   }
 
-  const generate = (week: string) =>
-    void store.sendWithProgress("POST", "/api/plan", { week }, "Planning your meals…", () => {
+  const generate = (week: string, preps: PrepSelection | undefined) => {
+    const body = { week, preps, today: localToday() };
+    void store.sendWithProgress("POST", "/api/plan", body, "Planning your meals…", () => {
       setAsking(false);
       setView("meals");
     });
+  };
 
   return (
     <div className="flex flex-col gap-4 pb-32">
@@ -146,9 +160,11 @@ export function Week({ pantry }: { pantry: PantryState }) {
           )}
           {!plan.planned && asking && (
             <AnythingNew
+              key={plan.week}
+              week={plan.week}
               initial={pantry}
               disabled={store.disabled}
-              onPlan={() => generate(plan.week)}
+              onPlan={(preps) => generate(plan.week, preps)}
               onCancel={() => setAsking(false)}
             />
           )}
@@ -172,9 +188,10 @@ export function Week({ pantry }: { pantry: PantryState }) {
                       type="button"
                       className={buttonClass.secondary}
                       disabled={store.disabled}
-                      onClick={() =>
-                        void store.sendWithProgress("POST", "/api/plan/replan", { week: plan.week }, "Planning again…")
-                      }
+                      onClick={() => {
+                        const body = { week: plan.week, today: localToday() };
+                        void store.sendWithProgress("POST", "/api/plan/replan", body, "Planning again…");
+                      }}
                     >
                       Re-plan unlocked
                     </button>
@@ -185,6 +202,7 @@ export function Week({ pantry }: { pantry: PantryState }) {
                       No OpenAI key is set, so meals marked AI are made-up examples.
                     </p>
                   )}
+                  <WeekPreps store={store} plan={plan} />
                   {plan.days.map((day) => (
                     <section key={day.date} className="flex flex-col gap-2">
                       <h3 className="text-lg font-semibold">

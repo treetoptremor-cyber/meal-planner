@@ -28,13 +28,23 @@ function against(need: Need, item: PantryItem, ratio: number | null) {
   return { ...need, qty: null, unit: null, grams };
 }
 
+/** For a ferment still working on that day. */
+export const notReady = (item: PantryItem, on: string | undefined) =>
+  !!on && !!item.madeFrom?.readyOn && item.madeFrom.readyOn > on;
+
 /**
  * Takes what the meal needs from the entries of the same food, the one to use soonest
  * first, cooked food before dry. Staples are only reported, never taken from. `pantry` is
  * sorted by use-by date and `needs` are for all the servings cooked. For a batch (`prep`),
- * a dry input is never taken from food already cooked.
+ * a dry input is never taken from food already cooked. Nothing is taken from food that isn't
+ * ready on the day (`on`).
  */
-export function suggestDeductions(needs: readonly Need[], pantry: readonly PantryItem[], prep = false): Suggestion {
+export function suggestDeductions(
+  needs: readonly Need[],
+  pantry: readonly PantryItem[],
+  prep = false,
+  on?: string,
+): Suggestion {
   const left = new Map(pantry.map((item) => [item.id, item.qty ?? 0]));
   const takes = new Map<number, number>();
   const staples = new Map<number, PantryItem>();
@@ -44,7 +54,7 @@ export function suggestDeductions(needs: readonly Need[], pantry: readonly Pantr
   for (const need of needs) {
     if (isWater(need.name)) continue;
     const key = matchKey(need.name);
-    const here = pantry.filter((item) => keysOf(item).includes(key));
+    const here = pantry.filter((item) => keysOf(item).includes(key) && !notReady(item, on));
     for (const item of here) if (item.kind === "staple") staples.set(item.id, item);
     let stock = here.filter((item) => item.kind === "tracked");
     const ratio = conversion(key, [need], stock)?.ratio ?? null;

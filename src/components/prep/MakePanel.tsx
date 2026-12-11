@@ -30,6 +30,7 @@ export function MakePanel({ store, batch, onClose }: { store: PrepStore; batch: 
   if (!preview) return <div className="flex flex-col items-start border-t border-stone-200 pt-3">{cancel}</div>;
 
   const days = storage === "freezer" ? preview.freezerDays! : preview.fridgeDays;
+  const ferment = preview.kind === "ferment";
   const shown = weight ?? String(preview.yieldGrams);
 
   function confirm() {
@@ -49,6 +50,10 @@ export function MakePanel({ store, batch, onClose }: { store: PrepStore; batch: 
         <p className="text-sm text-stone-600">Change anything that&apos;s different.</p>
       </div>
       {takes.fields}
+      {preview.warning && (
+        <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-900">{preview.warning}</p>
+      )}
+      {preview.safety && <p className="text-sm text-stone-700">{preview.safety}</p>}
 
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-2 font-semibold">Where is it going?</legend>
@@ -61,11 +66,12 @@ export function MakePanel({ store, batch, onClose }: { store: PrepStore; batch: 
           </Toggle>
         </div>
         <p className="text-sm text-stone-600">
-          Use by {formatDate(addDays(localToday(), days))}.
+          {preview.readyDays > 0 && `Ready on ${formatDate(addDays(localToday(), preview.readyDays))}. `}
+          Use by {formatDate(addDays(localToday(), preview.readyDays + days))}.
           {preview.freezerDays === null && " This one isn't for the freezer."}
         </p>
       </fieldset>
-      <Field label="How much did it make? (grams)">
+      <Field label={ferment ? "How much will it make? (grams)" : "How much did it make? (grams)"}>
         <input className={inputClass} inputMode="decimal" value={shown} onChange={(event) => setWeight(event.target.value)} />
       </Field>
 

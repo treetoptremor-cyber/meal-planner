@@ -6,7 +6,7 @@ import type { MealType, SourceType, StoredIngredient } from "@/lib/library/types
 import type { MacroResult, Per100g } from "@/lib/nutrition/types";
 import type { Category, ItemKind, ItemSource, StockLevel, Unit } from "@/lib/pantry/types";
 import type { Deductions, Dish, MealKind, MealSource, MealStatus, PantryChange, Slot } from "@/lib/plan/types";
-import type { MadeFrom, PrepKind, PrepRecipe, Storage } from "@/lib/prep/types";
+import type { MadeFrom, Method, PrepKind, PrepRecipe, Storage } from "@/lib/prep/types";
 
 // Later phases add their tables here, then run `npm run db:generate`.
 
@@ -136,6 +136,8 @@ export const plans = pgTable("plans", {
   id: serial("id").primaryKey(),
   /** The Monday. */
   weekStart: date("week_start", { mode: "string" }).notNull().unique(),
+  /** Batches the user chose not to plan this week around. */
+  leftOutPreps: jsonb("left_out_preps").$type<number[]>().notNull().default([]),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -262,10 +264,13 @@ export const prepRecipes = pgTable("prep_recipes", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),
   kind: text("kind").$type<PrepKind>().notNull(),
+  method: text("method").$type<Method>().notNull().default("none"),
   mainInput: text("main_input").notNull().default(""),
   inputs: jsonb("inputs").$type<PrepRecipe["inputs"]>().notNull(),
   yieldGrams: doublePrecision("yield_grams").notNull(),
   minutes: integer("minutes").notNull(),
+  /** Days before it can be eaten. Zero for anything but a ferment. */
+  readyDays: integer("ready_days").notNull().default(0),
   fridgeDays: integer("fridge_days").notNull(),
   /** Null: not to be frozen. */
   freezerDays: integer("freezer_days"),
@@ -277,7 +282,7 @@ export const prepRecipes = pgTable("prep_recipes", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-/** One row once the starter templates have been added, so deleted ones stay deleted. */
+/** One row for each wave of starter templates already added, so deleted ones stay deleted. */
 export const prepSeed = pgTable("prep_seed", {
   id: integer("id").primaryKey(),
   seededAt: timestamp("seeded_at", { withTimezone: true }).notNull().defaultNow(),
@@ -294,6 +299,8 @@ export const prepBatches = pgTable("prep_batches", {
   status: text("status").$type<"planned" | "made">().notNull().default("planned"),
   /** The Monday of the week whose shopping list it is on. */
   weekStart: date("week_start", { mode: "string" }).notNull(),
+  /** The day it is planned for. */
+  prepDate: date("prep_date", { mode: "string" }),
   storage: text("storage").$type<Storage>(),
   madeAt: date("made_at", { mode: "string" }),
   pantryItemId: integer("pantry_item_id"),

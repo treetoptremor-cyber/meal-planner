@@ -1,12 +1,15 @@
 import { apiRoute, readBody } from "@/lib/api";
-import { removeBatch, scaleBatch } from "@/lib/prep/store";
-import { prepId, scaleBody, weekOf } from "@/lib/prep/validation";
+import { removeBatch, scaleBatch, setPrepDay } from "@/lib/prep/store";
+import { batchBody, prepId, weekOf } from "@/lib/prep/validation";
 
 type Context = { params: Promise<{ id: string }> };
 
+/** Changes how many batches it is, or the day to make it. */
 export const PATCH = apiRoute<Context>(async (request, { params }) => {
   const id = prepId.parse((await params).id);
-  return scaleBatch(weekOf(request), id, (await readBody(request, scaleBody)).scale);
+  const week = weekOf(request);
+  const { scale, day } = await readBody(request, batchBody);
+  return day === undefined ? scaleBatch(week, id, scale!) : setPrepDay(week, id, day);
 });
 
 export const DELETE = apiRoute<Context>(async (request, { params }) =>
