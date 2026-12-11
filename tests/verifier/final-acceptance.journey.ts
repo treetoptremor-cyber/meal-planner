@@ -9,7 +9,7 @@ import { shelfPhoto } from "../fixtures/photos";
 const NOW = "2027-06-08T12:00:00"; // a Tuesday
 const WEEK = "2027-06-07";
 const TODAY = "2027-06-08";
-const SHOTS = path.resolve(process.cwd(), "verification/final");
+const SHOTS = path.resolve(process.cwd(), process.env.JOURNEY_SHOTS ?? "verification/final");
 const SESAME = /sesame|tahin|za.?atar|hummus|halva|gomasio|benne/i;
 
 interface Meal {
@@ -64,7 +64,7 @@ const snapshot = (items: Item[]) =>
     .join("\n");
 
 /** No horizontal scroll, no visible tap target under 44 px, then a full-page screenshot. */
-async function step(page: Page, name: string) {
+async function step(page: Page, name: string, prepScreen = false) {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow, `${name}: horizontal overflow`).toBeLessThanOrEqual(0);
   const small = await page
@@ -77,7 +77,8 @@ async function step(page: Page, name: string) {
         .map(({ text, box }) => `${Math.round(box.width)}x${Math.round(box.height)} ${text}`),
     );
   expect(small, `${name}: tap targets under 44 px`).toEqual([]);
-  expect(await page.locator("body").innerText(), `${name}: sesame on screen`).not.toMatch(
+  // The Prep screen lists the tahini template by name, with a warning: that is not a meal.
+  if (!prepScreen) expect(await page.locator("body").innerText(), `${name}: sesame on screen`).not.toMatch(
     /(?<!no )sesame(?! allergy)|tahin|za.?atar|hummus|halva/i,
   );
   await page.screenshot({ path: path.join(SHOTS, `${name}.png`), scale: "css", fullPage: true });
@@ -276,6 +277,39 @@ test("§5 final acceptance journey (mocked, phone size)", async ({ page }) => {
   await step(page, "10-undone");
   const day10 = await diary(page);
   expect(day10.entries, "undo removes the cooked meal's log, keeps the snack").toHaveLength(1);
+
+
+  // 11. (Phase 9) Switch a grain template to another grain, plan the batch, make it, and
+  // confirm the pantry shows the result.
+  await nav(page, "Prep").click();
+  await expect(heading(page, "Templates")).toBeVisible();
+  const grains = page.getByRole("list", { name: "Grains", exact: true });
+  const row = (name: string) =>
+    grains.getByRole("listitem").filter({ has: page.getByRole("button", { name: new RegExp(`^${name}\\s*Makes`) }) });
+  await row("White rice").getByRole("button", { name: /^White rice\s*Makes/ }).click();
+  await row("White rice").getByRole("button", { name: "Edit", exact: true }).click();
+  await row("White rice").getByLabel("Main ingredient").selectOption("farro");
+  await expect(row("White rice").getByLabel("Name", { exact: true })).toHaveValue("Farro");
+  await step(page, "11a-swap-grain", true);
+  await row("White rice").getByRole("button", { name: "Save template" }).click();
+  const farro = grains.getByRole("listitem").filter({ hasText: /Farro/ }).filter({ has: page.getByRole("button", { name: "Plan this batch" }) });
+  await farro.first().getByRole("button", { name: "Plan this batch" }).click();
+  const batches = page.getByRole("list", { name: "Planned batches", exact: true });
+  await expect(batches).toContainText(/farro/i);
+  await step(page, "11b-planned", true);
+  const beforeMake = await pantry(page);
+  await batches.getByRole("button", { name: "Made it" }).click();
+  await step(page, "11c-made-it", true);
+  await batches.getByRole("button", { name: "Add to pantry" }).click();
+  await expect(page.getByRole("list", { name: "Made batches", exact: true })).toContainText(/Farro/);
+  const afterMake = await pantry(page);
+  const cooked = afterMake.find((i) => i.name === "cooked farro");
+  expect(cooked, "cooked farro in the pantry").toBeTruthy();
+  expect(cooked!.grams!).toBeGreaterThan(0);
+  expect(afterMake.length).toBeGreaterThanOrEqual(beforeMake.length);
+  await nav(page, "Pantry").click();
+  await expect(page.getByRole("listitem").filter({ hasText: "cooked farro" })).toContainText("Use by");
+  await step(page, "11d-pantry");
 
   expect(await page.content()).not.toMatch(/e2e-test-session-secret|e2e-test-password|OPENAI_API_KEY|FDC_API_KEY/);
   expect(problems).toEqual([]);
