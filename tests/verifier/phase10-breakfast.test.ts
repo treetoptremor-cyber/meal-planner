@@ -391,8 +391,99 @@ describe("Done when: library and preps cover the week -> 0 AI calls", () => {
     const state = await generatePlan(WEEK, undefined, { today: WEEK });
     expect(ai()).toBe(0);
     expect(meals(state).every((meal) => meal.state === "ready")).toBe(true);
-    expect(consecutiveRepeats(titles(state))).toEqual([]);
-    expect(mornings(state).filter((meal) => meal.source === "prep").length).toBeGreaterThan(1);
+    // Re-check (round 2): the plan forbids a consecutive repeat only "while 2 or more safe options
+    // exist". The oatmeal can fill a morning only from the day it was made to its use-by date
+    // (inclusive, the app's convention since phase 9), so after use-by only Fruit bowl is left and
+    // a repeat there is allowed. On every morning where both options are available, a repeat is
+    // still a failure, and the prep must never sit on a morning past its use-by.
+    const prepped = (await listPantry()).find((item) => item.madeFrom)!;
+    expect(prepped.useBy).toBeTruthy();
+    const useBy = prepped.useBy!;
+    const list = mornings(state);
+    const bothAvailable = (index: number) => list[index].date >= WEEK && list[index].date <= useBy;
+    const sequence = list.map((meal) => `${meal.date} ${meal.title}`).join(" > ");
+    for (const index of consecutiveRepeats(titles(state))) {
+      // A repeat on morning i is allowed only if morning i or morning i-1 had a single option.
+      expect(bothAvailable(index) && bothAvailable(index - 1), `repeat at ${index}: ${sequence}`).toBe(false);
+    }
+    for (const meal of list) if (meal.source === "prep") expect(meal.date <= useBy, sequence).toBe(true);
+    // The window before use-by has 2+ safe options, so it alternates there.
+    const window = titles(state).filter((_, index) => bothAvailable(index));
+    expect(consecutiveRepeats(window), sequence).toEqual([]);
+    expect(list.filter((meal) => meal.source === "prep").length).toBeGreaterThan(1);
+  });
+
+  it("round 2: the safe-option count still honours hard rules: oatmeal unsafe for a dairy eater -> the AI tops up, oatmeal never placed for them", async () => {
+    const [, bo] = await household(["Ana"], ["Bo", "dairy"]);
+    await addDinners();
+    const fruit = await card("Fruit bowl", ["apple", "banana"]);
+    await changeMine({ add: [fruit] });
+    const oatmeal = (await getPrepState(WEEK)).templates.find((entry) => entry.name === "Baked oatmeal")!;
+    await addItems([stock("rolled oats", 2000), stock("milk", 3000), stock("eggs", 1000), stock("banana", 2000), stock("maple syrup", 500), stock("baking powder", 200), stock("cinnamon", 200), stock("salt", 500)], "manual");
+    const planned = await planBatch(WEEK, oatmeal.id, 1, WEEK);
+    await makeBatch(WEEK, planned.batches.find((entry) => entry.status === "planned")!.id, { storage: "fridge", today: WEEK });
+    resetCallCounters();
+    const state = await generatePlan(WEEK, undefined, { today: WEEK });
+    // Only 1 option (Fruit bowl) is safe for both eaters, so the plan call asks for breakfasts.
+    expect(ai()).toBe(1);
+    expect(slotsAsked(planPrompts()[0]).some((slot) => slot.meal === "breakfast")).toBe(true);
+    for (const meal of mornings(state)) {
+      if (meal.eaters.includes(bo)) {
+        expect(meal.source, meal.date).not.toBe("prep");
+        expect(textOf(meal), meal.date).not.toMatch(/baked oatmeal|\bmilk|(?<!peanut )butter|cheese|yogurt|cream|ghee/i);
+      }
+    }
+    expect(consecutiveRepeats(titles(state)), titles(state).join(" > ")).toEqual([]);
+  });
+
+  it("round 2: oatmeal batch + 1 My breakfast, lock each morning up to use-by in turn, re-plan: no repeat inside the use-by window, 0 AI calls", async () => {
+    await household(["Ana"]);
+    await addDinners();
+    const fruit = await card("Fruit bowl", ["apple", "banana"]);
+    await changeMine({ add: [fruit] });
+    const oatmeal = (await getPrepState(WEEK)).templates.find((entry) => entry.name === "Baked oatmeal")!;
+    await addItems([stock("rolled oats", 2000), stock("milk", 3000), stock("eggs", 1000), stock("banana", 2000), stock("maple syrup", 500), stock("baking powder", 200), stock("cinnamon", 200), stock("salt", 500)], "manual");
+    const planned = await planBatch(WEEK, oatmeal.id, 1, WEEK);
+    await makeBatch(WEEK, planned.batches.find((entry) => entry.status === "planned")!.id, { storage: "fridge", today: WEEK });
+    const useBy = (await listPantry()).find((item) => item.madeFrom)!.useBy!;
+    for (let day = 0; day < 5; day++) {
+      let state = await generatePlan(WEEK, undefined, { today: WEEK });
+      state = await updateMeal(at(state, day, "breakfast").id, { locked: true });
+      const lockedTitle = at(state, day, "breakfast").title;
+      resetCallCounters();
+      state = await replanWeek(WEEK, undefined, WEEK);
+      expect(ai(), `lock ${day}: asked ${JSON.stringify(planPrompts().map(slotsAsked))}`).toBe(0);
+      expect(at(state, day, "breakfast").title).toBe(lockedTitle);
+      const list = mornings(state);
+      const sequence = list.map((meal) => `${meal.date} ${meal.title}${meal.locked ? "*" : ""}`).join(" > ");
+      const window = list.filter((meal) => meal.date <= useBy).map((meal) => meal.title);
+      expect(consecutiveRepeats(window), `lock ${day}: ${sequence}`).toEqual([]);
+      for (const meal of list) if (meal.source === "prep") expect(meal.date <= useBy, sequence).toBe(true);
+      // Undo this round's lock so the next round starts from one locked morning only.
+      await updateMeal(at(state, day, "breakfast").id, { locked: false });
+    }
+  });
+});
+
+describe("round 2: the fix's exhaustive rotation search stays fast and correct with many options", () => {
+  it("12 My breakfasts, a locked morning: plan and re-plan each finish in under 5 s, 0 AI calls, no consecutive repeat", async () => {
+    await household(["Ana"], ["Bo"]);
+    await addDinners();
+    const ids: number[] = [];
+    for (let index = 0; index < 12; index++) ids.push(await card(`Mine ${index}`, [index % 2 ? "apple" : "banana", "oats"]));
+    await changeMine({ add: ids });
+    resetCallCounters();
+    let started = Date.now();
+    let state = await generatePlan(WEEK);
+    expect(Date.now() - started).toBeLessThan(5000);
+    expect(ai()).toBe(0);
+    expect(consecutiveRepeats(titles(state)), titles(state).join(" > ")).toEqual([]);
+    state = await updateMeal(at(state, 3, "breakfast").id, { locked: true });
+    started = Date.now();
+    state = await replanWeek(WEEK);
+    expect(Date.now() - started).toBeLessThan(5000);
+    expect(ai()).toBe(0);
+    expect(consecutiveRepeats(titles(state)), titles(state).join(" > ")).toEqual([]);
   });
 });
 
