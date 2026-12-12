@@ -48,7 +48,7 @@ A personal web app built for phones first. You set up your household, dietary ru
 - **App:** Next.js (App Router, TypeScript strict) with Tailwind, deployed on Vercel.
 - **Database:** Postgres through Drizzle ORM. Local dev and tests use PGlite (no Docker, no account). Production uses Neon from the Vercel Marketplace (`DATABASE_URL`).
 - **Adapters:** each has a `live` and a `mock` version. The mock is used when the adapter's env var is missing or `MOCK_EXTERNAL=1`.
-  - `ai`: the OpenAI SDK with Structured Outputs (JSON schema). Every response is validated with zod. The model comes from `OPENAI_MODEL`; the builder checks OpenAI's docs for a current model that accepts images. The mock returns fixtures.
+  - `ai`: structured output (JSON schema) from the provider named by `AI_PROVIDER`; only OpenAI, through its SDK, is built so far. Every response is validated with zod. The model comes from `AI_MODEL` and the key from `AI_API_KEY`; neither provider nor model has a default in code. The builder checks the provider's docs for a current model that accepts images. The mock returns fixtures.
   - `nutrition`: FDC food search and food details, with results cached in the database. The mock uses fixtures for about 30 common foods. If FDC still accepts api.data.gov's `DEMO_KEY`, `smoke:live` can use it until a real key exists.
   - `storage`: Vercel Blob for photos. The mock writes to local disk.
   - `fetcher`: fetches library links on the server. It allows only http/https, blocks private, localhost and metadata IPs, and caps requests at 10 s and 2 MB. The mock serves saved fixture pages.
@@ -345,7 +345,7 @@ Save a screenshot for each step in `verification/final/`, along with a PASS/FAIL
 ## 6. `USER_TODO.md` starting list (agents add to it)
 
 - [ ] Create a Vercel project and link the repo; add Neon Postgres and Vercel Blob from the Vercel Marketplace
-- [ ] `OPENAI_API_KEY` (and confirm `OPENAI_MODEL`)
+- [ ] `AI_PROVIDER`, `AI_API_KEY` and `AI_MODEL`
 - [ ] `FDC_API_KEY` (free from api.data.gov)
 - [ ] `YOUTUBE_API_KEY` (optional; adds video descriptions)
 - [ ] `APP_PASSWORD`, `SESSION_SECRET`

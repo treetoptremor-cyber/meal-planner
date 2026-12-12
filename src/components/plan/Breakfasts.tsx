@@ -334,7 +334,7 @@ export function Finder({
               />
             </Field>
             {state?.aiMock && (
-              <p className="text-sm text-amber-800">No OpenAI key is set, so typed breakfasts are read by a simple placeholder.</p>
+              <p className="text-sm text-amber-800">No AI key is set, so typed breakfasts are read by a simple placeholder.</p>
             )}
             <button type="button" className={`${buttonClass.secondary} self-start`} disabled={store.disabled || !typing.trim()} onClick={read}>
               Read my breakfasts

@@ -13,7 +13,7 @@ export const E2E_ENV: Record<string, string> = {
   DATABASE_URL: "",
   PGLITE_DIR: "memory://",
   STORAGE_DIR: ".data/e2e-blobs",
-  OPENAI_API_KEY: "",
+  AI_API_KEY: "",
   FDC_API_KEY: "",
   YOUTUBE_API_KEY: "",
   BLOB_READ_WRITE_TOKEN: "",

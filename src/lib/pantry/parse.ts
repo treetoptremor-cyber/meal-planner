@@ -22,7 +22,7 @@ For each item:
 - grams: your estimate of the total weight in grams, for every item.
 - use_by_days: how many days from today the food is likely to stay good, stored the usual way, for every item.`;
 
-/** No string length limits: OpenAI's Structured Outputs does not list them as supported. */
+/** No string length limits: not every provider's structured output supports them. */
 export const pantryParseSchema = z.object({
   items: z
     .array(

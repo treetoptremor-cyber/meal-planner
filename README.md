@@ -85,8 +85,9 @@ An empty value counts as not set.
 | `APP_PASSWORD` | Yes | The one password for the app. Use a long one that you use nowhere else. |
 | `SESSION_SECRET` | Yes | Signs the login cookie. At least 16 characters: `openssl rand -base64 32`. |
 | `DATABASE_URL` | On Vercel | Postgres. Empty means the local database. |
-| `OPENAI_API_KEY` | For real AI | Reads pantry lists, photos and recipe links, plans meals, estimates quick logs. |
-| `OPENAI_MODEL` | No | Defaults to `gpt-6.1-terra`. It must accept images and Structured Outputs. |
+| `AI_API_KEY` | For real AI | Reads pantry lists, photos and recipe links, plans meals, estimates quick logs. |
+| `AI_PROVIDER` | With `AI_API_KEY` | Which service the key belongs to. Only `openai` is supported so far. |
+| `AI_MODEL` | With `AI_API_KEY` | No built-in default. For example `gpt-6.1-terra`. It must accept images and structured output. |
 | `FDC_API_KEY` | For real nutrition | USDA FoodData Central (free from api.data.gov). |
 | `YOUTUBE_API_KEY` | No | Adds video descriptions. Without it only a video's title and channel are read. |
 | `BLOB_READ_WRITE_TOKEN` | No | Vercel Blob, private store. Pantry photos are read and not kept, so the app stores nothing there yet. |
@@ -121,7 +122,7 @@ No `vercel.json` is needed: the slow routes set their own time limits.
 1. Create a Vercel project from this repository.
 2. In the project, add **Neon Postgres** from the Marketplace and check that `DATABASE_URL`
    was set. Pick a database region close to the function region.
-3. Add `APP_PASSWORD`, `SESSION_SECRET`, `OPENAI_API_KEY` and `FDC_API_KEY` (and
+3. Add `APP_PASSWORD`, `SESSION_SECRET`, `AI_PROVIDER`, `AI_API_KEY`, `AI_MODEL` and `FDC_API_KEY` (and
    `YOUTUBE_API_KEY` if you want it) for **Production**. A preview deployment that has the
    same `DATABASE_URL` reads and changes your real data, so give previews their own
    database or none.
@@ -137,7 +138,7 @@ No `vercel.json` is needed: the slow routes set their own time limits.
 7. Open the site on your phone, log in, set up your household, and add it to your home
    screen. Plan one real week and see how long it takes.
 
-Also set a monthly spending limit in your OpenAI account.
+Also set a monthly spending limit in your AI provider account.
 
 ### Limits to know
 

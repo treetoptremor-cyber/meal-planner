@@ -8,7 +8,7 @@ export const mocksForced = () => readEnv("MOCK_EXTERNAL") === "1";
 // Any one of these turns the adapter live. The fetcher and YouTube need no key to
 // work (YouTube falls back to oEmbed), so only MOCK_EXTERNAL=1 mocks them.
 const REQUIRED_ENV: Record<AdapterName, string[]> = {
-  ai: ["OPENAI_API_KEY"],
+  ai: ["AI_API_KEY"],
   nutrition: ["FDC_API_KEY"],
   storage: ["BLOB_READ_WRITE_TOKEN", "BLOB_STORE_ID"],
   fetcher: [],

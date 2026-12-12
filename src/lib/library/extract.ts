@@ -54,7 +54,7 @@ Some may be unrelated, such as a comment count; ignore those.
 
 Never include cooking instructions or steps anywhere in the answer.`;
 
-/** No string length limits: OpenAI's Structured Outputs does not list them as supported. */
+/** No string length limits: not every provider's structured output supports them. */
 const answerSchema = z.object({
   index: z.number().int(),
   is_recipe: z.boolean(),

@@ -24,7 +24,7 @@ describe("adapter mode", () => {
   it("is mock without keys, live with them, and mock again when forced", () => {
     vi.stubEnv("MOCK_EXTERNAL", "");
     expect([adapterMode("ai"), adapterMode("nutrition"), adapterMode("storage")]).toEqual(["mock", "mock", "mock"]);
-    vi.stubEnv("OPENAI_API_KEY", "test-value");
+    vi.stubEnv("AI_API_KEY", "test-value");
     expect(adapterMode("ai")).toBe("live");
     vi.stubEnv("MOCK_EXTERNAL", "1");
     expect(adapterMode("ai")).toBe("mock");
@@ -48,6 +48,21 @@ describe("ai adapter", () => {
       ["demo", true, false],
       ["demo", true, true],
     ]);
+  });
+
+  it("takes the provider and model from the settings, with no default for either", async () => {
+    vi.stubEnv("MOCK_EXTERNAL", "");
+    vi.stubEnv("AI_API_KEY", "test-value");
+    vi.stubEnv("AI_MODEL", "some-model");
+    await expect(getAi().generate(request)).rejects.toThrow(/No AI provider is set/);
+    vi.stubEnv("AI_PROVIDER", "somebody-else");
+    await expect(getAi().generate(request)).rejects.toThrow(/"somebody-else" is not supported/);
+    vi.stubEnv("AI_PROVIDER", "OpenAI");
+    expect(getAi().model).toBe("some-model");
+    vi.stubEnv("AI_MODEL", "");
+    await expect(getAi().generate(request)).rejects.toThrow(/AI_MODEL/);
+    expect(callCounters.ai.count()).toBe(0);
+    vi.unstubAllEnvs();
   });
 
   it("retries an invalid answer once", async () => {

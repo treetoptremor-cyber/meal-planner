@@ -206,7 +206,7 @@ export function Week({ pantry }: { pantry: PantryState }) {
                   </div>
                   {plan.aiMock && plan.days.some((day) => day.meals.some((meal) => meal.source === "ai")) && (
                     <p className="text-sm text-amber-800">
-                      No OpenAI key is set, so meals marked AI are made-up examples.
+                      No AI key is set, so meals marked AI are made-up examples.
                     </p>
                   )}
                   {plan.noBreakfasts && (

@@ -326,7 +326,9 @@ describe("with a real OpenAI key (HTTP stubbed)", () => {
       ],
     };
     vi.stubEnv("MOCK_EXTERNAL", "");
-    vi.stubEnv("OPENAI_API_KEY", "test-value");
+    vi.stubEnv("AI_PROVIDER", "openai");
+    vi.stubEnv("AI_API_KEY", "test-value");
+    vi.stubEnv("AI_MODEL", "test-model");
     vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
       bodies.push(JSON.parse(init.body as string));
       return Response.json({

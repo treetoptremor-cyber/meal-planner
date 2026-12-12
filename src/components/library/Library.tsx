@@ -284,7 +284,7 @@ export function Library({ initial }: { initial: LibraryState }) {
         <p className="text-stone-600">Recipe ideas you&apos;ve saved. Cooking steps stay on the original page.</p>
         {aiMock && (
           <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-900">
-            No OpenAI key yet, so links are read by a simple placeholder. Check each card.
+            No AI key yet, so links are read by a simple placeholder. Check each card.
           </p>
         )}
         {videoTitlesOnly && (

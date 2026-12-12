@@ -1,7 +1,7 @@
 // The live adapters' requests and response parsing, with HTTP stubbed.
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { liveAiTransport } from "@/lib/adapters/ai/live";
+import { openAiTransport } from "@/lib/adapters/ai/openai";
 import { liveNutritionTransport } from "@/lib/adapters/nutrition/live";
 import { liveDataApiTransport, liveOEmbedTransport } from "@/lib/adapters/youtube/live";
 
@@ -30,7 +30,7 @@ describe("live OpenAI transport", () => {
 
   it("asks for strict structured output, stable content first, and reads tokens", async () => {
     const requests = stubHttp(reply("completed", { type: "output_text", text: '{"ok":true}', annotations: [] }));
-    const result = await liveAiTransport("test-value", "test-model")(
+    const result = await openAiTransport("test-value", "test-model")(
       {
         purpose: "pantry.parse",
         instructions: "stable",
@@ -54,7 +54,7 @@ describe("live OpenAI transport", () => {
   it("returns no output for refusals and cut-off answers, so validation fails", async () => {
     const prompt = { purpose: "demo", instructions: "i", input: "x" };
     // The OpenAI client captures fetch when it is created, so stub first.
-    const ask = () => liveAiTransport("test-value", "test-model")(prompt, schema);
+    const ask = () => openAiTransport("test-value", "test-model")(prompt, schema);
     stubHttp(reply("completed", { type: "refusal", refusal: "no" }));
     expect((await ask()).output).toBeUndefined();
     stubHttp(reply("incomplete", { type: "output_text", text: '{"ok":true}', annotations: [] }));

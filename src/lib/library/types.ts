@@ -65,7 +65,7 @@ export interface LibraryState {
   /** Newest first. */
   cards: LibraryCard[];
   units: "us" | "metric";
-  /** True while no OpenAI key is set, so links are read by a simple placeholder. */
+  /** True while no AI key is set, so links are read by a simple placeholder. */
   aiMock: boolean;
   /** True while no YouTube key is set, so only a video's title and channel are read. */
   videoTitlesOnly: boolean;

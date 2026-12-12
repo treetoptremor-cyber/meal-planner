@@ -29,7 +29,7 @@ For each entry:
   - query: a short USDA FoodData Central search for the plain, unbranded food, such as "oats raw" or "egg whole raw".
 Never include cooking instructions or steps anywhere in the answer.`;
 
-/** No string length limits: OpenAI's Structured Outputs does not list them as supported. */
+/** No string length limits: not every provider's structured output supports them. */
 const answerSchema = z.object({
   breakfasts: z.array(
     z.object({

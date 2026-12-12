@@ -35,7 +35,7 @@ interface Check {
 const need = (...names: string[]) => (names.some((name) => readEnv(name)) ? null : `${names.join(" / ")} not set`);
 
 const demoFdc = readEnv("SMOKE_FDC_DEMO") === "1" && !readEnv("FDC_API_KEY");
-const anyKey = ["OPENAI_API_KEY", "FDC_API_KEY", "YOUTUBE_API_KEY", "BLOB_READ_WRITE_TOKEN", "BLOB_STORE_ID", "DATABASE_URL"].some(
+const anyKey = ["AI_API_KEY", "FDC_API_KEY", "YOUTUBE_API_KEY", "BLOB_READ_WRITE_TOKEN", "BLOB_STORE_ID", "DATABASE_URL"].some(
   (name) => readEnv(name),
 );
 
@@ -64,7 +64,7 @@ const checks: Check[] = [
   },
   {
     name: "ai",
-    skip: need("OPENAI_API_KEY"),
+    skip: need("AI_API_KEY"),
     async run(cache, db) {
       const ai = getAi({ cache, db });
       await ai.generate({
@@ -74,7 +74,7 @@ const checks: Check[] = [
         instructions: "Reply with ok set to true.",
         input: "Connection check.",
       });
-      // Also checks that OpenAI accepts the pantry, ingredient, library, planner and quick log schemas.
+      // Also checks that the provider accepts the pantry, ingredient, library, planner and quick log schemas.
       const pantry = await parsePantry({ text: "2 carrots, cumin" }, localToday(), ai);
       const [estimate] = await estimateIngredients([{ name: "carrots", qty: 2, unit: "item" }], ai);
       const [card] = await extractRecipes(

@@ -26,11 +26,11 @@ describe("smoke:live", () => {
       expect(output).toContain(`SKIP  ${service}:`);
     }
     expect(output).toContain("Skipped: database, ai, nutrition, storage, youtube, fetcher");
-    expect(output).toContain("OPENAI_API_KEY not set");
+    expect(output).toContain("AI_API_KEY not set");
     expect(output).toContain("Ran: 0, failed: 0");
   });
 
   it("skips everything when mocks are forced", () => {
-    expect(runSmoke({ MOCK_EXTERNAL: "1", OPENAI_API_KEY: "test-value" })).toContain("SKIP  ai: MOCK_EXTERNAL=1");
+    expect(runSmoke({ MOCK_EXTERNAL: "1", AI_API_KEY: "test-value" })).toContain("SKIP  ai: MOCK_EXTERNAL=1");
   });
 });

@@ -3,7 +3,7 @@ import { zodTextFormat } from "openai/helpers/zod";
 import type { AiTransport } from "./types";
 
 /** OpenAI Responses API with Structured Outputs. */
-export function liveAiTransport(apiKey: string, model: string): AiTransport {
+export function openAiTransport(apiKey: string, model: string): AiTransport {
   const client = new OpenAI({ apiKey, timeout: 90_000, maxRetries: 1 });
   return async (prompt, schema) => {
     const response = await client.responses.create(

@@ -4,7 +4,7 @@ The app builds and tests without any of these. Add values to `.env.local` (see `
 
 ## From the build plan (§6)
 - [ ] Create a Vercel project and link the repo; add Neon Postgres and Vercel Blob from the Vercel Marketplace
-- [ ] `OPENAI_API_KEY` (and confirm `OPENAI_MODEL`)
+- [ ] `AI_PROVIDER`, `AI_API_KEY` and `AI_MODEL` (all three needed for AI)
 - [ ] `FDC_API_KEY` (free from api.data.gov)
 - [ ] `YOUTUBE_API_KEY` (optional; adds video descriptions)
 - [ ] `APP_PASSWORD`, `SESSION_SECRET`
@@ -14,33 +14,33 @@ The app builds and tests without any of these. Add values to `.env.local` (see `
 
 ## Added during the build
 - [ ] (phase 0) To log in locally, `APP_PASSWORD` and `SESSION_SECRET` (16+ characters) must be in `.env.local`; until then `npm run dev` shows "Login isn't set up yet"
-- [ ] (phase 0) `OPENAI_MODEL` defaults to `gpt-6.1-terra` (accepts images and Structured Outputs per OpenAI's model docs); change it if you prefer another
+- [ ] (phase 0) Set `AI_PROVIDER` (`openai`), `AI_API_KEY` and `AI_MODEL` in `.env.local` and on Vercel: none has a built-in default, and the old `OPENAI_API_KEY` / `OPENAI_MODEL` names are no longer read. `gpt-6.1-terra` accepts images and Structured Outputs per OpenAI's model docs
 - [ ] (phase 0) Create the Vercel Blob store with **private** access (updated in phase 2: pantry photos are read and not kept, so nothing is written to the store yet)
 - [ ] (phase 0) Run `npm run db:migrate` with `DATABASE_URL` set before the first deploy and after each update that adds a migration
 - [ ] (phase 1) Check each person's blocked-food lists (Profile > Edit > Review list). The built-in lists were written by the build agent, not checked against a medical or official source, and matching is by ingredient name, so always check labels
-- [ ] (phase 1) Until `OPENAI_API_KEY` is set, "AI" suggestions are placeholder examples. After adding it, open Profile and tap "Get AI suggestions"
-- [ ] (phase 2) Until `OPENAI_API_KEY` is set, the pantry reader is a placeholder: it only knows a few foods in typed lists, and **every photo returns the same four example items**. Don't save those as your real pantry
+- [ ] (phase 1) Until `AI_API_KEY` is set, "AI" suggestions are placeholder examples. After adding it, open Profile and tap "Get AI suggestions"
+- [ ] (phase 2) Until `AI_API_KEY` is set, the pantry reader is a placeholder: it only knows a few foods in typed lists, and **every photo returns the same four example items**. Don't save those as your real pantry
 - [ ] (phase 2) After adding the key, run `npm run smoke:live` (it now reads a two-item list), then try real photos and check the amounts, weights and use-by dates, which are AI estimates
 - [ ] (phase 3) Until `FDC_API_KEY` is set, nutrition values are examples for about 30 foods. After adding it, open **Foods** and tap "Look up pantry foods" again (example matches are dropped automatically)
 - [ ] (phase 3) With the real key, check the matches on **Foods**: they are picked automatically from the food's name and a few can be wrong or missing. Anything with no match is left out of macros
 - [ ] (phase 3) After adding both keys, run `npm run smoke:live`: the real food-details response has not been checked yet (the public demo key was over its limit)
-- [ ] (phase 4) Until `OPENAI_API_KEY` is set, library links are read by a simple placeholder (it only understands plain ingredient lines and assumes 4 servings when a page doesn't say). After adding the key, delete cards saved before then and paste their links again
+- [ ] (phase 4) Until `AI_API_KEY` is set, library links are read by a simple placeholder (it only understands plain ingredient lines and assumes 4 servings when a page doesn't say). After adding the key, delete cards saved before then and paste their links again
 - [ ] (phase 4) After adding the key, run `npm run smoke:live` (it now checks the recipe reader), then paste a few of your real links and check the ingredients, servings and times. Some sites block server requests and give a blank card
 - [ ] (phase 4) Without `YOUTUBE_API_KEY`, video cards come from the title alone and usually have no ingredients. Add them by hand or add the key
 - [ ] (phase 4) If you add `YOUTUBE_API_KEY`: YouTube's API policy says stored video data must be refreshed or deleted after 30 days. Saved cards keep the video's title and channel name, and the app doesn't refresh them
 - [ ] (phase 4, optional) No starter recipes are imported. Spoonacular's terms don't allow storing its data. TheMealDB's allow it, but its free test key is only for development or educational use; if you want starter recipes, decide whether to become a supporter and ask for an importer
-- [ ] (phase 5) Until `OPENAI_API_KEY` is set, meals marked **AI** are made-up examples. After adding it, tap "Re-plan unlocked" on any week planned before then
+- [ ] (phase 5) Until `AI_API_KEY` is set, meals marked **AI** are made-up examples. After adding it, tap "Re-plan unlocked" on any week planned before then
 - [ ] (phase 5) After adding the key, run `npm run smoke:live` (it now checks the planner), then plan a real week with an empty library and see how long it takes. It is one long AI answer: the app waits up to 4 minutes, and Vercel's Hobby plan stops a request at 5. Run `npm run db:migrate` first (new tables)
 - [ ] (phase 5) Check planned meals before cooking. Hard rules are checked against ingredient names, not against real products, so read labels. The app doesn't know what guests can't eat
 - [ ] (phase 5) The blocked-food lists grew a lot, and rules you had already saved picked up the new foods (foods you had removed stay removed). Skim each person's lists (Profile > Edit > Review list) and remove anything they can eat. Meals already planned may now show "Needs a pick"
 - [ ] (phase 6) Run `npm run db:migrate` before deploying this update (new table and columns)
 - [ ] (phase 6) Food you tick off the shopping list gets a rough use-by date from a built-in table (the build agent's own figures, not an official source). Check the dates on meat, fish and leftovers in your pantry, and edit any that are wrong
 - [ ] (phase 7) Run `npm run db:migrate` before deploying this update (new table)
-- [ ] (phase 7) Until `OPENAI_API_KEY` is set, the quick log is a placeholder: it knows a handful of foods and gives everything else the same 600 kcal "estimate". Remove entries logged before then
+- [ ] (phase 7) Until `AI_API_KEY` is set, the quick log is a placeholder: it knows a handful of foods and gives everything else the same 600 kcal "estimate". Remove entries logged before then
 - [ ] (phase 7) After adding the keys, run `npm run smoke:live` (it now checks the quick log), then log a few real foods and check the grams and matches. After adding `FDC_API_KEY`, tap "Look up nutrition" in the **Diary** for earlier days
 - [ ] (phase 8) Deploy: nothing has been deployed. Follow **Going live** in `README.md`
 - [ ] (phase 8) Run `npm run db:migrate` with the production `DATABASE_URL` before deploying this update (new table). Without it, nobody can log in
-- [ ] (phase 8) Use a long `APP_PASSWORD` that you use nowhere else; it is the only thing between the internet and your household's data. Set a monthly spending limit in your OpenAI account too
+- [ ] (phase 8) Use a long `APP_PASSWORD` that you use nowhere else; it is the only thing between the internet and your household's data. Set a monthly spending limit in your AI provider account too
 - [ ] (phase 8) The app stops at 20 AI requests a minute and 300 a day. Change `AI_LIMIT_PER_MINUTE` / `AI_LIMIT_PER_DAY` if that gets in your way
 - [ ] (phase 9) Run `npm run db:migrate` with the production `DATABASE_URL` before deploying this update (new tables and columns, `drizzle/0011_batch_prep.sql`). The app does not work without it
 - [ ] (phase 9) Check the **Prep** figures against your own cooking and change what is off. Water, yields, weights per cup and cooking times are the build agent's own rough figures, not from a published source. They drive the shopping list (how much dry food a cooked amount stands for) and the nutrition of prepped food
@@ -52,9 +52,9 @@ The app builds and tests without any of these. Add values to `.env.local` (see `
 - [ ] (phase 9 additions) The new figures for proteins, roasted vegetables and pickles (amounts, yields, minutes per method) are the build agent's own. Try them and edit what is off. Use a thermometer for meat: chicken is done at 165°F
 - [ ] (phase 9 additions) Check the fridge and freezer times for cooked chicken and hard-boiled eggs on the [FoodSafety.gov cold storage chart](https://www.foodsafety.gov/food-safety-charts/cold-food-storage-charts); the site refused automated reading
 - [ ] (phase 9 additions) Before your first ferment, read a tested guide such as the [NCHFP sauerkraut page](https://nchfp.uga.edu/how/ferment/recipes/sauerkraut/). The app gives amounts and days only, with no steps. Throw out anything slimy, moldy through, or off-smelling
-- [ ] (phase 9 additions) After adding `OPENAI_API_KEY`, plan a real week with a few preps and check that the meals really use them as the week view says
+- [ ] (phase 9 additions) After adding `AI_API_KEY`, plan a real week with a few preps and check that the meals really use them as the week view says
 - [ ] (phase 10) Run `npm run db:migrate` with the production `DATABASE_URL` before deploying (`drizzle/0013_breakfast.sql`: three new columns). The app does not work without it. For a local database, `npm run dev` applies it by itself
-- [ ] (phase 10) Time a real 21-slot plan (empty library, live `OPENAI_API_KEY`, no My breakfasts) against the 300-second limit. Breakfast adds 3 options to the one planning answer, so it is longer than before. If it is too slow, add a few breakfasts to My breakfasts (the AI is then not asked for them)
-- [ ] (phase 10) Until `OPENAI_API_KEY` is set, breakfasts typed into My breakfasts are read by a simple placeholder (it splits on "with", "and", "+" and commas, and gives unknown foods 100 g). After adding the key, type a few real breakfasts and check the names, amounts and grams before saving
+- [ ] (phase 10) Time a real 21-slot plan (empty library, live `AI_API_KEY`, no My breakfasts) against the 300-second limit. Breakfast adds 3 options to the one planning answer, so it is longer than before. If it is too slow, add a few breakfasts to My breakfasts (the AI is then not asked for them)
+- [ ] (phase 10) Until `AI_API_KEY` is set, breakfasts typed into My breakfasts are read by a simple placeholder (it splits on "with", "and", "+" and commas, and gives unknown foods 100 g). After adding the key, type a few real breakfasts and check the names, amounts and grams before saving
 - [ ] (phase 10) Baked oatmeal and egg muffins are new starter templates in **Prep**: the amounts, portions and times are the build agent's own. Check them. Their keeping times (4 days fridge, 60 days freezer) follow the 3 to 4 day USDA leftovers guidance, which the official page refused to be read automatically; check it on the [USDA FSIS leftovers page](https://www.fsis.usda.gov/food-safety/safe-food-handling-and-preparation/food-safety-basics/leftovers-and-food-safety). Cook egg dishes to 160°F (71°C)
 - [ ] (phase 10) A week planned before this update has no breakfasts. Open it and tap "Re-plan unlocked" to add them; meals you locked, cooked, ate or skipped stay as they are

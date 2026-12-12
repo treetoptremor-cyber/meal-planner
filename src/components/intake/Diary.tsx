@@ -266,7 +266,7 @@ export function Diary() {
           <QuickLog store={store} person={diary.person} date={diary.date} />
           {(diary.aiMock || diary.nutritionMock) && (
             <p className="text-sm text-amber-800">
-              {diary.aiMock && "No OpenAI key is set, so the quick log is a placeholder. "}
+              {diary.aiMock && "No AI key is set, so the quick log is a placeholder. "}
               {diary.nutritionMock && "No FoodData Central key is set, so nutrition values are examples."}
             </p>
           )}

@@ -5,8 +5,9 @@ import { vi, beforeEach } from "vitest";
 
 // Tests never use real services, whatever is in the shell environment.
 const secretVars = [
-  "OPENAI_API_KEY",
-  "OPENAI_MODEL",
+  "AI_PROVIDER",
+  "AI_API_KEY",
+  "AI_MODEL",
   "FDC_API_KEY",
   "YOUTUBE_API_KEY",
   "BLOB_READ_WRITE_TOKEN",

@@ -21,7 +21,7 @@ export interface BreakfastsState {
   mine: BreakfastView[];
   /** Every card with ingredients, to search. */
   library: BreakfastChoice[];
-  /** True while no OpenAI key is set, so typed breakfasts are read by a simple placeholder. */
+  /** True while no AI key is set, so typed breakfasts are read by a simple placeholder. */
   aiMock: boolean;
 }
 

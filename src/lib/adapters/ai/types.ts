@@ -5,7 +5,7 @@ export interface AiImage {
 
 export interface AiPrompt {
   purpose: string;
-  /** Stable instructions. Sent first so OpenAI's prompt caching can reuse them. */
+  /** Stable instructions. Sent first so the provider's prompt caching can reuse them. */
   instructions: string;
   /** Slow-changing content such as household rules. Sent before `input`. */
   context?: string;

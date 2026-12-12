@@ -2,14 +2,14 @@ import type { z } from "zod";
 import { getCache, TTL, type Cache } from "@/lib/cache";
 import { getDb, type Db } from "@/lib/db";
 import { aiCalls } from "@/lib/db/schema";
-import { DEFAULT_OPENAI_MODEL, readEnv } from "@/lib/env";
+import { readEnv } from "@/lib/env";
 import { storable } from "@/lib/storable";
 import { callCounters } from "../counter";
 import { adapterMode } from "../mode";
 import { takeAiSlot } from "./limit";
-import { liveAiTransport } from "./live";
 import { mockAiTransport } from "./mock";
-import type { AiPrompt, AiTransport } from "./types";
+import { liveAi, type LiveAi } from "./providers";
+import type { AiPrompt } from "./types";
 
 export { mockAi } from "./mock";
 export type { AiImage, AiPrompt } from "./types";
@@ -71,9 +71,9 @@ export interface AiAdapter {
 
 export function getAi(deps: { cache?: Cache; db?: () => Promise<Db> } = {}): AiAdapter {
   const mode = adapterMode("ai");
-  const model = mode === "live" ? (readEnv("OPENAI_MODEL") ?? DEFAULT_OPENAI_MODEL) : "mock";
-  const transport: AiTransport =
-    mode === "live" ? liveAiTransport(readEnv("OPENAI_API_KEY")!, model) : mockAiTransport;
+  // Incomplete settings are reported when a call is made, so pages that only ask for the mode still load.
+  const { model, transport, problem }: LiveAi =
+    mode === "live" ? liveAi(readEnv("AI_API_KEY")!) : { model: "mock", transport: mockAiTransport };
   const cache = deps.cache ?? getCache();
   const db = deps.db ?? getDb;
   const calls = callCounters.ai;
@@ -91,6 +91,7 @@ export function getAi(deps: { cache?: Cache; db?: () => Promise<Db> } = {}): AiA
    * Counted once against the rate limit, retry included.
    */
   async function callValidated<S extends z.ZodType>(request: AiRequest<S>): Promise<z.infer<S>> {
+    if (problem) throw new AiError(problem);
     const refused = await takeAiSlot(await db());
     if (refused) throw new AiRateLimitError(refused.message, refused.retryAfterSeconds);
     for (let attempt = 1; attempt <= 2; attempt++) {

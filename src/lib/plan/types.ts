@@ -110,7 +110,7 @@ export interface PlanState {
   people: { id: number; name: string }[];
   units: "us" | "metric";
   warnings: string[];
-  /** True while no OpenAI key is set, so AI meals are placeholder examples. */
+  /** True while no AI key is set, so AI meals are placeholder examples. */
   aiMock: boolean;
   /** Prepped food for this week. Empty until it is planned. */
   preps: WeekPrepView[];
