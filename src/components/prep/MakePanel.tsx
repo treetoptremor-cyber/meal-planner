@@ -4,8 +4,8 @@ import { useEffect, useState } from "react";
 import { useTakes } from "@/components/plan/Takes";
 import { buttonClass, Field, inputClass, Toggle } from "@/components/ui";
 import { addDays, formatDate, localToday } from "@/lib/pantry/amounts";
-import type { BatchView, MadePreview, MainTake, Storage } from "@/lib/prep/types";
-import { takenOfMain, usualYield } from "@/lib/prep/used";
+import type { BatchView, MadePreview, MainTake, PartTake, Storage } from "@/lib/prep/types";
+import { partUsed, takenOfMain, usualYield } from "@/lib/prep/used";
 import type { PrepStore } from "./Prep";
 
 const grams = (value: number) => `${Math.round(value * 10) / 10} g`;
@@ -18,6 +18,7 @@ function CountedAsUsed({ main, takes }: { main: MainTake; takes: Parameters<type
   const taken = takenOfMain(main, takes);
   const recipe = main.grams === null ? null : grams(main.grams);
   const own = main.items.every((item) => item.own || !taken.names.includes(item.name));
+  const ready = main.items.filter((item) => item.ready && taken.names.includes(item.name)).map((item) => item.name);
   let text: string | null = null;
 
   if (taken.grams !== null) {
@@ -26,6 +27,11 @@ function CountedAsUsed({ main, takes }: { main: MainTake; takes: Parameters<type
       text = `Your pantry has less ${main.name} than this batch takes${recipe ? ` (${recipe})` : ""}. The amount you take is the amount counted as used: ${counted}. If you used more, change the amount to what you used.`;
     } else if (!own) {
       text = `Counted as used for ${main.name}: ${counted}.`;
+    }
+    if (ready.length) {
+      text = `${text ? `${text} ` : ""}${ready.join(" and ")} ${ready.length > 1 ? "are" : "is"} already cooked, so ${
+        ready.length > 1 ? "their" : "its"
+      } weight is counted as the dry or raw ${main.name} it stands for, at the usual cooked-to-dry ratio.`;
     }
   } else if (recipe) {
     const why = taken.names.length
@@ -47,6 +53,19 @@ function CountedAsUsed({ main, takes }: { main: MainTake; takes: Parameters<type
   );
 }
 
+/** Other inputs the pantry is short of, or that more was taken of: the amount taken is the amount used. */
+function PartsCounted({ parts, takes }: { parts: PartTake[]; takes: Parameters<typeof partUsed>[1] }) {
+  const changed = parts.filter((part) => partUsed(part, takes) !== part.grams);
+  if (!changed.length) return null;
+  return (
+    <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-900">
+      The amount you take is the amount counted as used:{" "}
+      {changed.map((part) => `${grams(partUsed(part, takes))} of ${part.name} (the recipe takes ${grams(part.grams)})`).join(", ")}.
+      If you used more, change the amount to what you used.
+    </p>
+  );
+}
+
 /** "Made it": what comes out of the pantry, and where the result goes. Nothing is saved until confirmed. */
 export function MakePanel({ store, batch, onClose }: { store: PrepStore; batch: BatchView; onClose: () => void }) {
   const url = `/api/prep/batches/${batch.id}/make`;
@@ -54,7 +73,12 @@ export function MakePanel({ store, batch, onClose }: { store: PrepStore; batch: 
   const [storage, setStorage] = useState<Storage>("fridge");
   const [weight, setWeight] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const takes = useTakes(preview, (entered) => preview?.main && <CountedAsUsed main={preview.main} takes={entered} />);
+  const takes = useTakes(preview, (entered) => (
+    <>
+      {preview?.main && <CountedAsUsed main={preview.main} takes={entered} />}
+      {preview && <PartsCounted parts={preview.parts} takes={entered} />}
+    </>
+  ));
 
   useEffect(() => {
     void store.run("Checking your pantry…", async () => setPreview(await store.request<MadePreview>("GET", url)));
@@ -73,7 +97,7 @@ export function MakePanel({ store, batch, onClose }: { store: PrepStore; batch: 
   const ferment = preview.kind === "ferment";
   // Until a weight is typed, it follows the amount of the main ingredient taken.
   const entered = takes.read();
-  const expected = "error" in entered ? preview.yieldGrams : usualYield(preview.main, entered.takes, preview.yieldGrams);
+  const expected = "error" in entered ? preview.yieldGrams : usualYield(preview.main, entered.takes, preview.yieldGrams, preview.parts);
   const shown = weight ?? String(expected);
 
   function confirm() {

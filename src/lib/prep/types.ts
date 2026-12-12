@@ -147,9 +147,24 @@ export interface MainTake {
   short: boolean;
   /**
    * The pantry entries that count as it when taken: its own, and ones that can be used in its
-   * place (`own` is false). `gramsEach` is what one of the entry's unit weighs.
+   * place (`own` is false). `gramsEach` is what one of the entry's unit weighs, as dry or raw
+   * weight: food that is ready to eat (`ready`: canned, cooked, jarred, frozen cooked, a
+   * prepared dish) is already cooked, so its weight is divided by the batch's usual
+   * cooked-to-dry ratio, and null when that isn't known.
    */
-  items: { itemId: number; name: string; own: boolean; gramsEach: number | null }[];
+  items: { itemId: number; name: string; own: boolean; ready: boolean; gramsEach: number | null }[];
+}
+
+/**
+ * Another input of a batch that the pantry holds some of: what the recipe takes, and how much
+ * of the batch's weight it accounts for. What is taken of it is what counts as used.
+ */
+export interface PartTake {
+  name: string;
+  grams: number;
+  /** The part of the recipe's yield that comes from this input. */
+  yieldGrams: number;
+  items: { itemId: number; name: string; gramsEach: number | null }[];
 }
 
 /** What "Made it" shows before anything is taken out of the pantry. */
@@ -157,6 +172,7 @@ export interface MadePreview extends CookPreview {
   kind: PrepKind;
   yieldGrams: number;
   main: MainTake | null;
+  parts: PartTake[];
   readyDays: number;
   fridgeDays: number;
   freezerDays: number | null;

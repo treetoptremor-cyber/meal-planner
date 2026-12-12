@@ -36,7 +36,12 @@ what that batch's cooked weight stands for dry or raw, which the shopping list, 
 nutrition then use. The amount you take is the amount counted as used: if you used more than
 the pantry had, change the amount to what you used, and **Made it** says so when the pantry is
 short. Another grain, bean or meat taken through "Used something else?" counts in place of the
-main ingredient. Cooked food you typed into the pantry yourself is converted at the table's
+main ingredient. Food taken that is ready to eat (canned, jarred, cooked, a precooked or frozen
+cooked pack, cured meat, or a prepared dish such as refried beans) counts as its weight divided by
+the usual cooked-to-dry ratio, not as dry weight. For any other batch (dressings, sauces, stock,
+roasted vegetables, pickles, ferments) each input counts as the amount taken of it, and the weight
+field starts from what that makes; an input the pantry doesn't hold keeps the recipe's amount.
+Cooked food you typed into the pantry yourself is converted at the table's
 ratio, not at the weight one of your batches came to.
 
 Pickles are refrigerator pickles and ferments go in the fridge when done. Nothing here is

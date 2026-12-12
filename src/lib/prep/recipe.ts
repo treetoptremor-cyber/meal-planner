@@ -5,7 +5,7 @@ import { normalizeIngredientName } from "@/lib/cache/normalize";
 import { DEFAULT_EQUIPMENT } from "@/lib/household/types";
 import { gramsFor, isWeightUnit, ML_PER_VOLUME_UNIT } from "@/lib/pantry/amounts";
 import type { Unit } from "@/lib/pantry/types";
-import { dryName, isWater, matchKey, sectionOf } from "@/lib/plan/foods";
+import { dryName, formOf, isWater, matchKey, sectionOf } from "@/lib/plan/foods";
 import {
   DENSITIES,
   ITEM_GRAMS,
@@ -125,6 +125,24 @@ export function canReplace(kind: PrepKind, main: string, name: string): boolean 
   const last = (text: string) => matchKey(text).split(" ").at(-1);
   return last(name) === last(main) || (sectionOf(main) === "meat_seafood" && sectionOf(name) === "meat_seafood");
 }
+
+/** Wording for food that is cooked, cured or prepared as a dish, so not the raw or dry food. */
+const PREPARED =
+  /\b(?:re-?fried|fried|baked|pre-?cooked|ready(?:[- ]to[- ](?:eat|heat|serve))?|heat (?:and|&) (?:eat|serve)|microwav\w*|pouch|rotisserie|grilled|smoked|cured|deli|bacon|ham|sausages?|salami|pepperoni|prosciutto|jerky|nuggets?|puffed)\b/i;
+/** Grains and beans sold frozen are cooked first. Frozen meat is raw. */
+const FROZEN_COOKED = /\bfrozen\b/i;
+
+const notRaw = (kind: PrepKind, name: string, unit: Unit | null) =>
+  formOf(name, unit) !== "dry" || PREPARED.test(name) || ((kind === "grain" || kind === "legume") && FROZEN_COOKED.test(name));
+
+/**
+ * Whether a pantry food is ready to eat: canned, jarred, cooked, a precooked pack, frozen cooked
+ * grains or beans, cured meat or a prepared dish ("refried beans"). Its weight is cooked weight,
+ * not the dry or raw weight a batch was made from. A main ingredient named that way itself
+ * ("bacon") has no such food as its opposite.
+ */
+export const readyToEat = (kind: PrepKind, main: string, name: string, unit: Unit | null = null): boolean =>
+  notRaw(kind, name, unit) && !notRaw(kind, main, null);
 
 const totalGrams = (inputs: readonly PrepInput[]) => inputs.reduce((sum, input) => sum + (input.grams ?? 0), 0);
 

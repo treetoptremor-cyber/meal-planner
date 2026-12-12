@@ -3,6 +3,50 @@
 Built twice: first the batch prep screen (commit f7da3e8), then the "Added from the user's
 answers" block (planning around preps, cooking methods, four more kinds). This file covers both.
 
+## Fix round 3: other inputs count as taken; ready-to-eat food is not dry weight
+
+Both items of the round-3 report, plus the neighbouring paths. `tests/verifier/` is unchanged;
+its `phase9-fix2.test.ts` (12) now all pass.
+
+1. **Other inputs of a batch count as the amount taken** (`partsOf`, `inputsUsed` in
+   `src/lib/prep/store.ts`; `partUsed`, `usualYield` in `used.ts`). For every kind (dressing,
+   sauce, stock, roasted mix, pickle, ferment, and the non-main inputs of a grain, bean or
+   protein), an input the pantry holds a tracked entry of is recorded in `madeFrom.inputs` at the
+   grams taken, so the nutrition rule (inputs over the weight made) and the weight field follow
+   what went in. The weight field starts from the recipe's yield less the yield share of what
+   went in short (`MadePreview.parts`, each with the share of the yield it accounts for, found
+   from the table's own yield rule, so water counts and a roasted mix shrinks per vegetable).
+   The recipe's amount is kept when nothing is taken, the weight of what is taken isn't known,
+   the difference is only unit rounding, the input has no tracked entry (staple, none), is water,
+   or its name is given twice. **Made it** says what is counted ("100 g of plain yogurt (the
+   recipe takes 245 g)"). Verified: 100 g of yogurt gives 138 g by default, and 100 g of that
+   counts about 72 g of yogurt.
+2. **Ready-to-eat food is not dry weight** (`readyToEat` in `recipe.ts`; `mainTake`). A food
+   taken for the main ingredient that is canned, jarred (by name or unit), cooked, a precooked or
+   microwave pouch, frozen (grains and beans only; frozen meat is raw), cured meat (bacon, ham,
+   sausage, deli, smoked...), or a prepared dish (refried, baked, fried) is still counted, but as
+   its weight over the batch's usual cooked-to-dry ratio (a prepped one at its own ratio), not as
+   dry weight. So 100 g dry + one 425 g can weighed at 655 g gives ratio 2.3, not 1.2, and
+   refried beans weighed 450 g gives 2.3. The panel says so. A main ingredient that is itself
+   named that way ("bacon", "canned chickpeas") is not treated as the opposite. Previously only
+   prepped cooked food was left out, so a cooked prepped entry taken as stand-in is now counted
+   (converted) too.
+3. The note "less white rice than this batch takes" still shows when 185 g is taken after the
+   pantry was short; the verifier's `phase9-prep.spec.ts` and my e2e expect that text, so the
+   report's minor remark is left as it was.
+
+**Not changed:** `canReplace` still says true for "refried beans", "baked beans", "bacon" and
+the like as the same sort of food (the note shows them); they are converted rather than refused.
+Shopping and nutrition for food ready to eat that the pantry holds are as before.
+
+**Tests:** `tests/unit/prep.test.ts` gained "ready-to-eat food taken for the main ingredient" (5)
+and "the other inputs count as the amount taken" (4); `tests/e2e/prep.spec.ts` gained the canned
+beans and short dressing note (`prep-17-short-dressing.png`).
+
+**Checks:** `typecheck`, `lint` pass; `npm test` 1948 pass; `npm run e2e` 88 pass;
+`npm run e2e:journey` and the verifier's journey config pass. Nothing new is mocked and nothing
+was added to `USER_TODO.md`.
+
 ## Fix round 2: the amount taken is the amount used
 
 All three items of the round-2 report. `tests/verifier/` is unchanged and its 9 new tests pass.

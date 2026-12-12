@@ -216,6 +216,49 @@ test("Made it says the amount taken is the amount used when the pantry is short"
   }
 });
 
+test("Made it counts canned beans as cooked weight and a short dressing input as the amount taken", async ({ page }) => {
+  await openPrep(page);
+  const entry = (name: string, qty: number, unit: string, grams: number, category: string) => ({
+    name, category, kind: "tracked", qty, unit, grams, status: "in", useBy: null,
+  });
+  const added = await page.request.post("/api/pantry", {
+    data: {
+      source: "manual",
+      items: [
+        entry("canned black beans", 1, "can", 425, "canned_jarred"),
+        entry("plain yogurt", 100, "g", 100, "dairy_eggs"),
+      ],
+    },
+  });
+  expect(added.ok()).toBe(true);
+  const planned = group(page, "Planned batches");
+
+  await open(page, "Beans and lentils", "Black beans");
+  await template(page, "Beans and lentils", "Black beans").getByRole("button", { name: "Plan this batch" }).click();
+  await planned.getByRole("button", { name: "Made it" }).click();
+  const can = planned.getByLabel("Amount of canned black beans to take");
+  await can.fill("1");
+  await expect(planned.getByRole("status").filter({ hasText: "already cooked" })).toContainText("canned black beans is already cooked");
+  await planned.getByRole("button", { name: "Cancel" }).click();
+  await planned.getByRole("button", { name: "Remove batch" }).click();
+  await expect(group(page, "Planned batches")).toHaveCount(0);
+
+  await open(page, "Dressings", "Yogurt herb dressing");
+  await template(page, "Dressings", "Yogurt herb dressing").getByRole("button", { name: "Plan this batch" }).click();
+  await planned.getByRole("button", { name: "Made it" }).click();
+  const note = planned.getByRole("status").filter({ hasText: "of plain yogurt" });
+  await expect(note).toContainText("100 g of plain yogurt (the recipe takes 245 g)");
+  await expect(planned.getByLabel("How much did it make? (grams)")).toHaveValue(/^1\d\d$/);
+  await checkPhoneLayout(page, "prep-17-short-dressing");
+  await planned.getByRole("button", { name: "Cancel" }).click();
+  await planned.getByRole("button", { name: "Remove batch" }).click();
+
+  const items = (await (await page.request.get("/api/pantry")).json()).items as { id: number; name: string }[];
+  for (const item of items.filter((one) => ["canned black beans", "plain yogurt"].includes(one.name))) {
+    await page.request.delete(`/api/pantry/${item.id}`);
+  }
+});
+
 test("the Prep screen says who a batch isn't safe for", async ({ page }) => {
   await openPrep(page);
   expect((await page.request.post("/api/people", { data: { name: "Sesa" } })).ok()).toBe(true);

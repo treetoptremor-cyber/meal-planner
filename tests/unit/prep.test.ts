@@ -612,6 +612,120 @@ describe("the weight a batch came to sets its cooked-to-dry ratio", () => {
     expect((await named("cooked white rice")).madeFrom!.ratio).toBe(3);
   });
 
+  describe("ready-to-eat food taken for the main ingredient", () => {
+    /** Makes black beans with these pantry entries all taken, and returns what the batch records. */
+    async function beansFrom(entries: ItemDraft[], yieldGrams: number, take: Record<string, number> = {}) {
+      await household("Ana");
+      await stock(...entries, item("salt", 100));
+      const id = await plan("Black beans");
+      const preview = await makePreview(id);
+      const all = [...preview.lines, ...preview.others];
+      const takes = Object.entries(take).map(([name, qty]) => ({ itemId: all.find((line) => line.name === name)!.itemId, qty }));
+      const dry = preview.lines.filter((line) => line.name === "black beans" && !(line.name in take));
+      await make(id, { takes: [...dry.map((line) => ({ itemId: line.itemId, qty: line.take })), ...takes], yieldGrams });
+      return { from: (await named("cooked black beans")).madeFrom!, preview };
+    }
+    const TABLE = 2.3;
+
+    it("counts cans as their weight over the table's ratio, not as dry weight", async () => {
+      const { from } = await beansFrom([item("canned black beans", 850, { qty: 2, unit: "can" })], 850, { "canned black beans": 2 });
+      expect(from.ratio).toBeCloseTo(TABLE, 1);
+    });
+
+    it("counts a can added to dry beans at the table's ratio", async () => {
+      const { from } = await beansFrom(
+        [item("black beans", 100), item("canned black beans", 425, { qty: 1, unit: "can" })],
+        655,
+        { "black beans": 100, "canned black beans": 1 },
+      );
+      expect(from.ratio).toBeCloseTo(655 / (100 + 425 / TABLE), 1);
+      expect(from.ratio).toBeGreaterThan(2);
+    });
+
+    it("counts refried, baked, jarred and precooked forms the same way", async () => {
+      for (const name of ["refried beans", "baked beans", "jarred black beans", "precooked black beans", "frozen black beans"]) {
+        await (await getDb()).delete(pantryItems);
+        await (await getDb()).delete(prepBatches);
+        const { from } = await beansFrom([item(name, 450)], 450, { [name]: 450 });
+        expect(from.ratio, name).toBeCloseTo(TABLE, 1);
+      }
+    });
+
+    it("starts the weight field from the dry weight a can stands for", async () => {
+      const { preview } = await beansFrom([item("canned black beans", 425, { qty: 1, unit: "can" })], 425, { "canned black beans": 1 });
+      const entry = preview.main!.items.find((one) => one.name === "canned black beans")!;
+      expect(entry).toMatchObject({ ready: true });
+      expect(entry.gramsEach).toBeCloseTo(425 / TABLE, 0);
+    });
+
+    it("leaves a raw protein's frozen form alone, and counts cured meat as cooked", async () => {
+      await household("Ana");
+      await stock(item("frozen chicken thighs", 907), item("bacon", 100), item("salt", 100));
+      const preview = await makePreview(await plan("Chicken thighs"));
+      const items = Object.fromEntries(preview.main!.items.map((one) => [one.name, one.ready]));
+      expect(items).toMatchObject({ "frozen chicken thighs": false, bacon: true });
+    });
+  });
+
+  describe("the other inputs count as the amount taken", () => {
+    const DRESSING = ["plain yogurt", "parsley", "lemon juice", "garlic", "salt"];
+    async function dressingFrom(yogurt: number, extra: { yieldGrams?: number } = {}) {
+      await household("Ana");
+      await stock(...DRESSING.map((name) => item(name, name === "plain yogurt" ? yogurt : 100)));
+      const id = await plan("Yogurt herb dressing");
+      const preview = await makePreview(id);
+      await make(id, { takes: preview.lines.map((line) => ({ itemId: line.itemId, qty: line.take })), ...extra });
+      return { preview, made: await named("yogurt herb dressing") };
+    }
+    const yogurtIn = (made: { madeFrom?: { inputs: PrepRecipe["inputs"] } | null }) =>
+      made.madeFrom!.inputs.find((input) => input.name === "plain yogurt")!.grams!;
+
+    it("records what was taken, and starts the weight from it", async () => {
+      const { preview, made } = await dressingFrom(100);
+      expect(yogurtIn(made)).toBe(100);
+      expect(made.grams).toBe(Math.round(preview.yieldGrams - (preview.parts.find((part) => part.name === "plain yogurt")!.grams - 100)));
+      expect(made.grams).toBe(made.madeFrom!.yieldGrams);
+    });
+
+    it("keeps the recipe's amounts when the pantry has all of it", async () => {
+      const { preview, made } = await dressingFrom(1000);
+      expect(made.grams).toBe(preview.yieldGrams);
+      expect(yogurtIn(made)).toBe(preview.parts.find((part) => part.name === "plain yogurt")!.grams);
+    });
+
+    it("does the same for a roasted mix and a ferment short of a vegetable", async () => {
+      await household("Ana");
+      await stock(item("broccoli", 226.8), item("bell pepper", 300), item("red onion", 150), item("cabbage", 453.6), item("salt", 100));
+      const mixId = await plan("Sheet-pan vegetables");
+      const mix = await makePreview(mixId);
+      const broccoli = mix.parts.find((part) => part.name === "broccoli")!;
+      expect(broccoli.yieldGrams).toBeGreaterThan(0);
+      const full = mix.yieldGrams;
+      await make(mixId, { takes: mix.lines.map((line) => ({ itemId: line.itemId, qty: line.take })) });
+      const made = (await named("sheet-pan vegetables")).madeFrom!;
+      expect(made.inputs.find((input) => input.name === "broccoli")!.grams).toBeCloseTo(226.8, 1);
+      expect(made.yieldGrams).toBeCloseTo(full - broccoli.yieldGrams / 2, 0);
+      const krautId = await plan("Sauerkraut");
+      const kraut = await makePreview(krautId);
+      await make(krautId, { takes: kraut.lines.map((line) => ({ itemId: line.itemId, qty: line.take })) });
+      const cabbage = (await named("sauerkraut")).madeFrom!;
+      expect(cabbage.inputs.find((input) => input.name === "cabbage")!.grams).toBeCloseTo(453.6, 1);
+      expect(cabbage.yieldGrams).toBeLessThan(kraut.yieldGrams);
+    });
+
+    it("counts a typed weight over what actually went in", async () => {
+      const { made } = await dressingFrom(100, { yieldGrams: 138 });
+      expect(yogurtIn(made)).toBe(100);
+      const week = await blankWeek();
+      const dinner = at(week, 1, "dinner");
+      const servings = (await getPlanState(WEEK)).days[1].meals.find((meal) => meal.id === dinner.id)!.servings;
+      await setDish(dinner.id, [["yogurt herb dressing", 100 / servings, "g", 100 / servings]]);
+      const kcal = (await getPlanState(WEEK)).days.flatMap((day) => day.meals).find((meal) => meal.id === dinner.id)!.macros!.totals.kcal!;
+      // 100 g of yogurt in 138 g of dressing, not 245 g.
+      expect(kcal).toBeLessThan((100 / 138) * 97 * 1.1);
+    });
+  });
+
   describe("cooked food that batch prep didn't make", () => {
     /** A batch that came to 740 g from 185 g (4 g a gram), then eaten up, and 300 g of bought cooked rice. */
     async function withBoughtRice() {

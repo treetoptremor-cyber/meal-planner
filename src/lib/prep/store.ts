@@ -16,7 +16,7 @@ import type { Context } from "@/lib/plan/board";
 import { changed, previewOf, putBack, putBackStaple, takeOut } from "@/lib/plan/cook";
 import { formOfItem, formOfNeed, keysOf } from "@/lib/plan/cover";
 import { suggestDeductions, type Suggestion } from "@/lib/plan/deduct";
-import { matchKey } from "@/lib/plan/foods";
+import { isWater, matchKey } from "@/lib/plan/foods";
 import { cannotEat, weekPreps } from "@/lib/plan/preps";
 import { shoppingList, type Need } from "@/lib/plan/shopping";
 import { inTurn, loadContext, weekNeeds } from "@/lib/plan/store";
@@ -34,6 +34,7 @@ import {
   outputName,
   preferredMethod,
   ratioOf,
+  readyToEat,
   scaled,
   starterRecipe,
   stockKindOf,
@@ -54,14 +55,16 @@ import {
   type MainTake,
   type MadePreview,
   type PrepChoice,
+  type PartTake,
   type PrepChoices,
+  type PrepInput,
   type PrepRecipe,
   type PrepState,
   type Storage,
   type TemplateDraft,
   type TemplateView,
 } from "./types";
-import { mainUsed, usualYield } from "./used";
+import { mainUsed, partUsed, usualYield } from "./used";
 import { categoryFor, needsOfBatch, windowOf } from "./week";
 
 const MADE_SHOWN = 15;
@@ -457,31 +460,82 @@ function mainTake(recipe: PrepRecipe, pantry: readonly PantryItem[], suggestion:
   const key = matchKey(line.name);
   const others = new Set(recipe.inputs.filter((input) => input !== line).map((input) => matchKey(input.name)));
   const counts = (item: PantryItem) => {
-    if (item.kind !== "tracked" || formOfItem(item) === "cooked") return false;
+    if (item.kind !== "tracked") return false;
     const keys = keysOf(item);
     // Taken through "Used something else?", such as basmati for white rice.
     return keys.includes(key) || (!keys.some((own) => others.has(own)) && canReplace(recipe.kind, line.name, item.name));
   };
+  const usual = ratioOf(recipe);
   return {
     name: line.name,
     grams: line.grams,
     yieldGrams: recipe.yieldGrams,
     short: suggestion.short.includes(line.name) || suggestion.missing.includes(line.name),
-    items: pantry.filter(counts).map((item) => ({
-      itemId: item.id,
-      name: item.name,
-      own: keysOf(item).includes(key),
-      gramsEach: gramsPerUnit(item),
-    })),
+    items: pantry.filter(counts).map((item) => {
+      const each = gramsPerUnit(item);
+      // Ready to eat is cooked weight: it stands for its weight over the cooked-to-dry ratio.
+      const ready = formOfItem(item) !== "dry" || readyToEat(recipe.kind, line.name, item.name, item.unit);
+      const ratio = item.madeFrom?.ratio ?? usual;
+      return {
+        itemId: item.id,
+        name: item.name,
+        own: keysOf(item).includes(key),
+        ready,
+        gramsEach: !ready ? each : each !== null && ratio ? each / ratio : null,
+      };
+    }),
   };
 }
 
-/** The recipe's inputs with the main ingredient at the weight really used. */
-function inputsUsed(recipe: PrepRecipe, used: number | null): PrepRecipe["inputs"] {
-  const line = mainLine(recipe);
-  if (!line || used === null || used === line.grams) return recipe.inputs;
-  const qty = line.qty !== null && line.grams ? Math.round(((line.qty * used) / line.grams) * 1000) / 1000 : line.qty;
-  return recipe.inputs.map((input) => (input === line ? { ...input, qty, grams: used } : input));
+/**
+ * The other inputs the pantry holds some of, so that what is taken of each decides what counts
+ * as used. An input made of nothing tracked, or named twice, keeps the recipe's amount.
+ */
+function partsOf(recipe: PrepRecipe, pantry: readonly PantryItem[]): PartTake[] {
+  const main = changesWeight(recipe.kind) ? mainLine(recipe) : null;
+  const keyOf = (input: PrepInput) => matchKey(input.name);
+  const full = expected(recipe).yieldGrams;
+  const scale = full > 0 ? recipe.yieldGrams / full : 1;
+  const parts: PartTake[] = [];
+  for (const input of recipe.inputs) {
+    if (input === main || isWater(input.name) || !input.grams) continue;
+    const key = keyOf(input);
+    if (recipe.inputs.filter((other) => keyOf(other) === key).length > 1) continue;
+    const items = pantry.filter((item) => item.kind === "tracked" && keysOf(item).includes(key));
+    if (!items.length) continue;
+    const without = { ...recipe, inputs: recipe.inputs.map((other) => (other === input ? { ...other, grams: 0 } : other)) };
+    parts.push({
+      name: input.name,
+      grams: input.grams,
+      yieldGrams: Math.max(0, Math.round((full - expected(without).yieldGrams) * scale * 100) / 100),
+      items: items.map((item) => ({ itemId: item.id, name: item.name, gramsEach: gramsPerUnit(item) })),
+    });
+  }
+  return parts;
+}
+
+/**
+ * The recipe's inputs as they went in: the main ingredient at the weight really used, and each
+ * other input at the amount taken, unless that isn't known (then it is the recipe's amount).
+ */
+function inputsUsed(
+  recipe: PrepRecipe,
+  used: number | null,
+  parts: readonly PartTake[],
+  takes: NonNullable<CookEdits["takes"]>,
+): PrepRecipe["inputs"] {
+  const line = changesWeight(recipe.kind) ? mainLine(recipe) : null;
+  const scaledTo = (input: PrepRecipe["inputs"][number], grams: number) => ({
+    ...input,
+    qty: input.qty !== null && input.grams ? Math.round(((input.qty * grams) / input.grams) * 1000) / 1000 : input.qty,
+    grams,
+  });
+  return recipe.inputs.map((input) => {
+    if (input === line) return used === null || used === input.grams ? input : scaledTo(input, used);
+    const part = parts.find((one) => one.name === input.name && one.grams === input.grams);
+    const grams = part && partUsed(part, takes);
+    return part && grams !== input.grams ? scaledTo(input, grams!) : input;
+  });
 }
 
 /** What making the batch would take from the pantry. Changes nothing. */
@@ -496,6 +550,7 @@ export const makePreview = (id: number): Promise<MadePreview> =>
       kind: recipe.kind,
       yieldGrams: recipe.yieldGrams,
       main: mainTake(recipe, pantry, suggestion),
+      parts: partsOf(recipe, pantry),
       readyDays: recipe.readyDays,
       fridgeDays: recipe.fridgeDays,
       freezerDays: recipe.freezerDays,
@@ -526,7 +581,8 @@ export const makeBatch = (week: string, id: number, made: Made) =>
     const suggestion = suggestDeductions(needsOfBatch(recipe), pantry, true);
     const takes = made.takes ?? [...suggestion.takes].map(([itemId, qty]) => ({ itemId, qty }));
     const main = mainTake(recipe, pantry, suggestion);
-    const grams = made.yieldGrams ?? usualYield(main, takes, recipe.yieldGrams);
+    const parts = partsOf(recipe, pantry);
+    const grams = made.yieldGrams ?? usualYield(main, takes, recipe.yieldGrams, parts);
     // What it came to over what went in: this batch's own cooked-to-dry ratio.
     const used = main && mainUsed(main, takes);
     const usual = ratioOf(recipe);
@@ -553,7 +609,7 @@ export const makeBatch = (week: string, id: number, made: Made) =>
             ...contents,
           ]),
         ],
-        inputs: inputsUsed(recipe, used),
+        inputs: inputsUsed(recipe, used, parts, takes),
         yieldGrams: grams,
         madeOn: made.today,
         readyOn: readyOn(made.today, recipe.readyDays),

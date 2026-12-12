@@ -1,7 +1,7 @@
 // How much dry or raw food a batch was made from, which sets what its cooked weight stands
 // for: the amount taken is the amount used. Someone who used more than the pantry had changes
 // the amount. Shared by server and browser code, so nothing here is server-only.
-import { PREP_LIMITS, type MainTake } from "./types";
+import { PREP_LIMITS, type MainTake, type PartTake } from "./types";
 
 type Takes = readonly { itemId: number; qty: number }[];
 
@@ -36,10 +36,35 @@ export function mainUsed(main: MainTake, takes: Takes): number | null {
   return main.grams !== null && Math.abs(grams - main.grams) <= 0.5 ? main.grams : grams;
 }
 
+/**
+ * The weight of another input that counts as used: what is taken of it. The recipe's own amount
+ * when none is taken or a weight isn't known (or the difference is only unit rounding).
+ */
+export function partUsed(part: PartTake, takes: Takes): number {
+  let grams = 0;
+  for (const item of part.items) {
+    const qty = takes.find((take) => take.itemId === item.itemId)?.qty ?? 0;
+    if (!(qty > 0)) continue;
+    if (item.gramsEach === null) return part.grams;
+    grams += qty * item.gramsEach;
+  }
+  return grams > 0 && Math.abs(grams - part.grams) > 0.5 ? grams : part.grams;
+}
+
 /** What the batch should come to with these amounts taken: the weight to start the field at. */
-export function usualYield(main: MainTake | null, takes: Takes, recipeYield: number): number {
-  if (!main?.grams) return recipeYield;
-  const used = mainUsed(main, takes)!;
-  if (used === main.grams) return recipeYield;
-  return Math.min(PREP_LIMITS.maxYield, Math.max(1, Math.round((main.yieldGrams * used) / main.grams)));
+export function usualYield(
+  main: MainTake | null,
+  takes: Takes,
+  recipeYield: number,
+  parts: readonly PartTake[] = [],
+): number {
+  let made = recipeYield;
+  if (main?.grams) {
+    const used = mainUsed(main, takes)!;
+    if (used !== main.grams) made = (main.yieldGrams * used) / main.grams;
+  }
+  // Each other input that went in short, or in excess, takes its share of the weight with it.
+  for (const part of parts) made -= part.yieldGrams * (1 - partUsed(part, takes) / part.grams);
+  if (made === recipeYield) return recipeYield;
+  return Math.min(PREP_LIMITS.maxYield, Math.max(1, Math.round(made)));
 }
