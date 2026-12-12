@@ -11,6 +11,7 @@ import { addDays, formatDate, localToday } from "@/lib/pantry/amounts";
 import type { PantryState } from "@/lib/pantry/types";
 import type { PlanState } from "@/lib/plan/types";
 import { dayName, mondayOf } from "@/lib/plan/week";
+import { MyBreakfasts } from "./Breakfasts";
 import { MealCard } from "./MealCard";
 import { PrepPicker, usePrepPicker, type PrepSelection } from "./PrepPicker";
 import { ShoppingList } from "./ShoppingList";
@@ -49,6 +50,11 @@ function AnythingNew({
         <p className="text-stone-600">Add food you&apos;ve bought since last time, or go straight to the plan.</p>
       </div>
       <Intake store={store} initialMode={null} onReviewing={setReviewing} />
+      {!reviewing && (
+        <div className="border-t border-stone-200 pt-4">
+          <MyBreakfasts onChanged={() => {}} />
+        </div>
+      )}
       {!reviewing && <PrepPicker picker={picker} />}
       {!reviewing && (
         <div className="flex flex-col gap-2 border-t border-stone-200 pt-4">
@@ -77,6 +83,7 @@ export function Week({ pantry }: { pantry: PantryState }) {
   const store = usePlan(firstWeek);
   const [asking, setAsking] = useState(false);
   const [view, setView] = useState<"meals" | "shopping">("meals");
+  const [breakfasts, setBreakfasts] = useState(false);
   const { plan } = store;
 
   function go(week: string) {
@@ -201,6 +208,21 @@ export function Week({ pantry }: { pantry: PantryState }) {
                     <p className="text-sm text-amber-800">
                       No OpenAI key is set, so meals marked AI are made-up examples.
                     </p>
+                  )}
+                  {plan.noBreakfasts && (
+                    <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-900">
+                      This week was planned before breakfasts. Tap Re-plan unlocked to add them: meals you have locked,
+                      cooked, eaten or skipped stay as they are.
+                    </p>
+                  )}
+                  <Toggle pressed={breakfasts} onClick={() => setBreakfasts(!breakfasts)}>
+                    My breakfasts ({plan.myBreakfasts.length})
+                  </Toggle>
+                  {breakfasts && (
+                    <MyBreakfasts
+                      disabled={store.disabled}
+                      onChanged={() => void store.send("GET", `/api/plan?week=${plan.week}`, undefined, "")}
+                    />
                   )}
                   <WeekPreps store={store} plan={plan} />
                   {plan.days.map((day) => (

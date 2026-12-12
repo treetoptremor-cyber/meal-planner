@@ -98,6 +98,8 @@ export interface Settings {
   maxCookMinutesWeekend: number;
   equipment: string[];
   leftoversDefault: boolean;
+  /** Library cards to rotate through at breakfast. Kept from week to week. */
+  myBreakfasts: number[];
 }
 
 export const DEFAULT_EQUIPMENT = ["Stovetop", "Oven", "Microwave"];

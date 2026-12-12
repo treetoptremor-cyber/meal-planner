@@ -27,7 +27,17 @@ export interface WeekPrep {
   texts: string[];
   /** In the freezer, where it keeps for months. */
   frozen: boolean;
+  /** What the template was called. */
+  recipeName: string;
+  /** Made for breakfast: its servings fill mornings. */
+  breakfast: boolean;
+  /** What one serving weighs, for a breakfast. */
+  portionGrams: number | null;
 }
+
+/** What one serving of a breakfast batch weighs, or null when that isn't known. */
+const portionOf = (breakfast: boolean | undefined, portions: number | null | undefined, grams: number | null) =>
+  breakfast && portions && portions > 0 && grams ? grams / portions : null;
 
 const weekEnd = (week: string) => addDays(week, 6);
 
@@ -56,6 +66,9 @@ export function weekPreps(week: string, ctx: Context): WeekPrep[] {
       until: item.useBy,
       texts: [item.name, made.recipeName, ...made.contents],
       frozen: item.category === "frozen",
+      recipeName: made.recipeName,
+      breakfast: !!made.breakfast,
+      portionGrams: portionOf(made.breakfast, made.portions, made.yieldGrams),
     });
   }
   for (const batch of ctx.planned) {
@@ -71,6 +84,9 @@ export function weekPreps(week: string, ctx: Context): WeekPrep[] {
       until: entry.useBy ?? null,
       texts: [entry.name, ...contentsOf(batch.recipe, ctx.preps)],
       frozen: false,
+      recipeName: batch.recipe.name,
+      breakfast: !!batch.recipe.breakfast,
+      portionGrams: portionOf(batch.recipe.breakfast, batch.recipe.portions, batch.recipe.yieldGrams),
     });
   }
   return [...found.values()].sort(
@@ -93,13 +109,17 @@ export interface Goal extends WeekPrep {
   open: (row: MealRow) => boolean;
 }
 
-/** The preps this week is planned around. */
+/**
+ * The preps lunches and dinners are planned around. Breakfast batches are not here: their
+ * servings fill the mornings through the breakfast rotation (see `breakfast.ts`).
+ */
 export function goalsFor(board: Board, ctx: Context): Goal[] {
   const skipped = new Set(board.leftOut ?? []);
   return weekPreps(board.week, ctx)
-    .filter((prep) => !skipped.has(prep.id))
+    .filter((prep) => !skipped.has(prep.id) && !prep.breakfast)
     .map((prep) => {
       const fits = (row: MealRow) =>
+        row.slot !== "breakfast" &&
         (!prep.from || prep.from <= row.date) &&
         (!prep.until || prep.until >= row.date) &&
         prepSafe(prep, rulesFor(row, board, ctx), ctx);

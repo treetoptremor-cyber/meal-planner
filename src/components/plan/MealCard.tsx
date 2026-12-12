@@ -6,6 +6,7 @@ import { describePer100g as describeNutrients } from "@/lib/nutrition/macros";
 import { formatAmount, formatWeight } from "@/lib/pantry/amounts";
 import { PLAN_LIMITS, SLOT_LABELS, type MealView, type PlanState } from "@/lib/plan/types";
 import { dayName, weekday } from "@/lib/plan/week";
+import { MorningPicker } from "./Breakfasts";
 import { CookPanel } from "./CookPanel";
 import type { PlanStore } from "./Week";
 import { WhoAte } from "./WhoAte";
@@ -23,6 +24,7 @@ function Details({ store, plan, meal }: { store: PlanStore; plan: PlanState; mea
   const leftover = meal.kind === "leftover";
   const open = meal.status === "planned";
   const [cooking, setCooking] = useState(false);
+  const [choosing, setChoosing] = useState(false);
   // Leftovers were counted when their dinner was cooked, so they are only eaten.
   const canCook = !leftover && meal.state === "ready";
   const canEat = leftover && meal.state === "ready";
@@ -192,6 +194,16 @@ function Details({ store, plan, meal }: { store: PlanStore; plan: PlanState; mea
                 {meal.state === "needs_pick" ? "Find a meal" : "Swap"}
               </button>
             )}
+            {meal.slot === "breakfast" && (
+              <button
+                type="button"
+                className={buttonClass.secondary}
+                disabled={store.disabled || meal.locked}
+                onClick={() => setChoosing(!choosing)}
+              >
+                Choose a breakfast
+              </button>
+            )}
             {meal.slot === "lunch" && (
               <button
                 type="button"
@@ -211,6 +223,9 @@ function Details({ store, plan, meal }: { store: PlanStore; plan: PlanState; mea
               {meal.locked ? "Unlock" : "Lock"}
             </button>
           </div>
+          {choosing && meal.slot === "breakfast" && (
+            <MorningPicker meal={meal} planStore={store} onClose={() => setChoosing(false)} />
+          )}
           {leftover && <p className="text-sm text-stone-600">To change the food, swap the dinner it comes from.</p>}
           {meal.leftoversEaten && (
             <p className="text-sm text-stone-600">Its leftovers have been eaten, so this meal stays.</p>
@@ -229,6 +244,7 @@ export function MealCard({ store, plan, meal }: { store: PlanStore; plan: PlanSt
     meal.kind === "idea" && meal.status !== "skipped" && meal.servings > eating && "Makes leftovers",
     servings(meal.servings),
     meal.source === "library" && "Your library",
+    meal.source === "prep" && "From your prep",
     meal.status === "cooked" && "Cooked",
     meal.status === "eaten" && "Eaten",
     meal.status === "skipped" && "Skipped",

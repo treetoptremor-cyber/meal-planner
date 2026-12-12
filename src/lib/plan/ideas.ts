@@ -16,7 +16,7 @@ import type { Dish, Slot } from "./types";
 
 export const PLAN_MEALS_PURPOSE = "plan-meals";
 /** Bump whenever the instructions, schema or cleaning of answers change. */
-const PROMPT_VERSION = "3";
+const PROMPT_VERSION = "4";
 export const OPTIONS_PER_SLOT = 3;
 
 const INSTRUCTIONS = `You suggest meal ideas for a household's weekly plan.
@@ -36,9 +36,15 @@ slots it may be used in. Use each prep marked "needed" as an ingredient, under i
 option of at least one of its slots, and of more of them while its amount lasts. Use preps in other options
 of their slots where they fit. Never use a prep in a slot it doesn't list.
 
+A slot with meal "breakfast" and day "Any morning" does not stand for a day. It stands for one breakfast
+option that the household can eat on several mornings of the week, so give breakfast foods that are quick
+(eggs, oats, yogurt, toast, fruit and the like), and make the slots' first options different from each other.
+Breakfast slots on a named day are for that morning only. Breakfasts follow no protein or cuisine rule.
+
 Prefer food from the pantry. Foods in "use_first" must appear in the first option of a Monday, Tuesday or
-Wednesday slot. Respect likes, dislikes and the time limit. Don't repeat a main protein or cuisine on
-back-to-back days, and don't repeat a title from "planned", "avoid" or "rejected".
+Wednesday lunch or dinner slot. Respect likes, dislikes and the time limit. Don't repeat a main protein or
+cuisine on back-to-back days (lunch and dinner only), and don't repeat a title from "planned", "avoid" or
+"rejected".
 
 Each option:
 - title: the dish's name.

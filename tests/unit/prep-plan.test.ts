@@ -77,7 +77,7 @@ async function household(...members: [name: string, allergy?: string][]) {
   return (await listPeople()).map((person) => person.id);
 }
 
-async function card(title: string, ingredients: string[], mealTypes: ("lunch" | "dinner")[] = ["dinner"]) {
+async function card(title: string, ingredients: string[], mealTypes: ("breakfast" | "lunch" | "dinner")[] = ["dinner"]) {
   await (await getDb()).insert(libraryCards).values({
     title,
     summary: "",
@@ -93,7 +93,7 @@ async function card(title: string, ingredients: string[], mealTypes: ("lunch" | 
   });
 }
 
-/** Seven dinners with nothing in common with what the tests prep. */
+/** Seven dinners (and three breakfasts) with nothing in common with what the tests prep. */
 async function plainLibrary() {
   for (const [title, food] of [
     ["Salmon greens", "salmon"],
@@ -106,6 +106,10 @@ async function plainLibrary() {
   ]) {
     await card(title, [food, "spinach"]);
   }
+  // Three breakfasts, so the mornings are covered without the AI.
+  await card("Plain oats", ["rolled oats", "banana"], ["breakfast"]);
+  await card("Plain eggs", ["eggs", "bread"], ["breakfast"]);
+  await card("Plain yogurt", ["yogurt", "blueberries"], ["breakfast"]);
 }
 
 const template = async (name: string): Promise<TemplateView> =>

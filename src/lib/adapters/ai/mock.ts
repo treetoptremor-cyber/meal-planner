@@ -1,3 +1,4 @@
+import { mockBreakfastParse } from "./mock-breakfast";
 import { mockIngredientMatch } from "./mock-ingredients";
 import { mockLibraryExtract } from "./mock-library";
 import { mockPantryParse } from "./mock-pantry";
@@ -28,6 +29,7 @@ const DEFAULT_FIXTURES: Record<string, MockAiResponder> = {
   "library-extract": mockLibraryExtract,
   "plan-meals": mockPlanMeals,
   "quick-log": mockQuickLog,
+  "breakfast-parse": mockBreakfastParse,
   "rule-terms": (prompt: AiPrompt) => {
     const { labels } = JSON.parse(prompt.input) as { labels: string[] };
     return { rules: labels.map((label) => ({ label, terms: MOCK_RULE_TERMS[label] ?? [] })) };

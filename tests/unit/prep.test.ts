@@ -169,6 +169,8 @@ describe("the table and swapping the main ingredient", () => {
     );
     expect(names).toHaveLength(STARTERS.length);
     for (const starter of STARTERS) {
+      // A dish made ahead for breakfast is a recipe of its own, with no main input to swap.
+      if (starter.kind === "other") continue;
       // A roasted mix is built around nothing in particular: its vegetables come from the table.
       const mains = starter.mainInput
         ? [starter.mainInput]

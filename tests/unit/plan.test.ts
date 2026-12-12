@@ -100,6 +100,13 @@ const SEVEN: CardSpec[] = [
   { title: "Beef potatoes", ingredients: ["ground beef", "potatoes"], cuisine: "French" },
 ];
 
+/** Breakfast cards the planner may use on its own: three options cover every morning. */
+const BREAKFAST_CARDS: CardSpec[] = [
+  { title: "Oats and banana", ingredients: ["rolled oats", "banana"], mealTypes: ["breakfast"] },
+  { title: "Eggs on toast", ingredients: ["eggs", "bread"], mealTypes: ["breakfast"] },
+  { title: "Yogurt and berries", ingredients: ["yogurt", "blueberries"], mealTypes: ["breakfast"] },
+];
+
 const addCards = async (specs: CardSpec[]) => {
   for (const spec of specs) await card(spec);
 };
@@ -119,7 +126,7 @@ const food = (name: string, grams: number | null, useBy: string | null, extra: P
 const stock = (...items: ItemDraft[]) => addItems(items, "manual");
 
 const meals = (state: PlanState) => state.days.flatMap((day) => day.meals);
-const at = (state: PlanState, day: number, slot: "lunch" | "dinner"): MealView =>
+const at = (state: PlanState, day: number, slot: "breakfast" | "lunch" | "dinner"): MealView =>
   state.days[day].meals.find((meal) => meal.slot === slot)!;
 const dinners = (state: PlanState) => state.days.map((_, day) => at(state, day, "dinner"));
 const rowFor = async (id: number) => (await (await getDb()).select().from(planMeals).where(eq(planMeals.id, id)))[0];
@@ -128,11 +135,11 @@ const buying = (state: PlanState) => state.shopping.map((item) => item.name);
 describe("a library that covers the week", () => {
   it("is used for every open slot, without asking the AI", async () => {
     await household(["Ana"], ["Bo"]);
-    await addCards(SEVEN);
+    await addCards([...SEVEN, ...BREAKFAST_CARDS]);
     const state = await generatePlan(WEEK);
 
     expect(counts().ai).toBe(0);
-    expect(meals(state)).toHaveLength(14);
+    expect(meals(state)).toHaveLength(21);
     expect(meals(state).every((meal) => meal.state === "ready" && meal.source === "library")).toBe(true);
     expect(new Set(dinners(state).map((meal) => meal.title)).size).toBe(7);
     expect(dinners(state).every((meal) => meal.sourceUrl?.startsWith("https://cards.example.com/"))).toBe(true);
@@ -316,6 +323,7 @@ describe("call budgets", () => {
     // Seven dinners and Monday's lunch use eight cards, so a ninth is left over.
     await addCards([
       ...SEVEN,
+      ...BREAKFAST_CARDS,
       { title: "Spare", ingredients: ["eggs"], cuisine: "Thai" },
       { title: "Spare two", ingredients: ["tofu"], cuisine: "Korean" },
     ]);
@@ -353,6 +361,7 @@ describe("pantry and shopping", () => {
     await stock(...later, ...soon);
     await addCards([
       ...SEVEN,
+      ...BREAKFAST_CARDS,
       { title: "Kale soup", ingredients: ["kale", "white beans"], cuisine: "Tuscan" },
       { title: "Mushroom toast", ingredients: ["mushrooms", "bread"], cuisine: "British" },
     ]);
@@ -363,7 +372,7 @@ describe("pantry and shopping", () => {
 
   it("leaves what is in the pantry off the list, and adds low and out staples", async () => {
     await household(["Ana"]);
-    await addCards(SEVEN);
+    await addCards([...SEVEN, ...BREAKFAST_CARDS]);
     await stock(
       food("rice", 5000, null),
       food("Chicken Thighs", 5000, null),
@@ -579,6 +588,7 @@ describe("re-planning", () => {
     await addCards([
       ...SEVEN,
       ...SEVEN.map((spec) => ({ ...spec, title: `${spec.title} two` })),
+      ...BREAKFAST_CARDS,
       { title: "Extra", ingredients: ["eggs"], cuisine: "Thai" },
       { title: "Extra two", ingredients: ["tofu"], cuisine: "Korean" },
     ]);

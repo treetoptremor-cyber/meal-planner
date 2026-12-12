@@ -9,11 +9,12 @@ import { matchFoods, storedFoods } from "@/lib/nutrition/engine";
 import { addDays } from "@/lib/pantry/amounts";
 import { countedList, type PrepBook } from "@/lib/prep/book";
 import type { Report } from "@/lib/progress";
-import { eatersOf, dishOf, rulesFor, servingsOf, type Board, type Context, type MealRow } from "./board";
+import { blankRow, eatersOf, dishOf, rulesFor, servingsOf, type Board, type Context, type MealRow } from "./board";
 import { keysOf } from "./cover";
 import { dishFromCard, dishKey, isSafe } from "./dish";
 import { mainProtein } from "./foods";
 import { askForIdeas, OPTIONS_PER_SLOT, type IdeaRequest, type IdeaSlot, type SlotIdeas } from "./ideas";
+import { planBreakfasts, isPseudo } from "./breakfast";
 import { goalsFor, uncovered, usesPrep, type Goal } from "./preps";
 import { planStep } from "./progress";
 import {
@@ -28,6 +29,7 @@ import {
   type PantryUse,
   type Taste,
 } from "./pick";
+import { putCard, putIdea } from "./put";
 import type { Dish } from "./types";
 import { dayIndex, dayName, weekday } from "./week";
 
@@ -55,10 +57,15 @@ const library = (ctx: Context) =>
     .sort((a, b) => a.id - b.id)
     .map((card) => ({ id: card.id, dish: dishFromCard(card), mealTypes: card.mealTypes }));
 
-/** Meals of this week that have their own dish, apart from the ones being filled. */
+export { putCard, putIdea };
+
+/**
+ * Lunches and dinners of this week that have their own dish, apart from the ones being filled.
+ * Breakfasts rotate on their own terms and don't count toward variety.
+ */
 const decided = (board: Board, ctx: Context, open: ReadonlySet<MealRow>) =>
   board.rows.flatMap((row) => {
-    const dish = row.kind === "idea" && !open.has(row) ? dishOf(row, ctx) : null;
+    const dish = row.kind === "idea" && row.slot !== "breakfast" && !open.has(row) ? dishOf(row, ctx) : null;
     return dish ? [{ row, dish }] : [];
   });
 
@@ -99,18 +106,6 @@ export function rankCards(row: MealRow, board: Board, ctx: Context, reuse = fals
       return { id, dish, score };
     })
     .sort((a, b) => b.score - a.score || a.id - b.id);
-}
-
-export function putCard(row: MealRow, card: { id: number; dish: Dish }): void {
-  row.cardId = card.id;
-  row.idea = card.dish;
-  row.source = "library";
-}
-
-export function putIdea(row: MealRow, dish: Dish): void {
-  row.cardId = null;
-  row.idea = dish;
-  row.source = "ai";
 }
 
 /** How many preps that no other meal uses a dish would use in this slot. */
@@ -197,7 +192,7 @@ export function ideaRequest(
       const taste = tasteFor(row, ctx);
       const unique = (values: string[]) => [...new Set(values.filter(Boolean))].sort();
       return {
-        day: dayName(row.date),
+        day: isPseudo(row) ? "Any morning" : dayName(row.date),
         meal: row.slot,
         servings: servingsOf(row, board, ctx),
         max_minutes: taste.maxMinutes,
@@ -253,7 +248,7 @@ async function askAi(open: MealRow[], board: Board, ctx: Context, avoid: string[
     // The other slots of this request count as planned, with the idea each is about to get.
     open.forEach((row, index) => {
       const dish = first[index].safe[0];
-      if (dish && !short.includes(index)) {
+      if (dish && !short.includes(index) && row.slot !== "breakfast") {
         request.planned.push({
           day: dayName(row.date),
           meal: row.slot,
@@ -418,7 +413,8 @@ export async function fillSlots(slots: MealRow[], board: Board, ctx: Context, op
     new Set(others.flatMap(({ row }) => (row.cardId === null ? [] : [row.cardId]))),
     wanted.length,
   );
-  const empty = new Set(slots);
+  // Breakfasts have their own rotation; the rest are filled from the library or by the AI.
+  const empty = new Set(slots.filter((row) => row.slot !== "breakfast"));
   for (const row of slots) Object.assign(row, { cardId: null, idea: null, source: null });
   dinners.forEach((row, index) => {
     const card = cards.find((item) => item.id === picks[index]);
@@ -478,10 +474,13 @@ export async function fillSlots(slots: MealRow[], board: Board, ctx: Context, op
     if (room) asked.set(room, requests(room) + 1);
   }
 
-  if (empty.size) {
-    const rows = board.rows.filter((row) => empty.has(row));
+  // The user's breakfasts and prepped ones, then the library; the AI only for options still missing.
+  const breakfasts = planBreakfasts(slots, board, ctx, (id, date) => blankRow(id, date, "breakfast", "idea"), options.recentCards);
+  const rows = [...board.rows.filter((row) => empty.has(row)), ...breakfasts.pseudo];
+  if (rows.length) {
+    const avoid = breakfasts.pseudo.length ? [...(options.avoid ?? []), ...breakfasts.titles] : (options.avoid ?? []);
     try {
-      await askAi(rows, board, ctx, options.avoid ?? [], report);
+      await askAi(rows, board, ctx, avoid, report);
     } catch (error) {
       // The library had filled these, so the week doesn't fail for want of a prep idea.
       if (!(error instanceof AiError) || rows.some((row) => !displaced.has(row))) throw error;
@@ -491,12 +490,13 @@ export async function fillSlots(slots: MealRow[], board: Board, ctx: Context, op
       const better = row.idea && waitingUsed(row.idea, row, board, ctx) > waitingUsed(card.idea!, row, board, ctx);
       if (!better) Object.assign(row, card, { alternates: [] });
     }
-    if (dinners.length > 1) reorder(open, board, ctx);
   }
+  if (empty.size && dinners.length > 1) reorder(open, board, ctx);
+  breakfasts.assign();
 
   planStep.nutrition(report);
   await lookUpNewFoods(
-    slots.flatMap((row) => [...(row.idea ? [row.idea] : []), ...row.alternates]),
+    [...slots, ...breakfasts.pseudo].flatMap((row) => [...(row.idea ? [row.idea] : []), ...row.alternates]),
     ctx.preps,
   );
 }

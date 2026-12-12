@@ -104,7 +104,7 @@ test("cook, undo, skip, and tick off the shopping list", async ({ page }) => {
   try {
     const planned = await page.request.post("/api/plan", { data: { week: WEEK } });
     expect(planned.ok()).toBe(true);
-    const dinnerNow = (await planned.json()).days[1].meals[1] as Meal;
+    const dinnerNow = (await planned.json()).days[1].meals[2] as Meal;
     const [main, second] = dinnerNow.ingredients.filter((item) => item.grams);
     // Twice what dinner needs of one food, and a staple that it uses.
     const have = Math.round(main.grams! * 2);

@@ -149,6 +149,7 @@ describe("people", () => {
       maxCookMinutesWeekend: 90,
       equipment: ["Oven", "Wok"],
       leftoversDefault: false,
+      myBreakfasts: [],
     });
     await updatePerson(sam, { macroTargets: null });
     expect((await listPeople())[0].macroTargets).toBeNull();

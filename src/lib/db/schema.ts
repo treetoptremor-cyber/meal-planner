@@ -61,6 +61,8 @@ export const settings = pgTable("settings", {
   maxCookMinutesWeekend: integer("max_cook_minutes_weekend").notNull().default(60),
   equipment: jsonb("equipment").$type<string[]>().notNull(),
   leftoversDefault: boolean("leftovers_default").notNull().default(true),
+  /** Library card ids to rotate at breakfast. */
+  myBreakfasts: jsonb("my_breakfasts").$type<number[]>().notNull().default([]),
   onboardedAt: timestamp("onboarded_at", { withTimezone: true }),
 });
 
@@ -277,6 +279,10 @@ export const prepRecipes = pgTable("prep_recipes", {
   note: text("note").notNull().default(""),
   /** The figures are a kind's defaults rather than known for this ingredient. */
   guess: boolean("guess").notNull().default(false),
+  /** Made to be eaten at breakfast: the planner can place its portions on mornings. */
+  breakfast: boolean("breakfast").notNull().default(false),
+  /** How many servings one batch makes, for a breakfast. */
+  portions: doublePrecision("portions"),
   /** A built-in starter nobody has changed. */
   starter: boolean("starter").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

@@ -8,7 +8,7 @@ import type { PantryItem } from "@/lib/pantry/types";
 import { emptyBook, settled, type PrepBook } from "@/lib/prep/book";
 import type { Planned } from "@/lib/prep/week";
 import { dishFromCard, isSafe } from "./dish";
-import type { Dish, MealSource } from "./types";
+import type { Dish, MealKind, MealSource, Slot } from "./types";
 import { dayName } from "./week";
 
 export type MealRow = typeof planMeals.$inferSelect;
@@ -29,7 +29,7 @@ export interface Context {
 export interface Board {
   /** The Monday. */
   week: string;
-  /** This week's 14 meals, in day order, lunch before dinner. */
+  /** This week's meals, in day order: breakfast, lunch, dinner. A week planned before breakfasts has 14. */
   rows: MealRow[];
   /** Last week's Sunday dinner, if that week is planned. */
   previousSunday: MealRow | null;
@@ -40,6 +40,36 @@ export interface Board {
   /** While choosing meals: the phone's date. */
   today?: string;
 }
+
+/** An empty meal not yet saved. Its negative id lets a lunch point at its dinner. */
+export const blankRow = (
+  id: number,
+  date: string,
+  slot: Slot,
+  kind: MealKind,
+  leftoverOf: number | null = null,
+): MealRow => ({
+  id,
+  planId: 0,
+  date,
+  slot,
+  kind,
+  leftoverOf,
+  fallback: false,
+  cardId: null,
+  idea: null,
+  source: null,
+  attendees: null,
+  guests: 0,
+  servings: 0,
+  locked: false,
+  status: "planned",
+  macrosPerServing: null,
+  alternates: [],
+  seen: [],
+  asks: 0,
+  prepContents: [],
+});
 
 const everyRow = (board: Board) =>
   [board.previousSunday, ...board.rows, board.nextMonday].filter((row): row is MealRow => row !== null);

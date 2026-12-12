@@ -38,6 +38,8 @@ export const mealPatchBody = z
     status: z.enum(["planned", "skipped"]).optional(),
     locked: z.boolean().optional(),
     kind: z.enum(["idea", "leftover"]).optional(),
+    /** A breakfast: set the morning to this library card. */
+    cardId: z.number().int().positive().max(2_147_483_647).optional(),
     attendees: z.array(z.number().int().positive().max(2_147_483_647)).max(LIMITS.people).nullable().optional(),
     guests: z
       .number()

@@ -244,7 +244,9 @@ export interface Starter {
   others: Line[];
   note?: string;
   /** Which wave of starters it came in. Each wave is added to a household once. */
-  wave?: 2;
+  wave?: 2 | 3;
+  /** Made to be eaten at breakfast, and how many servings one batch makes. */
+  breakfast?: { portions: number; method: Method; minutes: number; fridgeDays: number; freezerDays: number };
 }
 
 const SALT: Line = ["salt", 0.5, "tsp", 3];
@@ -339,4 +341,41 @@ export const STARTERS: Starter[] = [
   quick("Pickled red onion", ["red onion", 2, "item", 300]),
   quick("Pickled cucumbers", ["cucumbers", 1, "lb", 453.6]),
   { name: "Sauerkraut", kind: "ferment", mainInput: "cabbage", main: ["cabbage", 2, "lb", 907.2], others: [], wave: 2 },
+  // Breakfasts made ahead (wave 3). Cooked egg and grain dishes keep 3 to 4 days (USDA leftovers
+  // guidance), and are frozen for the shorter of the quality figures.
+  {
+    name: "Baked oatmeal",
+    kind: "other",
+    mainInput: "",
+    others: [
+      ["rolled oats", 3, "cup", 240],
+      ["milk", 2, "cup", 488],
+      ["eggs", 2, "item", 100],
+      ["banana", 2, "item", 240],
+      ["maple syrup", 3, "tbsp", 60],
+      ["baking powder", 1, "tsp", 4],
+      ["cinnamon", 1, "tsp", 2.6],
+      ["salt", 0.25, "tsp", 1.5],
+    ],
+    wave: 3,
+    breakfast: { portions: 6, method: "oven", minutes: 45, fridgeDays: 4, freezerDays: 60 },
+  },
+  {
+    name: "Egg muffins",
+    kind: "other",
+    mainInput: "",
+    others: [
+      ["eggs", 8, "item", 400],
+      ["spinach", 1, "cup", 30],
+      ["bell pepper", 1, "item", 150],
+      ["onion", 0.5, "item", 75],
+      ["olive oil", 1, "tbsp", 13.5],
+      ["salt", 0.5, "tsp", 3],
+    ],
+    wave: 3,
+    breakfast: { portions: 4, method: "oven", minutes: 30, fridgeDays: 4, freezerDays: 60 },
+  },
 ];
+
+/** Shown for any batch made with eggs that isn't a plain hard-boiled egg (USDA FSIS, egg products). */
+export const EGG_DISH_SAFETY = "Cook egg dishes until the center reaches 160°F (71°C).";

@@ -4,12 +4,16 @@ import type { MacroResult } from "@/lib/nutrition/types";
 import type { Category, ItemKind, ItemSource, StockLevel, Unit } from "@/lib/pantry/types";
 import type { MadeFrom } from "@/lib/prep/types";
 
-export type Slot = "lunch" | "dinner";
+export type Slot = "breakfast" | "lunch" | "dinner";
 export type MealKind = "idea" | "leftover";
 export type MealStatus = "planned" | "cooked" | "eaten" | "skipped";
-export type MealSource = "library" | "ai";
+/** "prep": breakfast made from a batch of prepped food. */
+export type MealSource = "library" | "ai" | "prep";
 
-export const SLOT_LABELS: Record<Slot, string> = { lunch: "Lunch", dinner: "Dinner" };
+export const SLOT_LABELS: Record<Slot, string> = { breakfast: "Breakfast", lunch: "Lunch", dinner: "Dinner" };
+/** The order a day's meals are shown and kept in. */
+export const SLOTS: readonly Slot[] = ["breakfast", "lunch", "dinner"];
+export const slotOrder = (slot: Slot) => SLOTS.indexOf(slot);
 
 /** A meal that could fill a slot. Ingredient amounts are for one serving. Never holds steps. */
 export interface Dish {
@@ -100,7 +104,7 @@ export interface PlanState {
   /** The Monday. */
   week: string;
   planned: boolean;
-  /** Monday to Sunday, lunch then dinner. Empty until planned. */
+  /** Monday to Sunday: breakfast, lunch, then dinner. Empty until planned. */
   days: { date: string; meals: MealView[] }[];
   shopping: ShoppingView[];
   people: { id: number; name: string }[];
@@ -110,6 +114,21 @@ export interface PlanState {
   aiMock: boolean;
   /** Prepped food for this week. Empty until it is planned. */
   preps: WeekPrepView[];
+  /** The breakfasts to rotate, kept from week to week. */
+  myBreakfasts: BreakfastView[];
+  /** A week planned before breakfasts: it has none until it is re-planned. */
+  noBreakfasts: boolean;
+}
+
+/** One of the user's own breakfasts. */
+export interface BreakfastView {
+  /** The library card. */
+  id: number;
+  title: string;
+  summary: string;
+  keyIngredients: string[];
+  /** Who it isn't safe for, and why. It is never placed on a morning they eat. */
+  breaks: string[];
 }
 
 /** A tracked pantry entry as the cooking screen lists it, in the entry's own unit. */

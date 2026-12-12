@@ -1,6 +1,6 @@
 // Food-safety checks and notes for batch prep. Shared by server and browser code, so this file
 // imports nothing server-only. Sources are listed in the header of table.ts.
-import { KIDNEY_BEAN_WARNING, PREP_TABLE, UNKNOWN_PROTEIN_SAFETY } from "./table";
+import { EGG_DISH_SAFETY, KIDNEY_BEAN_WARNING, PREP_TABLE, UNKNOWN_PROTEIN_SAFETY } from "./table";
 import type { PrepKind } from "./types";
 
 /** The lowest salt a ferment may have, for the weight of everything salted. */
@@ -58,10 +58,13 @@ export function warningFor(
 }
 
 /** A short note on cooking or keeping this safely, or null. */
-export function safetyNote(kind: PrepKind, main: string): string | null {
+export function safetyNote(kind: PrepKind, main: string, inputs: readonly { name: string }[] = []): string | null {
   if (kind === "pickle") return "A refrigerator pickle, not canned: keep it in the fridge, never on a shelf.";
   if (kind === "ferment") {
     return "Ferments at room temperature (70 to 75°F), then goes in the fridge. These figures are for shredded vegetables salted dry; brined whole vegetables need a tested recipe.";
+  }
+  if (kind === "other" || kind === "sauce") {
+    return inputs.some((input) => /\beggs?\b/i.test(input.name)) ? EGG_DISH_SAFETY : null;
   }
   if (kind !== "protein") return null;
   const name = main.trim().toLowerCase();

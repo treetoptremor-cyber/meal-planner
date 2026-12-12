@@ -67,6 +67,10 @@ export interface PrepRecipe {
   note: string;
   /** The times and yield are a kind's defaults, for an ingredient the built-in table lacks. */
   guess: boolean;
+  /** Made to be eaten at breakfast. Absent on recipes saved before breakfasts. */
+  breakfast?: boolean;
+  /** For a breakfast: the servings one batch makes. Scaling a batch scales it. */
+  portions?: number | null;
 }
 
 /** What a pantry entry made by batch prep was made from. Hard rules follow it (plan §4). */
@@ -91,6 +95,9 @@ export interface MadeFrom {
   madeOn?: string;
   /** For ferments: the first day it can be eaten. */
   readyOn?: string | null;
+  /** A breakfast batch: how many servings it made. */
+  portions?: number | null;
+  breakfast?: boolean;
 }
 
 export interface TemplateView extends PrepRecipe {
@@ -131,7 +138,9 @@ export interface BatchView {
 }
 
 /** What the editor saves. The yield is worked out when left out. */
-export type TemplateDraft = Omit<PrepRecipe, "guess" | "yieldGrams" | "method" | "readyDays"> & {
+export type TemplateDraft = Omit<PrepRecipe, "guess" | "yieldGrams" | "method" | "readyDays" | "breakfast" | "portions"> & {
+  breakfast?: boolean;
+  portions?: number | null;
   yieldGrams: number | null;
   method?: Method;
   readyDays?: number;
@@ -240,6 +249,7 @@ export const PREP_LIMITS = {
   maxYield: 100_000,
   maxMinutes: 2880,
   maxReadyDays: 90,
+  maxPortions: 100,
   maxFridgeDays: 14,
   maxFreezerDays: 365,
 } as const;

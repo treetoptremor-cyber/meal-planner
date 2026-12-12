@@ -22,6 +22,8 @@ export const recipeOf = (row: TemplateRow): PrepRecipe => ({
   freezerDays: row.freezerDays,
   note: row.note,
   guess: row.guess,
+  breakfast: row.breakfast,
+  portions: row.portions,
 });
 
 export async function loadPrepBook(within?: Db): Promise<PrepBook> {

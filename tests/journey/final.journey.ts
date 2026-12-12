@@ -10,7 +10,7 @@ const WEEK = "2027-06-07";
 
 interface Meal {
   id: number;
-  slot: "lunch" | "dinner";
+  slot: "breakfast" | "lunch" | "dinner";
   date: string;
   title: string;
   eaters: number[];
@@ -116,12 +116,27 @@ test("the whole week, from an empty app", async ({ page }) => {
   await expect(page.getByRole("list", { name: "Recipes" }).getByRole("listitem")).toHaveCount(3);
   await checkPhoneLayout(page, "journey-03-library");
 
-  // 4. A week.
+  // 4. A week, with two breakfasts of my own: one searched in the library, one typed in.
   await home(page);
   await button(page, "Plan my week").click();
+  await button(page, "Add a breakfast").click();
+  await page.getByLabel("Search your library").fill("lentil");
+  await page.getByRole("button", { name: /^Add .*lentil/i }).first().click();
+  await expect(page.getByRole("list", { name: "My breakfasts" })).toContainText(/lentil/i);
+  await button(page, "Add a breakfast").click();
+  await page.getByLabel("Type breakfasts in").fill("oatmeal with banana");
+  await button(page, "Read my breakfasts").click();
+  await expect(page.getByLabel("Breakfast 1 name")).toHaveValue("Oatmeal with banana");
+  await button(page, "Save breakfasts").click();
+  await expect(page.getByRole("list", { name: "My breakfasts" })).toContainText("Oatmeal with banana");
   await button(page, "Make the plan").click();
-  await expect(page.getByRole("listitem", { name: /(lunch|dinner)$/ })).toHaveCount(14);
+  await expect(page.getByRole("listitem", { name: /(breakfast|lunch|dinner)$/ })).toHaveCount(21);
   const planned = await meals(page);
+  // A breakfast every day, from the two, never the same two mornings running.
+  const mornings = planned.filter((entry) => entry.slot === "breakfast").sort((a, b) => a.date.localeCompare(b.date));
+  expect(mornings).toHaveLength(7);
+  expect(new Set(mornings.map((entry) => entry.title)).size).toBeGreaterThanOrEqual(2);
+  mornings.forEach((entry, index) => index && expect(entry.title).not.toBe(mornings[index - 1].title));
   // Both eat every meal, so no meal may hold sesame.
   for (const entry of planned) {
     const words = [entry.title, ...entry.ingredients.map((ingredient) => ingredient.name)].join(" ");
@@ -129,7 +144,13 @@ test("the whole week, from an empty app", async ({ page }) => {
   }
   await checkPhoneLayout(page, "journey-04-week");
 
-  // 5. Swap a dinner, give a lunch its own meal, take one person off a dinner.
+  // 5. Swap a dinner and a breakfast, give a lunch its own meal, take one person off a dinner.
+  await summary(page, "Wednesday breakfast").click();
+  const morning = meal(page, "Wednesday breakfast").getByTestId("meal-title");
+  const breakfastBefore = (await morning.textContent())!;
+  await meal(page, "Wednesday breakfast").getByRole("button", { name: "Swap" }).click();
+  await expect(morning).not.toHaveText(breakfastBefore);
+
   await summary(page, "Thursday dinner").click();
   const title = meal(page, "Thursday dinner").getByTestId("meal-title");
   const before = (await title.textContent())!;
@@ -159,12 +180,12 @@ test("the whole week, from an empty app", async ({ page }) => {
   expect((await pantry(page)).length).toBeGreaterThan(had);
   await checkPhoneLayout(page, "journey-06-shopping");
 
-  // 7. Cook Monday's and Tuesday's dinners, and see the pantry change.
+  // 7. Cook Monday's dinner and Tuesday's breakfast, and see the pantry change.
   await button(page, "Meals").click();
-  for (const day of ["Monday", "Tuesday"]) {
-    const dinner = meal(page, `${day} dinner`);
+  for (const [day, slot] of [["Monday", "dinner"], ["Tuesday", "breakfast"]]) {
+    const dinner = meal(page, `${day} ${slot}`);
     // Cards open before the shopping list was shown are closed again now.
-    await summary(page, `${day} dinner`).click();
+    await summary(page, `${day} ${slot}`).click();
     const stock = await pantry(page);
     await dinner.getByRole("button", { name: "Cooked", exact: true }).click();
     await expect(dinner.getByRole("heading", { name: "Take from the pantry" })).toBeVisible();
@@ -205,8 +226,8 @@ test("the whole week, from an empty app", async ({ page }) => {
   // 10. Undo Tuesday's cooking.
   await home(page);
   const cooked = await pantry(page);
-  await summary(page, "Tuesday dinner").click();
-  const tuesday = meal(page, "Tuesday dinner");
+  await summary(page, "Tuesday breakfast").click();
+  const tuesday = meal(page, "Tuesday breakfast");
   await tuesday.getByRole("button", { name: "Undo cooking" }).click();
   await expect(tuesday.getByRole("button", { name: "Cooked", exact: true })).toBeVisible();
   expect((await pantry(page)).length).toBeGreaterThanOrEqual(cooked.length);
@@ -214,7 +235,7 @@ test("the whole week, from an empty app", async ({ page }) => {
   await checkPhoneLayout(page, "journey-10-undone");
   await nav(page, "Diary").click();
   await expect(eaten.getByRole("listitem", { name: "a banana" })).toBeVisible();
-  // Tuesday's dinner is gone from the day. (Only the entries, not their breakdowns.)
+  // Tuesday's breakfast is gone from the day. (Only the entries, not their breakdowns.)
   await expect(eaten.locator(":scope > li")).toHaveCount(1);
 
   // 11. Switch a grain template to another grain, plan the batch, make it, and see it in the

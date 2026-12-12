@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { buttonClass, Field, inputClass } from "@/components/ui";
+import { buttonClass, Field, inputClass, Toggle } from "@/components/ui";
 import { formatWeight, gramsFor, isWeightUnit } from "@/lib/pantry/amounts";
 import { PANTRY_LIMITS, UNITS, type Unit } from "@/lib/pantry/types";
 import { fridgeLimit, safetyNote, warningFor } from "@/lib/prep/safety";
@@ -52,6 +52,9 @@ interface Form {
   freezerDays: string;
   note: string;
   guess: boolean;
+  /** Made to be eaten at breakfast, and how many servings a batch makes. */
+  breakfast: boolean;
+  portions: string;
 }
 
 const text = (value: number | null) => (value === null ? "" : String(value));
@@ -84,6 +87,8 @@ const formOf = (recipe: PrepRecipe, methods: Method[], yieldShown = true): Form 
   freezerDays: text(recipe.freezerDays),
   note: recipe.note,
   guess: recipe.guess,
+  breakfast: !!recipe.breakfast,
+  portions: text(recipe.portions ?? null),
 });
 
 const blank = (kind: PrepKind): Form => {
@@ -104,6 +109,8 @@ const blank = (kind: PrepKind): Form => {
     freezerDays: text(defaults.freezerDays),
     note: "",
     guess: false,
+    breakfast: false,
+    portions: "",
   };
 };
 
@@ -154,8 +161,10 @@ function draftOf(form: Form): TemplateDraft | string {
   if (!Number.isInteger(fridgeDays) || fridgeDays < 1) return "Say how many days it keeps in the fridge.";
   if (Number.isNaN(freezerDays)) return "Give the freezer days as a number, or leave it empty.";
   const { name, kind, mainInput, note } = form;
+  const portions = form.breakfast ? amount(form.portions) : null;
+  if (form.breakfast && (portions === null || Number.isNaN(portions))) return "Say how many servings a batch makes.";
   const draft = { name, kind, mainInput, inputs, yieldGrams: typed, minutes, fridgeDays, freezerDays, note };
-  return { ...draft, ...(form.method && { method: form.method }), ...(ferment && { readyDays }) };
+  return { ...draft, ...(form.breakfast && { breakfast: true, portions }), ...(form.method && { method: form.method }), ...(ferment && { readyDays }) };
 }
 
 const OTHER = "other";
@@ -206,6 +215,7 @@ export function Editor({
       fridgeDays: whole(form.fridgeDays, defaults.fridgeDays),
       freezerDays: amount(form.freezerDays) || null,
       note: form.note,
+      ...(form.breakfast && { breakfast: true, portions: amount(form.portions) || null }),
     };
     void store.run("Updating the amounts…", async () => {
       const next = await store.request<PrepRecipe & { methods: Method[] }>("POST", "/api/prep/adapt", { recipe, ...change });
@@ -229,7 +239,7 @@ export function Editor({
       .map((row) => ({ name: row.name, unit: row.unit, grams: amount(shownGrams(row)) || null })),
     form.kind,
   );
-  const safety = safetyNote(form.kind, form.mainInput);
+  const safety = safetyNote(form.kind, form.mainInput, form.rows);
   const limit = fridgeLimit(form.kind, form.mainInput);
 
   return (
@@ -475,6 +485,22 @@ export function Editor({
         <p className="text-sm text-stone-600">Yield: about {formatWeight(yieldGrams, store.units)}.</p>
       )}
       {limit && Number(form.fridgeDays) > limit.days && <p className="text-sm text-amber-800">{limit.text}</p>}
+      <fieldset className="flex min-w-0 flex-col gap-2">
+        <legend className="mb-1 font-medium">Breakfast</legend>
+        <Toggle pressed={form.breakfast} onClick={() => set({ breakfast: !form.breakfast })}>
+          Eat it for breakfast
+        </Toggle>
+        {form.breakfast && (
+          <Field label="Servings in one batch" hint="Each breakfast takes one serving for each person eating.">
+            <input
+              className={inputClass}
+              inputMode="decimal"
+              value={form.portions}
+              onChange={(event) => set({ portions: event.target.value })}
+            />
+          </Field>
+        )}
+      </fieldset>
       <Field label="Note" hint="Anything short to remember. Not cooking steps.">
         <input
           className={inputClass}

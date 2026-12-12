@@ -7,7 +7,7 @@ import { getNutrition } from "@/lib/adapters/nutrition";
 import { getYouTube } from "@/lib/adapters/youtube";
 import { normalizeIngredientName } from "@/lib/cache/normalize";
 import { getDb } from "@/lib/db";
-import { libraryCards } from "@/lib/db/schema";
+import { libraryCards, settings } from "@/lib/db/schema";
 import { UserError } from "@/lib/errors";
 import { getHousehold } from "@/lib/household/store";
 import { searchText } from "@/lib/nutrition/choose";
@@ -187,6 +187,51 @@ export async function addLinks(text: string): Promise<LinkResult[]> {
   return results;
 }
 
+/** A card the user wrote or typed in, with no link. */
+export interface NewCard {
+  title: string;
+  summary: string;
+  cuisine: string | null;
+  mealTypes: CardRow["mealTypes"];
+  tags: string[];
+  /** For one serving. */
+  ingredients: StoredIngredient[];
+}
+
+/**
+ * Saves cards made by hand: no AI call, and FoodData Central only for ingredients not matched
+ * before, all together. Returns the new ids in order.
+ */
+export async function createCards(cards: readonly NewCard[]): Promise<number[]> {
+  if (!cards.length) return [];
+  const db = await getDb();
+  const preps = await loadPrepBook(db);
+  const foods = await matchCounted(
+    cards.flatMap((card) => card.ingredients),
+    preps,
+  );
+  const ids: number[] = [];
+  for (const card of cards) {
+    const [saved] = await db
+      .insert(libraryCards)
+      .values({
+        ...card,
+        sourceUrl: null,
+        sourceType: "manual",
+        creator: null,
+        cookMinutes: null,
+        note: "",
+        sourceLines: [],
+        partial: false,
+        readProblem: null,
+        macrosPerServing: macrosFor(card.ingredients, foods, preps),
+      })
+      .returning({ id: libraryCards.id });
+    ids.push(saved.id);
+  }
+  return ids;
+}
+
 async function findCard(id: number): Promise<CardRow> {
   const [row] = await (await getDb()).select().from(libraryCards).where(eq(libraryCards.id, id));
   if (!row) throw new UserError("That card is no longer in the library.", 404);
@@ -248,7 +293,13 @@ export async function updateCard(id: number, draft: CardDraft): Promise<void> {
 
 export async function deleteCard(id: number): Promise<void> {
   await findCard(id);
-  await (await getDb()).delete(libraryCards).where(eq(libraryCards.id, id));
+  const db = await getDb();
+  await db.delete(libraryCards).where(eq(libraryCards.id, id));
+  // A deleted card is no longer one of My breakfasts.
+  const [row] = await db.select({ mine: settings.myBreakfasts }).from(settings).where(eq(settings.id, 1));
+  if (row?.mine.includes(id)) {
+    await db.update(settings).set({ myBreakfasts: row.mine.filter((other) => other !== id) }).where(eq(settings.id, 1));
+  }
 }
 
 /** Another try at a link that couldn't be read. A card the user has saved is left alone. */

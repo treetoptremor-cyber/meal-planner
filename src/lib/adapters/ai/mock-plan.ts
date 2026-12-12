@@ -25,6 +25,16 @@ const LINES = {
   turkey: ["ground turkey", 150, "turkey ground raw"],
   beef: ["ground beef", 140, "beef ground raw"],
   salmon: ["salmon", 150, "salmon raw"],
+  oats: ["rolled oats", 50, "oats raw"],
+  banana: ["banana", 100, "banana raw"],
+  bread: ["whole wheat bread", 60, "bread whole wheat"],
+  yogurt: ["greek yogurt", 170, "yogurt greek plain"],
+  berries: ["blueberries", 80, "blueberries raw"],
+  avocado: ["avocado", 70, "avocados raw"],
+  peanutButter: ["peanut butter", 20, "peanut butter smooth"],
+  tofu: ["tofu", 120, "tofu raw firm"],
+  apple: ["apple", 150, "apples raw with skin"],
+  honey: ["honey", 10, "honey"],
 } satisfies Record<string, Line>;
 
 type Template = [title: string, cuisine: string, minutes: number, ...lines: (keyof typeof LINES)[]];
@@ -50,10 +60,21 @@ const TEMPLATES: Template[] = [
   ["Spinach tomato rice", "Greek", 25, "rice", "spinach", "tomato", "onion", "oil"],
 ];
 
+/** Quick breakfasts: the mock's own examples, in the order they are offered. */
+const BREAKFASTS: Template[] = [
+  ["Oatmeal with banana", "American", 10, "oats", "banana"],
+  ["Scrambled eggs on toast", "American", 10, "egg", "bread", "oil"],
+  ["Yogurt with berries and honey", "American", 5, "yogurt", "berries", "honey"],
+  ["Avocado toast", "American", 5, "bread", "avocado", "oil"],
+  ["Peanut butter banana toast", "American", 5, "bread", "peanutButter", "banana"],
+  ["Tofu scramble with spinach", "American", 15, "tofu", "spinach", "oil"],
+  ["Apple and oat bowl", "American", 5, "oats", "apple", "honey"],
+];
+
 interface Slot {
   index: number;
   day: string;
-  meal: "lunch" | "dinner";
+  meal: "breakfast" | "lunch" | "dinner";
   rules: string[];
   rejected: string[];
 }
@@ -94,8 +115,20 @@ export function mockPlanMeals(prompt: AiPrompt) {
 
   const taken = new Set([...request.planned.map((meal) => meal.title), ...request.avoid]);
   let next = 0;
+  let nextBreakfast = 0;
   const slots = request.slots.map((slot) => {
     const rules = rulesFor(slot.rules);
+    if (slot.meal === "breakfast") {
+      // Each breakfast slot is one option of the rotation: go round the list so they differ.
+      const safe = BREAKFASTS.map(option).filter((candidate) => allowed(candidate, rules));
+      const start = nextBreakfast % (safe.length || 1);
+      const rotated = [...safe.slice(start), ...safe.slice(0, start)];
+      const fresh = rotated.filter((candidate) => !taken.has(candidate.title) && !slot.rejected.includes(candidate.title));
+      const options = [...fresh, ...rotated.filter((candidate) => !fresh.includes(candidate))].slice(0, 3);
+      nextBreakfast += 3;
+      if (options[0]) taken.add(options[0].title);
+      return { index: slot.index, options };
+    }
     const safe = TEMPLATES.map(option).filter((candidate) => allowed(candidate, rules));
     // Fresh titles first, going round the list so neighboring days differ.
     const rotated = [...safe.slice(next % (safe.length || 1)), ...safe.slice(0, next % (safe.length || 1))];
@@ -137,7 +170,7 @@ export function mockPlanMeals(prompt: AiPrompt) {
 
   // Put each food to use first on an early day, dinners before lunches.
   const early = request.slots
-    .filter((slot) => ["Monday", "Tuesday", "Wednesday"].includes(slot.day))
+    .filter((slot) => slot.meal !== "breakfast" && ["Monday", "Tuesday", "Wednesday"].includes(slot.day))
     .sort((a, b) => Number(a.meal === "lunch") - Number(b.meal === "lunch"));
   let turn = 0;
   for (const food of request.use_first) {

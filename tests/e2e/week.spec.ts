@@ -88,6 +88,7 @@ test("the plan API refuses bad input", async ({ page }) => {
 });
 
 test("plan a week, change meals, and shop", async ({ page }) => {
+  test.setTimeout(90_000);
   await logIn(page);
   await empty(page, "/api/pantry", "items");
   await empty(page, "/api/library", "cards");
@@ -106,6 +107,9 @@ test("plan a week, change meals, and shop", async ({ page }) => {
   ).toBe(true);
 
   try {
+    // A card to search for among My breakfasts.
+    const saved = await page.request.post("/api/library", { data: { links: "https://recipes.example.com/lemon-chickpea-skillet" } });
+    expect(saved.ok()).toBe(true);
     await page.goto("/");
     await toTestWeek(page);
     await expect(button(page, "Plan my week")).toBeVisible();
@@ -121,9 +125,36 @@ test("plan a week, change meals, and shop", async ({ page }) => {
     await expect(page.getByRole("heading", { name: "Check before saving" })).toBeVisible();
     await expect(button(page, "Make the plan")).toHaveCount(0);
     await page.getByRole("button", { name: /^Save \d+ items?$/ }).click();
+
+    // My breakfasts: one searched from the library, one typed in.
+    await button(page, "Add a breakfast").click();
+    await page.getByLabel("Search your library").fill("chickpea");
+    await page.getByRole("button", { name: /^Add .*chickpea/i }).first().click();
+    await expect(page.getByRole("list", { name: "My breakfasts" })).toContainText(/chickpea/i);
+    await button(page, "Add a breakfast").click();
+    await page.getByLabel("Type breakfasts in").fill("oatmeal with banana");
+    await button(page, "Read my breakfasts").click();
+    await expect(page.getByLabel("Breakfast 1 name")).toHaveValue("Oatmeal with banana");
+    await checkPhoneLayout(page, "week-2b-breakfast-review");
+    // Cancelling saves nothing.
+    await page.getByLabel("Review your breakfasts").getByRole("button", { name: "Cancel" }).click();
+    await expect(page.getByRole("list", { name: "My breakfasts" })).not.toContainText("Oatmeal with banana");
+    await button(page, "Read my breakfasts").click();
+    await button(page, "Save breakfasts").click();
+    await expect(page.getByRole("list", { name: "My breakfasts" })).toContainText("Oatmeal with banana");
+    await expect(page.getByRole("button", { name: "Add a breakfast" })).toBeVisible();
+    await checkPhoneLayout(page, "week-2c-my-breakfasts");
     await button(page, "Make the plan").click();
 
-    await expect(page.getByRole("listitem", { name: /(lunch|dinner)$/ })).toHaveCount(14);
+    await expect(page.getByRole("listitem", { name: /(breakfast|lunch|dinner)$/ })).toHaveCount(21);
+    // A breakfast every day, rotating between the two of My breakfasts, never the same two mornings running.
+    const morning: string[] = [];
+    for (const day of ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]) {
+      await expect(meal(page, `${day} breakfast`)).not.toContainText("Leftovers from");
+      morning.push((await title(page, `${day} breakfast`).textContent())!);
+    }
+    expect(new Set(morning).size).toBe(2);
+    morning.forEach((name, index) => index && expect(name).not.toBe(morning[index - 1]));
     await expect(meal(page, "Tuesday dinner")).toContainText("AI");
     await expect(meal(page, "Tuesday dinner")).toContainText("Always check labels");
     await expect(page.getByText("meals marked AI are made-up examples")).toBeVisible();
@@ -151,6 +182,26 @@ test("plan a week, change meals, and shop", async ({ page }) => {
     await expect(title(page, "Tuesday dinner")).not.toHaveText(first);
     const second = (await title(page, "Tuesday dinner").textContent())!;
     await expect(title(page, "Wednesday lunch")).toHaveText(second);
+
+    // Swapping a breakfast changes only that morning.
+    const wednesday = (await title(page, "Wednesday breakfast").textContent())!;
+    await summary(page, "Wednesday breakfast").click();
+    await expect(meal(page, "Wednesday breakfast").getByRole("button", { name: "Give it its own meal" })).toHaveCount(0);
+    await expect(meal(page, "Wednesday breakfast").getByRole("button", { name: "Use leftovers" })).toHaveCount(0);
+    await checkPhoneLayout(page, "week-4b-breakfast");
+    await meal(page, "Wednesday breakfast").getByRole("button", { name: "Swap" }).click();
+    await expect(title(page, "Wednesday breakfast")).not.toHaveText(wednesday);
+    await expect(title(page, "Tuesday breakfast")).toHaveText(morning[1]);
+
+    // Any one morning can be set from the library, by the same search.
+    await summary(page, "Friday breakfast").click();
+    const friday = meal(page, "Friday breakfast");
+    await friday.getByRole("button", { name: "Choose a breakfast" }).click();
+    await friday.getByLabel("Search your library").fill("chickpea");
+    await friday.getByRole("button", { name: /^Use this morning .*chickpea/i }).click();
+    await expect(title(page, "Friday breakfast")).toHaveText(/chickpea/i);
+    await expect(title(page, "Thursday breakfast")).not.toHaveText(/chickpea/i);
+    await checkPhoneLayout(page, "week-4c-choose-breakfast");
 
     // A lunch moves off leftovers: its dinner cooks less.
     await summary(page, "Wednesday lunch").click();
@@ -191,5 +242,6 @@ test("plan a week, change meals, and shop", async ({ page }) => {
     await page.request.delete(`/api/people/${pat.id}`);
     await page.request.put("/api/settings", { data: household.settings });
     await empty(page, "/api/pantry", "items");
+    await empty(page, "/api/library", "cards");
   }
 });

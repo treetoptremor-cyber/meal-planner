@@ -276,6 +276,8 @@ export function scaled(recipe: PrepRecipe, scale: number): PrepRecipe {
     ...recipe,
     inputs: recipe.inputs.map((input) => ({ ...input, qty: times(input.qty), grams: times(input.grams) })),
     yieldGrams: Math.max(1, Math.round(recipe.yieldGrams * scale)),
+    // A bigger batch makes more servings.
+    ...(recipe.portions ? { portions: round(recipe.portions * scale, 3) } : {}),
   };
 }
 
@@ -407,12 +409,14 @@ export function blankRecipe(kind: PrepKind): PrepRecipe {
     freezerDays,
     note: "",
     guess: true,
+    breakfast: false,
+    portions: null,
   };
 }
 
 export function starterRecipe(starter: Starter, equipment?: readonly string[]): PrepRecipe {
   const line = ([name, qty, unit, grams]: Starter["others"][number]): PrepInput => ({ name, qty, unit, grams });
-  const method = preferredMethod(starter.kind, starter.mainInput, equipment);
+  const method = starter.breakfast?.method ?? preferredMethod(starter.kind, starter.mainInput, equipment);
   const figures = figuresFor(starter.kind, starter.mainInput, method);
   const main = starter.main ? line(starter.main) : null;
   const listed = [...(main ? [main] : []), ...starter.others.map(line)];
@@ -425,15 +429,17 @@ export function starterRecipe(starter: Starter, equipment?: readonly string[]): 
     mainInput: starter.mainInput,
     inputs,
     yieldGrams: 1,
-    minutes: figures.minutes,
+    minutes: starter.breakfast?.minutes ?? figures.minutes,
     readyDays: figures.readyDays,
-    fridgeDays: figures.fridgeDays,
-    freezerDays: figures.freezerDays,
+    fridgeDays: starter.breakfast?.fridgeDays ?? figures.fridgeDays,
+    freezerDays: starter.breakfast?.freezerDays ?? figures.freezerDays,
     note: starter.note ?? "",
     guess: false,
+    breakfast: !!starter.breakfast,
+    portions: starter.breakfast?.portions ?? null,
   };
   const { minutes, yieldGrams } = expected(recipe);
-  return { ...recipe, minutes, yieldGrams };
+  return { ...recipe, minutes: starter.breakfast?.minutes ?? minutes, yieldGrams };
 }
 
 /** The weights a saved recipe is missing, worked out from its units where they can be. */

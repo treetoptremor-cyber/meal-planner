@@ -81,4 +81,6 @@ export const settingsBody = z.strictObject({
   maxCookMinutesWeekend: cookMinutes.optional(),
   equipment: list(40, "Equipment").optional(),
   leftoversDefault: z.boolean().optional(),
+  /** Sent back along with the other settings; it is changed through /api/breakfasts instead. */
+  myBreakfasts: z.array(z.number().int()).max(100).optional(),
 });

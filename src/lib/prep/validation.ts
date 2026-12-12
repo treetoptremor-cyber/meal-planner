@@ -63,6 +63,14 @@ const recipe = {
   fridgeDays: whole("days in the fridge", 1, 180),
   freezerDays: whole("days in the freezer", 1, PREP_LIMITS.maxFreezerDays).nullable(),
   note,
+  /** For a breakfast: how many servings one batch makes. */
+  breakfast: z.boolean().optional(),
+  portions: z
+    .number({ message: "Say how many servings a batch makes." })
+    .min(1, "A batch makes at least 1 serving.")
+    .max(PREP_LIMITS.maxPortions, `A batch makes up to ${PREP_LIMITS.maxPortions} servings.`)
+    .nullable()
+    .optional(),
 };
 
 export const templateBody = z.strictObject({

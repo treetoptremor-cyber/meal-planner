@@ -79,7 +79,7 @@ async function seed(): Promise<void> {
   const db = await getDb();
   const equipment = await equipmentNow();
   await db.transaction(async (tx) => {
-    for (const wave of [1, 2]) {
+    for (const wave of [1, 2, 3]) {
       const [first] = await tx.insert(prepSeed).values({ id: wave }).onConflictDoNothing().returning();
       const starters = STARTERS.filter((item) => (item.wave ?? 1) === wave);
       if (first) {
@@ -87,6 +87,8 @@ async function seed(): Promise<void> {
       }
     }
     for (const row of await tx.select().from(prepRecipes).where(eq(prepRecipes.starter, true))) {
+      // Mixes and breakfasts keep the method they were written for.
+      if (row.kind === "other") continue;
       const method = preferredMethod(row.kind, row.mainInput, equipment);
       if (method === row.method) continue;
       await tx.update(prepRecipes).set(withMethod(recipeOf(row), method)).where(eq(prepRecipes.id, row.id));
@@ -152,7 +154,7 @@ function templateView(row: TemplateRow, ctx: Context, needs: readonly Need[]): T
     methods: methodsFor(recipe.kind, recipe.mainInput),
     breaks: breaksFor(contentsOf(recipe, ctx.preps), ctx.people),
     warning: warningFor(recipe.inputs, recipe.kind),
-    safety: safetyNote(recipe.kind, recipe.mainInput),
+    safety: safetyNote(recipe.kind, recipe.mainInput, recipe.inputs),
     needed: neededFor(recipe, needs, ctx.pantry),
   };
 }
@@ -183,7 +185,7 @@ function batchView(row: BatchRow, ctx: Context): BatchView {
     missing: row.status === "planned" ? missingFor(recipe, ctx.pantry) : [],
     breaks: breaksFor(texts, ctx.people),
     warning: warningFor(recipe.inputs, recipe.kind),
-    safety: safetyNote(recipe.kind, recipe.mainInput),
+    safety: safetyNote(recipe.kind, recipe.mainInput, recipe.inputs),
   };
 }
 
@@ -324,7 +326,10 @@ export function complete(draft: TemplateDraft, equipment?: readonly string[]): P
   // Pickles and ferments are fridge food: nothing here is canned or frozen.
   const freezerDays = fridgeOnly(kind) ? null : draft.freezerDays;
   // Named one by one, so that nothing else (an id, say) can be written to the row.
-  const fields = { name, kind, method, inputs, minutes, readyDays, fridgeDays, freezerDays, note };
+  const breakfast = !!draft.breakfast;
+  const portions = breakfast ? (draft.portions ?? null) : null;
+  if (breakfast && (!portions || portions < 1)) throw new UserError("Say how many servings a batch makes.");
+  const fields = { name, kind, method, inputs, minutes, readyDays, fridgeDays, freezerDays, note, breakfast, portions };
   const filled = fillGrams({ ...fields, mainInput, yieldGrams: draft.yieldGrams ?? 1, guess: false });
   // A dressing or sauce needn't be built around anything: a main ingredient taken out is dropped.
   if (!hasMainInput(filled.kind) && !mainLine(filled)) filled.mainInput = "";
@@ -550,7 +555,7 @@ export const makePreview = (id: number): Promise<MadePreview> =>
       fridgeDays: recipe.fridgeDays,
       freezerDays: recipe.freezerDays,
       warning: warningFor(recipe.inputs, recipe.kind),
-      safety: safetyNote(recipe.kind, recipe.mainInput),
+      safety: safetyNote(recipe.kind, recipe.mainInput, recipe.inputs),
     };
   });
 
@@ -619,6 +624,7 @@ export const makeBatch = (week: string, id: number, made: Made) =>
         yieldGrams: grams,
         madeOn: made.today,
         readyOn: readyOn(made.today, recipe.readyDays),
+        ...(recipe.breakfast && recipe.portions ? { breakfast: true, portions: recipe.portions } : {}),
       };
       const added = { qty: grams, unit: "g" as const, grams };
       const [item] = await tx
