@@ -92,6 +92,15 @@ const EIGHT: [string, string[], string][] = [
 const addEight = async () => {
   for (const [title, items, cuisine] of EIGHT) await card(title, items, { cuisine });
 };
+/**
+ * Phase 10: a week has 7 breakfasts too. With no My breakfasts the rotation tops up to 3 options
+ * from library cards tagged breakfast, so 3 such cards cover the mornings (foods the pantry test stocks).
+ */
+const addBreakfasts = async () => {
+  await card("V Rice and spinach breakfast", ["rice", "spinach"], { mealTypes: ["breakfast"] });
+  await card("V Potato hash", ["potatoes", "onions"], { mealTypes: ["breakfast"] });
+  await card("V Bean and tortilla breakfast", ["black beans", "corn tortillas"], { mealTypes: ["breakfast"] });
+};
 
 const food = (name: string, grams: number | null, useBy: string | null, extra: Partial<ItemDraft> = {}): ItemDraft => ({
   name,
@@ -127,6 +136,7 @@ describe("Done when: library covers the week", () => {
   it("8 safe library dinners with rules in the household: 0 AI calls, every meal from the library", async () => {
     await household(["Ana", "peanut, shellfish"], ["Bo", "sesame"]);
     await addEight();
+    await addBreakfasts();
     const state = await generatePlan(WEEK);
     expect(counts().ai).toBe(0);
     expect(meals(state).every((meal) => meal.state === "ready" && meal.source === "library")).toBe(true);
@@ -412,6 +422,7 @@ describe("Done when: earliest use-by foods by Wednesday", () => {
     await household(["Ana"], ["Bo"]);
     await addItems([...later, ...urgent], "manual");
     await addEight();
+    await addBreakfasts();
     await card("Zucchini fritters", ["zucchini", "flour"]);
     await card("Mushroom risotto", ["mushrooms", "rice"]);
     await card("Baked cod", ["cod", "potatoes"]);
@@ -474,6 +485,7 @@ describe("Done when: leftovers, servings and the shopping list", () => {
   it("nothing already in the pantry (in other units, other case, plural) is on the list", async () => {
     await household(["Ana"], ["Bo"]);
     await addEight();
+    await addBreakfasts();
     await addItems(
       [
         food("Chicken Thigh", 5000, null, { category: "meat_seafood" }),

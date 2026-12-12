@@ -88,7 +88,8 @@ test("cook with preview, mixed units, staples, undo, skip and tick off at phone 
   try {
     const planned = await page.request.post("/api/plan", { data: { week: WEEK } });
     expect(planned.ok()).toBe(true);
-    const thursday = (await planned.json()).days[3].meals[1] as {
+    // Phase 10: a day's meals are [breakfast, lunch, dinner], so dinner moved from [1] to [2].
+    const thursday = (await planned.json()).days[3].meals[2] as {
       id: number; servings: number; ingredients: { name: string; qty: number | null; unit: string | null; grams: number | null }[];
     };
     const [main, second] = thursday.ingredients.filter((i) => i.grams);

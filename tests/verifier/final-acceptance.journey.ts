@@ -14,7 +14,7 @@ const SESAME = /sesame|tahin|za.?atar|hummus|halva|gomasio|benne/i;
 
 interface Meal {
   id: number;
-  slot: "lunch" | "dinner";
+  slot: "breakfast" | "lunch" | "dinner";
   date: string;
   kind: string;
   title: string | null;
@@ -54,7 +54,7 @@ const planState = async (page: Page) =>
     shopping: { name: string; checked: boolean }[];
   };
 const meals = async (page: Page) => (await planState(page)).days.flatMap((d) => d.meals);
-const mealAt = async (page: Page, day: number, slot: "lunch" | "dinner") =>
+const mealAt = async (page: Page, day: number, slot: "breakfast" | "lunch" | "dinner") =>
   (await planState(page)).days[day].meals.find((m) => m.slot === slot)!;
 const diary = async (page: Page) => (await (await page.request.get(`/api/intake?date=${TODAY}`)).json()) as DiaryState;
 const snapshot = (items: Item[]) =>
@@ -78,7 +78,10 @@ async function step(page: Page, name: string, prepScreen = false) {
     );
   expect(small, `${name}: tap targets under 44 px`).toEqual([]);
   // The Prep screen lists the tahini template by name, with a warning: that is not a meal.
-  if (!prepScreen) expect(await page.locator("body").innerText(), `${name}: sesame on screen`).not.toMatch(
+  // Plan my week's prep picker (phase 10 screens 04a/04b) names the starter "Lemon tahini dressing"
+  // template as a choice too; only that exact template name is ignored there.
+  const text = (await page.locator("body").innerText()).replace(/Lemon tahini dressing/g, "");
+  if (!prepScreen) expect(text, `${name}: sesame on screen`).not.toMatch(
     /(?<!no )sesame(?! allergy)|tahin|za.?atar|hummus|halva/i,
   );
   await page.screenshot({ path: path.join(SHOTS, `${name}.png`), scale: "css", fullPage: true });
@@ -162,13 +165,38 @@ test("§5 final acceptance journey (mocked, phone size)", async ({ page }) => {
   for (const link of links) await expect(page.locator(`a[href="${link}"]`).first()).toBeAttached();
   await step(page, "03-library");
 
-  // 4. Generate a week.
+  // 4. (Phase 10) Two breakfasts into My breakfasts, one searched in the library and one typed,
+  // then generate a week: every day has a breakfast, and they rotate.
   await home(page);
   await button(page, "Plan my week").click();
+  await button(page, "Add a breakfast").click();
+  await page.getByLabel("Search your library").fill("lentil");
+  await page.getByRole("button", { name: /^Add .*lentil/i }).first().click();
+  const mine = page.getByRole("list", { name: "My breakfasts" });
+  await expect(mine).toContainText(/lentil/i);
+  await button(page, "Add a breakfast").click();
+  await page.getByLabel("Type breakfasts in").fill("eggs and toast");
+  await button(page, "Read my breakfasts").click();
+  await expect(page.getByLabel("Breakfast 1 name")).toHaveValue("Eggs and toast");
+  await step(page, "04a-breakfast-review");
+  await button(page, "Save breakfasts").click();
+  await expect(mine).toContainText("Eggs and toast");
+  await expect(mine.getByRole("listitem")).toHaveCount(2);
+  const myTitles = ((await (await page.request.get("/api/breakfasts")).json()).mine as { title: string }[]).map((b) => b.title);
+  expect(myTitles).toHaveLength(2);
+  await step(page, "04b-my-breakfasts");
   await button(page, "Make the plan").click();
-  await expect(page.getByRole("listitem", { name: /(lunch|dinner)$/ })).toHaveCount(14, { timeout: 30_000 });
+  await expect(page.getByRole("listitem", { name: /(breakfast|lunch|dinner)$/ })).toHaveCount(21, { timeout: 30_000 });
   const planned = await meals(page);
-  expect(planned).toHaveLength(14);
+  expect(planned).toHaveLength(21);
+  const mornings = planned.filter((m) => m.slot === "breakfast").sort((a, b) => a.date.localeCompare(b.date));
+  expect(new Set(mornings.map((m) => m.date)).size, "a breakfast on each of the 7 days").toBe(7);
+  for (const m of mornings) {
+    expect(m.kind, `${m.date} breakfast is its own meal`).toBe("idea");
+    expect(myTitles, `${m.date} breakfast comes from My breakfasts`).toContain(m.title);
+  }
+  mornings.forEach((m, i) => i && expect(m.title, `${m.date} repeats yesterday's breakfast`).not.toBe(mornings[i - 1].title));
+  expect(new Set(mornings.map((m) => m.title)).size).toBe(2);
   for (const m of planned) {
     const words = [m.title ?? "", ...m.ingredients.map((i) => i.name)].join(" ");
     expect(words, `${m.date} ${m.slot}`).not.toMatch(SESAME);
@@ -176,11 +204,20 @@ test("§5 final acceptance journey (mocked, phone size)", async ({ page }) => {
   }
   const fromLibrary = planned.filter((m) => m.source === "library");
   expect(fromLibrary.length, "library cards are used first").toBeGreaterThan(0);
-  for (const m of fromLibrary) expect(links).toContain(m.sourceUrl);
+  // Lunches and dinners from the library link back to a pasted link; the typed breakfast is a
+  // manual card with no link (checked above to come from My breakfasts).
+  for (const m of fromLibrary.filter((x) => x.slot !== "breakfast")) expect(links).toContain(m.sourceUrl);
   expect(planned.find((m) => m.date === WEEK && m.slot === "lunch")!.kind, "first-week Monday lunch").toBe("idea");
   await step(page, "04-week");
 
-  // 5. Swap Thursday dinner, switch Friday lunch off leftovers, take Alex off Saturday dinner.
+  // 5. Swap Wednesday breakfast and Thursday dinner, switch Friday lunch off leftovers, take
+  // Alex off Saturday dinner.
+  const wedBefore = await mealAt(page, 2, "breakfast");
+  await summary(page, "Wednesday breakfast").click();
+  await meal(page, "Wednesday breakfast").getByRole("button", { name: "Swap" }).click();
+  await expect(meal(page, "Wednesday breakfast").getByTestId("meal-title")).not.toHaveText(wedBefore.title!);
+  const wedAfter = await mealAt(page, 2, "breakfast");
+  expect([wedAfter.title ?? "", ...wedAfter.ingredients.map((i) => i.name)].join(" ")).not.toMatch(SESAME);
   const thuBefore = await mealAt(page, 3, "dinner");
   await summary(page, "Thursday dinner").click();
   await meal(page, "Thursday dinner").getByRole("button", { name: "Swap" }).click();
@@ -220,12 +257,13 @@ test("§5 final acceptance journey (mocked, phone size)", async ({ page }) => {
   expect((await planState(page)).shopping.filter((s) => s.checked)).toHaveLength(3);
   await step(page, "06-shopping");
 
-  // 7. Cook Monday and Tuesday dinners; the pantry changes.
+  // 7. Cook Monday dinner and Tuesday breakfast; the pantry changes.
   await button(page, "Meals").click();
   const beforeCook: Record<string, string> = {};
-  for (const day of ["Monday", "Tuesday"]) {
-    const dinner = meal(page, `${day} dinner`);
-    await summary(page, `${day} dinner`).click();
+  const tuesdayBreakfast = await mealAt(page, 1, "breakfast");
+  for (const [day, slot] of [["Monday", "dinner"], ["Tuesday", "breakfast"]] as const) {
+    const dinner = meal(page, `${day} ${slot}`);
+    await summary(page, `${day} ${slot}`).click();
     beforeCook[day] = snapshot(await pantry(page));
     await dinner.getByRole("button", { name: "Cooked", exact: true }).click();
     await expect(dinner.getByRole("heading", { name: "Take from the pantry" })).toBeVisible();
@@ -239,13 +277,14 @@ test("§5 final acceptance journey (mocked, phone size)", async ({ page }) => {
   for (const i of await pantry(page)) expect(i.qty ?? 0, `${i.name} not negative`).toBeGreaterThanOrEqual(0);
   await step(page, "07b-cooked");
 
-  // 8. Day view shows macros; totals equal the sum of the entries.
+  // 8. Day view (Tuesday) shows macros, Tuesday's breakfast included.
   await nav(page, "Diary").click();
   await expect(heading(page, "Diary")).toBeVisible();
   await expect(page.getByTestId("total-kcal")).toContainText(/[1-9][\d,]* kcal/);
   const eaten = page.getByRole("list", { name: "Eaten" });
   await expect(eaten.locator(":scope > li")).toHaveCount(1);
   await expect(eaten.getByTestId("entry-totals").first()).toContainText("protein");
+  await expect(eaten.locator(":scope > li").first()).toContainText(tuesdayBreakfast.title!);
   const day8 = await diary(page);
   expect(day8.entries).toHaveLength(1);
   expect(day8.day.totals.kcal).toBeGreaterThan(0);
@@ -265,11 +304,11 @@ test("§5 final acceptance journey (mocked, phone size)", async ({ page }) => {
   expect(day9.day.totals.kcal!).toBeGreaterThan(day8.day.totals.kcal!);
   await step(page, "09-snack");
 
-  // 10. Undo Tuesday's cooking: the pantry returns exactly to its state before Tuesday.
+  // 10. Undo Tuesday's breakfast: the pantry returns exactly to its state before it was cooked.
   expect(snapshot(await pantry(page))).toBe(afterTuesday);
   await home(page);
-  await summary(page, "Tuesday dinner").click();
-  const tuesday = meal(page, "Tuesday dinner");
+  await summary(page, "Tuesday breakfast").click();
+  const tuesday = meal(page, "Tuesday breakfast");
   await tuesday.getByRole("button", { name: "Undo cooking" }).click();
   await expect(tuesday.getByRole("button", { name: "Cooked", exact: true })).toBeVisible();
   expect(snapshot(await pantry(page))).toBe(beforeCook.Tuesday);

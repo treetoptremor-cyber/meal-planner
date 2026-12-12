@@ -43,7 +43,12 @@ const blocked = (food: string, rule: string) => findViolations([food], rulesFor(
 const meals = (state: PlanState) => state.days.flatMap((day) => day.meals);
 
 let serial = 0;
-async function card(title: string, ingredients: string[], cuisine: string | null = null) {
+async function card(
+  title: string,
+  ingredients: string[],
+  cuisine: string | null = null,
+  mealTypes: ("breakfast" | "lunch" | "dinner")[] = ["dinner"],
+) {
   serial++;
   await (await getDb()).insert(libraryCards).values({
     title,
@@ -54,7 +59,7 @@ async function card(title: string, ingredients: string[], cuisine: string | null
     tags: [],
     cuisine,
     cookMinutes: 25,
-    mealTypes: ["dinner"],
+    mealTypes,
     sourceLines: [],
     partial: false,
   });
@@ -114,6 +119,11 @@ describe("over-blocking: ordinary safe foods stay allowed with the long lists", 
     await addPerson("Ana");
     await addRules((await listPeople())[0].id, "pork-free", "diet");
     for (let i = 0; i < 8; i++) await card(`Beef meatballs ${i}`, ["beef meatballs", "spaghetti", "tomatoes"], ["Italian", "Greek"][i % 2]);
+    // Phase 10: a week has breakfasts too. With no My breakfasts the rotation tops up to 3 options
+    // from library cards tagged breakfast, so 3 such cards cover the mornings without the AI.
+    await card("Oats and banana", ["rolled oats", "banana"], null, ["breakfast"]);
+    await card("Eggs on toast", ["eggs", "bread"], null, ["breakfast"]);
+    await card("Yogurt and berries", ["yogurt", "blueberries"], null, ["breakfast"]);
     resetCallCounters();
     const state = await generatePlan(WEEK);
     const fromCards = meals(state).filter((meal) => /Beef meatballs/.test(JSON.stringify(meal)));
@@ -137,6 +147,10 @@ describe("over-blocking: ordinary safe foods stay allowed with the long lists", 
       ["Sweet potato chili", ["sweet potatoes", "pinto beans", "tomatoes", "cumin"], "Tex-Mex"],
     ];
     for (const [title, items, cuisine] of DISHES) await card(title, items, cuisine);
+    // Phase 10: 3 breakfast cards (the rotation's top-up target), safe for all three people.
+    await card("Rice porridge with banana", ["rice", "banana", "coconut milk"], null, ["breakfast"]);
+    await card("Tofu scramble", ["firm tofu", "spinach", "potatoes"], null, ["breakfast"]);
+    await card("Black bean breakfast bowl", ["black beans", "avocado", "corn tortillas"], null, ["breakfast"]);
     resetCallCounters();
     const state = await generatePlan(WEEK);
     const dinners = meals(state).filter((meal) => meal.slot === "dinner");

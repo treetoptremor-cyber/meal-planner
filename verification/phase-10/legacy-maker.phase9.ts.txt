@@ -1,0 +1,48 @@
+// One-off (verifier, phase 10): writes a phase-9 database with a 14-slot week to disk.
+import { writeFileSync } from "node:fs";
+import { it } from "vitest";
+const DIR = process.env.LEGACY_DIR!;
+it("make legacy db", async () => {
+  process.env.PGLITE_DIR = `${DIR}/db`;
+  const { getDb } = await import("@/lib/db");
+  const schema = await import("@/lib/db/schema");
+  const { addPerson, addRules, listPeople } = await import("@/lib/household/store");
+  const { addItems } = await import("@/lib/pantry/store");
+  const { generatePlan, updateMeal, getPlanState } = await import("@/lib/plan/store");
+  const { cookMeal } = await import("@/lib/plan/cook");
+  const db = await getDb();
+  await addPerson("Ana");
+  await addPerson("Bo");
+  const [, bo] = await listPeople();
+  await addRules(bo.id, "peanut", "allergy");
+  const dishes: [string, string][] = [
+    ["Chicken rice", "chicken thighs"], ["Bean tacos", "black beans"], ["Salmon greens", "salmon"], ["Lentil dal", "lentils"],
+    ["Turkey pasta", "ground turkey"], ["Chickpea salad", "chickpeas"], ["Beef potatoes", "ground beef"], ["Tofu stir fry", "firm tofu"],
+  ];
+  for (const [title, food] of dishes)
+    await db.insert(schema.libraryCards).values({
+      title, summary: "", sourceUrl: `https://v.example.com/${title.replace(/ /g, "-")}`, sourceType: "blog",
+      ingredients: [{ name: food, qty: 150, unit: "g", grams: 150, query: food }, { name: "onions", qty: 50, unit: "g", grams: 50, query: "onions" }],
+      tags: [], cuisine: title, cookMinutes: 25, mealTypes: ["dinner"], sourceLines: [], partial: false,
+    });
+  await addItems(dishes.map(([, food]) => ({ name: food, category: "other", kind: "tracked", qty: 2000, unit: "g", grams: 2000, status: "in", useBy: null })) as never, "manual");
+  await addItems([{ name: "onions", category: "produce", kind: "tracked", qty: 3000, unit: "g", grams: 3000, status: "in", useBy: null }] as never, "manual");
+  let s = await generatePlan("2027-03-01");
+  const at = (d: number, slot: string) => s.days[d].meals.find((m) => m.slot === slot)!;
+  await cookMeal(at(0, "dinner").id);
+  s = await updateMeal(at(1, "dinner").id, { locked: true });
+  s = await updateMeal(at(3, "dinner").id, { status: "skipped" });
+  s = await updateMeal(at(4, "lunch").id, { kind: "idea" });
+  s = await updateMeal(at(5, "dinner").id, { guests: 2 });
+  s = await getPlanState("2027-03-01");
+  const dump: Record<string, unknown> = {};
+  for (const [name, table] of Object.entries(schema)) {
+    if (typeof table !== "object" || !table) continue;
+    try {
+      dump[name] = await db.select().from(table as never);
+    } catch {
+      /* not a table */
+    }
+  }
+  writeFileSync(`${DIR}/dump.json`, JSON.stringify({ dump, state: s }, null, 1));
+});
