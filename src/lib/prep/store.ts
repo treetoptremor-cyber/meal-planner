@@ -64,7 +64,7 @@ import {
   type TemplateDraft,
   type TemplateView,
 } from "./types";
-import { mainUsed, partUsed, usualYield } from "./used";
+import { dryEach, mainUsed, partUsed, usualYield } from "./used";
 import { categoryFor, needsOfBatch, windowOf } from "./week";
 
 const MADE_SHOWN = 15;
@@ -476,13 +476,8 @@ function mainTake(recipe: PrepRecipe, pantry: readonly PantryItem[], suggestion:
       // Ready to eat is cooked weight: it stands for its weight over the cooked-to-dry ratio.
       const ready = formOfItem(item) !== "dry" || readyToEat(recipe.kind, line.name, item.name, item.unit);
       const ratio = item.madeFrom?.ratio ?? usual;
-      return {
-        itemId: item.id,
-        name: item.name,
-        own: keysOf(item).includes(key),
-        ready,
-        gramsEach: !ready ? each : each !== null && ratio ? each / ratio : null,
-      };
+      const entry = { itemId: item.id, name: item.name, own: keysOf(item).includes(key), ready, weightEach: each, ratio };
+      return { ...entry, gramsEach: dryEach(entry, ready) };
     }),
   };
 }
@@ -559,7 +554,13 @@ export const makePreview = (id: number): Promise<MadePreview> =>
     };
   });
 
-export interface Made extends CookEdits {
+export interface Made extends Omit<CookEdits, "takes"> {
+  /**
+   * What to take, in each entry's unit. `cooked` is the "Already cooked" switch for an entry
+   * taken as the main ingredient: true counts its weight as cooked, false as dry or raw. Left
+   * out, the guess from the entry's name and unit stands. The switch is never overridden.
+   */
+  takes?: { itemId: number; qty: number; cooked?: boolean }[];
   storage: Storage;
   /** What it came to, if weighed. */
   yieldGrams?: number;
@@ -581,6 +582,11 @@ export const makeBatch = (week: string, id: number, made: Made) =>
     const suggestion = suggestDeductions(needsOfBatch(recipe), pantry, true);
     const takes = made.takes ?? [...suggestion.takes].map(([itemId, qty]) => ({ itemId, qty }));
     const main = mainTake(recipe, pantry, suggestion);
+    for (const take of takes) {
+      if ("cooked" in take && take.cooked !== undefined && !main?.items.some((one) => one.itemId === take.itemId)) {
+        throw new UserError("Only food taken as the main ingredient can be marked cooked or dry.");
+      }
+    }
     const parts = partsOf(recipe, pantry);
     const grams = made.yieldGrams ?? usualYield(main, takes, recipe.yieldGrams, parts);
     // What it came to over what went in: this batch's own cooked-to-dry ratio.

@@ -113,6 +113,10 @@ export const mainLine = (recipe: Pick<PrepRecipe, "mainInput" | "inputs">): Prep
 /** Named like a grain or a bean, but not something cooked from dry or raw in its place. */
 const NOT_A_STAND_IN = /\b(?:(?:green|string|snap|runner|wax|coffee|vanilla|jelly|cocoa) beans?|cauliflower rice)\b/i;
 
+/** Wording about how a food is packed or sold, not what it is. */
+const PACKAGING =
+  /\b(?:pouch(?:es)?|packets?|packs?|packages?|cups?|bowls?|trays?|containers?|bags?|microwav\w*|ready(?:[- ]to[- ](?:eat|heat|serve))?|steam(?:ed|er)?|cans?|tins?|jars?)\b/gi;
+
 /**
  * Whether a food can be what a grain, legume or protein batch was cooked from, in place of its
  * main ingredient: another of its kind in the table, one named alike ("basmati rice" for white
@@ -122,7 +126,8 @@ export function canReplace(kind: PrepKind, main: string, name: string): boolean 
   if (NOT_A_STAND_IN.test(name)) return false;
   const row = rowFor(kind, name);
   if (row) return !row.nameOnly;
-  const last = (text: string) => matchKey(text).split(" ").at(-1);
+  // "Microwave rice pouch" is rice: packaging and ready-to-eat wording doesn't change the food.
+  const last = (text: string) => matchKey(text.replace(PACKAGING, " ").replace(/\([^)]*\)/g, " ")).split(" ").at(-1);
   return last(name) === last(main) || (sectionOf(main) === "meat_seafood" && sectionOf(name) === "meat_seafood");
 }
 

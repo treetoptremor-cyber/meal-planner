@@ -3,7 +3,7 @@ import { countDirections, isStepLike } from "@/lib/adapters/fetcher/instructions
 import { isDate } from "@/lib/pantry/amounts";
 import { PANTRY_LIMITS, UNITS } from "@/lib/pantry/types";
 import { today } from "@/lib/pantry/validation";
-import { cookBody, weekParam } from "@/lib/plan/validation";
+import { cookBody, eachOnce, takeEntry, weekParam } from "@/lib/plan/validation";
 import { storable } from "@/lib/storable";
 import { METHODS, PREP_KINDS, PREP_LIMITS } from "./types";
 
@@ -111,6 +111,15 @@ export const batchBody = z
   .refine((body) => (body.scale === undefined) !== (body.day === undefined), "Change the size or the day.");
 
 export const makeBody = cookBody.extend({
+  /**
+   * `cooked` is the "Already cooked" switch for an item taken as the main ingredient: true for
+   * cooked weight, false for dry or raw. Left out, the code's guess from the name and unit.
+   */
+  takes: z
+    .array(takeEntry({ cooked: z.boolean().optional() }))
+    .max(500)
+    .refine(eachOnce, "Each pantry item can be listed once.")
+    .optional(),
   storage: z.enum(["fridge", "freezer"]),
   yieldGrams: z
     .number()

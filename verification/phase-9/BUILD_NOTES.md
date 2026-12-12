@@ -3,6 +3,48 @@
 Built twice: first the batch prep screen (commit f7da3e8), then the "Added from the user's
 answers" block (planning around preps, cooking methods, four more kinds). This file covers both.
 
+## Fix round 4: the "Already cooked" switch replaces name-guessing
+
+The verifier's round 4 found four more wordings the name-and-unit guess got wrong, and the
+user asked for the choice to be made by a switch instead of chased by wording (plan: Phase 9,
+"Already cooked" switch bullet and its Done when item).
+
+- **The switch.** On Made it, every pantry item taken for a grain, legume or protein batch's
+  main ingredient (its own entries and stand-ins from "Used something else?") shows "Already
+  cooked" and "Dry / raw" under its amount (`CookedSwitch` in `MakePanel.tsx`; `useTakes` takes an
+  optional per-line renderer). The guess (`ready` in `MainTake.items`) only sets the starting
+  position. What is chosen is what counts: `used.ts` (`isCooked`, `dryEach`, `takenOfMain`,
+  `mainUsed`, `usualYield`) takes the flag from each take, falling back to the guess only when it
+  is absent. Nothing re-guesses afterwards: the stored ratio is `weighed / dry weight used`, and
+  pantry cover, shopping, cooking deductions and nutrition read that stored ratio and
+  `madeFrom.inputs`, which come from the switch. Undo does not use the ratio; it puts back the
+  recorded deductions, so it is exact either way (tested after flipping).
+- **API.** `takes[].cooked` is an optional boolean in `makeBody` (`takeEntry` in
+  `plan/validation.ts` builds the entry so Cook's body stays strict). Left out, the guess is
+  used. A flag on an item that isn't taken as the main ingredient is refused with a clear
+  message. `MainTake.items` now also carries `weightEach` (what one unit weighs) and `ratio` so
+  the browser can recompute both ways; `gramsEach` stays as the value under the guess.
+- **The four wordings** (`formOf` in `plan/foods.ts`, `canReplace` in `prep/recipe.ts`):
+  "can of ..." and "(15 oz can)" are canned (a container word in the name); "dried", "dry",
+  "uncooked" and "raw" stay dry whatever the unit, so a jar of dried beans is dry (unless the
+  name also says cooked); "par-boiled" and "par boiled" are not cooked ("boiled" after "par" no
+  longer matches); a name that is the main food plus only packaging or ready-to-eat wording
+  ("microwave rice pouch") is a stand-in at the table's ratio. `dryName` also drops container
+  wording. `tests/verifier/phase9-fix3.test.ts` is untouched and now passes (56 of 56).
+- **Tests.** `tests/unit/prep-cooked-switch.test.ts` (13 tests): an item whose name fools the guess
+  toward dry (cooked leftovers named "Mom's black beans") and one that fools it toward cooked
+  (dry "microwave-safe lentils"), each flipped both ways, covering the preview, stored ratio and
+  inputs, the weight the field starts from, shopping, cooking and its undo, nutrition, undoing the
+  batch and making it again the other way, and the API body. E2E
+  (`tests/e2e/prep.spec.ts`, "the Already cooked switch decides ...") flips both in the browser at
+  375 px; screenshots `prep-18-switch-guessed-dry.png`, `prep-19-switch-flipped-cooked.png`,
+  `prep-20-switch-flipped-dry.png` in this folder.
+- **Deviation.** The suggested amount to take is still worked out from names (that is where the
+  guess starts); the switch changes how the amount taken is counted, not what is suggested.
+  Pantry items not taken on Made it (stock you typed yourself) are still converted by the
+  guess in the shopping list; the plan puts the switch on Made it only.
+- **Mocked / USER_TODO.** Nothing new is mocked and nothing was added to `USER_TODO.md`.
+
 ## Fix round 3: other inputs count as taken; ready-to-eat food is not dry weight
 
 Both items of the round-3 report, plus the neighbouring paths. `tests/verifier/` is unchanged;

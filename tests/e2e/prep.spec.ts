@@ -259,6 +259,71 @@ test("Made it counts canned beans as cooked weight and a short dressing input as
   }
 });
 
+test("the Already cooked switch decides what a taken item counts as, whatever its name", async ({ page }) => {
+  await openPrep(page);
+  const entry = (name: string, grams: number) => ({
+    name, category: "other", kind: "tracked", qty: grams, unit: "g", grams, status: "in", useBy: null,
+  });
+  // The first name sounds dry but the beans are cooked leftovers; the second sounds ready to eat but is a bag of dry lentils.
+  const added = await page.request.post("/api/pantry", {
+    data: { source: "manual", items: [entry("Mom's black beans", 450), entry("microwave-safe lentils", 500)] },
+  });
+  expect(added.ok()).toBe(true);
+  const planned = group(page, "Planned batches");
+  const weight = async () => Number(await planned.getByLabel("How much did it make? (grams)").inputValue());
+  const cooked = (name: string) => planned.getByRole("group", { name: `Is ${name} already cooked?` });
+
+  // Dry by the guess: flipped to cooked, the weight the field starts from falls and the note appears.
+  await open(page, "Beans and lentils", "Black beans");
+  await template(page, "Beans and lentils", "Black beans").getByRole("button", { name: "Plan this batch" }).click();
+  await planned.getByRole("button", { name: "Made it" }).click();
+  await planned.getByLabel("Add another pantry item").selectOption({ label: "Mom's black beans (450 g)" });
+  await planned.getByLabel("Amount of Mom's black beans to take").fill("450");
+  const beans = cooked("Mom's black beans");
+  await expect(beans.getByRole("button", { name: "Dry / raw" })).toHaveAttribute("aria-pressed", "true");
+  await expect(planned.getByRole("status").filter({ hasText: "already cooked" })).toHaveCount(0);
+  const dry = await weight();
+  await checkPhoneLayout(page, "prep-18-switch-guessed-dry");
+  await beans.getByRole("button", { name: "Already cooked" }).click();
+  await expect(beans.getByRole("button", { name: "Already cooked" })).toHaveAttribute("aria-pressed", "true");
+  await expect(planned.getByRole("status").filter({ hasText: "already cooked" })).toContainText("Mom's black beans is already cooked");
+  const wet = await weight();
+  expect(wet).toBeLessThan(dry / 2);
+  await checkPhoneLayout(page, "prep-19-switch-flipped-cooked");
+  await planned.getByRole("button", { name: "Add to pantry" }).click();
+  await expect(group(page, "Made batches")).toContainText("Black beans");
+  const items = (await (await page.request.get("/api/pantry")).json()).items as {
+    id: number; name: string; grams: number; madeFrom?: { ratio: number | null } | null;
+  }[];
+  const made = items.find((one) => one.name === "cooked black beans")!;
+  // The batch is counted as made from 450 g of cooked beans, which is about 195 g dry.
+  expect(made.madeFrom!.ratio).toBeCloseTo(made.grams / (450 / 2.3), 1);
+  await button(page, "Undo making Black beans").click();
+  await planned.getByRole("button", { name: "Remove batch" }).click();
+
+  // Cooked by the guess: flipped to dry, the weight the field starts from rises.
+  await open(page, "Beans and lentils", "Lentils");
+  await template(page, "Beans and lentils", "Lentils").getByRole("button", { name: "Plan this batch" }).click();
+  await planned.getByRole("button", { name: "Made it" }).click();
+  await planned.getByLabel("Add another pantry item").selectOption({ label: "microwave-safe lentils (500 g)" });
+  await planned.getByLabel("Amount of microwave-safe lentils to take").fill("500");
+  const lentils = cooked("microwave-safe lentils");
+  await expect(lentils.getByRole("button", { name: "Already cooked" })).toHaveAttribute("aria-pressed", "true");
+  const guessed = await weight();
+  await lentils.getByRole("button", { name: "Dry / raw" }).click();
+  await expect(planned.getByRole("status").filter({ hasText: "already cooked" })).toHaveCount(0);
+  expect(await weight()).toBeGreaterThan(guessed * 2);
+  await checkPhoneLayout(page, "prep-20-switch-flipped-dry");
+  await planned.getByRole("button", { name: "Cancel" }).click();
+  await planned.getByRole("button", { name: "Remove batch" }).click();
+  await expect(group(page, "Planned batches")).toHaveCount(0);
+
+  const left = (await (await page.request.get("/api/pantry")).json()).items as { id: number; name: string }[];
+  for (const one of left.filter((row) => ["Mom's black beans", "microwave-safe lentils", "cooked black beans"].includes(row.name))) {
+    await page.request.delete(`/api/pantry/${one.id}`);
+  }
+});
+
 test("the Prep screen says who a batch isn't safe for", async ({ page }) => {
   await openPrep(page);
   expect((await page.request.post("/api/people", { data: { name: "Sesa" } })).ok()).toBe(true);

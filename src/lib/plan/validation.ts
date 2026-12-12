@@ -51,19 +51,22 @@ export const mealPatchBody = z
 export const mealId = z.coerce.number().int().positive().max(2_147_483_647);
 
 const itemId = z.number().int().positive().max(2_147_483_647);
-const eachOnce = (list: { itemId: number }[]) => new Set(list.map((entry) => entry.itemId)).size === list.length;
+export const eachOnce = (list: { itemId: number }[]) => new Set(list.map((entry) => entry.itemId)).size === list.length;
+
+/** One amount to take from an entry, with any extra fields a caller allows. */
+export const takeEntry = <Extra extends z.ZodRawShape>(extra: Extra) =>
+  z.strictObject({
+    itemId,
+    qty: z
+      .number({ message: "Enter an amount." })
+      .min(0, "An amount can't be less than none.")
+      .max(PANTRY_LIMITS.maxQty, "That amount looks too high."),
+    ...extra,
+  });
 
 export const cookBody = z.strictObject({
   takes: z
-    .array(
-      z.strictObject({
-        itemId,
-        qty: z
-          .number({ message: "Enter an amount." })
-          .min(0, "An amount can't be less than none.")
-          .max(PANTRY_LIMITS.maxQty, "That amount looks too high."),
-      }),
-    )
+    .array(takeEntry({}))
     .max(500)
     .refine(eachOnce, "Each pantry item can be listed once.")
     .optional(),

@@ -5,7 +5,7 @@ import { useTakes } from "@/components/plan/Takes";
 import { buttonClass, Field, inputClass, Toggle } from "@/components/ui";
 import { addDays, formatDate, localToday } from "@/lib/pantry/amounts";
 import type { BatchView, MadePreview, MainTake, PartTake, Storage } from "@/lib/prep/types";
-import { partUsed, takenOfMain, usualYield } from "@/lib/prep/used";
+import { partUsed, takenOfMain, usualYield, type Takes } from "@/lib/prep/used";
 import type { PrepStore } from "./Prep";
 
 const grams = (value: number) => `${Math.round(value * 10) / 10} g`;
@@ -14,11 +14,11 @@ const grams = (value: number) => `${Math.round(value * 10) / 10} g`;
  * How much of a grain, legume or protein is counted as used, which the amount taken decides.
  * Shown when the pantry is short of it, or when the amounts don't simply say.
  */
-function CountedAsUsed({ main, takes }: { main: MainTake; takes: Parameters<typeof takenOfMain>[1] }) {
+function CountedAsUsed({ main, takes }: { main: MainTake; takes: Takes }) {
   const taken = takenOfMain(main, takes);
   const recipe = main.grams === null ? null : grams(main.grams);
   const own = main.items.every((item) => item.own || !taken.names.includes(item.name));
-  const ready = main.items.filter((item) => item.ready && taken.names.includes(item.name)).map((item) => item.name);
+  const ready = taken.cooked;
   let text: string | null = null;
 
   if (taken.grams !== null) {
@@ -66,6 +66,23 @@ function PartsCounted({ parts, takes }: { parts: PartTake[]; takes: Parameters<t
   );
 }
 
+/**
+ * "Already cooked" or "Dry / raw", for food taken as the main ingredient. The code's guess from
+ * the name and unit only sets where it starts: what is chosen here is what counts.
+ */
+function CookedSwitch({ name, cooked, onChange }: { name: string; cooked: boolean; onChange: (cooked: boolean) => void }) {
+  return (
+    <div role="group" aria-label={`Is ${name} already cooked?`} className="grid grid-cols-2 gap-2">
+      <Toggle pressed={cooked} onClick={() => onChange(true)}>
+        Already cooked
+      </Toggle>
+      <Toggle pressed={!cooked} onClick={() => onChange(false)}>
+        Dry / raw
+      </Toggle>
+    </div>
+  );
+}
+
 /** "Made it": what comes out of the pantry, and where the result goes. Nothing is saved until confirmed. */
 export function MakePanel({ store, batch, onClose }: { store: PrepStore; batch: BatchView; onClose: () => void }) {
   const url = `/api/prep/batches/${batch.id}/make`;
@@ -73,12 +90,36 @@ export function MakePanel({ store, batch, onClose }: { store: PrepStore; batch: 
   const [storage, setStorage] = useState<Storage>("fridge");
   const [weight, setWeight] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const takes = useTakes(preview, (entered) => (
-    <>
-      {preview?.main && <CountedAsUsed main={preview.main} takes={entered} />}
-      {preview && <PartsCounted parts={preview.parts} takes={entered} />}
-    </>
-  ));
+  // The switch, by pantry entry. Until it is touched, an entry shows the code's guess.
+  const [choice, setChoice] = useState<Record<number, boolean>>({});
+  const mainItems = preview?.main?.items ?? [];
+  /** The amounts taken, each main-ingredient entry with the form its switch shows. */
+  const flagged = <Take extends { itemId: number }>(entered: Take[]): (Take & { cooked?: boolean })[] =>
+    entered.map((take) => {
+      const item = mainItems.find((one) => one.itemId === take.itemId);
+      return item ? { ...take, cooked: choice[item.itemId] ?? item.ready } : take;
+    });
+  const takes = useTakes(
+    preview,
+    (entered) => (
+      <>
+        {preview?.main && <CountedAsUsed main={preview.main} takes={flagged(entered)} />}
+        {preview && <PartsCounted parts={preview.parts} takes={entered} />}
+      </>
+    ),
+    (line) => {
+      const item = mainItems.find((one) => one.itemId === line.itemId);
+      return (
+        item && (
+          <CookedSwitch
+            name={item.name}
+            cooked={choice[item.itemId] ?? item.ready}
+            onChange={(cooked) => setChoice({ ...choice, [item.itemId]: cooked })}
+          />
+        )
+      );
+    },
+  );
 
   useEffect(() => {
     void store.run("Checking your pantry…", async () => setPreview(await store.request<MadePreview>("GET", url)));
@@ -97,7 +138,7 @@ export function MakePanel({ store, batch, onClose }: { store: PrepStore; batch: 
   const ferment = preview.kind === "ferment";
   // Until a weight is typed, it follows the amount of the main ingredient taken.
   const entered = takes.read();
-  const expected = "error" in entered ? preview.yieldGrams : usualYield(preview.main, entered.takes, preview.yieldGrams, preview.parts);
+  const expected = "error" in entered ? preview.yieldGrams : usualYield(preview.main, flagged(entered.takes), preview.yieldGrams, preview.parts);
   const shown = weight ?? String(expected);
 
   function confirm() {
@@ -106,7 +147,7 @@ export function MakePanel({ store, batch, onClose }: { store: PrepStore; batch: 
     const grams = Number(shown.replace(",", "."));
     if (!(grams > 0)) return setProblem("Say how much it made, in grams.");
     setProblem(null);
-    const body = { ...read, storage, yieldGrams: grams, today: localToday() };
+    const body = { ...read, takes: flagged(read.takes), storage, yieldGrams: grams, today: localToday() };
     void store.send("POST", store.at(url), body, "Adding it to your pantry…", onClose);
   }
 

@@ -269,6 +269,7 @@ The deploy itself waits in `USER_TODO.md`.
 - **More starter templates:** cooked proteins (chicken thighs or breast, baked tofu, hard-boiled eggs), roasted vegetables (sheet-pan mixes with swappable vegetables, in the oven), quick pickles (red onion, cucumber) and ferments (sauerkraut, with other vegetables swappable). These are modular in the same way.
 - **Safety for the new kinds:** official keeping times and safe cooking temperatures for proteins, shown as a short note. Ferments keep their salt-to-vegetable ratio when scaled, warn when edited below the safe minimum, take days rather than minutes, and are not usable by the planner until ready. Quick pickles are refrigerator pickles only; nothing here is shelf-stable canning.
 - **Directions:** amounts and times only. No steps.
+- **"Already cooked" switch (added after three verification rounds kept finding misreadings of item names).** On Made it, every pantry item taken for a batch's main ingredient (including stand-ins from "Used something else?") shows a switch: "Already cooked" or "Dry / raw". The code guesses the starting position from the item's name and unit, but **the switch is what counts**: the ratio, pantry cover, shopping and nutrition follow it, and the code never overrides it. The guess is also fixed for the wordings the verifier found: "can of …" and "(15 oz can)" are canned; "dried", "dry" and "uncooked" stay dry whatever the unit (a jar of dried beans); "par-boiled", "par boiled" and "parboiled" are dry; "microwave rice pouch" counts as a ready-to-eat stand-in for rice. Batches made through the API without the switch use the guess.
 
 **Done when:**
 - A starter template can be switched from rice to farro, and from chickpeas to black beans, and the amounts, yield and keeping time update.
@@ -280,6 +281,7 @@ The deploy itself waits in `USER_TODO.md`.
 - Batch prep makes 0 OpenAI calls, and repeating an action makes 0 new external calls.
 - Every screen works at 375×812, and §5 still passes.
 - With preps chosen and an empty or suitable library, every safe prep is used by at least one meal before its use-by date, still within 1 AI call (2 with a retry). A prep no one can safely eat is named as unused, and no meal uses it.
+- On Made it, flipping the "Already cooked" switch on any taken main-ingredient item changes the ratio, the weight the field starts from, and later shopping, pantry cover and nutrition, whatever the item is named. A wrong guess can always be corrected with the switch.
 - Switching beans or rice between stovetop and pressure cooker (or rice cooker) updates water and time.
 - A protein, a roasted vegetable mix, a quick pickle and a ferment can each be planned and made; the ferment isn't used before it is ready.
 

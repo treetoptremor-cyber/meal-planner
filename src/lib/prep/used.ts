@@ -3,26 +3,44 @@
 // the amount. Shared by server and browser code, so nothing here is server-only.
 import { PREP_LIMITS, type MainTake, type PartTake } from "./types";
 
-type Takes = readonly { itemId: number; qty: number }[];
+/** An amount taken. `cooked` is the "Already cooked" switch; left out, the code's guess stands. */
+export type Takes = readonly { itemId: number; qty: number; cooked?: boolean }[];
+type MainItem = MainTake["items"][number];
 
 export interface Taken {
   /** Null when none is taken, or the weight of something taken isn't known. */
   grams: number | null;
   /** The pantry entries it comes from. */
   names: string[];
+  /** Those of them counted as already cooked, by the switch. */
+  cooked: string[];
+}
+
+/** Whether an entry counts as cooked: the user's switch if set, else the code's guess. */
+export const isCooked = (item: MainItem, takes: Takes): boolean =>
+  takes.find((take) => take.itemId === item.itemId)?.cooked ?? item.ready;
+
+/** What one of the entry's unit stands for as dry or raw food, by the switch. Null if unknown. */
+export function dryEach(item: Pick<MainItem, "weightEach" | "ratio">, cooked: boolean): number | null {
+  if (!cooked) return item.weightEach;
+  return item.weightEach !== null && item.ratio ? item.weightEach / item.ratio : null;
 }
 
 /** What is taken for the main ingredient: from its own entries, or ones used in its place. */
 export function takenOfMain(main: MainTake, takes: Takes): Taken {
   let grams = 0;
   const names: string[] = [];
+  const cooked: string[] = [];
   for (const item of main.items) {
     const qty = takes.find((take) => take.itemId === item.itemId)?.qty ?? 0;
     if (!(qty > 0)) continue;
     names.push(item.name);
-    grams += item.gramsEach === null ? NaN : qty * item.gramsEach;
+    const ready = isCooked(item, takes);
+    if (ready) cooked.push(item.name);
+    const each = dryEach(item, ready);
+    grams += each === null ? NaN : qty * each;
   }
-  return { grams: grams > 0 ? grams : null, names };
+  return { grams: grams > 0 ? grams : null, names, cooked };
 }
 
 /**

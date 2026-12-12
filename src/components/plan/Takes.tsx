@@ -14,16 +14,21 @@ const inUnit = (qty: number, unit: CookItem["unit"]) => (unit === "item" ? `${qt
  * is saved. `fields` shows it; `read` gives what to send, or what is wrong with it. `note` says
  * something about the amounts as they stand, right under them.
  */
-export function useTakes(preview: CookPreview | null, note?: (takes: Required<CookEdits>["takes"]) => ReactNode) {
+export function useTakes(
+  preview: CookPreview | null,
+  note?: (takes: Required<CookEdits>["takes"]) => ReactNode,
+  /** Something to show under a line, such as a switch. */
+  extra?: (line: CookItem) => ReactNode,
+) {
   /** Only what has been typed: other lines show the suggested amount. */
   const [typed, setTyped] = useState<Record<number, string>>({});
-  const [extra, setExtra] = useState<number[]>([]);
+  const [added, setAdded] = useState<number[]>([]);
   const [levels, setLevels] = useState<Record<number, StockLevel>>({});
 
   const lines: (CookItem & { take?: number })[] = preview
-    ? [...preview.lines, ...preview.others.filter((item) => extra.includes(item.itemId))]
+    ? [...preview.lines, ...preview.others.filter((item) => added.includes(item.itemId))]
     : [];
-  const others = preview?.others.filter((item) => !extra.includes(item.itemId)) ?? [];
+  const others = preview?.others.filter((item) => !added.includes(item.itemId)) ?? [];
   const amountOf = (line: CookItem & { take?: number }) => typed[line.itemId] ?? String(line.take ?? "");
 
   function read(): Required<CookEdits> | { error: string } {
@@ -47,31 +52,34 @@ export function useTakes(preview: CookPreview | null, note?: (takes: Required<Co
       {lines.length > 0 ? (
         <ul aria-label="From the pantry" className="flex flex-col gap-3">
           {lines.map((line) => (
-            <li key={line.itemId} className="flex items-center justify-between gap-3">
-              <span className="min-w-0 [overflow-wrap:anywhere]">
-                <span className="block first-letter:uppercase">{line.name}</span>
-                <span className="block text-sm text-stone-600">
-                  You have {inUnit(line.have, line.unit)}
-                  {line.useBy && `, use by ${formatDate(line.useBy)}`}
+            <li key={line.itemId} className="flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-3">
+                <span className="min-w-0 [overflow-wrap:anywhere]">
+                  <span className="block first-letter:uppercase">{line.name}</span>
+                  <span className="block text-sm text-stone-600">
+                    You have {inUnit(line.have, line.unit)}
+                    {line.useBy && `, use by ${formatDate(line.useBy)}`}
+                  </span>
+                  {line.warning && <span className="block text-sm text-red-700">{line.warning}</span>}
+                  {line.take === 0 && (
+                    <span className="block text-sm text-amber-800">Couldn&apos;t work out how much. Enter what you used.</span>
+                  )}
+                  {Number(amountOf(line)) > line.have && (
+                    <span className="block text-sm text-amber-800">That uses all of it.</span>
+                  )}
                 </span>
-                {line.warning && <span className="block text-sm text-red-700">{line.warning}</span>}
-                {line.take === 0 && (
-                  <span className="block text-sm text-amber-800">Couldn&apos;t work out how much. Enter what you used.</span>
-                )}
-                {Number(amountOf(line)) > line.have && (
-                  <span className="block text-sm text-amber-800">That uses all of it.</span>
-                )}
-              </span>
-              <span className="flex shrink-0 items-center gap-2">
-                <input
-                  className={`${inputClass} !w-24`}
-                  inputMode="decimal"
-                  aria-label={`Amount of ${line.name} to take`}
-                  value={amountOf(line)}
-                  onChange={(event) => setTyped({ ...typed, [line.itemId]: event.target.value })}
-                />
-                <span className="w-12 text-sm text-stone-600">{line.unit === "item" ? "" : line.unit}</span>
-              </span>
+                <span className="flex shrink-0 items-center gap-2">
+                  <input
+                    className={`${inputClass} !w-24`}
+                    inputMode="decimal"
+                    aria-label={`Amount of ${line.name} to take`}
+                    value={amountOf(line)}
+                    onChange={(event) => setTyped({ ...typed, [line.itemId]: event.target.value })}
+                  />
+                  <span className="w-12 text-sm text-stone-600">{line.unit === "item" ? "" : line.unit}</span>
+                </span>
+              </div>
+              {extra?.(line)}
             </li>
           ))}
         </ul>
@@ -85,7 +93,7 @@ export function useTakes(preview: CookPreview | null, note?: (takes: Required<Co
           className={inputClass}
           aria-label="Add another pantry item"
           value=""
-          onChange={(event) => event.target.value && setExtra([...extra, Number(event.target.value)])}
+          onChange={(event) => event.target.value && setAdded([...added, Number(event.target.value)])}
         >
           <option value="">Used something else?</option>
           {others.map((item) => (

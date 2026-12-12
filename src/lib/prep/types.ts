@@ -147,12 +147,22 @@ export interface MainTake {
   short: boolean;
   /**
    * The pantry entries that count as it when taken: its own, and ones that can be used in its
-   * place (`own` is false). `gramsEach` is what one of the entry's unit weighs, as dry or raw
-   * weight: food that is ready to eat (`ready`: canned, cooked, jarred, frozen cooked, a
-   * prepared dish) is already cooked, so its weight is divided by the batch's usual
-   * cooked-to-dry ratio, and null when that isn't known.
+   * place (`own` is false). Each has an "Already cooked" switch. `ready` is where the switch
+   * starts, the code's guess from the name and unit (canned, cooked, jarred, frozen cooked, a
+   * prepared dish are ready to eat); the user's choice is what counts. `weightEach` is what one
+   * of the entry's unit weighs as it is; cooked weight stands for that over `ratio`, the
+   * batch's cooked-to-dry ratio, so `gramsEach` is the dry or raw weight under the guess. Each
+   * is null when not known.
    */
-  items: { itemId: number; name: string; own: boolean; ready: boolean; gramsEach: number | null }[];
+  items: {
+    itemId: number;
+    name: string;
+    own: boolean;
+    ready: boolean;
+    weightEach: number | null;
+    ratio: number | null;
+    gramsEach: number | null;
+  }[];
 }
 
 /**

@@ -69,23 +69,37 @@ export function matchKey(name: string): string {
 /** Whether an amount is weighed dry or raw, or as it is eaten. Cooked weight is not dry weight. */
 export type Form = "dry" | "cooked" | "canned";
 
-const COOKED = /\b(?:cooked|precooked|leftover|prepped|prepared|steamed|boiled)\b/i;
-const CANNED = /\b(?:canned|tinned|jarred)\b/i;
+// "par-boiled" rice is sold dry, so "boiled" after "par" doesn't count.
+const COOKED = /\b(?:cooked|precooked|leftover|prepped|prepared|steamed|(?<!\bpar[- ])boiled)\b/i;
+// A container named in the wording counts: "can of black beans", "chickpeas (15 oz can)".
+const CANNED = /\b(?:canned|tinned|jarred|cans?|tins?|jars? of)\b/i;
+/** Wording that says the food is dry or raw, whatever it is stored in. */
+const DRY = /\b(?:dried|dry|uncooked|raw)\b/i;
 
 /**
+ * A first guess at the form of an amount, from its name and unit. It only sets where the
+ * "Already cooked" switch starts on Made it; whatever the user chooses there is what counts.
+ *
  * `query`, the search text kept for nutrition, says which weight was meant when the name
  * doesn't: "chickpeas" searched as "chickpeas canned" is weighed out of the can.
  */
 export function formOf(name: string, unit: Unit | null = null, query = ""): Form {
-  if (CANNED.test(name) || unit === "can" || unit === "jar") return "canned";
+  // A name that says dried, dry or raw stays dry whatever it is stored in: a jar of dried beans.
+  if (DRY.test(name) && !COOKED.test(name)) return "dry";
+  if (CANNED.test(name)) return "canned";
   if (COOKED.test(name)) return "cooked";
+  if (unit === "can" || unit === "jar") return "canned";
   if (CANNED.test(query)) return "canned";
   return COOKED.test(query) ? "cooked" : "dry";
 }
 
 /** "Cooked brown rice" -> "brown rice": what to buy to make it. */
 export const dryName = (name: string) =>
-  name.replace(new RegExp(`${COOKED.source}|${CANNED.source}`, "gi"), " ").replace(/\s+/g, " ").trim() || name;
+  name
+    .replace(/\([^)]*\b(?:cans?|tins?|jars?)\)/gi, " ")
+    .replace(new RegExp(`${COOKED.source}|${CANNED.source}`, "gi"), " ")
+    .replace(/\s+/g, " ")
+    .trim() || name;
 
 // First match wins, so the more specific wording comes first.
 const SECTIONS: [Category, RegExp][] = [

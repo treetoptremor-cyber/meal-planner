@@ -36,9 +36,16 @@ what that batch's cooked weight stands for dry or raw, which the shopping list, 
 nutrition then use. The amount you take is the amount counted as used: if you used more than
 the pantry had, change the amount to what you used, and **Made it** says so when the pantry is
 short. Another grain, bean or meat taken through "Used something else?" counts in place of the
-main ingredient. Food taken that is ready to eat (canned, jarred, cooked, a precooked or frozen
-cooked pack, cured meat, or a prepared dish such as refried beans) counts as its weight divided by
-the usual cooked-to-dry ratio, not as dry weight. For any other batch (dressings, sauces, stock,
+main ingredient. Every such item shows an **Already cooked / Dry / raw** switch. The app guesses
+its starting position from the item's name and unit (canned, jarred, cooked, a precooked or frozen
+cooked pack, cured meat or a prepared dish such as refried beans start as already cooked; "dried",
+"dry", "uncooked" and "par-boiled" stay dry whatever the container), but **the switch is what
+counts** and nothing overrides it: already cooked counts the weight divided by the usual
+cooked-to-dry ratio, dry or raw counts it as it is. The ratio stored for the batch, the weight the
+field starts from, and the shopping list, pantry cover, cooking and nutrition afterwards all
+follow it, so a wrong guess is always one tap to fix. Through the API, each item in `takes` of
+`POST /api/prep/batches/:id/make` takes an optional `cooked` boolean; left out, the guess is used.
+For any other batch (dressings, sauces, stock,
 roasted vegetables, pickles, ferments) each input counts as the amount taken of it, and the weight
 field starts from what that makes; an input the pantry doesn't hold keeps the recipe's amount.
 Cooked food you typed into the pantry yourself is converted at the table's
