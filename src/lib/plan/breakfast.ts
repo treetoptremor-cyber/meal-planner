@@ -179,7 +179,13 @@ export function planBreakfasts(
   const open = rows.filter((row) => row.slot === "breakfast").sort((a, b) => a.date.localeCompare(b.date));
   if (!open.length) return { pseudo: [], titles: [], assign: () => {} };
   const rulesOf = new Map(open.map((row) => [row, rulesFor(row, board, ctx)]));
-  const everyone = (option: Option) => open.every((row) => suits(option, row, board, ctx, rulesOf.get(row)!));
+  // Whether an option is safe decides how many options there are; a prep's dates only limit
+  // which mornings it can fill, so they don't count here.
+  const everyone = (option: Option) =>
+    open.every((row) => {
+      const rules = rulesOf.get(row)!;
+      return isSafe(option.dish, rules, ctx.preps) && (!option.prep || prepSafe(option.prep, rules, ctx));
+    });
   const usable = (option: Option) => open.some((row) => suits(option, row, board, ctx, rulesOf.get(row)!));
 
   const own = userOptions(board, ctx);
@@ -244,34 +250,69 @@ function rotate(open: MealRow[], board: Board, ctx: Context, pool: Option[], pse
     const key = opening.has(row) ? null : keyOfRow(row, ctx);
     if (key) used.set(key, (used.get(key) ?? 0) + 1);
   }
-  const placed = new Map<MealRow, string>();
-  const keyAt = (row: MealRow | undefined) =>
-    row ? (placed.get(row) ?? (opening.has(row) ? null : keyOfRow(row, ctx))) : null;
   const rules = new Map(open.map((row) => [row, rulesFor(row, board, ctx)]));
   const suiting = (row: MealRow) => options.filter((option) => suits(option, row, board, ctx, rules.get(row)!));
 
-  for (const row of open) {
+  const candidates = new Map(open.map((row) => [row, suiting(row)]));
+  const fixed = (row: MealRow | undefined) => (row && !opening.has(row) ? keyOfRow(row, ctx) : null);
+  // Searching every way to fill the open mornings (at most seven, a few options each) finds the
+  // placement with the fewest repeats, which a morning-by-morning pick can't when a locked
+  // morning sits further along. The first path tried is the preferred pick, so a cut-off search
+  // still ends with a sensible week.
+  const REPEAT = 10_000;
+  const BUDGET = 200_000;
+  let nodes = 0;
+  let best: { score: number; picks: (Option | null)[] } | null = null;
+  const picks: (Option | null)[] = [];
+  const search = (index: number, total: number, last: string | null): void => {
+    if (best && nodes > BUDGET) return;
+    nodes += 1;
+    if (index === open.length) {
+      if (!best || total > best.score) best = { score: total, picks: [...picks] };
+      return;
+    }
+    const row = open[index];
     const at = all.indexOf(row);
-    const before = keyAt(all[at - 1]);
+    const before = index > 0 && all[at - 1] === open[index - 1] ? last : fixed(all[at - 1]);
     const next = all[at + 1];
-    // A neighbor already decided (locked, cooked) is worked around.
-    const fixedNext = next && !opening.has(next) ? keyAt(next) : null;
-    // A neighbor with only one option would be left with a repeat if this took that one.
-    const squeezed = next && opening.has(next) && suiting(next).length === 1 ? suiting(next)[0].key : null;
-    const candidates = suiting(row).filter((option) => fits(option, row, ctx, free));
-    if (!candidates.length) continue;
-    const without = (avoid: (string | null)[]) => candidates.filter((option) => !avoid.includes(option.key));
-    const choices = [without([before, fixedNext, squeezed]), without([before, fixedNext]), without([before]), candidates].find(
-      (list) => list.length,
-    )!;
-    const score = (option: Option) =>
-      (option.prep ? 1000 : 0) + (option.mine ? 5 : 0) - (used.get(option.key) ?? 0) * 20 - option.order * 0.001;
-    const best = choices.reduce((a, b) => (score(b) > score(a) ? b : a));
-    put(row, best);
-    placed.set(row, best.key);
-    used.set(best.key, (used.get(best.key) ?? 0) + 1);
-    if (best.prep) free.set(best.prep.id, (free.get(best.prep.id) ?? 0) - (best.prep.portionGrams ?? 0) * portions(row, ctx));
-  }
+    // A morning right after this one that is not open (locked, cooked) won't be checked later.
+    const after = fixed(next);
+    const options = (candidates.get(row) ?? []).filter((option) => fits(option, row, ctx, free));
+    const ranked = options
+      .map((option) => ({
+        option,
+        gain:
+          (option.prep ? 1000 : 0) +
+          (option.mine ? 5 : 0) -
+          (used.get(option.key) ?? 0) * 20 -
+          option.order * 0.001 -
+          (before === option.key ? REPEAT : 0) -
+          (after === option.key ? REPEAT : 0),
+      }))
+      .sort((a, b) => b.gain - a.gain);
+    if (!ranked.length) {
+      picks.push(null);
+      search(index + 1, total, null);
+      picks.pop();
+      return;
+    }
+    for (const { option, gain } of ranked) {
+      used.set(option.key, (used.get(option.key) ?? 0) + 1);
+      const portion = option.prep ? (option.prep.portionGrams ?? 0) * portions(row, ctx) : 0;
+      if (option.prep) free.set(option.prep.id, (free.get(option.prep.id) ?? 0) - portion);
+      picks.push(option);
+      search(index + 1, total + gain, option.key);
+      picks.pop();
+      if (option.prep) free.set(option.prep.id, (free.get(option.prep.id) ?? 0) + portion);
+      used.set(option.key, (used.get(option.key) ?? 0) - 1);
+    }
+  };
+  search(0, 0, null);
+  const chosen = (best as { picks: (Option | null)[] } | null)?.picks ?? [];
+  open.forEach((row, index) => {
+    const option = chosen[index];
+    if (option) put(row, option);
+  });
 }
 
 /** Puts an option's dish on a row, leaving its spare ideas alone. */

@@ -88,3 +88,28 @@ All need breakfast cards (or `meals[2]`) added.
 ## USER_TODO additions
 Migration `0013`, time a real 21-slot plan, typed-breakfast placeholder note, new starter
 figures and food-safety links, re-plan older weeks.
+
+## Fix round 1 (after verifier REPORT, commit 4f1fc23)
+Both changes are in `src/lib/plan/breakfast.ts`.
+
+1. **Re-plan repeated a locked breakfast on the morning before it.** `rotate()` chose each
+   morning greedily, so with 2 options and a locked morning later in the week it ran out of
+   choices at the morning just before the lock. It now searches the placements of the open
+   mornings (at most 7, a few options each, capped at 200k steps) and keeps the one with the
+   fewest consecutive repeats, counting locked and cooked neighbors on both sides. The first
+   path tried is the old preferred pick (prep first, mine, least used), so weeks with no
+   conflict come out as before. Lock day 0 to 6 and "40 random" now pass.
+2. **AI asked although My breakfasts plus a prep covered the week.** The count of "safe"
+   options used the prep's date window, so a prep that ends Friday didn't count. Safety (hard
+   rules, prep contents) now decides the count; the date window only limits which mornings the
+   prep fills. One My breakfast plus a made baked-oatmeal batch gives 0 AI calls and 21 ready
+   slots with oatmeal on several mornings.
+
+**One verifier assertion I believe is wrong, left in place:** `phase10-breakfast.test.ts`
+"one My breakfast plus a made baked-oatmeal batch ..." line 394 expects no consecutive repeats.
+The result is `Baked oatmeal > Fruit bowl > Baked oatmeal > Fruit bowl > Baked oatmeal > Fruit
+bowl > Fruit bowl`. The batch's use-by is Friday, so Saturday and Sunday can only be Fruit bowl;
+the repeat can't be avoided without a third option, and that needs an AI call, which the same
+test forbids (0 calls). The report's own fix text says "a repeat is allowed because only one
+option is available" on the mornings after use-by. Everything else in that test passes (0 calls,
+all ready, more than 1 prep morning). This is the only failing test in `npm test`.
