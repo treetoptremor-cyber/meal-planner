@@ -1,6 +1,6 @@
 // Reads what the prep book is built from. Depends only on the database, so the planner, the
 // library and the diary can all use it.
-import { asc, desc, eq } from "drizzle-orm";
+import { asc, desc, eq, isNotNull, or } from "drizzle-orm";
 import { getDb, type Db } from "@/lib/db";
 import { pantryItems, prepBatches, prepRecipes } from "@/lib/db/schema";
 import { buildBook, type PrepBook } from "./book";
@@ -30,14 +30,15 @@ export async function loadPrepBook(within?: Db): Promise<PrepBook> {
     // Batches of one food can differ in their cooked weight, and the last read wins: the entry
     // to use soonest, as cooking takes it first, and the latest made.
     db
-      .select({ name: pantryItems.name, madeFrom: pantryItems.madeFrom })
+      .select({ name: pantryItems.name, unit: pantryItems.unit, madeFrom: pantryItems.madeFrom })
       .from(pantryItems)
+      .where(or(eq(pantryItems.kind, "tracked"), isNotNull(pantryItems.madeFrom)))
       .orderBy(desc(pantryItems.useBy), desc(pantryItems.id)),
     db.select().from(prepBatches).orderBy(asc(prepBatches.madeAt), asc(prepBatches.id)),
     db.select().from(prepRecipes).where(eq(prepRecipes.starter, false)),
   ]);
   return buildBook({
-    stocked: items.flatMap(({ name, madeFrom }) => (madeFrom ? [{ name, madeFrom }] : [])),
+    stocked: items,
     planned: batches.filter((batch) => batch.status === "planned").map(({ recipe, names }) => ({ recipe, names })),
     made: batches.flatMap(({ status, recipe, madeFrom, names }) =>
       status === "made" && madeFrom ? [{ recipe, madeFrom, names }] : [],

@@ -3,8 +3,9 @@
 // it is called. Pure functions over rows already read.
 import { normalizeIngredientName } from "@/lib/cache/normalize";
 import { mentions } from "@/lib/household/match";
+import type { Unit } from "@/lib/pantry/types";
 import { formOf, isWater, matchKey } from "@/lib/plan/foods";
-import { coverKeys, outputName, ratioOf, rowFor, stockKindOf } from "./recipe";
+import { coverKeys, figuresFor, outputName, ratioOf, rowFor, stockKindOf } from "./recipe";
 import { PREP_TABLE } from "./table";
 import { changesWeight, type MadeFrom, type PrepInput, type PrepKind, type PrepRecipe } from "./types";
 
@@ -18,9 +19,9 @@ export interface PrepSource {
 }
 
 type NutritionRule =
-  | { type: "dry"; main: string; ratio: number }
+  | { type: "dry"; kind: PrepKind; main: string; ratio: number }
   | { type: "stock"; stockKind: string }
-  | { type: "parts"; inputs: PrepInput[]; yieldGrams: number };
+  | { type: "parts"; kind: PrepKind; inputs: PrepInput[]; yieldGrams: number };
 
 export interface PrepBook {
   sources: PrepSource[];
@@ -31,8 +32,11 @@ export interface PrepBook {
 }
 
 export interface PrepRecords {
-  /** Pantry entries made by batch prep. */
-  stocked: { name: string; madeFrom: MadeFrom }[];
+  /**
+   * Pantry entries made by batch prep, and other food held cooked or canned, in the reverse
+   * of the order they would be used in.
+   */
+  stocked: { name: string; unit?: Unit | null; madeFrom: MadeFrom | null }[];
   /** Batches planned and not yet made, with any names their food has had before. */
   planned: { recipe: PrepRecipe; names: string[] }[];
   /** Batches made and not undone, with every name their entry has had. */
@@ -93,7 +97,7 @@ export function buildBook({ stocked, planned, made, templates }: PrepRecords): P
   ) => {
     if (kind === "grain" || kind === "legume") {
       if (!rule.ratio || !mainInput) return;
-      const dry: NutritionRule = { type: "dry", main: mainInput.toLowerCase(), ratio: rule.ratio };
+      const dry: NutritionRule = { type: "dry", kind, main: mainInput.toLowerCase(), ratio: rule.ratio };
       book.cooked.set(matchKey(mainInput), dry);
       for (const name of [...names, `cooked ${mainInput}`]) {
         // The plain dry food keeps its own values.
@@ -110,7 +114,7 @@ export function buildBook({ stocked, planned, made, templates }: PrepRecords): P
       }
     } else {
       const inputs = kind === "pickle" ? rule.inputs.filter((input) => !BRINE.test(input.name)) : rule.inputs;
-      const parts: NutritionRule = { type: "parts", inputs, yieldGrams: rule.yieldGrams };
+      const parts: NutritionRule = { type: "parts", kind, inputs, yieldGrams: rule.yieldGrams };
       const main = matchKey(mainInput);
       for (const name of kind === "protein" && mainInput ? [...names, `cooked ${mainInput}`] : names) {
         // The plain food as bought keeps its own values.
@@ -147,10 +151,35 @@ export function buildBook({ stocked, planned, made, templates }: PrepRecords): P
   for (const recipe of templates) fromRecipe(recipe, false);
   for (const batch of made) fromMade(batch.madeFrom, [outputName(batch.recipe), ...batch.names], false);
   for (const batch of planned) fromRecipe(batch.recipe, true, batch.names);
-  for (const item of stocked) fromMade(item.madeFrom, [item.name], true);
+  for (const item of stocked) {
+    if (item.madeFrom) fromMade(item.madeFrom, [item.name], true);
+    else if (formOf(item.name, item.unit ?? null) !== "dry") countAtTableRatio(book, matchKey(item.name));
+  }
   // The same batch made week after week says the same thing: look at it once.
   book.sources = [...new Map(book.sources.map((source) => [JSON.stringify(source), source])).values()];
   return book;
+}
+
+/** The rule with the table's cooked-to-dry ratio in place of a batch's own. */
+function atTableRatio(rule: NutritionRule, key: string): NutritionRule {
+  if (rule.type === "stock") return rule;
+  if (rule.type === "dry") return { ...rule, ratio: figuresFor(rule.kind, rule.main).yield ?? rule.ratio };
+  const main = rule.kind === "protein" ? rule.inputs.find((input) => matchKey(input.name) === key) : undefined;
+  const ratio = main && figuresFor(rule.kind, main.name).yield;
+  return main?.grams && ratio ? { ...rule, yieldGrams: main.grams * ratio } : rule;
+}
+
+/**
+ * Cooked food that batch prep didn't make is next in line to be used, so the plain wording for
+ * it ("cooked white rice") no longer means a batch's own cooked weight. A batch's own names
+ * still do.
+ */
+function countAtTableRatio(book: PrepBook, key: string): void {
+  for (const rules of [book.nutrition, book.cooked]) {
+    for (const [name, rule] of rules) {
+      if (matchKey(name) === key) rules.set(name, atTableRatio(rule, key));
+    }
+  }
 }
 
 /**

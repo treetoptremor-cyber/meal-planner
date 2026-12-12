@@ -513,20 +513,33 @@ describe("the weight a batch came to sets its cooked-to-dry ratio", () => {
     expect(riceIn(from)).toBe(200);
   });
 
-  it("takes a short pantry for all there was, when the weight says so", async () => {
+  it("counts a short pantry's take as the amount used, whatever the weight says", async () => {
     const from = await riceFrom(100, { yieldGrams: 290 });
     expect(from.ratio).toBeCloseTo(2.9, 6);
     expect(riceIn(from)).toBe(100);
   });
 
-  it("takes a short pantry for an unrecorded rest, when the weight says so", async () => {
-    const from = await riceFrom(20, { yieldGrams: 540 });
-    expect(from.ratio).toBeCloseTo(540 / 185, 6);
-    expect(riceIn(from)).toBe(185);
+  it("does so even when the weight is far from usual", async () => {
+    const much = await riceFrom(20, { yieldGrams: 540 });
+    expect(much.ratio).toBe(27);
+    expect(riceIn(much)).toBe(20);
   });
 
-  it("keeps the usual ratio when a short pantry is confirmed as it stands", async () => {
-    expect(await riceFrom(100)).toMatchObject({ yieldGrams: 555, ratio: 3 });
+  it("counts the amount typed when more was used than the pantry had", async () => {
+    const from = await riceFrom(100, { take: 185, yieldGrams: 500 });
+    expect(from.ratio).toBeCloseTo(500 / 185, 6);
+    expect(riceIn(from)).toBe(185);
+    expect(await amounts()).not.toHaveProperty("white rice");
+  });
+
+  it("follows the amount taken from a short pantry when no weight is typed", async () => {
+    expect(await riceFrom(100)).toMatchObject({ yieldGrams: 300, ratio: 3 });
+  });
+
+  it("counts the recipe's amount only when nothing of the main ingredient is taken", async () => {
+    const from = await riceFrom(1000, { take: 0, yieldGrams: 500 });
+    expect(from.ratio).toBeCloseTo(500 / 185, 6);
+    expect(riceIn(from)).toBe(185);
   });
 
   it("weighs what was taken from an entry in pounds", async () => {
@@ -572,6 +585,81 @@ describe("the weight a batch came to sets its cooked-to-dry ratio", () => {
     // All of the batch is all the raw chicken that went in, plus its oil and seasoning.
     expect(kcal(2)).toBeGreaterThanOrEqual(kcal(1) * 0.99);
     expect(kcal(2)).toBeLessThan(kcal(1) * 1.3);
+  });
+
+  it("counts a main ingredient taken through 'Used something else?', and not other food", async () => {
+    await household("Ana");
+    await stock(item("basmati rice", 1000), item("salt", 100), item("vegetable broth", 500), item("green beans", 300));
+    const id = await plan("White rice");
+    const preview = await makePreview(id);
+    expect(preview.main).toMatchObject({ name: "white rice", short: true });
+    expect(preview.main!.items.map((entry) => entry.name)).toEqual(["basmati rice"]);
+    const taken = [...preview.lines, ...preview.others];
+    const takes = taken.map((line) => ({ itemId: line.itemId, qty: line.name === "basmati rice" ? 300 : 0 }));
+    await make(id, { takes, yieldGrams: 900 });
+    expect((await named("basmati rice")).grams).toBe(700);
+    expect((await named("cooked white rice")).madeFrom).toMatchObject({ ratio: 3 });
+  });
+
+  it("adds what is taken in place of the main ingredient to what is taken of it", async () => {
+    await household("Ana");
+    await stock(item("white rice", 100), item("farro", 500), item("salt", 100));
+    const id = await plan("White rice");
+    const preview = await makePreview(id);
+    const farro = preview.others.find((entry) => entry.name === "farro")!;
+    const takes = [...preview.lines.map((line) => ({ itemId: line.itemId, qty: line.take })), { itemId: farro.itemId, qty: 85 }];
+    await make(id, { takes, yieldGrams: 555 });
+    expect((await named("cooked white rice")).madeFrom!.ratio).toBe(3);
+  });
+
+  describe("cooked food that batch prep didn't make", () => {
+    /** A batch that came to 740 g from 185 g (4 g a gram), then eaten up, and 300 g of bought cooked rice. */
+    async function withBoughtRice() {
+      await household("Ana");
+      await stock(item("white rice", 185), item("salt", 100));
+      await make(await plan("White rice"), { yieldGrams: 740 });
+      return { batch: await named("cooked white rice") };
+    }
+    const kcalOf = (state: PlanState, id: number) =>
+      state.days.flatMap((day) => day.meals).find((meal) => meal.id === id)!.macros!.totals.kcal!;
+
+    it("is converted at the table's ratio when shopping, not at the batch's", async () => {
+      const { batch } = await withBoughtRice();
+      await stock(item("cooked white rice", 300));
+      const week = await blankWeek();
+      const dinner = at(week, 1, "dinner");
+      const servings = (await getPlanState(WEEK)).days[1].meals.find((meal) => meal.id === dinner.id)!.servings;
+      // 185 g dry from the batch and 100 g from the bought rice (300 g at 3) cover 285 g.
+      await setDish(dinner.id, [["rice", 285 / servings, "g", 285 / servings]]);
+      expect(buying(await getPlanState(WEEK))).toEqual({});
+      await setDish(dinner.id, [["rice", 300 / servings, "g", 300 / servings]]);
+      expect(buying(await getPlanState(WEEK))).toEqual({ rice: [15, "g"] });
+      expect(batch.madeFrom!.ratio).toBe(4);
+    });
+
+    it("is taken from at the table's ratio when cooking", async () => {
+      await household("Ana");
+      const week = await blankWeek();
+      const dinner = at(week, 1, "dinner");
+      const servings = (await getPlanState(WEEK)).days[1].meals.find((meal) => meal.id === dinner.id)!.servings;
+      await stock(item("cooked white rice", 300));
+      await setDish(dinner.id, [["rice", 50 / servings, "g", 50 / servings]]);
+      expect((await cookPreview(dinner.id)).lines.map((line) => [line.name, line.take])).toEqual([["cooked white rice", 150]]);
+    });
+
+    it("is counted at the table's ratio for nutrition, while the batch is counted at its own", async () => {
+      await withBoughtRice();
+      const week = await blankWeek();
+      const dinner = at(week, 1, "dinner").id;
+      await setDish(dinner, [["cooked white rice", 740, "g", 740]]);
+      // The batch is in the pantry: all 740 g is the 185 g dry that went in.
+      const withBatch = kcalOf(await getPlanState(WEEK), dinner);
+      await (await getDb()).delete(pantryItems).where(eq(pantryItems.name, "cooked white rice"));
+      await stock(item("cooked white rice", 740));
+      // Only bought rice is left, which is 740 / 3 g dry.
+      const bought = kcalOf(await getPlanState(WEEK), dinner);
+      expect(bought / withBatch).toBeCloseTo(4 / 3, 1);
+    });
   });
 });
 

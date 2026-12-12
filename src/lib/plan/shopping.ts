@@ -189,12 +189,12 @@ export function allocate(
       const supply = left.get(lot)!;
       if (supply <= 0 || !keysOf(lot).includes(key) || !eatableOn(lot, need.date)) continue;
       const ratio = conversion(key, [open], [lot])?.ratio;
+      // A dry amount is met by what the batch's own cooked weight stands for. A cooked one,
+      // gram for gram.
       const wanted =
-        open.grams === null
-          ? null
-          : ratio
-            ? dryGrams(open.grams, formOfNeed(open), ratio) * (lot.madeFrom!.ratio ?? ratio)
-            : open.grams;
+        open.grams === null || !ratio || formOfNeed(open) !== "dry"
+          ? open.grams
+          : open.grams * (lot.madeFrom!.ratio ?? ratio);
       // With no weight to go by, there is enough of it.
       if (wanted === null) {
         uses.push({ lot, need });

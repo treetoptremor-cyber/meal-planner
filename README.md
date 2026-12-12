@@ -33,7 +33,11 @@ is ready.
 
 For a grain, legume or protein, the weight you enter on **Made it** and the amount you took say
 what that batch's cooked weight stands for dry or raw, which the shopping list, cooking and
-nutrition then use. If you used more than the pantry had, change the amount to what you used.
+nutrition then use. The amount you take is the amount counted as used: if you used more than
+the pantry had, change the amount to what you used, and **Made it** says so when the pantry is
+short. Another grain, bean or meat taken through "Used something else?" counts in place of the
+main ingredient. Cooked food you typed into the pantry yourself is converted at the table's
+ratio, not at the weight one of your batches came to.
 
 Pickles are refrigerator pickles and ferments go in the fridge when done. Nothing here is
 canning or safe on a shelf. Ferment figures are for shredded vegetables salted dry (2.25% of

@@ -110,6 +110,22 @@ export function estimateGrams(name: string, qty: number | null, unit: Unit | nul
 export const mainLine = (recipe: Pick<PrepRecipe, "mainInput" | "inputs">): PrepInput | null =>
   recipe.mainInput ? (recipe.inputs.find((input) => same(input.name, recipe.mainInput)) ?? null) : null;
 
+/** Named like a grain or a bean, but not something cooked from dry or raw in its place. */
+const NOT_A_STAND_IN = /\b(?:(?:green|string|snap|runner|wax|coffee|vanilla|jelly|cocoa) beans?|cauliflower rice)\b/i;
+
+/**
+ * Whether a food can be what a grain, legume or protein batch was cooked from, in place of its
+ * main ingredient: another of its kind in the table, one named alike ("basmati rice" for white
+ * rice, "cranberry beans" for black beans), or one meat or fish for another.
+ */
+export function canReplace(kind: PrepKind, main: string, name: string): boolean {
+  if (NOT_A_STAND_IN.test(name)) return false;
+  const row = rowFor(kind, name);
+  if (row) return !row.nameOnly;
+  const last = (text: string) => matchKey(text).split(" ").at(-1);
+  return last(name) === last(main) || (sectionOf(main) === "meat_seafood" && sectionOf(name) === "meat_seafood");
+}
+
 const totalGrams = (inputs: readonly PrepInput[]) => inputs.reduce((sum, input) => sum + (input.grams ?? 0), 0);
 
 /** The inputs of a roasted mix that are vegetables, rather than oil or seasoning. */

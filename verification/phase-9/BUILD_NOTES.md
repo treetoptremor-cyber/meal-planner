@@ -3,6 +3,54 @@
 Built twice: first the batch prep screen (commit f7da3e8), then the "Added from the user's
 answers" block (planning around preps, cooking methods, four more kinds). This file covers both.
 
+## Fix round 2: the amount taken is the amount used
+
+All three items of the round-2 report. `tests/verifier/` is unchanged and its 9 new tests pass.
+
+1. **Short pantry, take left as suggested.** `mainUsed` (`src/lib/prep/used.ts`) no longer chooses
+   between amounts. The dry or raw weight used is the amount taken (the recipe's amount only
+   when nothing of the main ingredient is taken, or a taken entry has no known weight; a
+   difference under 0.5 g from the recipe's amount is treated as unit rounding). So the ratio,
+   the deduction and the weight field's start (100 g taken: 300) all agree. No question is
+   asked. The **Made it** panel says where the pantry is short: "Your pantry has less white rice
+   than this batch takes (185 g). The amount you take is the amount counted as used: 100 g of
+   white rice. If you used more, change the amount to what you used." It also says when nothing is
+   taken so the recipe's amount is counted, or when a weight is unknown (`CountedAsUsed` in
+   `MakePanel.tsx`; `useTakes` takes an optional `note`). The old "nearer the usual ratio"
+   choice and its README contradiction are gone.
+2. **"Used something else?"** An entry taken in place of the main ingredient counts toward the
+   weight used, summed with the main's own entries. It counts if it is not cooked or prepped,
+   not another input of the recipe, and `canReplace` (`recipe.ts`) says it is the same sort of
+   food: another table food of the kind (farro for rice), a name ending alike ("basmati rice",
+   "cranberry beans"), or meat or fish for a protein. Green beans, coffee beans, cauliflower rice
+   and the like are excluded. The panel shows what was counted ("Counted as used for white rice:
+   300 g of basmati rice"). This is a rule in code, not a question, since the verifier's test
+   passes no flag. A wrong inference is visible but can't be unticked.
+3. **A batch's ratio on cooked food it didn't make.**
+   - Shopping, cooking and batch sizing: `ratioFor` (`cover.ts`) now gives the table's figure (the
+     kind's default for a food the table lacks), never a batch's own. A batch is still converted
+     at its own ratio wherever the entry is that batch (`item.madeFrom.ratio`). Because the old
+     shared ratio cancelled for cooked needs against a batch, `allocate` (`shopping.ts`) and
+     `neededFor` (`prep/store.ts`) now meet a cooked need gram for gram and only a dry need
+     through a batch's ratio.
+   - Nutrition: the book is built from hand-typed cooked or canned entries too (`load.ts`). If the
+     one that would be used first (soonest use-by, as cooking takes it) is not from batch prep,
+     the plain names ("cooked white rice") count at the table's ratio (`countAtTableRatio` in
+     `book.ts`). The batch's own names still use its own ratio.
+
+**Limit:** once a batch is used up and nothing cooked is in the pantry, a meal asking for "cooked
+white rice" is still counted at that last batch's ratio (the record is kept so already-cooked
+meals keep their figures). Dressings and sauces count from the recipe's inputs, not from the
+amounts taken. Neither was in the report.
+
+**Tests:** my `tests/unit/prep.test.ts` changed for item 1 (the two "short pantry... when the
+weight says so" tests and "keeps the usual ratio" now follow the amount taken) and gained tests
+for items 1 to 3; `tests/e2e/prep.spec.ts` gained the short-pantry note (`prep-16-short-pantry.png`).
+
+**Checks:** `typecheck`, `lint` pass; `npm test` 1926 pass; `npm run e2e` 86 pass (including the
+verifier's); `npm run e2e:journey` pass; the verifier's §5 journey config pass. Nothing new is
+mocked and nothing was added to `USER_TODO.md`.
+
 ## Fix round 1: the weight entered on "Made it" sets the ratio
 
 **Cause:** `makeBatch` stored the table's cooked-to-dry ratio even when the real weight was given.
@@ -21,7 +69,7 @@ answers" block (planning around preps, cooking methods, four more kinds). This f
 - With several batches of one food, nutrition uses the one to be used soonest, as cooking does.
   Before, it depended on database row order.
 
-**Choices to check:**
+**Choices made in round 1 (items 1 and 3 are replaced by round 2 above):**
 
 1. **Short pantry, take left as suggested.** Either that was all there was, or the rest was
    never entered. The app takes whichever puts the batch nearer the usual ratio (100 g in the

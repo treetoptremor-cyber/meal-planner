@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { inputClass, Toggle } from "@/components/ui";
 import { formatDate } from "@/lib/pantry/amounts";
 import { STOCK_LABELS, STOCK_LEVELS, type StockLevel } from "@/lib/pantry/types";
@@ -11,9 +11,10 @@ const inUnit = (qty: number, unit: CookItem["unit"]) => (unit === "item" ? `${qt
 
 /**
  * What cooking, or making a batch, takes from the pantry, to check and change before anything
- * is saved. `fields` shows it; `read` gives what to send, or what is wrong with it.
+ * is saved. `fields` shows it; `read` gives what to send, or what is wrong with it. `note` says
+ * something about the amounts as they stand, right under them.
  */
-export function useTakes(preview: CookPreview | null) {
+export function useTakes(preview: CookPreview | null, note?: (takes: Required<CookEdits>["takes"]) => ReactNode) {
   /** Only what has been typed: other lines show the suggested amount. */
   const [typed, setTyped] = useState<Record<number, string>>({});
   const [extra, setExtra] = useState<number[]>([]);
@@ -40,6 +41,7 @@ export function useTakes(preview: CookPreview | null) {
     return { takes, staples };
   }
 
+  const entered = note ? read() : null;
   const fields = preview && (
     <>
       {lines.length > 0 ? (
@@ -76,6 +78,7 @@ export function useTakes(preview: CookPreview | null) {
       ) : (
         <p>Nothing to take from the pantry.</p>
       )}
+      {note && entered && !("error" in entered) && note(entered.takes)}
 
       {others.length > 0 && (
         <select

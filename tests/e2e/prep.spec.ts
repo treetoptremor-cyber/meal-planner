@@ -186,6 +186,36 @@ test("the weight made follows the amount taken until one is typed", async ({ pag
   }
 });
 
+test("Made it says the amount taken is the amount used when the pantry is short", async ({ page }) => {
+  await openPrep(page);
+  const rice = { name: "white rice", category: "grains_pasta", kind: "tracked", qty: 100, unit: "g", grams: 100 };
+  const added = await page.request.post("/api/pantry", {
+    data: { source: "manual", items: [{ ...rice, status: "in", useBy: null }] },
+  });
+  expect(added.ok()).toBe(true);
+  await open(page, "Grains", "White rice");
+  await template(page, "Grains", "White rice").getByRole("button", { name: "Plan this batch" }).click();
+  const planned = group(page, "Planned batches");
+  await planned.getByRole("button", { name: "Made it" }).click();
+  const made = planned.getByLabel("How much did it make? (grams)");
+  const note = planned.getByRole("status").filter({ hasText: "less white rice than this batch takes" });
+  await expect(note).toContainText("The amount you take is the amount counted as used: 100 g of white rice");
+  await expect(note).toContainText("If you used more, change the amount to what you used");
+  await expect(made).toHaveValue("300");
+  await planned.getByLabel("Amount of white rice to take").fill("185");
+  await expect(note).toContainText("185 g of white rice");
+  await expect(made).toHaveValue("555");
+  await checkPhoneLayout(page, "prep-16-short-pantry");
+
+  await planned.getByRole("button", { name: "Cancel" }).click();
+  await group(page, "Planned batches").getByRole("button", { name: "Remove batch" }).click();
+  await expect(group(page, "Planned batches")).toHaveCount(0);
+  const items = (await (await page.request.get("/api/pantry")).json()).items as { id: number; name: string }[];
+  for (const item of items.filter((entry) => entry.name === "white rice")) {
+    await page.request.delete(`/api/pantry/${item.id}`);
+  }
+});
+
 test("the Prep screen says who a batch isn't safe for", async ({ page }) => {
   await openPrep(page);
   expect((await page.request.post("/api/people", { data: { name: "Sesa" } })).ok()).toBe(true);

@@ -14,7 +14,7 @@ import { listPantry } from "@/lib/pantry/store";
 import { PANTRY_LIMITS, type PantryItem } from "@/lib/pantry/types";
 import type { Context } from "@/lib/plan/board";
 import { changed, previewOf, putBack, putBackStaple, takeOut } from "@/lib/plan/cook";
-import { dryGrams, formOfItem, formOfNeed, keysOf } from "@/lib/plan/cover";
+import { formOfItem, formOfNeed, keysOf } from "@/lib/plan/cover";
 import { suggestDeductions, type Suggestion } from "@/lib/plan/deduct";
 import { matchKey } from "@/lib/plan/foods";
 import { cannotEat, weekPreps } from "@/lib/plan/preps";
@@ -24,6 +24,7 @@ import type { CookEdits } from "@/lib/plan/types";
 import { buildBook, contentsOf, countedList } from "./book";
 import { recipeOf, type BatchRow, type TemplateRow } from "./load";
 import {
+  canReplace,
   coverKeys,
   expected,
   expectedYield,
@@ -110,24 +111,26 @@ function neededFor(recipe: PrepRecipe, needs: readonly Need[], pantry: readonly 
     .filter((item) => !ratio || formOfItem(item) !== "dry");
   const have = stocked.reduce((sum, item) => sum + (item.grams ?? 0), 0);
 
+  const weight = (list: readonly Need[]) => list.reduce((sum, need) => sum + (need.grams ?? 0), 0);
   let grams: number;
   if (ratio) {
-    // Compared dry, because each batch made has its own cooked weight for the same food.
-    let dry = wanted.reduce(
-      (sum, need) => sum + (need.grams === null ? 0 : dryGrams(need.grams, formOfNeed(need), ratio)),
-      0,
-    );
+    // A need for cooked weight is met gram for gram. A dry one is met by what each batch's
+    // own cooked weight stands for.
+    let cooked = weight(wanted.filter((need) => formOfNeed(need) !== "dry"));
+    let dry = weight(wanted.filter((need) => formOfNeed(need) === "dry"));
     // Said in the weight of what is there, then of what the recipe would add.
     grams = 0;
     for (const item of stocked) {
       const own = item.madeFrom?.ratio ?? ratio;
-      const used = Math.min(dry, (item.grams ?? 0) / own);
+      const asIs = Math.min(cooked, item.grams ?? 0);
+      const used = Math.min(dry, ((item.grams ?? 0) - asIs) / own);
+      cooked -= asIs;
       dry -= used;
-      grams += used * own;
+      grams += asIs + used * own;
     }
-    grams += dry * ratio;
+    grams += cooked + dry * ratio;
   } else {
-    grams = wanted.reduce((sum, need) => sum + (need.grams ?? 0), 0);
+    grams = weight(wanted);
   }
   if (grams <= 0) return null;
 
@@ -452,12 +455,24 @@ function mainTake(recipe: PrepRecipe, pantry: readonly PantryItem[], suggestion:
   const line = changesWeight(recipe.kind) ? mainLine(recipe) : null;
   if (!line) return null;
   const key = matchKey(line.name);
+  const others = new Set(recipe.inputs.filter((input) => input !== line).map((input) => matchKey(input.name)));
+  const counts = (item: PantryItem) => {
+    if (item.kind !== "tracked" || formOfItem(item) === "cooked") return false;
+    const keys = keysOf(item);
+    // Taken through "Used something else?", such as basmati for white rice.
+    return keys.includes(key) || (!keys.some((own) => others.has(own)) && canReplace(recipe.kind, line.name, item.name));
+  };
   return {
+    name: line.name,
     grams: line.grams,
     yieldGrams: recipe.yieldGrams,
-    items: pantry
-      .filter((item) => item.kind === "tracked" && formOfItem(item) !== "cooked" && keysOf(item).includes(key))
-      .map((item) => ({ itemId: item.id, gramsEach: gramsPerUnit(item), suggested: suggestion.takes.get(item.id) ?? 0 })),
+    short: suggestion.short.includes(line.name) || suggestion.missing.includes(line.name),
+    items: pantry.filter(counts).map((item) => ({
+      itemId: item.id,
+      name: item.name,
+      own: keysOf(item).includes(key),
+      gramsEach: gramsPerUnit(item),
+    })),
   };
 }
 
@@ -513,7 +528,7 @@ export const makeBatch = (week: string, id: number, made: Made) =>
     const main = mainTake(recipe, pantry, suggestion);
     const grams = made.yieldGrams ?? usualYield(main, takes, recipe.yieldGrams);
     // What it came to over what went in: this batch's own cooked-to-dry ratio.
-    const used = main && mainUsed(main, takes, grams);
+    const used = main && mainUsed(main, takes);
     const usual = ratioOf(recipe);
     const ratio = usual && used ? grams / used : usual;
     const name = outputName(recipe).slice(0, PANTRY_LIMITS.nameLength);

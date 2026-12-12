@@ -139,11 +139,17 @@ export type TemplateDraft = Omit<PrepRecipe, "guess" | "yieldGrams" | "method" |
 
 /** Where a grain, legume or protein batch's main ingredient can come from. */
 export interface MainTake {
+  name: string;
   /** What the recipe takes of it, and what the recipe makes. */
   grams: number | null;
   yieldGrams: number;
-  /** Its pantry entries: what one of each one's unit weighs, and the amount suggested. */
-  items: { itemId: number; gramsEach: number | null; suggested: number }[];
+  /** The pantry has less of it than the batch takes, or none. */
+  short: boolean;
+  /**
+   * The pantry entries that count as it when taken: its own, and ones that can be used in its
+   * place (`own` is false). `gramsEach` is what one of the entry's unit weighs.
+   */
+  items: { itemId: number; name: string; own: boolean; gramsEach: number | null }[];
 }
 
 /** What "Made it" shows before anything is taken out of the pantry. */

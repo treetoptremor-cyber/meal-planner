@@ -4,9 +4,48 @@ import { useEffect, useState } from "react";
 import { useTakes } from "@/components/plan/Takes";
 import { buttonClass, Field, inputClass, Toggle } from "@/components/ui";
 import { addDays, formatDate, localToday } from "@/lib/pantry/amounts";
-import type { BatchView, MadePreview, Storage } from "@/lib/prep/types";
-import { usualYield } from "@/lib/prep/used";
+import type { BatchView, MadePreview, MainTake, Storage } from "@/lib/prep/types";
+import { takenOfMain, usualYield } from "@/lib/prep/used";
 import type { PrepStore } from "./Prep";
+
+const grams = (value: number) => `${Math.round(value * 10) / 10} g`;
+
+/**
+ * How much of a grain, legume or protein is counted as used, which the amount taken decides.
+ * Shown when the pantry is short of it, or when the amounts don't simply say.
+ */
+function CountedAsUsed({ main, takes }: { main: MainTake; takes: Parameters<typeof takenOfMain>[1] }) {
+  const taken = takenOfMain(main, takes);
+  const recipe = main.grams === null ? null : grams(main.grams);
+  const own = main.items.every((item) => item.own || !taken.names.includes(item.name));
+  let text: string | null = null;
+
+  if (taken.grams !== null) {
+    const counted = `${grams(taken.grams)} of ${taken.names.join(" and ")}`;
+    if (main.short) {
+      text = `Your pantry has less ${main.name} than this batch takes${recipe ? ` (${recipe})` : ""}. The amount you take is the amount counted as used: ${counted}. If you used more, change the amount to what you used.`;
+    } else if (!own) {
+      text = `Counted as used for ${main.name}: ${counted}.`;
+    }
+  } else if (recipe) {
+    const why = taken.names.length
+      ? `The weight of ${taken.names.join(" and ")} isn't known`
+      : main.items.length
+        ? `No ${main.name} is being taken`
+        : `Your pantry has no ${main.name}`;
+    text = `${why}, so the recipe's ${recipe} is counted as used. ${
+      taken.names.length ? "" : "If you used another amount or food, enter it here."
+    }`.trim();
+  }
+
+  return (
+    text && (
+      <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-900">
+        {text}
+      </p>
+    )
+  );
+}
 
 /** "Made it": what comes out of the pantry, and where the result goes. Nothing is saved until confirmed. */
 export function MakePanel({ store, batch, onClose }: { store: PrepStore; batch: BatchView; onClose: () => void }) {
@@ -15,7 +54,7 @@ export function MakePanel({ store, batch, onClose }: { store: PrepStore; batch: 
   const [storage, setStorage] = useState<Storage>("fridge");
   const [weight, setWeight] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const takes = useTakes(preview);
+  const takes = useTakes(preview, (entered) => preview?.main && <CountedAsUsed main={preview.main} takes={entered} />);
 
   useEffect(() => {
     void store.run("Checking your pantry…", async () => setPreview(await store.request<MadePreview>("GET", url)));

@@ -42,11 +42,17 @@ export const formOfNeed = (need: Amounted): Form => formOf(need.name, need.unit,
 
 export const formOfItem = (item: Holding): Form => (cookedPrep(item) ? "cooked" : formOf(item.name, item.unit ?? null));
 
-/** Grams cooked from a gram dry: the batch's own figure, else the table's. */
+/**
+ * Grams cooked from a gram dry, by the table: for what a meal asks for, and for cooked food
+ * that batch prep didn't make. A batch's own figure is for its own food only, and whoever
+ * compares against that food uses it. A food the table doesn't list gets its kind's figure
+ * once prepped food shows what kind it is.
+ */
 export function ratioFor(key: string, held: readonly Holding[]): number | null {
-  const own = held.find((item) => cookedPrep(item) && item.madeFrom!.ratio)?.madeFrom?.ratio;
-  const row = own ? null : (GRAIN_KEYS.get(key) ?? rowFor("grain", key));
-  return own ?? (row ? figuresFor(row.kind, row.name).yield : null);
+  const row = GRAIN_KEYS.get(key) ?? rowFor("grain", key);
+  if (row) return figuresFor(row.kind, row.name).yield;
+  const made = held.find((item) => cookedPrep(item) && item.madeFrom!.ratio)?.madeFrom;
+  return made ? figuresFor(made.kind, made.mainInput).yield : null;
 }
 
 /**
