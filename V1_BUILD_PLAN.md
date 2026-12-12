@@ -1,6 +1,6 @@
 # Weekly Meal Planner — v1 Build Plan
 
-A personal web app built for phones first. You set up your household, dietary rules and pantry once. Each week you add new groceries, and the app plans lunch and dinner for Monday to Sunday from what you have. It uses your saved recipe library first and AI to fill gaps, then gives you a shopping list, a pantry that updates as you cook, batch prep of basics such as grains, beans, stock and dressings, and basic macro tracking.
+A personal web app built for phones first. You set up your household, dietary rules and pantry once. Each week you add new groceries, and the app plans breakfast, lunch and dinner for Monday to Sunday from what you have. It uses your saved recipe library first and AI to fill gaps, then gives you a shopping list, a pantry that updates as you cook, batch prep of basics such as grains, beans, stock and dressings, and basic macro tracking.
 
 ---
 
@@ -15,7 +15,7 @@ A personal web app built for phones first. You set up your household, dietary ru
 2. The verifier checks every **Done when** item plus the global invariants (§3). It writes `verification/phase-N/REPORT.md` with PASS/FAIL for each item, evidence (command output, screenshot paths), and a numbered fix list for any FAIL.
 3. On a FAIL, the builder fixes and the verifier checks again. After 3 failed rounds, log the problem in `verification/BLOCKERS.md` and move on to the next phase that doesn't depend on it.
 
-**Phase dependencies:** every phase needs Phase 0. Phase 4 needs 3. Phase 5 needs 1–4. Phase 6 needs 5. Phase 7 needs 3, 5 and 6. Phase 8 needs 0–7. Phase 9 (batch prep, added after 0–8 passed) needs all of them.
+**Phase dependencies:** every phase needs Phase 0. Phase 4 needs 3. Phase 5 needs 1–4. Phase 6 needs 5. Phase 7 needs 3, 5 and 6. Phase 8 needs 0–7. Phase 9 (batch prep, added after 0–8 passed) needs all of them. Phase 10 (breakfast) needs 0–9.
 
 **Never wait for the user**
 - No phase needs API keys, accounts or the user's source links to finish. Every external service sits behind an adapter with a mock (§2), and live mode turns on automatically when the env var is set.
@@ -28,7 +28,7 @@ A personal web app built for phones first. You set up your household, dietary ru
 
 - **Users:** one user, one login behind a password gate. Hosted on Vercel and designed for phones first (375 px wide).
 - **Household:** named people, each with their own hard rules, preferences and optional macro targets. For each meal you choose who is eating, plus a guest count.
-- **Plan:** Monday to Sunday, lunch and dinner, so 14 slots. By default lunch is leftovers from the previous dinner, and any lunch can switch to its own idea. Monday lunch is leftovers from the previous week's Sunday dinner. It gets its own idea only in the very first week, or when that Sunday dinner was skipped.
+- **Plan:** Monday to Sunday, breakfast, lunch and dinner, so 21 slots. Breakfast is always its own meal and rotates between a few options. By default lunch is leftovers from the previous dinner, and any lunch can switch to its own idea. Monday lunch is leftovers from the previous week's Sunday dinner. It gets its own idea only in the very first week, or when that Sunday dinner was skipped.
 - **Engine:** the recipe library comes first, and the OpenAI API fills any empty slots. Every meal shows where it came from: a library link, or "AI".
 - **Meal cards:** short ideas (name, 1–2 lines, key ingredients). Rough amounts are stored behind the scenes and shown when you tap a card.
 - **Hard rules** (allergies, never-eat foods, strict diets) are enforced in code, not just in the AI prompt.
@@ -59,12 +59,12 @@ A personal web app built for phones first. You set up your household, dietary ru
 
 **Data model (minimum)**
 - `people`: name, is_primary, hard_rules[{label, terms[]}], preferences {diet, dislikes, cuisines}, macro_targets (optional)
-- `settings`: units, week_start, max cook minutes (weekday and weekend), equipment[], leftovers_default
+- `settings`: units, week_start, max cook minutes (weekday and weekend), equipment[], leftovers_default, my_breakfasts[card_id]
 - `pantry_items`: name, normalized_name, category, kind (tracked|staple), qty, unit, grams, status (in|low|out), added_at, use_by, source
 - `ingredient_foods`: normalized_name → fdc_id, description, nutrients per 100 g, user_confirmed
 - `library_cards`: title, summary, source_url, source_type (blog|youtube|seed|manual), creator, ingredients[{name, qty, unit, grams}] per serving, tags, cook_minutes, meal_types, note, macros_per_serving
 - `plans`: week_start
-- `plan_meals`: date, slot (lunch|dinner), kind (idea|leftover), leftover_of, card_id or ai_idea, source, attendees[], guests, servings, locked, status (planned|cooked|eaten|skipped), macros_per_serving
+- `plan_meals`: date, slot (breakfast|lunch|dinner), kind (idea|leftover), leftover_of, card_id or ai_idea, source, attendees[], guests, servings, locked, status (planned|cooked|eaten|skipped), macros_per_serving
 - `shopping_items`: plan_id, name, qty, unit, section, checked
 - `cook_events`: plan_meal_id, deductions, undone_at
 - `intake_logs`: person_id, date, plan_meal_id (optional), text (optional), servings, macros, is_estimate
@@ -114,6 +114,7 @@ A personal web app built for phones first. You set up your household, dietary ru
 | Generate a plan | 1, plus 1 batched retry if needed | FDC only for new ingredients |
 | Swap a meal | 0 while alternates remain, otherwise 1 (returns 3 new alternates) | none |
 | Quick log | 1 | FDC only for uncached ingredients |
+| Type in breakfasts (any number at once) | 1 | FDC only for uncached ingredients |
 | Add, swap, scale or make a batch prep | 0 | FDC only for uncached ingredients |
 | Any exact repeat of an earlier input | 0 | 0 |
 
@@ -287,17 +288,52 @@ The deploy itself waits in `USER_TODO.md`.
 
 ---
 
+### Phase 10: Breakfast
+**Build:**
+- **A breakfast slot on every day**, Monday to Sunday, so a week is 21 slots. The week view shows breakfast, lunch and dinner in that order.
+- **Always its own meal.** Breakfast is never leftovers and can't be switched to leftovers. The dinner → next-day lunch rule is unchanged, so no dinner's servings include a breakfast.
+- **Breakfasts rotate between a few options.** The week never repeats the same breakfast two mornings running while 2 or more safe options exist. Repeating across the week is expected (eggs and chicken links every other day, oatmeal in between). The main-protein and cuisine variety rule doesn't apply to breakfast, and breakfasts don't count against it for lunch or dinner. Locked breakfasts stay put and the rotation works around them.
+- **My breakfasts:** a saved list of the options to rotate, kept from week to week and editable from the week view and during **Plan my week**. Add to it by **searching the library** (any card can be picked) or by **typing one in**. The same search-or-type picker can also set any single morning.
+- **Typed breakfasts:** one OpenAI call turns everything typed at once into names, ingredients, amounts and grams. The user reviews and edits them, nothing is saved until confirmed, and each is saved as a manual library card tagged breakfast. It needs at least one ingredient, and it is checked against hard rules like any other card.
+- **Order of filling:** the user's breakfasts and this week's prepped breakfasts come first. With 2 or more of those that are safe, rotate only them. With fewer, top up to 3 options from library cards tagged breakfast, and ask for any still missing in the same OpenAI call as the rest of the week, with the same 1 batched retry. The AI is asked for options, not for 7 separate mornings, and each comes with 2 alternates. Automatic filling uses only cards tagged breakfast, and a card tagged only breakfast never fills lunch or dinner.
+- **Batch-prep breakfasts:** starter templates for baked oatmeal and egg muffins, and any template the user marks as a breakfast. A batch yields a number of portions and can fill that many breakfasts, or more than one when scaled, on days before its use-by date. Its raw ingredients are deducted once, at **Made it**, and appear on the shopping list once, for the batch. Cooking a breakfast filled from it takes only that meal's portions out of the prepped item, and undo puts them back.
+- **Everything else works as for lunch and dinner:** hard rules (the contents of a prep included), who is eating and guests, swap (that morning only), lock, re-plan unlocked, the shopping list, cooking deductions, skip, **Who ate** and the diary. Existing call budgets (§2a) are unchanged; typing in breakfasts adds one.
+- **Weeks planned before this phase** still open and work. Re-planning one adds its breakfasts without touching locked, cooked, eaten or skipped meals.
+- Add to `USER_TODO.md`: time a real 21-slot plan (empty library, live OpenAI) against the 300-second limit.
+- No cooking instructions are stored (invariant 6). Keeping times follow current official US food-safety guidance, cited in BUILD_NOTES.
+
+**Done when** (with mocked AI):
+- A new week has 21 slots, with a breakfast on each of the 7 days, and no breakfast is leftovers or offers to be.
+- With an empty library, one call fills every empty slot, breakfasts included (2 with a retry).
+- With 2 breakfasts in **My breakfasts**, the week alternates them and the AI isn't asked for breakfasts.
+- With none chosen and an empty library, the one plan call brings 3 breakfast options that rotate across the 7 mornings.
+- Randomized plans never repeat a breakfast on consecutive mornings while 2 or more safe options exist.
+- A breakfast found by searching the library and a typed one can each join **My breakfasts** and be set on a single morning. Typing several at once makes 1 AI call, repeating it makes 0, and cancelling the review saves nothing.
+- A typed or searched breakfast that breaks an eater's rule is never placed for them, and the app says why.
+- When the library and preps cover every slot that needs its own meal, the AI is not called.
+- A batch of baked oatmeal fills more than one breakfast. Its ingredients leave the pantry once, and cooking each of those breakfasts takes only portions of the batch; undo restores them exactly.
+- Randomized plans with peanut, sesame, dairy and vegetarian rules put no violating meal, alternate or swap in any breakfast slot, including mock AI responses that sneak in compound ingredients and a prep renamed to hide one.
+- Swap, lock and re-plan work on a breakfast, and its first two swaps after an AI fill make 0 calls.
+- Cooking a breakfast leaves the expected pantry amounts, and **Who ate** and the diary include it.
+- Leftover lunches and dinner servings come out the same as before this phase.
+- A 14-slot week from before this phase still opens, and the migration loses nothing.
+- Every screen works at 375×812, and §5 passes.
+
+**Earlier checks this phase changes:** Phase 5's "at least 7 dinners" case now also needs the breakfasts covered, and tests that expect 14 slots now expect 21. The builder lists any test under `tests/verifier/` that this makes out of date in BUILD_NOTES and doesn't edit it. The verifier updates those tests, changing only what this phase changes.
+
+---
+
 ## 5. Final acceptance test (verifier: mocked now, live once keys exist)
 
 From a fresh database at phone size, run this journey:
 1. Onboard 2 people, one with a sesame allergy.
 2. Fill the pantry from a photo and from a typed list.
 3. Add 3 library links.
-4. Generate a week.
-5. Swap one dinner, switch one lunch off leftovers, and take one person off one dinner.
+4. Add two breakfasts to My breakfasts (one by searching the library, one typed), generate a week, and confirm every day has a breakfast and they rotate.
+5. Swap one dinner and one breakfast, switch one lunch off leftovers, and take one person off one dinner.
 6. Open the shopping list and check off 3 items.
-7. Mark 2 meals cooked and confirm the pantry updated.
-8. Confirm the day view shows macros.
+7. Mark 2 meals cooked, one of them a breakfast, and confirm the pantry updated.
+8. Confirm the day view shows macros, the breakfast included.
 9. Quick-log a snack.
 10. Undo one cooked meal.
 11. (From Phase 9) Switch a grain template to another grain, plan the batch, make it, and confirm the pantry shows the result.
