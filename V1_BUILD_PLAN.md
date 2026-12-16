@@ -15,7 +15,7 @@ A personal web app built for phones first. You set up your household, dietary ru
 2. The verifier checks every **Done when** item plus the global invariants (§3). It writes `verification/phase-N/REPORT.md` with PASS/FAIL for each item, evidence (command output, screenshot paths), and a numbered fix list for any FAIL.
 3. On a FAIL, the builder fixes and the verifier checks again. After 3 failed rounds, log the problem in `verification/BLOCKERS.md` and move on to the next phase that doesn't depend on it.
 
-**Phase dependencies:** every phase needs Phase 0. Phase 4 needs 3. Phase 5 needs 1–4. Phase 6 needs 5. Phase 7 needs 3, 5 and 6. Phase 8 needs 0–7. Phase 9 (batch prep, added after 0–8 passed) needs all of them. Phase 10 (breakfast) needs 0–9.
+**Phase dependencies:** every phase needs Phase 0. Phase 4 needs 3. Phase 5 needs 1–4. Phase 6 needs 5. Phase 7 needs 3, 5 and 6. Phase 8 needs 0–7. Phase 9 (batch prep, added after 0–8 passed) needs all of them. Phase 10 (breakfast) needs 0–9. Phase 11 (saving recipes while browsing, importing a recipe file, planning from the library, lunches and extras) needs 0–10.
 
 **Never wait for the user**
 - No phase needs API keys, accounts or the user's source links to finish. Every external service sits behind an adapter with a mock (§2), and live mode turns on automatically when the env var is set.
@@ -28,11 +28,11 @@ A personal web app built for phones first. You set up your household, dietary ru
 
 - **Users:** one user, one login behind a password gate. Hosted on Vercel and designed for phones first (375 px wide).
 - **Household:** named people, each with their own hard rules, preferences and optional macro targets. For each meal you choose who is eating, plus a guest count.
-- **Plan:** Monday to Sunday, breakfast, lunch and dinner, so 21 slots. Breakfast is always its own meal and rotates between a few options. By default lunch is leftovers from the previous dinner, and any lunch can switch to its own idea. Monday lunch is leftovers from the previous week's Sunday dinner. It gets its own idea only in the very first week, or when that Sunday dinner was skipped.
-- **Engine:** the recipe library comes first, and the OpenAI API fills any empty slots. Every meal shows where it came from: a library link, or "AI".
+- **Plan:** Monday to Sunday, breakfast, lunch and dinner, so 21 slots. Breakfast is always its own meal and rotates between a few options. By default lunch is leftovers from the previous dinner, and any day's lunch can switch to its own meal: a bowl from this week's preps, a quick library recipe, or an AI idea when neither fits (Phase 11). Some weekdays can be marked as packed lunches. Extras (sides, sauces, dressings, breads, snacks, desserts) can be added to a meal, a day or the week, but are never planned as a meal on their own (Phase 11). Monday lunch is leftovers from the previous week's Sunday dinner. It gets its own idea only in the very first week, or when that Sunday dinner was skipped.
+- **Engine:** the recipe library comes first. Code narrows it to safe, well-scored cards, one AI call a week picks from them by ID, and the AI writes new meals only where the library has a gap (Phase 11). Every meal shows where it came from: a library link, or "AI".
 - **Meal cards:** short ideas (name, 1–2 lines, key ingredients). Rough amounts are stored behind the scenes and shown when you tap a card.
 - **Hard rules** (allergies, never-eat foods, strict diets) are enforced in code, not just in the AI prompt.
-- **Library:** paste a blog or YouTube link to get a short idea card with a link back. Never store full cooking instructions.
+- **Library:** paste a blog or YouTube link to get a short idea card with a link back, or save the recipe you're reading with a save button in your own browser, or import a recipe file you've collected, which the app reads without fetching anything (Phase 11). Meal types come from the recipe's keywords first. Never store full cooking instructions.
 - **Pantry:** filled at onboarding from photos or a typed list (AI parses, the user confirms). It updates itself when a meal is marked cooked, and shopping items you check off are added to it.
 - **Nutrition:** USDA FoodData Central (FDC) values per 100 g, multiplied by AI-estimated grams. Tracking covers planned meals you ate, plus a quick log for other food.
 - **AI:** OpenAI API, called only from the server.
@@ -59,10 +59,12 @@ A personal web app built for phones first. You set up your household, dietary ru
 
 **Data model (minimum)**
 - `people`: name, is_primary, hard_rules[{label, terms[]}], preferences {diet, dislikes, cuisines}, macro_targets (optional)
-- `settings`: units, week_start, max cook minutes (weekday and weekend), equipment[], leftovers_default, my_breakfasts[card_id]
+- `settings`: units, week_start, max cook minutes (weekday and weekend), equipment[], leftovers_default, my_breakfasts[card_id], packed_lunch_days[] and save_key (Phase 11)
 - `pantry_items`: name, normalized_name, category, kind (tracked|staple), qty, unit, grams, status (in|low|out), added_at, use_by, source
 - `ingredient_foods`: normalized_name → fdc_id, description, nutrients per 100 g, user_confirmed
-- `library_cards`: title, summary, source_url, source_type (blog|youtube|seed|manual), creator, ingredients[{name, qty, unit, grams}] per serving, tags, cook_minutes, meal_types, note, macros_per_serving
+- `library_cards`: title, summary, source_url, source_type (blog|youtube|seed|manual), creator, ingredients[{name, qty, unit, grams}] per serving, tags, cook_minutes, meal_types, note, macros_per_serving. From Phase 11 also: source_type import; whether it was saved from the browser; whether the AI has read it yet; the normalized link; the original ingredient lines; keywords and category as given; course (main|side|sauce|dressing|condiment|bread|baked|snack|dessert|drink|other); whether it's on Check these and why; whether the user has edited it; and a hash of the imported line
+- `imports` (Phase 11): file name, started and finished, counts (new, already in the library, filled in, skipped), skipped lines with reasons, and the batch job's ID and status. Links the user deleted from imported cards are remembered, so a re-import doesn't bring them back
+- `plan_extras` (Phase 11): plan_id, card_id, date (none for the whole week), slot (none for the whole day), attendees[], servings, status (planned|made|eaten|skipped), deductions, undone_at
 - `plans`: week_start
 - `plan_meals`: date, slot (breakfast|lunch|dinner), kind (idea|leftover), leftover_of, card_id or ai_idea, source, attendees[], guests, servings, locked, status (planned|cooked|eaten|skipped), macros_per_serving
 - `shopping_items`: plan_id, name, qty, unit, section, checked
@@ -81,12 +83,13 @@ A personal web app built for phones first. You set up your household, dietary ru
 **Batching: one call per user action, not one per item**
 - Each AI call does all the work for that action at once. For example, a pantry parse also returns category, staple flag, grams and use-by for every item. A library extraction also returns grams and FDC search queries for every ingredient.
 - Several photos or several links submitted together go in one call (up to 5 links per call; split if the content is too big).
-- When a plan is generated, each AI-filled slot comes with 2 alternates, so swaps usually need no new call.
+- When a plan is generated, each library dinner comes with 3 alternate card IDs and each lunch with 3 picks for a lunch of its own, so swaps and lunch switches need no new call. AI-written lunches and dinners come without alternates, because most would never be seen; swapping one makes a call for one meal (Phase 11). Breakfast options keep 2 alternates.
 - Quick log returns a fallback estimate up front, so a failed FDC match never triggers a second AI call.
 - Retries are batched too: all rejected plan slots go in one retry call.
 - FDC: look up each unique ingredient once, and fetch food details in batches (the multi-ID `foods` endpoint, up to 20 per request).
 - YouTube: one `videos.list` request for up to 50 video IDs.
-- Background bulk work (library seeding, re-matching ingredients after a prompt change) uses OpenAI's Batch API, which is asynchronous and cheaper.
+- An import sends one batch job for all its recipes not already read, up to 10 recipes per request inside it, never one call per recipe (Phase 11).
+- Background bulk work (reading imported recipes, library seeding, re-matching ingredients after a prompt change) may use the provider's batch mode where the AI adapter supports one, which is asynchronous and cheaper.
 
 **Caching**
 - Every external call (the `ai`, `nutrition`, `fetcher` and `youtube` adapters) goes through one cache layer backed by `api_cache`. The key is a sha256 of service + purpose + model + prompt_version + normalized input.
@@ -112,7 +115,12 @@ A personal web app built for phones first. You set up your household, dietary ru
 | Expand hard rules (all people) | 1, only for rules not yet cached | none |
 | Add library links (up to 5 at once) | 1 | FDC only for uncached ingredients; details in batches of 20 or fewer |
 | Generate a plan | 1, plus 1 batched retry if needed | FDC only for new ingredients |
-| Swap a meal | 0 while alternates remain, otherwise 1 (returns 3 new alternates) | none |
+| Swap a meal | 0 for a library meal or while alternates remain; 1 for an AI-written lunch or dinner (returns 1 meal) | none |
+| Switch a lunch to its own meal | 0, or 1 when only an AI-written lunch fits | none |
+| Save a recipe from the browser | 1 | FDC only for uncached ingredients; no page fetch |
+| Import a recipe file (any size, any number of times) | 1 batch job for every recipe not already read with the same content and prompt version, up to 10 recipes per request inside it; none when nothing is new | no page fetch; FDC waits until a card is planned or opened |
+| Read again after a failed request | 1 request per 10 unread recipes | none |
+| Add an extra to a meal, day or week | 0, or 1 when the card is unread | FDC only for uncached ingredients |
 | Quick log | 1 | FDC only for uncached ingredients |
 | Type in breakfasts (any number at once) | 1 | FDC only for uncached ingredients |
 | Add, swap, scale or make a batch prep | 0 | FDC only for uncached ingredients |
@@ -323,6 +331,160 @@ The deploy itself waits in `USER_TODO.md`.
 
 ---
 
+### Phase 11: Save recipes while browsing, import a recipe file, planning from the library, lunches and extras
+Added after phases 0–10 passed, from a first-principles review with the user. Where this phase differs from an earlier phase or from §1–§2a, this phase wins.
+
+**Why:** a recipe from the user's own library beats an AI-written meal. It links to a tested recipe to cook from (the app never stores directions), its ingredient list is the page's own, so shopping and hard-rule checks are accurate, and it is food the household chose. So the library becomes the menu. Code narrows it, one AI call a week chooses from it by card ID, and the AI writes new meals only where the library has a gap. Picking by ID keeps the answer short, so alternates cost almost nothing and the plan comes back in seconds.
+
+Recipes get into the library in two ways, and both stay:
+- **Saving them while browsing:** a save button reads the page the user is already looking at, in their own browser. Sites that block automated fetching don't matter, and every card is a recipe the user chose.
+- **Importing a recipe file** the user has collected (JSON Lines, one recipe per line; the user's Bon Appétit file is the first, and it will grow to thousands of recipes). The app reads the file and fetches nothing.
+
+The app itself never crawls a recipe site.
+
+Side dishes, sauces, dressings, breads, baked goods, snacks and desserts are kept as **extras**. The planner never makes one a meal on its own; the user adds them to a meal, a day or the whole week.
+
+**Build: save recipes while browsing**
+- **A save button that runs on the recipe page, in the user's own browser.** One small script reads the page's schema.org Recipe data (including inside `@graph` and in arrays) and keeps only the name, ingredient lines, yield, prep, cook and total time, category, cuisine, keywords, author and the page's canonical link. It never takes the instructions or the description.
+- **No Recipe data on the page:** if the user has selected text, such as the ingredient list, the script sends that instead, and the app keeps only its ingredient-like lines (the existing `ingredient-text.ts` rules). Otherwise it sends the title and link, nothing is saved, and the app says to select the ingredient list and tap the button again.
+- **Getting the data to the app.** The script opens the app's `/save` page in a new tab, with the data in the address's `#` fragment. Opening a page isn't blocked by the recipe site's security policy the way a direct request can be, and a fragment never reaches any server's logs. The whole script lives inside the button, because a recipe site's policy would block loading it from elsewhere, and it stays under 4 KB.
+- **One button, installed three ways**, from a **Set up the save button** page in the Library, with a copy button and steps for each:
+  - **iPhone and iPad:** an Apple Shortcut in Safari's Share Sheet that runs the script with "Run JavaScript on Web Page" and opens the app. Give step-by-step instructions to build it (agents can't publish iCloud shortcut links), and offer the same script as a Safari bookmark too.
+  - **Mac or PC:** a bookmark to drag to the bookmarks bar.
+  - **Android Chrome:** a bookmark, run by typing its name in the address bar.
+- **Saved instantly, with undo.** `/save` sends the data to the server and shows "Saved: <title>" with the number of ingredients and the meal types, **Undo** (deletes the card), **Edit**, and a way back to the recipe. A link already in the library shows "Already saved" and the card instead. A link that is a blank card, such as a pasted link the site blocked, gets that card filled in rather than a duplicate.
+- **A save key stops other sites from adding cards.** The button carries a key from settings. `/save` saves instantly only with the right key; without it, it asks "Save this recipe?" first. **New save key** in settings replaces the key, and the user installs the button again.
+- **Logged out:** `/save` keeps the data in the browser, sends the user through login and finishes the save afterwards. The data is cleared from the address bar once read. The `/save` page itself may need to open without a login, as a shell that holds no library data; every API route stays guarded.
+- **One AI call per save** reads the ingredient lines through the existing recipe reader (the `recipe-data` path: names, amounts, grams, search terms and summary, plus meal types and course where the keywords leave them open; see "Meal types and courses from keywords" below), cached like any extraction, then nutrition as for any card. The server treats the data like a fetched page: validated with zod, limited to 16 KB, directions stripped again. No page is fetched. If the AI call fails, the card is still saved with its ingredient lines and marked unread, and **Read again** reads those stored lines without fetching the page.
+- **Pasting links stays** as in Phase 4. A pasted link the site blocks becomes a blank card saying "This site blocks the app. Open it and use the save button", with a link that opens the page.
+
+**Build: import a recipe file**
+- **Library → Import a file** takes a JSON Lines file, one recipe per line (a JSON array of the same objects works too). Each line may have `url`, `title`, `ingredients` (a list of lines), `yield`, `total_time`, `prep_time`, `cook_time`, `category`, `cuisine`, `keywords` and `author`. Every other field is dropped and never stored, including instructions, descriptions and any raw page data. No page is fetched for an imported line.
+- **Big files, in chunks.** The file will grow to thousands of recipes (about 1 KB each). The browser reads it and sends it in chunks of a few hundred lines, so no request comes near the hosting limits (Vercel's 4.5 MB request body, 300 s per route). Each chunk is checked line by line with zod: the same 16 KB-per-recipe limit as the save button, http/https links only, and directions stripped from ingredient lines.
+- **Every line is accounted for.** The import ends with a summary: new cards, already in the library, filled in, and skipped with the reason (bad JSON, no link or title, unsafe link, too big). The list of skipped lines can be downloaded. A line with a title and link but no ingredients, such as one a site's block cut short, becomes a blank card marked "No ingredients yet", for the save button or a later import to fill in.
+- **Importing the file again is safe.** The user will re-import the same file as it grows. Links are normalized (lowercase host, no query, fragment or trailing slash), so the file, the save button and pasted links all recognize the same recipe. A link already in the library is left as it is, unless its card is blank or unread, in which case the line fills it in. A card the user has edited is never changed by an import. A card the user deleted stays deleted when the file is imported again, unless they choose to bring deleted recipes back. Re-importing an unchanged file adds nothing and sends nothing to the AI.
+- **The AI reads every import, in one batch.** Code doesn't split the ingredient lines of imported recipes. On real Bon Appétit lines it got too many names wrong: "skinless" for chicken thighs, "large" for kale, "light" for brown sugar, "thai" for basil. Once the upload finishes, the import sends **one batch job** holding every recipe in it that hasn't already been read with the same content. It goes through the recipe reader, and each recipe gets:
+  - ingredient names, amounts, units, grams and search terms, with each original line kept beside them
+  - a summary in our own words
+  - servings, read from the yield
+  - minutes, read from the times
+  - meal types and course where the keywords leave them open (below)
+  - cuisine when blank
+  - whether it keeps and reheats well, and whether it packs well
+- **One job, small requests inside it.** One AI response can't hold thousands of recipes, since each needs about 550 output tokens. So inside the job, recipes are grouped up to 10 per request, split further if too big.
+  - **With batch mode:** where the AI adapter supports the provider's batch mode, the whole import is one submission. That's usually cheaper, and results are collected when they're ready. The import screen shows progress, and the app checks for results whenever the Library or the import screen is open.
+  - **Without it:** the same requests run as ordinary calls, a few at a time while the import screen is open, and they can stop and resume.
+- **Cached wherever possible.**
+  - Each request's result is cached by its recipes' content and the prompt version. A recipe already read is never sent again, even when the file is re-imported or a deleted card comes back.
+  - Prompts put the fixed instructions and schema first, so the provider's prompt caching can reuse them across requests.
+  - A request that fails leaves its recipes unread, and **Read again** on the import screen sends only those.
+- **While a recipe waits to be read**, it can be browsed, searched and edited, showing its original lines. The weekly planner shortlists only read cards, so shopping lists, pantry matching and nutrition use the AI's ingredient names. Adding an unread card to a plan by hand reads it first, with 1 AI call for that card. Any hard-rule check on an unread card matches against its whole original lines.
+- **Nutrition for imported cards waits** until a card is first planned or opened, so thousands of imports don't make thousands of FDC lookups. Unique ingredients are still looked up once and in batches (§2a).
+
+**Build: meal types and courses from keywords**
+- **Keywords come first, categories second.** One table in code maps keywords and category values, case-insensitively, to meal types and a course. It applies to imported lines, saved pages and pasted links alike. Categories are used the same way whenever a recipe has them. The table is easy to extend, and every keyword is also kept as a searchable tag.
+- **Meal types:**
+  - Dinner, Main, Weeknight Meals, Sheet-Pan Dinners and One-Pot Meals mean dinner.
+  - Lunch and Sandwich mean lunch, and Salad means lunch and dinner.
+  - Breakfast and Brunch mean breakfast.
+- **Course:** main, or one of the extra kinds: side, sauce, dressing, condiment, bread, baked good, snack, dessert, drink, other.
+  - Main present → main.
+  - Otherwise any extra keyword → that extra, even when it is also tagged Dinner. "Side, Dinner" is a side served at dinner. Side, Starter and Appetizer mean side. Sauce, Condiment, Dressing, Bread, Baking, Dessert and Snack mean their own kinds. Drink and Cocktail mean drink.
+  - Otherwise a meal-type keyword → main.
+- **Hints, never rules:**
+  - Quick and 30 Minutes or Less give a time of 30 minutes or less when the recipe has no time.
+  - Cuisine keywords (American, Asian, European, Italian, Mexican and so on) fill a blank cuisine.
+  - Diet keywords (Vegetarian, Vegan, Gluten-Free, Dairy-Free, Nut-Free) show as tags and count toward preferences, but never let a card past a hard rule. Hard rules are always checked against the ingredients.
+- **The AI read fills gaps, it doesn't overrule keywords.** The AI read (one per save, one batch per import) gets each recipe's keywords and category with its title and ingredients. Its meal types and course fill in what the keywords left open. Where it disagrees with the keywords (it says side, the keywords say Main), the card goes on a **Check these** list with both answers, and the user picks; the card isn't changed until they do. Cards with no meal type after both steps also go on the list, and the planner skips them until one is set.
+
+**Build: extras**
+- **Extras stay in the library** under their own filter: sides, sauces, dressings, condiments, breads, baked goods, snacks, desserts and drinks. Generating a plan never puts an extra in a slot on its own.
+- **Add an extra** to a meal (Caesar dressing with Tuesday's dinner), to a day (a snack or dessert), or to the whole week (a batch of bagels). It's checked against the hard rules of the people it's for:
+  - A meal's eaters, for an extra on a meal.
+  - Everyone eating anything that day, for an extra on a day.
+  - The household, for an extra on the week.
+
+  One that breaks a rule can't be added, and the app says why. If a change to who's eating later makes it break a rule, it's taken off with a note.
+- **Servings:** a meal's servings for an extra on a meal; the recipe's own yield for an extra on a day or the week, editable.
+- **Extras behave like meals:** they add their ingredients to the shopping list (minus the pantry), can be marked made or eaten, deduct from the pantry when made, and undo puts it back.
+- **Macros:** an extra on a meal counts toward that meal's macros for its eaters. Day and week extras count when marked eaten.
+- **They stay put:** they keep their day and slot through swaps and re-plans, shown under whatever meal is there, until the user removes them. Adding one makes 0 calls, unless the card is unread, which reads it first with 1 call.
+
+**Build: planning picks from the library**
+- **Code narrows, the AI chooses.** Code drops every card that no slot this week could safely take, checking the hard rules of everyone eating as before (prep contents and the next day's leftover lunch included). It scores the rest as before (pantry, use-by dates, preps, preferences, time limit, variety, recent weeks) and keeps a shortlist for the week of up to 40 dinner cards and 15 lunch cards. Only read cards whose course is main go on it; extras, unread cards and cards on the Check these list are left out. Each is sent to the AI in compact form: ID, title, main ingredients, cuisine, minutes, tags, which preps it uses, and the days it can't go on because of who is eating.
+- **One AI call for the week** gets the shortlist, the pantry, preps, preferences, and which lunches are leftovers or packed. It answers with card IDs. Each dinner gets a pick and 3 ranked alternates. Each lunch gets 3 ranked picks for a lunch of its own, used whenever that lunch is or becomes its own meal; "prep bowl" is a valid pick. The AI judges variety, which dinners keep and reheat well the night before a leftover lunch, and which lunches pack well. It writes a new meal only for a slot the shortlist can't fill well, or for a prep no card uses, and with no alternates. Breakfast options are asked for in the same call, as in Phase 10.
+- **Code checks the answer.** Code refuses an ID that isn't on the shortlist, or that can't go on that day, and puts its own next-best card there instead. New meals are checked against the hard rules as before, with the same one batched retry. If the call fails or the answer is invalid, code's top scores fill the week, and the plan still opens with a note.
+- **Swaps.** A library meal takes its next stored alternate, then code's next-best card, with 0 calls. Swapping an AI-written meal makes 1 call that returns 1 new meal. **Something new** on any slot makes 1 call for 1 AI-written meal.
+- The mock AI picks the top-scored IDs, so tests and use without a key behave the same way.
+
+**Build: lunches**
+- **Leftovers stay the default** (Phase 5, including Monday's lunch from the previous Sunday). One switch per day, for the whole household, makes that day's lunch its own meal. There is no per-person lunch choice.
+- **A lunch of its own is, in order of preference:** a prep bowl, a quick library recipe (tagged lunch, or 20 minutes or less), or an AI-written lunch only when neither fits. Switching a day to its own meal uses the stored picks and makes 0 calls; only an AI-written lunch makes a call.
+- **Prep bowls** are put together in code from this week's preps that are ready and not past their use-by date. A bowl has at least a base (a grain or roasted vegetables) and a protein (a legume or a cooked protein), plus a vegetable, pickle or dressing when one is available. Portions per person come from rough figures in the prep table, marked as rough and editable. A bowl is checked against the hard rules of everyone eating it, through what went into each prep. Bowls on consecutive days differ. Cooking a bowl takes only its portions out of the prepped items, as with prepped breakfasts, and undo puts them back.
+- **Packed lunch days** are a household setting of weekdays (none by default). On those days a lunch of its own must travel well and be fine cold or microwaved. Prep bowls always qualify. Library cards qualify when the AI's picks say they pack well, or, without the AI's answer, when they are tagged "packs well" (by the user, or by the AI read). The dinner the night before a packed leftover lunch should keep and reheat well.
+- **"Doesn't keep"** is a tag the user can put on a card; the AI read also sets it when a recipe won't reheat well, and the user can remove it. Code never plans such a card the night before a leftover lunch.
+- Add to `USER_TODO.md`: install the save button on each device you browse on (the setup page has the steps) and save a few recipes from different sites; import your recipe file (and again as it grows) and go through Check these; choose packed lunch days; time a real week's plan with a key.
+- No cooking instructions are stored from any source, saved pages, imported files and selected text included (invariant 6).
+
+**Done when** (with mocked AI and fixture pages written by us):
+- Run on fixture pages in the test browser, the save script sends exactly the allowed fields for Recipe data given as a plain object, inside `@graph` and in an array. It never sends the instructions or the description, even when directions are planted in other fields.
+- A fixture page whose security policy blocks requests to other sites still gets its recipe to `/save`.
+- With selected text and no Recipe data, only ingredient-like lines are kept. With neither, nothing is saved and the app says what to do.
+- Saving a recipe makes 1 AI call and fetches no page. Saving the same recipe again makes 0 calls and says "Already saved". **Undo** removes the card.
+- Saving a link that is a blank card fills in that card.
+- Without the save key, or with a wrong one, `/save` asks before saving. Data that is invalid or over the size limit is refused.
+- Saving while logged out finishes after login, without the user tapping the button again.
+- When the AI call fails, the card is saved with its lines and marked unread, and **Read again** makes 1 AI call and fetches no page.
+- No stored record holds instruction text from any source.
+- The setup page shows the button for iPhone, computer and Android, and the copied script works when run on a fixture page.
+- **File import:**
+  - A fixture file of 600 lines, written by us, uploads in chunks and fetches no page. Every line ends up as a card or in the skipped list with its reason: bad JSON, no link or title, an unsafe link, or over the size limit.
+  - The import then sends exactly 1 batch job. Every recipe with ingredients is in exactly one request of at most 10 recipes; blank cards and skipped lines are in none.
+  - A generated file of about 10 MB imports with no request over 4 MB, and every request finishes well inside the time limit.
+  - Fields outside the allowed list are never stored, including directions planted in instructions, description and raw page data.
+  - A line with no ingredients becomes a blank card, and a later import with ingredients fills it in.
+- **Re-importing:**
+  - Importing the same file again adds nothing and sends no batch job.
+  - A longer version of the file adds only the new lines, and its batch job holds only those.
+  - A card the user edited is left as it is. A card the user deleted doesn't come back, unless they choose to bring deleted recipes back; one that comes back makes 0 AI calls.
+  - A recipe saved with the button and the same recipe in the file (link differing only by query, fragment, trailing slash or host case) are recognized as one recipe, whichever comes first.
+- **Meal types and courses from keywords and categories:**
+  - Main + Dinner gives a main dinner.
+  - Side + Dinner without Main gives a side.
+  - Lunch gives lunch, Brunch gives breakfast, and Sauce or Dressing gives an extra.
+  - A recipe with neither keywords nor a category lands on Check these and is never planned.
+  - Quick with no time counts as 30 minutes or less.
+  - A Nut-Free or Vegetarian keyword never lets a card past a hard rule its ingredients break.
+- **Unread cards:**
+  - Hard-rule checks on unread cards match whole lines. With a vegetarian rule, "1½ lb. skinless, boneless chicken thighs" is blocked; with a sesame rule, "2 Tbsp. tahini" is blocked.
+  - The weekly planner never shortlists an unread card, and adding one by hand makes 1 call.
+- **The AI read of an import:**
+  - Importing 25 new recipes sends 1 batch job of 3 requests.
+  - Imported cards use the AI's ingredient names, never names split by code. On fixture lines such as "1½ lb. skinless, boneless chicken thighs", "1 large bunch kale" and "Thai or sweet basil leaves", the cards show the mock AI's names.
+  - With batch mode turned off in the mock adapter, the same 3 requests run as ordinary calls, and stopping halfway then resuming sends only the rest.
+  - A failed request leaves its recipes unread, and **Read again** sends only those.
+  - A card the user edited keeps its edits.
+  - When the mock AI disagrees with a card's keywords, the card goes on Check these unchanged until the user picks.
+  - Nutrition isn't looked up for imported cards until one is planned or opened.
+- **Extras:**
+  - 50 generated plans never put an extra in a slot on its own.
+  - An extra added to a meal, a day and the week each appears on the shopping list (minus the pantry) and makes 0 calls. One that breaks a rule of the people it's for can't be added. Adding a person whose rule it breaks takes it off with a note.
+  - Extras keep their place through a swap and a re-plan.
+  - Making an extra deducts from the pantry, and undo restores it exactly.
+  - An extra on a meal counts in that meal's macros.
+- With 40 or more fixture cards, generating a week makes exactly 1 AI call (2 with a retry). Every library dinner has 3 stored alternates, and its first 3 swaps make 0 calls.
+- A mock answer naming a card that isn't on the shortlist, or one that breaks an eater's rule, never reaches the week. 50 randomized plans with peanut, sesame, shellfish and vegetarian rules contain zero violations.
+- When the pick call fails, the week is still filled from code's scores.
+- Swapping an AI-written meal makes 1 call and returns 1 meal.
+- Switching a lunch to its own meal makes 0 calls when a prep bowl or a quick card fits, and 1 when neither does. Switching it back restores the dinner's servings and the shopping list.
+- With a sesame rule, no prep bowl uses a tahini dressing, including one renamed to hide it. A bowl never uses a prep before it is ready or after its use-by date. Cooking a bowl and then undoing it leaves the pantry exactly as before.
+- On packed days, lunches of their own are prep bowls or cards picked as packing well. A card tagged "doesn't keep" is never planned the night before a leftover lunch.
+- Every new screen works at 375×812, and §5 passes.
+
+**Earlier checks this phase changes:** Phase 5's "When the library fixtures cover at least 7 dinners, the AI is not called" and Phase 10's "When the library and preps cover every slot that needs its own meal, the AI is not called" now expect exactly 1 call that writes no new meals. Phase 5's "The first two swaps of an AI-filled slot make 0 calls" now applies to library meals, whose first 3 swaps make 0 calls; AI-written lunches and dinners no longer come with alternates. Breakfast options keep their 2 alternates (Phase 10). The builder lists any test under `tests/verifier/` that this makes out of date in BUILD_NOTES and doesn't edit it. The verifier updates those tests, changing only what this phase changes.
+
+---
+
 ## 5. Final acceptance test (verifier: mocked now, live once keys exist)
 
 From a fresh database at phone size, run this journey:
@@ -337,6 +499,8 @@ From a fresh database at phone size, run this journey:
 9. Quick-log a snack.
 10. Undo one cooked meal.
 11. (From Phase 9) Switch a grain template to another grain, plan the batch, make it, and confirm the pantry shows the result.
+12. (From Phase 11) Save a recipe from a fixture page with the save button, undo it, and save it again. Generate a week, switch one day's lunch to its own meal, and confirm it is a prep bowl made from the batch in step 11.
+13. (From Phase 11) Import a fixture file of 20 recipes that includes a dressing and a line with no ingredients, let its AI read finish, and confirm the dressing is an extra and the line is a blank card. Import the file again and confirm nothing changes. Add the dressing to one dinner and confirm it's on the shopping list.
 
 Save a screenshot for each step in `verification/final/`, along with a PASS/FAIL table. When keys exist, run the journey again with `smoke:live` and real photos.
 
@@ -371,7 +535,9 @@ Save a screenshot for each step in `verification/final/`, along with a PASS/FAIL
 - **Hard-rule matching is only as good as the term lists.** Compound and packaged ingredients are the weak spot, so meals for anyone with an allergy show "always check labels".
 - **Amounts are approximate.** Grams are estimated for counted and volume amounts, so macros and pantry quantities are approximate too.
 - **Thin YouTube cards without a key.** Without a YouTube API key the app gets only the video title, so those cards will have little detail.
-- **Recipe sites may block server fetches.** When that happens, the app falls back to an editable card with the link.
+- **Recipe sites may block server fetches.** A pasted link that is blocked becomes an editable card with the link and a prompt to open the page and use the save button, which reads it in the user's own browser.
+- **The save button needs the page's Recipe data.** Most recipe sites have it; on others the user selects the ingredient list first. Sites can change their pages, and Apple can change how Shortcuts run scripts on web pages.
+- **An imported file is only as good as its collection.** Lines a site's block cut short come in as blank cards for the save button or a later import to fill. Keywords vary by site, so the keyword table needs adding to as new sites appear, and Check these catches what it misses.
 
 ---
 
