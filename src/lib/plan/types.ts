@@ -109,6 +109,42 @@ export interface ShoppingView {
   checked: boolean;
 }
 
+/** A side, sauce, dessert or other extra added to a meal, a day or the week. */
+export interface ExtraView {
+  id: number;
+  /** The library card it came from. */
+  cardId: number;
+  title: string;
+  /** Null: the whole week. */
+  date: string | null;
+  /** Null: the whole day, or the week. */
+  slot: Slot | null;
+  servings: number;
+  status: "planned" | "made" | "eaten";
+  sourceUrl: string | null;
+  sourceType: SourceType | null;
+  keyIngredients: string[];
+  /** Amounts for all of `servings`. */
+  ingredients: { name: string; qty: number | null; unit: Unit | null; grams: number | null }[];
+  /** Per serving. */
+  macros: MacroResult | null;
+  needsLookup: boolean;
+  /** Someone it is for has an allergy. */
+  checkLabels: boolean;
+  /** Who it is for, from the current household. */
+  eaters: number[];
+  /** Who the diary says ate it. */
+  ate: number[];
+}
+
+/** Said about an extra that a later change took off or hid. */
+export interface ExtraNote {
+  id: number;
+  text: string;
+  /** What to take back first, for one already made or eaten. Null: the note can just be dismissed. */
+  undo: "made" | "eaten" | null;
+}
+
 export interface PlanState {
   /** The Monday. */
   week: string;
@@ -123,6 +159,10 @@ export interface PlanState {
   aiMock: boolean;
   /** Something to know about how the week was planned, such as the AI not answering. */
   note: string | null;
+  /** Extras added to the week, its days and its meals. */
+  extras: ExtraView[];
+  /** Extras that were taken off since, each with why. */
+  extraNotes: ExtraNote[];
   /** Prepped food for this week. Empty until it is planned. */
   preps: WeekPrepView[];
   /** The breakfasts to rotate, kept from week to week. */

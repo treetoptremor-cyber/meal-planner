@@ -79,6 +79,35 @@ export const cookBody = z.strictObject({
     .optional(),
 });
 
+const recordId = z.number().int().positive().max(2_147_483_647);
+
+/** An extra to add: with a day and a meal, with just a day, or with neither for the week. */
+export const extraBody = z
+  .strictObject({
+    week: weekParam,
+    cardId: recordId,
+    date: aDay.nullable().default(null),
+    slot: z.enum(["breakfast", "lunch", "dinner"]).nullable().default(null),
+  })
+  .refine((body) => body.date !== null || body.slot === null, "Say which day's meal it goes with.");
+
+export const extraPatchBody = z.strictObject({
+  servings: z
+    .number({ message: "Say how many servings." })
+    .int("Give the servings as a whole number.")
+    .min(1, "At least 1 serving.")
+    .max(500, "That's a lot of servings."),
+});
+
+export const eatExtraBody = z.strictObject({
+  /** The phone's date, for an extra that belongs to the week rather than a day. */
+  today: today.optional(),
+  /** Who had it. Left out: everyone it is for. */
+  people: z.array(recordId).max(LIMITS.people).optional(),
+});
+
+export const extraId = mealId;
+
 export const checkBody = z.strictObject({
   checked: z.boolean(),
   /** The phone's date, which use-by dates count from. */

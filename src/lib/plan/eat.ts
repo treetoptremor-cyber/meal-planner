@@ -8,6 +8,7 @@ import { dishMacros, eatenDish, mealEntry } from "@/lib/intake/meals";
 import { settled } from "@/lib/prep/book";
 import { dishOf, eatersOf, findRow, outlookFor, prepsFor, servingsOf } from "./board";
 import { isSafe } from "./dish";
+import { loadExtrasWith, withExtras } from "./extras";
 import { lockMeal } from "./lock";
 import { findMeal, inTurn, loadContext, refreshAround, requirePlanned } from "./store";
 
@@ -22,7 +23,7 @@ export const eatLeftovers = (id: number) =>
     const { dish: shown } = outlookFor(row, board, ctx);
     if (!shown) throw new UserError("There are no leftovers to eat here yet.");
     const dinner = findRow(board, row.leftoverOf);
-    const dish = eatenDish(shown, dinner ? prepsFor(dinner, ctx) : ctx.preps);
+    const dish = eatenDish(withExtras(shown, await loadExtrasWith(row, board, ctx)), dinner ? prepsFor(dinner, ctx) : ctx.preps);
     const servings = servingsOf(row, board, ctx);
     const eaters = eatersOf(row, ctx.people);
     const macros = await dishMacros(dish);
@@ -62,7 +63,8 @@ export const setAte = (id: number, ate: { personId: number; servings: number }[]
     const source = row.kind === "leftover" ? findRow(board, row.leftoverOf) : row;
     // What was eaten is the meal as already logged; with nobody logged yet, the meal as planned.
     const before = logged.find((entry) => entry.dish)?.dish;
-    const planned = before ? null : source && dishOf(source, ctx);
+    const own = before ? null : source && dishOf(source, ctx);
+    const planned = own ? withExtras(own, await loadExtrasWith(row, board, ctx)) : null;
     const dish = before ?? (planned ? eatenDish(planned, prepsFor(source!, ctx)) : null);
     const added = ate.filter((entry) => !logged.some((old) => old.personId === entry.personId));
     for (const { personId } of added) {

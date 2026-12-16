@@ -119,6 +119,7 @@ export async function getDiary(date: string, personId?: number): Promise<DiarySt
       ...view,
       id: row.id,
       slot: row.planMealId === null ? null : (slots.get(row.planMealId) ?? null),
+      ...(row.planExtraId !== null && { extra: true as const }),
       servings: row.servings,
       totals: scaled(macros.totals, row.servings),
       isEstimate,

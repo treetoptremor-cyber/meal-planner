@@ -37,7 +37,8 @@ import {
 } from "./board";
 import { bowlStillFits, isBowlRow } from "./bowl";
 import { place, rankBreakfasts, whyNot, whyNotFor } from "./breakfast";
-import { dishFromCard, dishKey, isSafe } from "./dish";
+import { dishFromCard, dishKey, isSafe, needsFor } from "./dish";
+import { extraNeeds, extrasWith, extraView, extraDish, loadExtras, loadExtrasWith, withExtras } from "./extras";
 import { fillLunch, fillWeek, lookUpNewFoods, putCard, putIdea, takeAlternate, takeLibrary, writeMeal } from "./fill";
 import { sectionOf, matchKey } from "./foods";
 import { OPTIONS_PER_SLOT } from "./ideas";
@@ -152,9 +153,6 @@ function myBreakfastsOf(ctx: Context): { views: BreakfastView[]; warnings: strin
   return { views, warnings };
 }
 
-const round = (value: number | null, places: number) =>
-  value === null ? null : Math.round(value * 10 ** places) / 10 ** places;
-
 function viewOf(
   row: MealRow,
   board: Board,
@@ -162,6 +160,7 @@ function viewOf(
   outlook: Outlook,
   foods: Map<string, FoodRow>,
   ate: MealView["ate"],
+  extras: Dish[],
 ): MealView {
   const servings = servingsOf(row, board, ctx);
   const dinner = row.kind === "leftover" ? findRow(board, row.leftoverOf) : null;
@@ -201,7 +200,8 @@ function viewOf(
     };
   }
   const keyOf = (name: string) => normalizeIngredientName(name);
-  const counted = countedList(dish.ingredients, ctx.preps);
+  // What is eaten with it counts in its macros.
+  const counted = countedList(withExtras(dish, extras).ingredients, ctx.preps);
   const main = dish.ingredients.filter((item) => !["spices", "oils_condiments"].includes(sectionOf(item.name)));
   return {
     ...base,
@@ -213,7 +213,7 @@ function viewOf(
     sourceUrl: dish.sourceUrl,
     sourceType: dish.sourceType,
     keyIngredients: (main.length ? main : dish.ingredients).slice(0, 4).map((item) => item.name),
-    ingredients: needsFrom(dish, servings).map(({ name, qty, unit, grams }) => ({ name, qty, unit, grams })),
+    ingredients: needsFor(dish, servings).map(({ name, qty, unit, grams }) => ({ name, qty, unit, grams })),
     macros: computeMacros(
       counted.map((item) => ({
         name: item.name,
@@ -225,16 +225,6 @@ function viewOf(
     preps: [],
   };
 }
-
-/** What a meal for this many takes. */
-const needsFrom = (dish: Dish, servings: number): Need[] =>
-  dish.ingredients.map(({ name, qty, unit, grams, query }) => ({
-    name,
-    qty: qty === null ? null : round(qty * servings, 2),
-    unit,
-    grams: grams === null ? null : round(grams * servings, 1),
-    query,
-  }));
 
 /** Brings the stored shopping list in line with `needs`, keeping each food's row. */
 async function syncShopping(planId: number, needs: Need[], ctx: Context, batches: Batches): Promise<ShoppingView[]> {
@@ -283,6 +273,8 @@ async function stateOf(week: string): Promise<PlanState> {
     warnings: [...warningsFor(ctx), ...mine.warnings],
     aiMock: getAi().mode === "mock",
     note: null,
+    extras: [],
+    extraNotes: [],
     preps: [],
     myBreakfasts: mine.views,
     noBreakfasts: false,
@@ -300,10 +292,15 @@ async function stateOf(week: string): Promise<PlanState> {
     return { ...base, shopping: await syncShopping(plan.id, [], { ...ctx, pantry }, batches) };
   }
 
+  const plan = (await planFor(week))!;
+  const extras = await loadExtras([plan.id], board, ctx, true);
+  // Monday's lunch can be last Sunday's dinner, with what was made to go with it.
+  const before = board.previousSunday ? (await loadExtras([board.previousSunday.planId], board, ctx)).active : [];
+  const around = [...extras.active, ...before];
   const outlooks = new Map(board.rows.map((row) => [row, outlookFor(row, board, ctx)]));
   const foods = await storedFoods(
-    [...outlooks.values()].flatMap(({ dish }) =>
-      countedList(dish?.ingredients ?? [], ctx.preps).map((item) => normalizeIngredientName(item.name)),
+    [...[...outlooks.values()].flatMap(({ dish }) => (dish ? [dish] : [])), ...around.map((extra) => extraDish(extra, ctx))].flatMap(
+      (dish) => countedList(dish.ingredients, ctx.preps).map((item) => normalizeIngredientName(item.name)),
     ),
     getNutrition().mode,
     db,
@@ -322,24 +319,45 @@ async function stateOf(week: string): Promise<PlanState> {
   for (const row of board.rows) {
     const outlook = outlooks.get(row)!;
     const ate = logged.filter((entry) => entry.mealId === row.id).map(({ personId, servings }) => ({ personId, servings }));
-    const view = viewOf(row, board, ctx, outlook, foods, ate);
+    const view = viewOf(row, board, ctx, outlook, foods, ate, extrasWith(row, board, ctx, around));
     views.push(view);
     if (row.servings !== view.servings || !isDeepStrictEqual(row.macrosPerServing, view.macros)) {
       await db.update(planMeals).set({ servings: view.servings, macrosPerServing: view.macros }).where(eq(planMeals.id, row.id));
     }
   }
 
-  const needs = needsOf(board, ctx);
+  const needs = [...needsOf(board, ctx), ...extraNeeds(extras.active, board, ctx)];
   const report = prepReport(board, ctx, needs, await cookedPreps(board));
   for (const view of views) {
     if (view.state === "ready" && view.status !== "skipped") view.preps = report.byMeal.get(view.id) ?? [];
   }
+  const eaten = extras.active.length
+    ? await db
+        .select({ extraId: intakeLogs.planExtraId, personId: intakeLogs.personId })
+        .from(intakeLogs)
+        .where(
+          inArray(
+            intakeLogs.planExtraId,
+            extras.active.map((extra) => extra.id),
+          ),
+        )
+        .orderBy(asc(intakeLogs.personId))
+    : [];
 
-  const plan = (await planFor(week))!;
   return {
     ...base,
     planned: true,
     note: plan.note,
+    extras: extras.active.map((extra) =>
+      extraView(
+        extra,
+        board,
+        ctx,
+        foods,
+        eaten.filter((entry) => entry.extraId === extra.id).map((entry) => entry.personId),
+      ),
+    ),
+    extraNotes: extras.notes,
     noBreakfasts: !board.rows.some((row) => row.slot === "breakfast"),
     days: weekDates(week).map((date) => ({ date, meals: views.filter((view) => view.date === date) })),
     shopping: await syncShopping(plan.id, needs, ctx, batches),
@@ -374,13 +392,15 @@ const needsOf = (board: Board, ctx: Context): Need[] =>
     if (row.kind !== "idea" || row.status !== "planned") return [];
     const { dish } = outlookFor(row, board, ctx);
     if (!dish) return [];
-    return needsFrom(dish, servingsOf(row, board, ctx)).map((need) => ({ ...need, date: row.date, ref: row.id }));
+    return needsFor(dish, servingsOf(row, board, ctx)).map((need) => ({ ...need, date: row.date, ref: row.id }));
   });
 
 /** What this week's meals still need, and whether it has meals at all. Changes nothing. */
 export async function weekNeeds(week: string, ctx: Context): Promise<{ planned: boolean; needs: Need[] }> {
   const board = await loadBoard(week);
-  return board ? { planned: true, needs: needsOf(board, ctx) } : { planned: false, needs: [] };
+  if (!board) return { planned: false, needs: [] };
+  const { active } = await loadExtras([(await planFor(week))!.id], board, ctx);
+  return { planned: true, needs: [...needsOf(board, ctx), ...extraNeeds(active, board, ctx)] };
 }
 
 /** A change can reach into the weeks either side: Sunday's dinner feeds Monday's lunch. */
@@ -507,7 +527,7 @@ export const generatePlan = (week: string, report: Report = () => {}, options: G
     return refreshAround(week);
   });
 
-async function requireBoard(week: string): Promise<Board> {
+export async function requireBoard(week: string): Promise<Board> {
   const board = await loadBoard(week);
   if (!board) throw new UserError("That week isn't planned yet.", 404);
   return board;
@@ -815,7 +835,8 @@ export const lookUpMeal = (id: number) =>
     const ctx = await loadContext();
     const { dish } = outlookFor(row, board, ctx);
     if (dish) {
-      const { failed } = await matchFoods(countedList(dish.ingredients, ctx.preps));
+      const eaten = withExtras(dish, await loadExtrasWith(row, board, ctx));
+      const { failed } = await matchFoods(countedList(eaten.ingredients, ctx.preps));
       if (failed.size) throw new UserError("Couldn't reach FoodData Central. Please try again.", 502);
     }
     return refreshAround(week);

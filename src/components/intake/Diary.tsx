@@ -84,7 +84,14 @@ function DayTotals({ diary }: { diary: DiaryState }) {
 
 function Entry({ store, entry }: { store: DiaryStore; entry: EntryView }) {
   const url = `/api/intake/${entry.id}`;
-  const kind = entry.source === "quick" ? "Quick log" : entry.slot ? `Planned ${SLOT_LABELS[entry.slot].toLowerCase()}` : "Planned meal";
+  const kind =
+    entry.source === "quick"
+      ? "Quick log"
+      : entry.extra
+        ? "Extra"
+        : entry.slot
+          ? `Planned ${SLOT_LABELS[entry.slot].toLowerCase()}`
+          : "Planned meal";
   return (
     <li aria-label={entry.title} className="flex min-w-0 flex-col gap-2 rounded-lg border border-stone-300 bg-white p-3 [overflow-wrap:anywhere]">
       <div>

@@ -13,6 +13,7 @@ import { listPantry, toItem, type PantryRow } from "@/lib/pantry/store";
 import type { PantryItem } from "@/lib/pantry/types";
 import { eatersOf, outlookFor, requiredEaters, servingsOf } from "./board";
 import { insideDish } from "./dish";
+import { loadExtrasWith, withExtras } from "./extras";
 import { notReady, remainderOf, suggestDeductions, type Suggestion } from "./deduct";
 import { snapshotOf } from "./snapshot";
 import { lockMeal } from "./lock";
@@ -138,11 +139,12 @@ export async function takeOut(
 /** Takes the confirmed amounts out of the pantry, marks the meal cooked and logs who ate. */
 export const cookMeal = (id: number, edits: CookEdits = {}) =>
   inTurn(async () => {
-    const { week, row: meal, dish, servings, needs, date, eaters, preps } = await cookable(id);
+    const { week, board, row: meal, dish, servings, needs, date, eaters, preps } = await cookable(id);
     const db = await getDb();
     const suggested = suggestDeductions(needs, await listPantry(), false, date).takes;
     const takes = edits.takes ?? [...suggested].map(([itemId, qty]) => ({ itemId, qty }));
-    const eaten = eatenDish(dish, preps);
+    // What goes with it is eaten with it. Its own food comes out of the pantry when it is made.
+    const eaten = eatenDish(withExtras(dish, await loadExtrasWith(meal, board, await loadContext())), preps);
     const macros = await dishMacros(eaten);
 
     await db.transaction(async (tx) => {

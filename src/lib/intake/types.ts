@@ -19,6 +19,8 @@ export interface EntryView {
   /** A planned meal, or something typed into the quick log. */
   source: "meal" | "quick";
   slot: Slot | null;
+  /** A day's or the week's extra, marked eaten on the plan. */
+  extra?: true;
   title: string;
   servings: number;
   /** For all the servings, rounded as shown. */

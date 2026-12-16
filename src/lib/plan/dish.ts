@@ -4,7 +4,20 @@ import { findViolations } from "@/lib/household/match";
 import type { HardRule } from "@/lib/household/types";
 import type { libraryCards } from "@/lib/db/schema";
 import { insideOf, type PrepBook } from "@/lib/prep/book";
+import type { Need } from "./shopping";
 import type { Dish } from "./types";
+
+const round = (value: number, places: number) => Math.round(value * 10 ** places) / 10 ** places;
+
+/** What a dish for this many servings takes. */
+export const needsFor = (dish: Dish, servings: number): Need[] =>
+  dish.ingredients.map(({ name, qty, unit, grams, query }) => ({
+    name,
+    qty: qty === null ? null : round(qty * servings, 2),
+    unit,
+    grams: grams === null ? null : round(grams * servings, 1),
+    query,
+  }));
 
 export function dishFromCard(card: typeof libraryCards.$inferSelect): Dish {
   // Until the AI has read a card, its ingredients are its own lines, whole, so hard rules see every word.
