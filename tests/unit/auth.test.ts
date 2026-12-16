@@ -93,7 +93,9 @@ describe("proxy", () => {
         headers: token ? { cookie: `${SESSION_COOKIE}=${token}` } : {},
       }),
     );
-  const protectedPaths = [...appPaths().filter((p) => p !== "/login" && p !== "/api/auth/login"), "/not-a-page", "/api/none"];
+  // /save is a shell that holds what the save button sent until the user is logged in; its API is guarded.
+  const open = ["/login", "/api/auth/login", "/save"];
+  const protectedPaths = [...appPaths().filter((p) => !open.includes(p)), "/not-a-page", "/api/none"];
 
   it("finds the app's routes", () => {
     expect(protectedPaths).toEqual(expect.arrayContaining(["/", "/api/status", "/api/auth/logout"]));
@@ -107,7 +109,7 @@ describe("proxy", () => {
     expect(visit(pathname, createSessionToken()).headers.get("x-middleware-next")).toBe("1");
   });
 
-  it.each(["/login", "/api/auth/login"])("leaves %s open", (pathname) => {
+  it.each(open)("leaves %s open", (pathname) => {
     expect(visit(pathname).headers.get("x-middleware-next")).toBe("1");
   });
 });
