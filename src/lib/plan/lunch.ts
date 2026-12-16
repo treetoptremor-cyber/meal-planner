@@ -29,6 +29,8 @@ function usedCards(row: MealRow, board: Board, ctx: Context) {
  * Everything that could be this lunch without asking the AI, best first. `picks` are the stored
  * ranked picks, which come first; after them come a bowl and then quick cards by score, ones
  * the week doesn't have yet before ones it does. On a packed day a card has to pack well.
+ * With `bowlFirst`, a bowl the picks say nothing about comes before them: preps made or added
+ * to the week after it was planned were never on offer when the picks were made.
  */
 export function lunchChoices(
   row: MealRow,
@@ -37,6 +39,7 @@ export function lunchChoices(
   fits: Fits,
   picks: readonly LunchPick[] = row.lunchPicks,
   cards: readonly CardRow[] = [...ctx.cards.values()].filter((card) => forThisLunch(card, row)),
+  { bowlFirst = false }: { bowlFirst?: boolean } = {},
 ): LunchChoice[] {
   const packed = packedOn(row.date, ctx);
   const used = usedCards(row, board, ctx);
@@ -52,6 +55,7 @@ export function lunchChoices(
     if (found && fits(found, row) && (!packed || packs)) add({ pick: id, dish: dishFromCard(found), packs });
   };
 
+  if (bowlFirst && bowls[0] && !picks.some((pick) => pick.pick === "bowl")) add({ pick: "bowl", dish: bowls[0], packs: true });
   for (const pick of picks) {
     if (pick.pick === "bowl") {
       if (bowls[0]) add({ pick: "bowl", dish: bowls[0], packs: true });

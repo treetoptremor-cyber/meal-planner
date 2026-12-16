@@ -378,7 +378,7 @@ export async function writeMeal(
  */
 export async function fillLunch(row: MealRow, board: Board, ctx: Context): Promise<void> {
   Object.assign(row, { cardId: null, idea: null, source: null, alternates: [] });
-  const [choice] = lunchChoices(row, board, ctx, fitter(board, ctx));
+  const [choice] = lunchChoices(row, board, ctx, fitter(board, ctx), row.lunchPicks, undefined, { bowlFirst: true });
   if (choice) {
     placeLunch(row, choice);
   } else {

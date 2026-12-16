@@ -1,8 +1,46 @@
 // §5, in order, on a phone, starting from an empty database. Run with `npm run e2e:journey`.
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { E2E_PASSWORD } from "../e2e/env";
+import { E2E_PASSWORD, E2E_PORT } from "../e2e/env";
 import { shelfPhoto } from "../fixtures/photos";
+
+/** A recipe page of our own, served on a made-up address for the save button to read. */
+const RECIPE_SITE = "https://journey-kitchen.example.test";
+const RECIPE_PAGE = `<!doctype html><html><head><title>Fennel and carrot soup</title>
+<script type="application/ld+json">${JSON.stringify({
+  "@context": "https://schema.org",
+  "@type": "Recipe",
+  name: "Fennel and carrot soup",
+  description: "PLANTED description",
+  recipeIngredient: ["2 fennel bulbs", "4 carrots", "1 onion"],
+  recipeInstructions: [{ "@type": "HowToStep", text: "PLANTED simmer everything" }],
+  recipeYield: "4 servings",
+  totalTime: "PT35M",
+  recipeCategory: "Dinner",
+  keywords: "Main, Dinner",
+})}</script></head><body><h1>Fennel and carrot soup</h1></body></html>`;
+
+/** A recipe file of 20 recipes of our own: 18 dinners, a dressing, and a line with no ingredients. */
+const RECIPE_FILE = [
+  ...Array.from({ length: 18 }, (_, index) => ({
+    url: `https://journey-file.example.test/supper-${index + 1}`,
+    title: `Supper number ${index + 1}`,
+    ingredients: [["1 lb ground turkey", "2 cups lentils", "1 lb cod", "2 cups chickpeas", "6 eggs", "1 lb pork loin"][index % 6], "2 carrots"],
+    keywords: ["Main", "Dinner"],
+    yield: "4 servings",
+    total_time: "PT35M",
+  })),
+  {
+    url: "https://journey-file.example.test/chive-dressing",
+    title: "Chive dressing",
+    ingredients: ["1 bunch chives", "2 limes"],
+    keywords: ["Dressing"],
+    yield: "4 servings",
+  },
+  { url: "https://journey-file.example.test/cut-short", title: "A recipe that was cut short" },
+]
+  .map((recipe) => JSON.stringify(recipe))
+  .join("\n");
 
 /** A Tuesday, so "today" in the diary has a Monday behind it. */
 const NOW = "2027-06-08T12:00:00";
@@ -56,7 +94,7 @@ async function checkPhoneLayout(page: Page, name: string) {
 }
 
 test("the whole week, from an empty app", async ({ page }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(240_000);
   const problems: string[] = [];
   page.on("pageerror", (error) => problems.push(error.message));
   await page.clock.setFixedTime(new Date(NOW));
@@ -269,6 +307,8 @@ test("the whole week, from an empty app", async ({ page }) => {
   await nav(page, "Prep").click();
   await batches.getByRole("button", { name: "Made it" }).click();
   await expect(batches.getByRole("list", { name: "From the pantry" })).toContainText("bulgur");
+  // Into the freezer, so it still keeps for the week step 12 plans.
+  await batches.getByRole("button", { name: "Freezer", exact: true }).click();
   await checkPhoneLayout(page, "journey-11c-made-it");
   await batches.getByRole("button", { name: "Add to pantry" }).click();
   await expect(page.getByRole("list", { name: "Made batches" })).toContainText("Bulgur");
@@ -279,6 +319,138 @@ test("the whole week, from an empty app", async ({ page }) => {
   await expect(result).toContainText("Made from bulgur");
   await expect(result).toContainText("Use by");
   await checkPhoneLayout(page, "journey-11d-pantry");
+
+  // 12. Save a recipe with the save button, undo it, and save it again.
+  const origin = `http://localhost:${E2E_PORT}`;
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin });
+  await page.context().route(`${RECIPE_SITE}/**`, (route) => route.fulfill({ contentType: "text/html", body: RECIPE_PAGE }));
+  await nav(page, "Library").click();
+  await page.getByRole("link", { name: "Set up the save button" }).click();
+  await button(page, "Copy the bookmark for a computer").click();
+  await expect(page.getByRole("status").filter({ hasText: "Copied." })).toBeVisible();
+  const script = decodeURIComponent((await page.evaluate(() => navigator.clipboard.readText())).replace(/^javascript:/, ""));
+  const titles = async () =>
+    ((await (await page.request.get("/api/library")).json()).cards as { title: string }[]).map((card) => card.title);
+
+  const site = await page.context().newPage();
+  const tapSaveButton = async () => {
+    const opened = page.context().waitForEvent("page");
+    await site.evaluate(script);
+    return opened;
+  };
+  await site.goto(`${RECIPE_SITE}/fennel-and-carrot-soup`);
+  let saved = await tapSaveButton();
+  await expect(saved.getByRole("heading", { name: "Saved: Fennel and carrot soup" })).toBeVisible();
+  expect(await titles()).toContain("Fennel and carrot soup");
+  await button(saved, "Undo").click();
+  await expect(saved.getByRole("heading", { name: "Save undone" })).toBeVisible();
+  expect(await titles()).not.toContain("Fennel and carrot soup");
+  await saved.close();
+  saved = await tapSaveButton();
+  await expect(saved.getByRole("heading", { name: "Saved: Fennel and carrot soup" })).toBeVisible();
+  await expect(saved.getByText("3 ingredients · Dinner")).toBeVisible();
+  await checkPhoneLayout(saved, "journey-12a-saved");
+  expect((await titles()).filter((title) => title === "Fennel and carrot soup")).toHaveLength(1);
+  await saved.close();
+  await site.close();
+  await page.bringToFront();
+
+  // A protein to go in a bowl with the bulgur from step 11. White beans, because none of the
+  // meals the placeholder AI writes uses them, so next week's dinners leave them alone.
+  await nav(page, "Prep").click();
+  const beans = page
+    .getByRole("list", { name: "Beans and lentils", exact: true })
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("button", { name: /^White beans\s*Makes/ }) });
+  await beans.getByRole("button", { name: /^White beans\s*Makes/ }).click();
+  await beans.getByRole("button", { name: "Plan this batch" }).click();
+  await expect(batches).toContainText(/white beans/i);
+  const dryBeans = { name: "white beans", category: "grains_pasta", kind: "tracked", qty: 500, unit: "g", grams: 500, status: "in", useBy: null };
+  expect((await page.request.post("/api/pantry", { data: { source: "manual", items: [dryBeans] } })).ok()).toBe(true);
+  await batches.getByRole("button", { name: "Made it" }).click();
+  await expect(batches.getByRole("list", { name: "From the pantry" })).toContainText("white beans");
+  await batches.getByRole("button", { name: "Freezer", exact: true }).click();
+  await batches.getByRole("button", { name: "Add to pantry" }).click();
+  await expect(page.getByRole("list", { name: "Made batches" })).toContainText("White beans");
+
+  // Generate next week, plan around both preps, and switch a lunch to its own meal.
+  await home(page);
+  await button(page, "Next week").click();
+  await expect(heading(page, "Week of Jun 14, 2027")).toBeVisible();
+  await button(page, "Plan my week").click();
+  await expect(page.getByRole("list", { name: "Preps to plan around" })).toContainText(/bulgur/i);
+  await button(page, "Make the plan").click();
+  await expect(page.getByRole("listitem", { name: /(breakfast|lunch|dinner)$/ })).toHaveCount(21);
+  const weekPreps = page.getByRole("list", { name: "This week's preps" });
+  for (const name of [/bulgur/i, /white beans/i]) {
+    // Frozen food waits until it is asked for.
+    const prep = weekPreps.getByRole("listitem").filter({ hasText: name });
+    await prep.getByRole("button", { name: "Plan around it" }).click();
+    await expect(prep.getByRole("button", { name: "Plan around it" })).toHaveCount(0);
+  }
+  await summary(page, "Wednesday lunch").click();
+  const bowl = meal(page, "Wednesday lunch");
+  await expect(bowl).toContainText("Leftovers from Tuesday");
+  await bowl.getByRole("button", { name: "Give it its own meal" }).click();
+  await expect(bowl.getByTestId("meal-title")).toHaveText(/^Prep bowl: .*bulgur/i);
+  await expect(bowl.getByTestId("meal-title")).toContainText(/white beans/i);
+  await expect(bowl).toContainText("From your prep");
+  await checkPhoneLayout(page, "journey-12b-prep-bowl");
+
+  // 13. Import a file of 20 recipes, and add its dressing to a dinner.
+  await nav(page, "Library").click();
+  await page.getByRole("link", { name: "Import a file", exact: true }).click();
+  const file = { name: "recipes.jsonl", mimeType: "application/x-ndjson", buffer: Buffer.from(RECIPE_FILE) };
+  await page.getByLabel("Recipe file").setInputFiles(file);
+  await button(page, "Import").click();
+  const imported = page.getByRole("region", { name: "This import" });
+  const count = (label: string) => imported.locator("dt", { hasText: label }).locator("xpath=following-sibling::dd[1]");
+  await expect(count("New recipes")).toHaveText("20", { timeout: 30_000 });
+  await expect(imported.getByText("The AI has read all 19 recipes.")).toBeVisible({ timeout: 60_000 });
+  await checkPhoneLayout(page, "journey-13a-imported");
+
+  const library = async () => {
+    const { cards } = await (await page.request.get("/api/library")).json();
+    return (cards as { id: number; title: string; course: string; state: string }[])
+      .map(({ id, title, course, state }) => ({ id, title, course, state }))
+      .sort((a, b) => a.id - b.id);
+  };
+  const after = await library();
+  expect(after.find((card) => card.title === "Chive dressing")?.course).toBe("dressing");
+  expect(after.find((card) => card.title === "A recipe that was cut short")?.state).toBe("blank");
+
+  await page.getByRole("link", { name: "Back to the Library" }).click();
+  const cards = page.getByRole("list", { name: "Recipes" }).locator(":scope > li");
+  await page.getByLabel(/^Kind/).selectOption("extras");
+  await expect(cards.filter({ hasText: "Chive dressing" })).toHaveCount(1);
+  await checkPhoneLayout(page, "journey-13b-extras");
+  await page.getByLabel(/^Kind/).selectOption("");
+  await page.getByLabel("Search").fill("cut short");
+  await expect(cards).toHaveCount(1);
+  await expect(cards).toContainText("No ingredients yet");
+  await checkPhoneLayout(page, "journey-13c-blank");
+
+  // The same file again changes nothing.
+  await page.getByRole("link", { name: "Import a file", exact: true }).click();
+  await page.getByLabel("Recipe file").setInputFiles(file);
+  await button(page, "Import").click();
+  await expect(count("Already in your library")).toHaveText("20", { timeout: 30_000 });
+  await expect(count("New recipes")).toHaveText("0");
+  await expect(imported.getByText("Nothing new for the AI to read.")).toBeVisible();
+  expect(await library()).toEqual(after);
+
+  // The dressing with a dinner is on the shopping list.
+  await home(page);
+  await summary(page, "Wednesday dinner").click();
+  const dinner = meal(page, "Wednesday dinner");
+  await dinner.getByRole("button", { name: "Add an extra", exact: true }).click();
+  await page.getByLabel("Search extras").fill("chive");
+  await button(page, "Add Chive dressing").click();
+  await expect(dinner.getByRole("listitem", { name: "Extra: Chive dressing" })).toBeVisible();
+  await checkPhoneLayout(page, "journey-13d-dressing-with-dinner");
+  await page.getByRole("button", { name: /^Shopping list \(\d+\)$/ }).click();
+  await expect(page.getByRole("checkbox", { name: /chive/i })).toBeVisible();
+  await checkPhoneLayout(page, "journey-13e-shopping");
 
   expect(problems).toEqual([]);
 });

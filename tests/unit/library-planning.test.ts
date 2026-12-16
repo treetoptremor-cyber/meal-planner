@@ -605,6 +605,20 @@ describe("lunches of their own", () => {
     expect(lunch.ingredients.map((item) => item.name).join(" ")).toMatch(/chickpeas/);
   });
 
+  it("takes a bowl of preps made after the week was planned, ahead of the picks made without them", async () => {
+    await household(["Ana"]);
+    await card({ title: "Tomato toast", foods: ["tomatoes", "bread"], mealTypes: ["lunch"], minutes: 10 });
+    const state = await plannedWeek();
+    expect((await rowFor(at(state, 3, "lunch").id)).lunchPicks.length).toBeGreaterThan(0);
+    await made("White rice");
+    await made("Chickpeas");
+    resetCallCounters();
+    const switched = await updateMeal(at(state, 3, "lunch").id, { kind: "idea" });
+    expect(calls()).toBe(0);
+    expect(at(switched, 3, "lunch")).toMatchObject({ kind: "idea", source: "prep", state: "ready" });
+    expect(at(switched, 3, "lunch").title).toMatch(/^Prep bowl: /);
+  });
+
   it("won't go back to leftovers of a dinner that doesn't keep", async () => {
     await household(["Ana"]);
     await card({ title: "Tomato toast", foods: ["tomatoes", "bread"], mealTypes: ["lunch"], minutes: 10 });
