@@ -173,6 +173,20 @@ export class Cache {
     }
   }
 
+  /** The stored values for these inputs, or undefined where there is none. Makes no external call. */
+  async peek<T>(request: CommonRequest, inputs: readonly unknown[]): Promise<(T | undefined)[]> {
+    if (!inputs.length) return [];
+    const keys = inputs.map((input) => cacheKey({ ...request, input }));
+    const stored = await this.read([...new Set(keys)]);
+    if (stored.size) await this.recordHits([...stored.keys()]);
+    return keys.map((key) => (stored.has(key) ? (structuredClone(stored.get(key)!.v) as T) : undefined));
+  }
+
+  /** Stores the answer to an external call that was made some other way, such as in a batch job. */
+  async put(request: CommonRequest, input: unknown, value: unknown): Promise<void> {
+    await this.write(cacheKey({ ...request, input }), request, asStored(value));
+  }
+
   private async read(keys: string[]): Promise<Map<string, { v: unknown }>> {
     const db = await this.db();
     const rows = await db.select().from(apiCache).where(inArray(apiCache.key, keys));

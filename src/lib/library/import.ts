@@ -1,0 +1,553 @@
+// Importing a recipe file. The browser sends the file's lines in chunks, and each line becomes a
+// card or a skipped line with its reason. When the upload is done, the AI reads every recipe it
+// hasn't read before: as one batch job where the provider has batch mode, otherwise as ordinary
+// calls while the import screen is open. Nothing is fetched.
+import { createHash } from "node:crypto";
+import { and, desc, eq, inArray, isNull, or } from "drizzle-orm";
+import { z } from "zod";
+import { AiError, AiRateLimitError, getAi, type AiAdapter } from "@/lib/adapters/ai";
+import { FetchError } from "@/lib/adapters/fetcher";
+import { getDb } from "@/lib/db";
+import { deletedLinks, imports, libraryCards } from "@/lib/db/schema";
+import { UserError } from "@/lib/errors";
+import {
+  extractRecipes,
+  inputOf,
+  LIBRARY_EXTRACT_PURPOSE,
+  PROMPT_VERSION,
+  promptFor,
+  resultsOf,
+  schemaFor,
+  type Extraction,
+  type LinkContent,
+} from "./extract";
+import { MAX_RECIPE_BYTES, recipeFields, sourceFromFields } from "./fields";
+import { normalizeLink, readLink, type Link } from "./links";
+import { recipeContent, storedContent, unreadFields, type RecipeSource } from "./recipe";
+import { keyOfLink, readUpdate, stateOfCard, type CardRow } from "./store";
+import type { ImportCounts, ImportRead, ImportView, ReadRequest, SkippedLine } from "./types";
+
+export const IMPORT_LIMITS = {
+  linesPerChunk: 500,
+  /** Kept under the hosting's 4.5 MB request limit. */
+  chunkBytes: 4 * 1024 * 1024,
+  /** Recipes in one AI request. One answer has to hold them all, at about 550 tokens each. */
+  perRequest: 10,
+  /** And fewer if their lines are long. */
+  requestChars: 40_000,
+  /** Ordinary calls made by one "run" request, unless it asks for another number. */
+  callsAtOnce: 2,
+  /** Requests of a finished batch job taken in by one look at it, so a huge job doesn't outlast a request. */
+  collectAtOnce: 60,
+  skippedKept: 10_000,
+} as const;
+
+/** Why a line didn't become a card. */
+export const SKIP_REASONS = {
+  json: "Bad JSON",
+  incomplete: "No link or title",
+  unsafe: "Unsafe link",
+  big: "Too big (over 16 KB)",
+  deleted: "You deleted this recipe before",
+} as const;
+
+export const NO_INGREDIENTS = "No ingredients yet";
+
+/** A running request older than this is taken to have died with its server. */
+const STALE_MS = 5 * 60_000;
+
+// ---------------------------------------------------------------------------- the lines
+
+export const startBody = z.strictObject({
+  fileName: z.string().trim().min(1).max(300),
+  /** Recipes deleted earlier may come back. */
+  bringBack: z.boolean().optional(),
+});
+
+export const chunkBody = z.strictObject({
+  /** Counted from 0, so a chunk that is sent again is recognized. */
+  chunk: z.number().int().min(0).max(1_000_000),
+  lines: z
+    .array(
+      z.strictObject({
+        /** 1-based, in the file. */
+        line: z.number().int().min(1).max(100_000_000),
+        text: z.string().optional(),
+        /** The browser found the line too long to be worth sending. */
+        tooBig: z.boolean().optional(),
+      }),
+    )
+    .max(IMPORT_LIMITS.linesPerChunk),
+});
+type ChunkLine = z.infer<typeof chunkBody>["lines"][number];
+
+type Parsed =
+  | { line: number; skip: string; label?: string }
+  | { line: number; link: Link; key: string; source: RecipeSource; hash: string };
+
+const hashOf = (content: LinkContent) => createHash("sha256").update(JSON.stringify(content)).digest("hex");
+
+const short = (text: unknown) => (typeof text === "string" && text.trim() ? text.trim().slice(0, 120) : undefined);
+
+function parseLine(entry: ChunkLine): Parsed {
+  const { line } = entry;
+  const text = entry.text ?? "";
+  if (entry.tooBig || Buffer.byteLength(text, "utf8") > MAX_RECIPE_BYTES) return { line, skip: SKIP_REASONS.big };
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return { line, skip: SKIP_REASONS.json };
+  }
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return { line, skip: SKIP_REASONS.incomplete };
+  const raw = value as Record<string, unknown>;
+  // Ingredients written as one string are still a list of lines; anything else is no list.
+  const ingredients = typeof raw.ingredients === "string" ? raw.ingredients.split(/\r?\n/) : Array.isArray(raw.ingredients) ? raw.ingredients : null;
+  const parsed = recipeFields.safeParse({ ...raw, ingredients });
+  const url = parsed.success ? parsed.data.url?.trim() : undefined;
+  const title = parsed.success ? parsed.data.title?.trim() : undefined;
+  if (!parsed.success || !url || !title) return { line, skip: SKIP_REASONS.incomplete, label: short(raw.title) ?? short(raw.url) };
+  if (/^[a-z][a-z0-9+.-]*:/i.test(url) && !/^https?:/i.test(url)) return { line, skip: SKIP_REASONS.unsafe, label: short(title) };
+  let link: Link;
+  let key: string;
+  try {
+    link = readLink(url);
+    key = normalizeLink(link.url);
+  } catch (error) {
+    if (!(error instanceof FetchError) && !(error instanceof TypeError)) throw error;
+    return { line, skip: SKIP_REASONS.unsafe, label: short(title) };
+  }
+  const source = sourceFromFields(parsed.data);
+  // A "title" that is really cooking steps is no title.
+  if (!source.title) return { line, skip: SKIP_REASONS.incomplete, label: short(url) };
+  return { line, link, key, source, hash: hashOf(recipeContent(source)) };
+}
+
+const cardValues = (entry: Extract<Parsed, { key: string }>) => ({
+  ...unreadFields(entry.source),
+  sourceUrl: entry.link.url,
+  normalizedLink: entry.key,
+  sourceType: "import" as const,
+  importHash: entry.hash,
+  readProblem: entry.source.lines.length ? null : NO_INGREDIENTS,
+});
+
+// ---------------------------------------------------------------------------- the import itself
+
+type ImportRow = typeof imports.$inferSelect;
+
+const emptyRead = (): ImportRead => ({ mode: null, requests: [], pending: [], chunks: [] });
+const noCounts = (): ImportCounts => ({ lines: 0, new: 0, already: 0, filled: 0, skipped: 0 });
+
+function viewOf(row: ImportRow): ImportView {
+  const read = row.read ?? emptyRead();
+  const counted = read.requests.filter((request) => request.status !== "replaced");
+  const cards = (...statuses: ReadRequest["status"][]) =>
+    counted.filter((request) => statuses.includes(request.status)).reduce((sum, request) => sum + request.cards.length, 0);
+  return {
+    id: row.id,
+    fileName: row.fileName,
+    startedAt: row.startedAt.toISOString(),
+    finished: row.finishedAt !== null,
+    counts: row.counts,
+    read: row.finishedAt
+      ? {
+          mode: read.mode,
+          total: cards("pending", "running", "done", "failed"),
+          done: cards("done"),
+          failed: cards("failed"),
+          waiting: cards("pending", "running"),
+          problem: counted.find((request) => request.status === "failed")?.problem ?? null,
+        }
+      : null,
+  };
+}
+
+async function find(id: number): Promise<ImportRow> {
+  const [row] = await (await getDb()).select().from(imports).where(eq(imports.id, id));
+  if (!row) throw new UserError("That import is no longer here.", 404);
+  return row;
+}
+
+export async function startImport(body: z.infer<typeof startBody>): Promise<ImportView> {
+  const [row] = await (await getDb())
+    .insert(imports)
+    .values({ fileName: body.fileName, bringBack: body.bringBack ?? false, counts: noCounts(), skipped: [], read: emptyRead() })
+    .returning();
+  return viewOf(row);
+}
+
+export async function getImport(id: number): Promise<ImportView> {
+  return viewOf(await find(id));
+}
+
+/** The latest imports, newest first. */
+export async function listImports(): Promise<ImportView[]> {
+  const rows = await (await getDb()).select().from(imports).orderBy(desc(imports.id)).limit(10);
+  return rows.map(viewOf);
+}
+
+/** The skipped lines of an import, as a text file to download. */
+export async function skippedReport(id: number): Promise<{ fileName: string; text: string }> {
+  const row = await find(id);
+  const lines = row.skipped.map((entry) => `Line ${entry.line}: ${entry.reason}${entry.label ? ` - ${entry.label}` : ""}`);
+  return { fileName: `${row.fileName.replace(/\.[^.]*$/, "") || "import"}-skipped.txt`, text: `${lines.join("\n")}\n` };
+}
+
+/** Takes in one chunk of lines: every line becomes a new card, fills one in, is already there, or is skipped. */
+export async function addLines(id: number, body: z.infer<typeof chunkBody>): Promise<ImportView> {
+  const parsed = body.lines.map(parseLine);
+  const good = parsed.filter((entry): entry is Extract<Parsed, { key: string }> => "key" in entry);
+  const db = await getDb();
+  return db.transaction(async (tx) => {
+    const [row] = await tx.select().from(imports).where(eq(imports.id, id)).for("update");
+    if (!row) throw new UserError("That import is no longer here.", 404);
+    const read = row.read ?? emptyRead();
+    if (read.chunks.includes(body.chunk)) return viewOf(row);
+    if (row.finishedAt) throw new UserError("That import has already finished.");
+
+    const keys = [...new Set(good.map((entry) => entry.key))];
+    const urls = [...new Set(good.map((entry) => entry.link.url))];
+    const existing = keys.length
+      ? await tx
+          .select()
+          .from(libraryCards)
+          .where(or(inArray(libraryCards.normalizedLink, keys), inArray(libraryCards.sourceUrl, urls)))
+      : [];
+    const byKey = new Map<string, CardRow>();
+    for (const card of existing) {
+      const key = card.normalizedLink ?? (card.sourceUrl ? keyOfLink(card.sourceUrl) : null);
+      if (key) byKey.set(key, card);
+    }
+    const deleted = new Set(
+      keys.length
+        ? (await tx.select().from(deletedLinks).where(inArray(deletedLinks.normalizedLink, keys))).map((entry) => entry.normalizedLink)
+        : [],
+    );
+
+    const counts: ImportCounts = { ...row.counts };
+    const skipped: SkippedLine[] = [...row.skipped];
+    const pending = [...read.pending];
+    const inserts = new Map<string, ReturnType<typeof cardValues>>();
+    const skip = (line: number, reason: string, label?: string) => {
+      counts.skipped++;
+      if (skipped.length < IMPORT_LIMITS.skippedKept) skipped.push({ line, reason, ...(label ? { label } : {}) });
+    };
+
+    for (const entry of parsed) {
+      counts.lines++;
+      if ("skip" in entry) {
+        skip(entry.line, entry.skip, entry.label);
+        continue;
+      }
+      const waiting = inserts.get(entry.key);
+      if (waiting) {
+        // The same recipe twice in one file: a line with ingredients beats one without.
+        if (!waiting.sourceLines.length && entry.source.lines.length) inserts.set(entry.key, cardValues(entry));
+        counts.already++;
+        continue;
+      }
+      const card = byKey.get(entry.key);
+      if (card) {
+        const state = stateOfCard(card);
+        // Only a card with no ingredients yet is filled in, never one the user has edited.
+        const fill =
+          !card.edited && entry.source.lines.length > 0 && (state === "blank" || (state === "unread" && card.importHash !== entry.hash));
+        if (!fill) {
+          counts.already++;
+          continue;
+        }
+        const values = unreadFields(entry.source);
+        const [filled] = await tx
+          .update(libraryCards)
+          .set({ ...values, importHash: entry.hash, readProblem: null, macrosPerServing: null })
+          .where(and(eq(libraryCards.id, card.id), eq(libraryCards.aiRead, false), eq(libraryCards.edited, false)))
+          .returning();
+        if (filled) {
+          counts.filled++;
+          pending.push(filled.id);
+          byKey.set(entry.key, filled);
+        } else {
+          counts.already++;
+        }
+        continue;
+      }
+      if (deleted.has(entry.key) && !row.bringBack) {
+        skip(entry.line, SKIP_REASONS.deleted, short(entry.source.title));
+        continue;
+      }
+      inserts.set(entry.key, cardValues(entry));
+      counts.new++;
+    }
+
+    if (inserts.size) {
+      const created = await tx
+        .insert(libraryCards)
+        .values([...inserts.values()])
+        .onConflictDoNothing()
+        .returning({ id: libraryCards.id, lines: libraryCards.sourceLines, key: libraryCards.normalizedLink });
+      // Saved by something else in the meantime.
+      counts.new -= inserts.size - created.length;
+      counts.already += inserts.size - created.length;
+      pending.push(...created.filter((card) => card.lines.length).map((card) => card.id));
+      const back = created.flatMap((card) => (card.key && deleted.has(card.key) ? [card.key] : []));
+      if (back.length) await tx.delete(deletedLinks).where(inArray(deletedLinks.normalizedLink, back));
+    }
+
+    const [updated] = await tx
+      .update(imports)
+      .set({ counts, skipped, read: { ...read, pending, chunks: [...read.chunks, body.chunk] } })
+      .where(eq(imports.id, id))
+      .returning();
+    return viewOf(updated);
+  });
+}
+
+// ---------------------------------------------------------------------------- the AI read
+
+async function cardsOf(ids: readonly number[]): Promise<Map<number, CardRow>> {
+  if (!ids.length) return new Map();
+  const rows = await (await getDb()).select().from(libraryCards).where(inArray(libraryCards.id, [...ids]));
+  return new Map(rows.map((row) => [row.id, row]));
+}
+
+/** Gives one card its answer, if it is still waiting for one. */
+async function give(card: CardRow, found: Extraction): Promise<void> {
+  await (await getDb())
+    .update(libraryCards)
+    .set(readUpdate(card, found))
+    .where(and(eq(libraryCards.id, card.id), eq(libraryCards.aiRead, false)));
+}
+
+/** Gives the cards any answers already stored, and groups the rest into requests of up to 10. */
+async function requestsFor(ids: readonly number[], ai: AiAdapter): Promise<ReadRequest[]> {
+  const cards = [...(await cardsOf(ids)).values()].filter((card) => stateOfCard(card) === "unread");
+  cards.sort((a, b) => a.id - b.id);
+  const contents = cards.map(storedContent);
+  const stored = await ai.stored<Extraction>(LIBRARY_EXTRACT_PURPOSE, PROMPT_VERSION, contents.map(inputOf));
+  const requests: ReadRequest[] = [];
+  let chars = 0;
+  for (const [index, card] of cards.entries()) {
+    const found = stored[index];
+    if (found) {
+      await give(card, found);
+      continue;
+    }
+    const size = JSON.stringify(contents[index]).length;
+    let last = requests.at(-1);
+    if (!last || last.cards.length >= IMPORT_LIMITS.perRequest || chars + size > IMPORT_LIMITS.requestChars) {
+      last = { cards: [], sent: [], status: "pending" };
+      requests.push(last);
+      chars = 0;
+    }
+    last.cards.push(card.id);
+    last.sent.push(hashOf(contents[index]));
+    chars += size;
+  }
+  return requests;
+}
+
+const requestId = (index: number) => `request-${index + 1}`;
+
+/** Sends new requests off: as one batch job where there is batch mode, otherwise to wait for "run". */
+async function begin(id: number, before: ReadRequest[], fresh: ReadRequest[], ai: AiAdapter): Promise<ImportView> {
+  const db = await getDb();
+  const requests = [...before, ...fresh];
+  let batchId: string | null = null;
+  let mode: ImportRead["mode"] = null;
+  if (fresh.length && ai.batch) {
+    mode = "batch";
+    const cards = await cardsOf(fresh.flatMap((request) => request.cards));
+    const items = fresh.map((request, index) => {
+      const contents = request.cards.map((card) => storedContent(cards.get(card)!));
+      const { instructions, input, schema } = promptFor(contents);
+      return { id: requestId(before.length + index), prompt: { instructions, input }, schema };
+    });
+    try {
+      batchId = await ai.batch.submit(LIBRARY_EXTRACT_PURPOSE, items);
+    } catch (error) {
+      if (!(error instanceof AiError)) throw error;
+      for (const request of fresh) Object.assign(request, { status: "failed", problem: error.message });
+    }
+  } else if (fresh.length) {
+    mode = "calls";
+  }
+  const [row] = await db
+    .update(imports)
+    .set({
+      read: { mode, requests, pending: [], chunks: (await find(id)).read?.chunks ?? [] },
+      batchId,
+      batchStatus: batchId ? "running" : null,
+    })
+    .where(eq(imports.id, id))
+    .returning();
+  return viewOf(row);
+}
+
+/** The upload is over: every recipe in it that the AI hasn't read is sent, in one job. */
+export async function finishImport(id: number, ai: AiAdapter = getAi()): Promise<ImportView> {
+  const db = await getDb();
+  const [row] = await db
+    .update(imports)
+    .set({ finishedAt: new Date() })
+    .where(and(eq(imports.id, id), isNull(imports.finishedAt)))
+    .returning();
+  // Finished already, by an earlier try at this same request.
+  if (!row) return viewOf(await find(id));
+  return begin(id, [], await requestsFor(row.read?.pending ?? [], ai), ai);
+}
+
+/** Changes some of an import's requests, leaving what other requests to the server did to the rest. */
+async function settle(id: number, changes: Map<number, Partial<ReadRequest>>, batchStatus?: string): Promise<ImportRow> {
+  const db = await getDb();
+  return db.transaction(async (tx) => {
+    const [row] = await tx.select().from(imports).where(eq(imports.id, id)).for("update");
+    if (!row) throw new UserError("That import is no longer here.", 404);
+    const read = row.read ?? emptyRead();
+    const requests = read.requests.map((request, index) => {
+      const change = changes.get(index);
+      if (!change) return request;
+      const { since: _since, problem: _problem, ...rest } = request;
+      void _since;
+      void _problem;
+      return { ...rest, ...change };
+    });
+    const [updated] = await tx
+      .update(imports)
+      .set({ read: { ...read, requests }, ...(batchStatus ? { batchStatus } : {}) })
+      .where(eq(imports.id, id))
+      .returning();
+    return updated;
+  });
+}
+
+/** Collects a batch job's answers, if it has finished. */
+async function collect(row: ImportRow, ai: AiAdapter): Promise<ImportView> {
+  const read = row.read ?? emptyRead();
+  const waiting = [...read.requests.entries()].filter(([, request]) => request.status === "pending");
+  if (!ai.batch) {
+    const problem = "The AI settings changed while this file was being read. Tap Read again.";
+    return viewOf(await settle(row.id, new Map(waiting.map(([index]) => [index, { status: "failed", problem }])), "failed"));
+  }
+  // The job's answers stay with the provider, so what isn't taken in now is taken in next time.
+  const open = waiting.slice(0, IMPORT_LIMITS.collectAtOnce);
+  const schemas = new Map(open.map(([index, request]) => [requestId(index), schemaFor(request.cards.length)]));
+  const answer = await ai.batch.check(LIBRARY_EXTRACT_PURPOSE, row.batchId!, schemas);
+  if (answer.status === "running") return viewOf(row);
+  if (answer.status === "failed") {
+    return viewOf(await settle(row.id, new Map(waiting.map(([index]) => [index, { status: "failed", problem: answer.error }])), "failed"));
+  }
+  const cards = await cardsOf(open.flatMap(([, request]) => request.cards));
+  const changes = new Map<number, Partial<ReadRequest>>();
+  for (const [index, request] of open) {
+    const result = answer.answers.get(requestId(index));
+    if (!result || "error" in result) {
+      changes.set(index, { status: "failed", problem: "The AI didn't return a usable answer for these recipes." });
+      continue;
+    }
+    // Cards deleted or rewritten since the job went off have no use for their answer.
+    const contents = request.cards.map((id): LinkContent => {
+      const card = cards.get(id);
+      return card ? storedContent(card) : { kind: "recipe-data", title: "", ingredientLines: [] };
+    });
+    const found = resultsOf(result.output as z.infer<ReturnType<typeof schemaFor>>, contents);
+    for (const [position, id] of request.cards.entries()) {
+      const card = cards.get(id);
+      if (!card || hashOf(contents[position]) !== request.sent[position]) continue;
+      await ai.store(LIBRARY_EXTRACT_PURPOSE, PROMPT_VERSION, inputOf(contents[position]), found[position]);
+      if (stateOfCard(card) === "unread") await give(card, found[position]);
+    }
+    changes.set(index, { status: "done" });
+  }
+  return viewOf(await settle(row.id, changes, open.length === waiting.length ? "finished" : undefined));
+}
+
+/** Takes up to `max` waiting requests for this server request to run, so two screens don't send the same one. */
+async function claim(id: number, max: number): Promise<[number, ReadRequest][]> {
+  const db = await getDb();
+  return db.transaction(async (tx) => {
+    const [row] = await tx.select().from(imports).where(eq(imports.id, id)).for("update");
+    const read = row?.read;
+    if (!read) return [];
+    const now = Date.now();
+    const taken = [...read.requests.entries()]
+      .filter(([, request]) => request.status === "pending" || (request.status === "running" && now - (request.since ?? 0) > STALE_MS))
+      .slice(0, max);
+    if (!taken.length) return [];
+    const indexes = new Set(taken.map(([index]) => index));
+    const requests = read.requests.map((request, index) => (indexes.has(index) ? { ...request, status: "running" as const, since: now } : request));
+    await tx.update(imports).set({ read: { ...read, requests } }).where(eq(imports.id, id));
+    return taken;
+  });
+}
+
+/** Runs a few of the waiting requests as ordinary calls. */
+async function runCalls(row: ImportRow, max: number, ai: AiAdapter): Promise<ImportView> {
+  const taken = await claim(row.id, max);
+  const changes = new Map<number, Partial<ReadRequest>>();
+  let retryAfter = 0;
+  await Promise.all(
+    taken.map(async ([index, request]) => {
+      try {
+        const cards = [...(await cardsOf(request.cards)).values()].filter((card) => stateOfCard(card) === "unread");
+        if (cards.length) {
+          const found = await extractRecipes(cards.map(storedContent), ai);
+          for (const [position, card] of cards.entries()) await give(card, found[position]);
+        }
+        changes.set(index, { status: "done" });
+      } catch (error) {
+        if (error instanceof AiRateLimitError) {
+          retryAfter = Math.max(retryAfter, error.retryAfterSeconds);
+          changes.set(index, { status: "pending" });
+        } else if (error instanceof AiError) {
+          changes.set(index, { status: "failed", problem: error.message });
+        } else {
+          changes.set(index, { status: "pending" });
+          throw error;
+        }
+      }
+    }),
+  ).finally(async () => {
+    if (changes.size) await settle(row.id, changes);
+  });
+  const view = viewOf(await find(row.id));
+  return retryAfter ? { ...view, retryAfter } : view;
+}
+
+/**
+ * Moves an import's AI read along: collects a batch job that has finished, or runs a few of the
+ * waiting requests as ordinary calls. The import screen calls this while it is open.
+ */
+export async function advanceImport(id: number, max: number = IMPORT_LIMITS.callsAtOnce, ai: AiAdapter = getAi()): Promise<ImportView> {
+  const row = await find(id);
+  if (!row.finishedAt || !row.read) return viewOf(row);
+  if (row.read.mode === "batch") return row.batchId && row.batchStatus === "running" ? collect(row, ai) : viewOf(row);
+  if (row.read.mode === "calls") return runCalls(row, max, ai);
+  return viewOf(row);
+}
+
+/** Looks for the answers of every batch job that is still out. Called while the Library is open. */
+export async function collectImports(ai: AiAdapter = getAi()): Promise<{ waiting: number; changed: boolean }> {
+  const db = await getDb();
+  const rows = await db.select().from(imports).where(eq(imports.batchStatus, "running"));
+  let waiting = 0;
+  let changed = false;
+  for (const row of rows) {
+    const view = await collect(row, ai);
+    waiting += view.read?.waiting ?? 0;
+    if ((view.read?.waiting ?? 0) !== (viewOf(row).read?.waiting ?? 0)) changed = true;
+  }
+  return { waiting, changed };
+}
+
+/** Sends the recipes of the requests that failed, and only those, again. */
+export async function readImportAgain(id: number, ai: AiAdapter = getAi()): Promise<ImportView> {
+  const row = await find(id);
+  const read = row.read;
+  if (!row.finishedAt || !read) throw new UserError("That import hasn't finished uploading.");
+  if (row.batchStatus === "running") throw new UserError("The AI is still reading this file. Try again when it has finished.");
+  const failed = read.requests.filter((request) => request.status === "failed");
+  if (!failed.length) throw new UserError("Nothing is waiting to be read again.");
+  const before = read.requests.map((request): ReadRequest => (request.status === "failed" ? { ...request, status: "replaced" } : request));
+  return begin(id, before, await requestsFor(failed.flatMap((request) => request.cards), ai), ai);
+}

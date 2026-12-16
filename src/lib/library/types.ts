@@ -78,13 +78,43 @@ export interface SkippedLine {
 /** One request of an import's AI read: up to 10 cards, read together. */
 export interface ReadRequest {
   cards: number[];
-  status: "pending" | "done" | "failed";
+  /** A hash of what was sent for each card, so an answer is only used for the recipe it is about. */
+  sent: string[];
+  /** "replaced": it failed, and Read again has taken its recipes into new requests. */
+  status: "pending" | "running" | "done" | "failed" | "replaced";
+  /** When a "running" request was taken, in milliseconds. */
+  since?: number;
   problem?: string;
 }
 
 export interface ImportRead {
-  mode: "batch" | "calls";
+  /** How the requests are sent; null while nothing has needed sending. */
+  mode: "batch" | "calls" | null;
   requests: ReadRequest[];
+  /** Cards waiting for the upload to finish. */
+  pending: number[];
+  /** Chunks already taken in, so a chunk sent twice isn't counted twice. */
+  chunks: number[];
+}
+
+/** An import as its screen shows it. */
+export interface ImportView {
+  id: number;
+  fileName: string;
+  startedAt: string;
+  finished: boolean;
+  counts: ImportCounts;
+  /** How far the AI read has got, in recipes. Null until the upload has finished. */
+  read: {
+    mode: "batch" | "calls" | null;
+    total: number;
+    done: number;
+    failed: number;
+    waiting: number;
+    problem: string | null;
+  } | null;
+  /** Seconds to wait before asking the AI again, after its rate limit was reached. */
+  retryAfter?: number;
 }
 
 /** One ingredient, for one serving. `grams` is an estimate, and null means unknown. */

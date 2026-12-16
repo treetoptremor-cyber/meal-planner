@@ -90,8 +90,8 @@ export function progressRoute<C>(handler: (request: Request, report: Report, con
   };
 }
 
-export async function readBody<S extends z.ZodType>(request: Request, schema: S): Promise<z.infer<S>> {
-  const body = await readCapped(request, MAX_JSON_BYTES);
+export async function readBody<S extends z.ZodType>(request: Request, schema: S, maxBytes = MAX_JSON_BYTES): Promise<z.infer<S>> {
+  const body = await readCapped(request, maxBytes);
   if (!body) throw new UserError("That's too much to send at once.", 413);
   return schema.parse(JSON.parse(new TextDecoder().decode(body)));
 }

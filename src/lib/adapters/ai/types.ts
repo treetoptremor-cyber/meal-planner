@@ -24,3 +24,23 @@ export interface AiTransportResult {
 }
 
 export type AiTransport = (prompt: AiPrompt, schema: import("zod").ZodType) => Promise<AiTransportResult>;
+
+/** One request inside a batch job. */
+export interface AiBatchItem {
+  id: string;
+  prompt: AiPrompt;
+  schema: import("zod").ZodType;
+}
+
+/** What has become of a batch job. Results are by request id; a request with none failed. */
+export type AiBatchState =
+  | { status: "running" }
+  | { status: "finished"; results: Map<string, AiTransportResult | { error: string }> }
+  | { status: "failed"; error: string };
+
+/** A provider's batch mode: many requests handed over at once, and collected when they are ready. */
+export interface AiBatchTransport {
+  /** Returns the job's id. */
+  submit(items: AiBatchItem[]): Promise<string>;
+  check(id: string): Promise<AiBatchState>;
+}

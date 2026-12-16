@@ -1,16 +1,23 @@
 import { readEnv } from "@/lib/env";
-import { openAiTransport } from "./openai";
-import type { AiTransport } from "./types";
+import { openAiBatchTransport, openAiTransport } from "./openai";
+import type { AiBatchTransport, AiTransport } from "./types";
+
+interface Provider {
+  transport: (apiKey: string, model: string) => AiTransport;
+  /** Left out when the service has no batch mode: bulk work then runs as ordinary calls. */
+  batch?: (apiKey: string, model: string) => AiBatchTransport;
+}
 
 /**
  * The AI services the app can talk to, by their `AI_PROVIDER` name.
  * To add one, write its transport next to `openai.ts` and list it here.
  */
-const PROVIDERS = new Map<string, (apiKey: string, model: string) => AiTransport>([["openai", openAiTransport]]);
+const PROVIDERS = new Map<string, Provider>([["openai", { transport: openAiTransport, batch: openAiBatchTransport }]]);
 
 export interface LiveAi {
   model: string;
   transport: AiTransport;
+  batch?: AiBatchTransport;
   /** Why no call can be made, when the settings are incomplete. */
   problem?: string;
 }
@@ -33,5 +40,5 @@ export function liveAi(apiKey: string): LiveAi {
     };
     return { model, transport, problem };
   }
-  return { model, transport: connect(apiKey, model) };
+  return { model, transport: connect.transport(apiKey, model), batch: connect.batch?.(apiKey, model) };
 }

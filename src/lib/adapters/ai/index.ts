@@ -7,9 +7,9 @@ import { storable } from "@/lib/storable";
 import { callCounters } from "../counter";
 import { adapterMode } from "../mode";
 import { takeAiSlot } from "./limit";
-import { mockAiTransport } from "./mock";
+import { mockAi, mockAiBatchTransport, mockAiTransport } from "./mock";
 import { liveAi, type LiveAi } from "./providers";
-import type { AiPrompt } from "./types";
+import type { AiBatchTransport, AiPrompt } from "./types";
 
 export { mockAi } from "./mock";
 export type { AiImage, AiPrompt } from "./types";
@@ -41,6 +41,26 @@ export interface AiPerItemRequest<I, S extends z.ZodType, O> {
   ttlMs?: number | null;
 }
 
+/** One request of a batch job, before it is sent. */
+export interface AiBatchRequest {
+  id: string;
+  prompt: Omit<AiPrompt, "purpose">;
+  schema: z.ZodType;
+}
+
+/** What has become of a batch job. A request whose answer wasn't usable has an `error`. */
+export type AiBatchAnswer =
+  | { status: "running" }
+  | { status: "finished"; answers: Map<string, { output: unknown } | { error: string }> }
+  | { status: "failed"; error: string };
+
+export interface AiBatch {
+  /** Hands over every request as one job, and returns the job's id. */
+  submit(purpose: string, requests: readonly AiBatchRequest[]): Promise<string>;
+  /** Looks at a job. Answers are validated against the schemas given. */
+  check(purpose: string, id: string, schemas: Map<string, z.ZodType>): Promise<AiBatchAnswer>;
+}
+
 export class AiError extends Error {
   constructor(message: string, options?: ErrorOptions) {
     super(message, options);
@@ -67,13 +87,21 @@ export interface AiAdapter {
   generate<S extends z.ZodType>(request: AiRequest<S>): Promise<z.infer<S>>;
   /** At most one call, for the uncached items only. Results are in item order. */
   generatePerItem<I, S extends z.ZodType, O>(request: AiPerItemRequest<I, S, O>): Promise<O[]>;
+  /** The stored answers for these items, undefined where there is none. Makes no call. */
+  stored<O>(purpose: string, promptVersion: string, inputs: readonly unknown[]): Promise<(O | undefined)[]>;
+  /** Stores one item's answer, as `generatePerItem` would, for answers that came from a batch job. */
+  store(purpose: string, promptVersion: string, input: unknown, value: unknown): Promise<void>;
+  /** The provider's batch mode, or null where it has none. */
+  batch: AiBatch | null;
 }
 
 export function getAi(deps: { cache?: Cache; db?: () => Promise<Db> } = {}): AiAdapter {
   const mode = adapterMode("ai");
   // Incomplete settings are reported when a call is made, so pages that only ask for the mode still load.
-  const { model, transport, problem }: LiveAi =
-    mode === "live" ? liveAi(readEnv("AI_API_KEY")!) : { model: "mock", transport: mockAiTransport };
+  const { model, transport, problem, batch: batchTransport }: LiveAi =
+    mode === "live"
+      ? liveAi(readEnv("AI_API_KEY")!)
+      : { model: "mock", transport: mockAiTransport, batch: mockAi.batchMode ? mockAiBatchTransport : undefined };
   const cache = deps.cache ?? getCache();
   const db = deps.db ?? getDb;
   const calls = callCounters.ai;
@@ -118,10 +146,62 @@ export function getAi(deps: { cache?: Cache; db?: () => Promise<Db> } = {}): AiA
     throw new AiError("The AI returned an answer the app could not use. Please try again.");
   }
 
+  function batchOf(jobs: AiBatchTransport): AiBatch {
+    return {
+      async submit(purpose, requests) {
+        if (problem) throw new AiError(problem);
+        const refused = await takeAiSlot(await db());
+        if (refused) throw new AiRateLimitError(refused.message, refused.retryAfterSeconds);
+        const started = Date.now();
+        // One job is one call, however many requests it holds.
+        calls.record("batch");
+        try {
+          const id = await jobs.submit(
+            requests.map(({ id, prompt, schema }) => ({ id, prompt: { ...prompt, purpose }, schema })),
+          );
+          await log({ purpose, latencyMs: Date.now() - started, success: true });
+          return id;
+        } catch (error) {
+          await log({ purpose, latencyMs: Date.now() - started, success: false });
+          throw new AiError("The AI service could not take the batch job. Please try again.", { cause: error });
+        }
+      },
+      async check(purpose, id, schemas) {
+        let state;
+        try {
+          state = await jobs.check(id);
+        } catch (error) {
+          throw new AiError("The AI service could not be reached. Please try again.", { cause: error });
+        }
+        if (state.status !== "finished") return state;
+        const answers = new Map<string, { output: unknown } | { error: string }>();
+        let inputTokens = 0;
+        let outputTokens = 0;
+        for (const [request, schema] of schemas) {
+          const result = state.results.get(request);
+          if (!result || "error" in result) {
+            answers.set(request, { error: result?.error ?? "No answer came back for this request." });
+            continue;
+          }
+          inputTokens += result.inputTokens;
+          outputTokens += result.outputTokens;
+          const parsed = schema.safeParse(storable(result.output));
+          answers.set(request, parsed.success ? { output: parsed.data } : { error: "The AI returned an answer the app could not use." });
+        }
+        const success = [...answers.values()].every((answer) => "output" in answer);
+        await log({ purpose, inputTokens, outputTokens, success });
+        return { status: "finished", answers };
+      },
+    };
+  }
+
   return {
     mode,
     model,
     calls,
+    batch: batchTransport && !problem ? batchOf(batchTransport) : null,
+    stored: (purpose, promptVersion, inputs) => cache.peek({ service: "ai", purpose, model, promptVersion, ttlMs: TTL.ai }, inputs),
+    store: (purpose, promptVersion, input, value) => cache.put({ service: "ai", purpose, model, promptVersion, ttlMs: TTL.ai }, input, value),
     async generatePerItem<I, S extends z.ZodType, O>(request: AiPerItemRequest<I, S, O>) {
       const { purpose, promptVersion, items } = request;
       if (!items.length) return [];
