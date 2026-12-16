@@ -1,10 +1,14 @@
 import { Library } from "@/components/library/Library";
 import { requireSession } from "@/lib/auth/server";
 import { getLibraryState } from "@/lib/library/store";
+import { cardId } from "@/lib/library/validation";
 
 export const dynamic = "force-dynamic";
 
-export default async function LibraryPage() {
+/** `?card=12` opens the list on that card, and `?edit=12` on its editor. */
+export default async function LibraryPage({ searchParams }: { searchParams: Promise<{ card?: string | string[]; edit?: string | string[] }> }) {
   await requireSession();
-  return <Library initial={await getLibraryState()} />;
+  const { card, edit } = await searchParams;
+  const id = cardId.safeParse(edit ?? card);
+  return <Library initial={await getLibraryState()} focus={id.success ? { id: id.data, edit: edit !== undefined } : undefined} />;
 }

@@ -166,6 +166,8 @@ export interface LibraryCard extends CardDraft {
   lines: string[];
   /** Only the parts the list needs were sent: open the card to get the rest. */
   slim?: boolean;
+  /** A slim card's ingredient names or lines, for searching it. */
+  terms?: string;
   /** Per serving. Null while the card has no ingredients. */
   macros: MacroResult | null;
   partial: boolean;
@@ -190,6 +192,8 @@ export interface LibraryState {
   aiMock: boolean;
   /** True while no YouTube key is set, so only a video's title and channel are read. */
   videoTitlesOnly: boolean;
+  /** An imported file's AI read is still out, so the screen looks for its answers. */
+  reading: boolean;
   /** Only in the answer to adding links. */
   results?: LinkResult[];
 }

@@ -317,6 +317,16 @@ describe("importing again", () => {
     expect(await (await getDb()).select().from(deletedLinks)).toEqual([]);
   });
 
+  it("reads the recipes of an upload that was cut off, when the file is imported again", async () => {
+    await upload(fileOf(first));
+    expect(mockAi.batches).toHaveLength(0);
+    const again = await importAll(fileOf(first));
+    expect(again.counts).toMatchObject({ new: 0, already: 3 });
+    expect(again.read).toMatchObject({ total: 2, done: 2 });
+    expect(mockAi.batches).toHaveLength(1);
+    expect((await cards()).filter((card) => card.state === "read")).toHaveLength(2);
+  });
+
   it("counts a recipe that is in the file twice once", async () => {
     const view = await run(fileOf([recipe(1), { ...recipe(1), url: "https://kitchen.example.org/recipes/dish-1/?from=feed" }]));
     expect(view.counts).toEqual({ lines: 2, new: 1, already: 1, filled: 0, skipped: 0 });

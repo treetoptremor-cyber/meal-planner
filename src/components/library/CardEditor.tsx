@@ -3,7 +3,17 @@
 import { useState, type FormEvent } from "react";
 import { buttonClass, Field, inputClass, Toggle } from "@/components/ui";
 import type { useServerState } from "@/components/useServerState";
-import { LIBRARY_LIMITS, MEAL_TYPE_LABELS, MEAL_TYPES, type CardDraft, type LibraryCard, type LibraryState } from "@/lib/library/types";
+import {
+  COURSE_LABELS,
+  COURSES,
+  LIBRARY_LIMITS,
+  MEAL_TYPE_LABELS,
+  MEAL_TYPES,
+  type CardDraft,
+  type Course,
+  type LibraryCard,
+  type LibraryState,
+} from "@/lib/library/types";
 import { gramsFor, isWeightUnit } from "@/lib/pantry/amounts";
 import { PANTRY_LIMITS, UNITS, type Unit } from "@/lib/pantry/types";
 
@@ -41,6 +51,16 @@ function shownGrams(row: Row): string {
   return text(gramsFor(next, same));
 }
 
+/** Tags the planner reads, offered as switches. */
+const PLANNER_TAGS = [
+  ["packs well", "Packs well for lunch"],
+  ["doesn't keep", "Doesn't keep overnight"],
+] as const;
+
+const tagList = (value: string) => value.split(",").map((tag) => tag.trim()).filter(Boolean);
+const hasTag = (value: string, tag: string) => tagList(value).some((other) => other.toLowerCase() === tag);
+const withoutTag = (value: string, tag: string) => tagList(value).filter((other) => other.toLowerCase() !== tag);
+
 /** A number above zero, `null` if the box is empty, or NaN if it holds something else. */
 function amount(value: string): number | null {
   if (!value.trim()) return null;
@@ -58,6 +78,8 @@ export function CardEditor({ store, card, onClose }: { store: LibraryStore; card
     cookMinutes: text(card.cookMinutes),
     note: card.note,
     mealTypes: card.mealTypes,
+    course: card.course,
+    servings: text(card.servings),
   });
   const [rows, setRows] = useState(() => rowsOf(card));
   const [nextKey, setNextKey] = useState(card.ingredients.length);
@@ -71,6 +93,8 @@ export function CardEditor({ store, card, onClose }: { store: LibraryStore; card
     if (!form.title.trim()) return fail("Enter a title.");
     const cookMinutes = amount(form.cookMinutes);
     if (Number.isNaN(cookMinutes)) return fail("Give the time in minutes, or leave it empty.");
+    const servings = amount(form.servings);
+    if (Number.isNaN(servings)) return fail("Give the servings as a number, or leave it empty.");
     const ingredients: CardDraft["ingredients"] = [];
     for (const row of rows) {
       const name = row.name.trim();
@@ -89,11 +113,13 @@ export function CardEditor({ store, card, onClose }: { store: LibraryStore; card
       summary: form.summary,
       creator: form.creator || null,
       cuisine: form.cuisine || null,
-      tags: form.tags.split(",").map((tag) => tag.trim()).filter(Boolean),
+      tags: tagList(form.tags),
       cookMinutes,
       mealTypes: form.mealTypes,
       note: form.note,
       ingredients,
+      course: form.course,
+      servings,
     };
     void store.send("PUT", `/api/library/${card.id}`, draft, "Saving…", onClose);
   }
@@ -137,6 +163,28 @@ export function CardEditor({ store, card, onClose }: { store: LibraryStore; card
           ))}
         </div>
       </fieldset>
+      <div className="grid grid-cols-2 gap-2">
+        <Field label="Kind">
+          <select className={inputClass} value={form.course} onChange={(event) => set({ course: event.target.value as Course })}>
+            {COURSES.map((course) => (
+              <option key={course} value={course}>
+                {COURSE_LABELS[course]}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Makes (servings)">
+          <input
+            className={inputClass}
+            inputMode="numeric"
+            value={form.servings}
+            onChange={(event) => set({ servings: event.target.value })}
+          />
+        </Field>
+      </div>
+      {form.course !== "main" && (
+        <p className="text-sm text-stone-600">An extra is never planned as a meal on its own. You add it to a meal, a day or the week.</p>
+      )}
       <div className="grid grid-cols-2 gap-2">
         <Field label="Total minutes">
           <input
@@ -226,6 +274,17 @@ export function CardEditor({ store, card, onClose }: { store: LibraryStore; card
       <Field label="Tags" hint="Separate with commas.">
         <input className={inputClass} value={form.tags} onChange={(event) => set({ tags: event.target.value })} />
       </Field>
+      <div className="grid grid-cols-2 gap-2">
+        {PLANNER_TAGS.map(([tag, label]) => (
+          <Toggle
+            key={tag}
+            pressed={hasTag(form.tags, tag)}
+            onClick={() => set({ tags: [...withoutTag(form.tags, tag), ...(hasTag(form.tags, tag) ? [] : [tag])].join(", ") })}
+          >
+            {label}
+          </Toggle>
+        ))}
+      </div>
       <Field label="Creator">
         <input
           className={inputClass}

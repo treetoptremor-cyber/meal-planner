@@ -7,7 +7,7 @@ import { getNutrition } from "@/lib/adapters/nutrition";
 import { getYouTube } from "@/lib/adapters/youtube";
 import { normalizeIngredientName } from "@/lib/cache/normalize";
 import { getDb } from "@/lib/db";
-import { deletedLinks, libraryCards, settings } from "@/lib/db/schema";
+import { deletedLinks, imports, libraryCards, settings } from "@/lib/db/schema";
 import { UserError } from "@/lib/errors";
 import { getHousehold } from "@/lib/household/store";
 import { searchText } from "@/lib/nutrition/choose";
@@ -131,17 +131,24 @@ const FULL_CARDS = 300;
 
 const slim = (card: LibraryCard): LibraryCard => ({
   ...card,
-  summary: card.summary.slice(0, 160),
-  tags: card.tags.slice(0, 15),
-  ingredients: card.ingredients.slice(0, 25).map(({ name }) => ({ name, qty: null, unit: null, grams: null })),
+  summary: card.summary.slice(0, 120),
+  tags: card.tags.slice(0, 12),
+  ingredients: [],
+  terms: (card.state === "unread" ? card.lines : card.ingredients.map((item) => item.name)).join(", ").slice(0, 240),
   macros: null,
   lines: [],
   slim: true,
 });
 
 export async function getLibraryState(): Promise<LibraryState> {
-  const [cards, { settings }] = await Promise.all([listCards(), getHousehold()]);
+  const db = await getDb();
+  const [cards, { settings }, reading] = await Promise.all([
+    listCards(),
+    getHousehold(),
+    db.select({ id: imports.id }).from(imports).where(eq(imports.batchStatus, "running")).limit(1),
+  ]);
   return {
+    reading: reading.length > 0,
     // A library of thousands must still fit in one response, so older cards come slim.
     cards: cards.map((card, index) => (index < FULL_CARDS ? viewOf(card) : slim(viewOf(card)))),
     units: settings.units,
@@ -511,6 +518,8 @@ export async function readCardAgain(id: number): Promise<void> {
     return;
   }
   if (!row.readProblem || !row.sourceUrl) throw new UserError("This card has already been filled in.");
+  // Nothing is ever fetched for a line of an imported file.
+  if (row.sourceType === "import") throw new UserError("Open the recipe and use the save button, or import a file that has its ingredients.");
   const [result] = await readLinks([readLink(row.sourceUrl)]);
   if ("rejected" in result) throw new UserError(result.rejected);
   const { card } = result;

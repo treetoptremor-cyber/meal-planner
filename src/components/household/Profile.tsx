@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { buttonClass } from "@/components/ui";
+import { buttonClass, Toggle } from "@/components/ui";
 import type { Household, Person } from "@/lib/household/types";
+import { DAY_NAMES } from "@/lib/plan/week";
 import {
   kitchenBody,
   kitchenDraft,
@@ -102,6 +103,34 @@ function Kitchen({ store }: { store: HouseholdStore }) {
   );
 }
 
+/** The weekdays a lunch of its own has to travel. Each tap saves. */
+function PackedLunches({ store }: { store: HouseholdStore }) {
+  const chosen = store.household.settings.packedLunchDays;
+  const toggle = (day: number) =>
+    void store.send("PUT", "/api/settings", {
+      packedLunchDays: chosen.includes(day) ? chosen.filter((other) => other !== day) : [...chosen, day],
+    });
+  return (
+    <section className="flex flex-col gap-3">
+      <h2 className="text-xl font-semibold">Packed lunches</h2>
+      <p className="text-stone-600">
+        Pick the days lunch comes with you. On those days a lunch of its own is a prep bowl or something that packs well, and
+        leftovers come from a dinner that keeps.
+      </p>
+      <fieldset className="min-w-0">
+        <legend className="sr-only">Packed lunch days</legend>
+        <div className="grid grid-cols-2 gap-2">
+          {DAY_NAMES.map((name, day) => (
+            <Toggle key={name} pressed={chosen.includes(day)} onClick={() => toggle(day)}>
+              {name}
+            </Toggle>
+          ))}
+        </div>
+      </fieldset>
+    </section>
+  );
+}
+
 export function Profile({ initial }: { initial: Household }) {
   const store = useHousehold(initial);
   const { people } = store.household;
@@ -139,6 +168,16 @@ export function Profile({ initial }: { initial: Household }) {
         <AddPerson store={store} value={newName} onChange={setNewName} />
       </section>
       <Kitchen store={store} />
+      <PackedLunches store={store} />
+      <section className="flex flex-col gap-3">
+        <h2 className="text-xl font-semibold">Save button</h2>
+        <p className="text-stone-600">Saves the recipe you&apos;re reading, from your own browser. You can also make a new save key there.</p>
+        <div>
+          <Link href="/library/save-button" className={`${buttonClass.secondary} inline-flex items-center`}>
+            Set up the save button
+          </Link>
+        </div>
+      </section>
       <Link href="/onboarding" className="inline-flex min-h-11 items-center text-emerald-800 underline">
         Go through setup again
       </Link>

@@ -3,7 +3,7 @@
 // hasn't read before: as one batch job where the provider has batch mode, otherwise as ordinary
 // calls while the import screen is open. Nothing is fetched.
 import { createHash } from "node:crypto";
-import { and, desc, eq, inArray, isNull, or } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, lt, or } from "drizzle-orm";
 import { z } from "zod";
 import { AiError, AiRateLimitError, getAi, type AiAdapter } from "@/lib/adapters/ai";
 import { FetchError } from "@/lib/adapters/fetcher";
@@ -394,7 +394,23 @@ export async function finishImport(id: number, ai: AiAdapter = getAi()): Promise
     .returning();
   // Finished already, by an earlier try at this same request.
   if (!row) return viewOf(await find(id));
-  return begin(id, [], await requestsFor(row.read?.pending ?? [], ai), ai);
+  // An upload that was cut off never asked for its recipes to be read, and importing the file
+  // again finds them already here. They go with this one.
+  const left = await db.transaction(async (tx) => {
+    const cut = await tx
+      .select()
+      .from(imports)
+      .where(and(isNull(imports.finishedAt), lt(imports.id, id)))
+      .for("update");
+    if (cut.length) {
+      await tx
+        .update(imports)
+        .set({ finishedAt: new Date(), read: emptyRead() })
+        .where(inArray(imports.id, cut.map((other) => other.id)));
+    }
+    return cut.flatMap((other) => other.read?.pending ?? []);
+  });
+  return begin(id, [], await requestsFor([...new Set([...(row.read?.pending ?? []), ...left])], ai), ai);
 }
 
 /** Changes some of an import's requests, leaving what other requests to the server did to the rest. */
