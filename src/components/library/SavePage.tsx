@@ -192,7 +192,9 @@ export function SavePage() {
       case "undone":
         return (
           <>
-            <h1 className="text-2xl font-semibold" role="status">Save undone</h1>
+            <div role="status">
+              <h1 className="text-2xl font-semibold">Save undone</h1>
+            </div>
             <p className="text-stone-700">That recipe isn&apos;t in your library.</p>
             <BackToRecipe url={phase.url} />
           </>
@@ -200,7 +202,9 @@ export function SavePage() {
       case "cancelled":
         return (
           <>
-            <h1 className="text-2xl font-semibold" role="status">Not saved</h1>
+            <div role="status">
+              <h1 className="text-2xl font-semibold">Not saved</h1>
+            </div>
             <BackToRecipe url={phase.url} />
           </>
         );
@@ -253,7 +257,9 @@ export function SavePage() {
       case "already":
         return (
           <>
-            <h1 className="text-2xl font-semibold" role="status">Already saved</h1>
+            <div role="status">
+              <h1 className="text-2xl font-semibold">Already saved</h1>
+            </div>
             <div className="flex flex-col gap-1 rounded-lg border border-stone-300 bg-white p-3 [overflow-wrap:anywhere]">
               <span className="font-semibold">{result.card.title}</span>
               <span className="text-sm text-stone-600">{summaryOf(result.card)}</span>
@@ -268,7 +274,9 @@ export function SavePage() {
       case "filled":
         return (
           <>
-            <h1 className="text-2xl font-semibold [overflow-wrap:anywhere]" role="status">Saved: {result.card.title}</h1>
+            <div role="status">
+              <h1 className="text-2xl font-semibold [overflow-wrap:anywhere]">Saved: {result.card.title}</h1>
+            </div>
             <p className="text-stone-700">{summaryOf(result.card)}</p>
             {result.card.state === "unread" && (
               <p className="text-amber-900">

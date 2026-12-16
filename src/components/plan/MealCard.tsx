@@ -8,6 +8,7 @@ import { PLAN_LIMITS, SLOT_LABELS, type MealView, type PlanState } from "@/lib/p
 import { dayName, weekday } from "@/lib/plan/week";
 import { MorningPicker } from "./Breakfasts";
 import { CookPanel } from "./CookPanel";
+import { MealExtras } from "./Extras";
 import type { PlanStore } from "./Week";
 import { WhoAte } from "./WhoAte";
 
@@ -102,7 +103,9 @@ function Details({ store, plan, meal }: { store: PlanStore; plan: PlanState; mea
         </button>
       )}
 
-      {open && cooking && canCook && <CookPanel store={store} meal={meal} onClose={() => setCooking(false)} />}
+      {open && cooking && canCook && (
+        <CookPanel store={store} url={`${url}/cook`} confirm="Confirm cooked" onClose={() => setCooking(false)} />
+      )}
       {open && !(cooking && canCook) && (
         <>
           <div className="flex flex-wrap gap-2">
@@ -194,6 +197,14 @@ function Details({ store, plan, meal }: { store: PlanStore; plan: PlanState; mea
                 {meal.state === "needs_pick" ? "Find a meal" : "Swap"}
               </button>
             )}
+            <button
+              type="button"
+              className={buttonClass.secondary}
+              disabled={store.disabled || (meal.locked && !leftover) || meal.leftoversEaten}
+              onClick={() => void store.send("POST", `${url}/new`, undefined, "Writing a new idea…")}
+            >
+              Something new
+            </button>
             {meal.slot === "breakfast" && (
               <button
                 type="button"
@@ -302,6 +313,7 @@ export function MealCard({ store, plan, meal }: { store: PlanStore; plan: PlanSt
         </a>
       )}
       {open && <Details store={store} plan={plan} meal={meal} />}
+      <MealExtras store={store} plan={plan} meal={meal} open={open} />
     </li>
   );
 }

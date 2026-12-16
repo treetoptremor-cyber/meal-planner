@@ -12,6 +12,7 @@ import type { PantryState } from "@/lib/pantry/types";
 import type { PlanState } from "@/lib/plan/types";
 import { dayName, mondayOf } from "@/lib/plan/week";
 import { MyBreakfasts } from "./Breakfasts";
+import { DayExtras, ExtraNotes, WeekExtras } from "./Extras";
 import { MealCard } from "./MealCard";
 import { PrepPicker, usePrepPicker, type PrepSelection } from "./PrepPicker";
 import { ShoppingList } from "./ShoppingList";
@@ -204,6 +205,10 @@ export function Week({ pantry }: { pantry: PantryState }) {
                     </button>
                     <p className="text-sm text-stone-600">Locked meals stay as they are.</p>
                   </div>
+                  {plan.note && (
+                    <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-900">{plan.note}</p>
+                  )}
+                  <ExtraNotes store={store} plan={plan} />
                   {plan.aiMock && plan.days.some((day) => day.meals.some((meal) => meal.source === "ai")) && (
                     <p className="text-sm text-amber-800">
                       No AI key is set, so meals marked AI are made-up examples.
@@ -235,8 +240,10 @@ export function Week({ pantry }: { pantry: PantryState }) {
                           <MealCard key={meal.id} store={store} plan={plan} meal={meal} />
                         ))}
                       </ul>
+                      <DayExtras store={store} plan={plan} date={day.date} />
                     </section>
                   ))}
+                  <WeekExtras store={store} plan={plan} />
                 </>
               )}
             </>

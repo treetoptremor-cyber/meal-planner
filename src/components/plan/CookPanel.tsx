@@ -2,13 +2,26 @@
 
 import { useEffect, useState } from "react";
 import { buttonClass } from "@/components/ui";
-import type { CookPreview, MealView } from "@/lib/plan/types";
+import type { CookPreview } from "@/lib/plan/types";
 import { useTakes } from "./Takes";
 import type { PlanStore } from "./Week";
 
-/** What cooking takes from the pantry, to check and change before anything is saved. */
-export function CookPanel({ store, meal, onClose }: { store: PlanStore; meal: MealView; onClose: () => void }) {
-  const url = `/api/plan/meals/${meal.id}/cook`;
+/**
+ * What cooking a meal, or making an extra, takes from the pantry, to check and change before
+ * anything is saved. `url` gives the preview and takes the confirmed amounts.
+ */
+export function CookPanel({
+  store,
+  url,
+  confirm: label,
+  onClose,
+}: {
+  store: PlanStore;
+  url: string;
+  /** What the button that saves says. */
+  confirm: string;
+  onClose: () => void;
+}) {
   const [preview, setPreview] = useState<CookPreview | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const takes = useTakes(preview);
@@ -51,7 +64,7 @@ export function CookPanel({ store, meal, onClose }: { store: PlanStore; meal: Me
       )}
       <div className="flex flex-wrap gap-2">
         <button type="button" className={buttonClass.primary} disabled={store.disabled} onClick={confirm}>
-          Confirm cooked
+          {label}
         </button>
         {cancel}
       </div>
