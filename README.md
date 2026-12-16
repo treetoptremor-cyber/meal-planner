@@ -11,6 +11,33 @@ until you add its key, and the screens say so.
 real products, and the blocked-food lists were not checked against a medical or official
 source. The app also doesn't know what guests can't eat.
 
+## Recipes, lunches and extras
+
+The library is the menu. Recipes get into it three ways, and only ingredient lines and a few
+details are kept, never directions:
+
+- **The save button** reads the recipe page you are looking at, in your own browser, so sites
+  that block apps still work. Set it up in **Library > Set up the save button** (a Shortcut on
+  iPhone, a bookmark on a computer or Android).
+- **A recipe file** (JSON Lines, one recipe per line) goes in through **Library > Import a
+  file**. Nothing is fetched. New recipes are read by the AI in one batch job where the
+  provider has a batch mode. Importing the same file again as it grows only adds what is new.
+- **Pasted links**, fetched by the server. A site that refuses becomes a blank card for the
+  save button to fill in.
+
+Recipes whose kind or meal isn't clear wait on the **Check these** list in the Library.
+
+**Plan my week** narrows the library in code to recipes that are safe and suit the week, and
+one AI call picks from them. The AI writes a new meal only where the library has nothing that
+fits, or when you tap **Something new**. Swapping a meal from the library costs no AI call.
+
+Lunches are the night before's leftovers. **Give it its own meal** switches a day to a bowl
+from the week's preps, a quick recipe, or an AI idea if neither fits. **Profile > Packed
+lunches** marks the days lunch has to travel.
+
+Sides, sauces, dressings, breads, snacks and desserts are **extras**. They are never planned as
+a meal; add one to a meal, a day or the week, and its food joins the shopping list.
+
 ## Batch prep
 
 The **Prep** screen holds templates for grains, beans and lentils, stocks, dressings, cooked
@@ -85,7 +112,7 @@ An empty value counts as not set.
 | `APP_PASSWORD` | Yes | The one password for the app. Use a long one that you use nowhere else. |
 | `SESSION_SECRET` | Yes | Signs the login cookie. At least 16 characters: `openssl rand -base64 32`. |
 | `DATABASE_URL` | On Vercel | Postgres. Empty means the local database. |
-| `AI_API_KEY` | For real AI | Reads pantry lists, photos and recipe links, plans meals, estimates quick logs. |
+| `AI_API_KEY` | For real AI | Reads pantry lists, photos and recipes (links, saved pages, imported files), plans meals, estimates quick logs. |
 | `AI_PROVIDER` | With `AI_API_KEY` | Which service the key belongs to. Only `openai` is supported so far. |
 | `AI_MODEL` | With `AI_API_KEY` | No built-in default. For example `gpt-6.1-terra`. It must accept images and structured output. |
 | `FDC_API_KEY` | For real nutrition | USDA FoodData Central (free from api.data.gov). |
@@ -142,9 +169,13 @@ Also set a monthly spending limit in your AI provider account.
 
 ### Limits to know
 
-- **Planning time.** A week is one long AI answer. The app waits up to 4 minutes, and the
-  route is allowed 300 seconds, the most on Vercel's Hobby plan. It has not been timed with
-  a real key.
+- **Planning time.** A week is one AI answer: short when the library covers the week, since
+  the AI answers with recipe numbers, and long when it has to write most of the meals. The
+  app waits up to 4 minutes, and the route is allowed 300 seconds, the most on Vercel's Hobby
+  plan. It has not been timed with a real key.
+- **Imports.** A batch job can take up to 24 hours. Results are collected while the Library or
+  the import screen is open. Reading thousands of recipes costs real money, so try a small
+  file first.
 - **AI requests.** Past the limits above, the app says to wait. Answers already saved
   don't count.
 - **Login attempts.** 10 wrong passwords from one address block it for up to 15 minutes,

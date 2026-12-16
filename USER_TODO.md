@@ -3,9 +3,9 @@
 The app builds and tests without any of these. Add values to `.env.local` (see `.env.example`).
 
 ## From the build plan (§6)
-- [ ] Create a Vercel project and link the repo; add Neon Postgres and Vercel Blob from the Vercel Marketplace
-- [ ] `AI_PROVIDER`, `AI_API_KEY` and `AI_MODEL` (all three needed for AI)
-- [ ] `FDC_API_KEY` (free from api.data.gov)
+- [x] Create a Vercel project and link the repo; add Neon Postgres and Vercel Blob from the Vercel Marketplace
+- [x] `AI_PROVIDER`, `AI_API_KEY` and `AI_MODEL` (all three needed for AI)
+- [x] `FDC_API_KEY` (free from api.data.gov)
 - [ ] `YOUTUBE_API_KEY` (optional; adds video descriptions)
 - [ ] `APP_PASSWORD`, `SESSION_SECRET`
 - [ ] Favorite YouTube channels and blogs, plus a few sample links
@@ -58,3 +58,11 @@ The app builds and tests without any of these. Add values to `.env.local` (see `
 - [ ] (phase 10) Until `AI_API_KEY` is set, breakfasts typed into My breakfasts are read by a simple placeholder (it splits on "with", "and", "+" and commas, and gives unknown foods 100 g). After adding the key, type a few real breakfasts and check the names, amounts and grams before saving
 - [ ] (phase 10) Baked oatmeal and egg muffins are new starter templates in **Prep**: the amounts, portions and times are the build agent's own. Check them. Their keeping times (4 days fridge, 60 days freezer) follow the 3 to 4 day USDA leftovers guidance, which the official page refused to be read automatically; check it on the [USDA FSIS leftovers page](https://www.fsis.usda.gov/food-safety/safe-food-handling-and-preparation/food-safety-basics/leftovers-and-food-safety). Cook egg dishes to 160°F (71°C)
 - [ ] (phase 10) A week planned before this update has no breakfasts. Open it and tap "Re-plan unlocked" to add them; meals you locked, cooked, ate or skipped stay as they are
+- [ ] (phase 11) Run `npm run db:migrate` with the production `DATABASE_URL` before deploying (`drizzle/0014_phase11.sql`: new tables and columns). The app does not work without it. For a local database, `npm run dev` applies it by itself
+- [ ] (phase 11) Install the save button on each device you browse on: open **Library > Set up the save button** on that device and follow its steps. Then save a few recipes from different sites and check the ingredients. The steps for the iPhone Shortcut and the bookmarks have not been tried on real devices by the build agent, so note anything that doesn't match
+- [ ] (phase 11) Import your recipe file in **Library > Import a file**, and import it again as it grows (recipes you already have are left alone). Try the first 50 lines as a file of their own first: batch reading was built against OpenAI's Batch API docs and tested only with mocks, and reading thousands of recipes costs real money. A batch can take from minutes to 24 hours; the Library picks up the results when you open it
+- [ ] (phase 11) After an import, go through **Check these** in the Library: recipes with no kind or meal, and ones where the AI disagreed with the recipe's own keywords. The planner skips them until you pick
+- [ ] (phase 11) Recipes you added before this update count as main dishes. Open any that are really a side, sauce, dessert or other extra and change its kind, or the planner may pick it as a meal
+- [ ] (phase 11) Choose your packed lunch days, if you have any, in **Profile > Packed lunches**
+- [ ] (phase 11) With your key set and the library filled, time a real week's **Plan my week**. It is one AI call that picks from your recipes, so it should take seconds, not minutes; an empty library still has every meal written and takes much longer
+- [ ] (phase 11) How much of each prep goes in a lunch bowl (**Prep > a template > Edit > In a lunch bowl**) is a rough figure from the build agent. Change what is off
