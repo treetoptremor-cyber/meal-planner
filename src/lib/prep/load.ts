@@ -24,6 +24,7 @@ export const recipeOf = (row: TemplateRow): PrepRecipe => ({
   guess: row.guess,
   breakfast: row.breakfast,
   portions: row.portions,
+  ...(row.bowlGrams !== null && { bowlGrams: row.bowlGrams }),
 });
 
 export async function loadPrepBook(within?: Db): Promise<PrepBook> {

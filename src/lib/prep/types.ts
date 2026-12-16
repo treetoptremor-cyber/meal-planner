@@ -71,7 +71,12 @@ export interface PrepRecipe {
   breakfast?: boolean;
   /** For a breakfast: the servings one batch makes. Scaling a batch scales it. */
   portions?: number | null;
+  /** A rough weight of it in one person's lunch bowl. Absent or null: the usual figure for its kind. */
+  bowlGrams?: number | null;
 }
+
+/** Kinds a prep bowl is put together from. */
+export const inBowls = (kind: PrepKind) => kind !== "stock" && kind !== "other";
 
 /** What a pantry entry made by batch prep was made from. Hard rules follow it (plan §4). */
 export interface MadeFrom {

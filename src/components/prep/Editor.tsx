@@ -5,10 +5,11 @@ import { buttonClass, Field, inputClass, Toggle } from "@/components/ui";
 import { formatWeight, gramsFor, isWeightUnit } from "@/lib/pantry/amounts";
 import { PANTRY_LIMITS, UNITS, type Unit } from "@/lib/pantry/types";
 import { fridgeLimit, safetyNote, warningFor } from "@/lib/prep/safety";
-import { KIND_DEFAULTS, PREP_TABLE } from "@/lib/prep/table";
+import { BOWL_GRAMS, KIND_DEFAULTS, PREP_TABLE } from "@/lib/prep/table";
 import {
   fridgeOnly,
   hasMainInput,
+  inBowls,
   METHOD_LABELS,
   PREP_KIND_LABELS,
   PREP_KINDS,
@@ -55,6 +56,8 @@ interface Form {
   /** Made to be eaten at breakfast, and how many servings a batch makes. */
   breakfast: boolean;
   portions: string;
+  /** Grams of it in one person's lunch bowl. Empty for the usual figure. */
+  bowlGrams: string;
 }
 
 const text = (value: number | null) => (value === null ? "" : String(value));
@@ -89,6 +92,7 @@ const formOf = (recipe: PrepRecipe, methods: Method[], yieldShown = true): Form 
   guess: recipe.guess,
   breakfast: !!recipe.breakfast,
   portions: text(recipe.portions ?? null),
+  bowlGrams: text(recipe.bowlGrams ?? null),
 });
 
 const blank = (kind: PrepKind): Form => {
@@ -111,6 +115,7 @@ const blank = (kind: PrepKind): Form => {
     guess: false,
     breakfast: false,
     portions: "",
+    bowlGrams: "",
   };
 };
 
@@ -163,7 +168,9 @@ function draftOf(form: Form): TemplateDraft | string {
   const { name, kind, mainInput, note } = form;
   const portions = form.breakfast ? amount(form.portions) : null;
   if (form.breakfast && (portions === null || Number.isNaN(portions))) return "Say how many servings a batch makes.";
-  const draft = { name, kind, mainInput, inputs, yieldGrams: typed, minutes, fridgeDays, freezerDays, note };
+  const bowlGrams = inBowls(kind) ? amount(form.bowlGrams) : null;
+  if (Number.isNaN(bowlGrams)) return "Give the amount in a bowl in grams, or leave it empty.";
+  const draft = { name, kind, mainInput, inputs, yieldGrams: typed, minutes, fridgeDays, freezerDays, note, bowlGrams };
   return { ...draft, ...(form.breakfast && { breakfast: true, portions }), ...(form.method && { method: form.method }), ...(ferment && { readyDays }) };
 }
 
@@ -219,7 +226,7 @@ export function Editor({
     };
     void store.run("Updating the amounts…", async () => {
       const next = await store.request<PrepRecipe & { methods: Method[] }>("POST", "/api/prep/adapt", { recipe, ...change });
-      setForm(formOf(next, next.methods));
+      setForm({ ...formOf(next, next.methods), bowlGrams: form.bowlGrams });
     });
   }
 
@@ -501,6 +508,20 @@ export function Editor({
           </Field>
         )}
       </fieldset>
+      {inBowls(form.kind) && !form.breakfast && (
+        <Field
+          label="In a lunch bowl (grams per person)"
+          hint={`A rough amount for one person's prep bowl. Left empty, about ${BOWL_GRAMS[form.kind]} g.`}
+        >
+          <input
+            className={inputClass}
+            inputMode="decimal"
+            placeholder={`About ${BOWL_GRAMS[form.kind]}`}
+            value={form.bowlGrams}
+            onChange={(event) => set({ bowlGrams: event.target.value })}
+          />
+        </Field>
+      )}
       <Field label="Note" hint="Anything short to remember. Not cooking steps.">
         <input
           className={inputClass}

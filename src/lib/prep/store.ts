@@ -329,7 +329,11 @@ export function complete(draft: TemplateDraft, equipment?: readonly string[]): P
   const breakfast = !!draft.breakfast;
   const portions = breakfast ? (draft.portions ?? null) : null;
   if (breakfast && (!portions || portions < 1)) throw new UserError("Say how many servings a batch makes.");
-  const fields = { name, kind, method, inputs, minutes, readyDays, fridgeDays, freezerDays, note, breakfast, portions };
+  const fields = {
+    ...{ name, kind, method, inputs, minutes, readyDays, fridgeDays, freezerDays, note, breakfast, portions },
+    // Left out, a saved figure stays as it is.
+    ...(draft.bowlGrams !== undefined && { bowlGrams: draft.bowlGrams }),
+  };
   const filled = fillGrams({ ...fields, mainInput, yieldGrams: draft.yieldGrams ?? 1, guess: false });
   // A dressing or sauce needn't be built around anything: a main ingredient taken out is dropped.
   if (!hasMainInput(filled.kind) && !mainLine(filled)) filled.mainInput = "";

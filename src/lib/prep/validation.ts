@@ -71,6 +71,8 @@ const recipe = {
     .max(PREP_LIMITS.maxPortions, `A batch makes up to ${PREP_LIMITS.maxPortions} servings.`)
     .nullable()
     .optional(),
+  /** A rough weight of it in one person's lunch bowl. Null: the usual figure for its kind. */
+  bowlGrams: amount("Weight in a bowl", 2000).optional(),
 };
 
 export const templateBody = z.strictObject({

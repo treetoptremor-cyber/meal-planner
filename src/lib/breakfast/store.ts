@@ -4,7 +4,7 @@ import { getAi } from "@/lib/adapters/ai";
 import { updateSettings } from "@/lib/household/store";
 import { UserError } from "@/lib/errors";
 import { readsLikeSteps } from "@/lib/intake/quick";
-import { createCards } from "@/lib/library/store";
+import { createCards, ensureRead, stateOfCard } from "@/lib/library/store";
 import { LIBRARY_LIMITS } from "@/lib/library/types";
 import { gramsFor } from "@/lib/pantry/amounts";
 import { dishFromCard } from "@/lib/plan/dish";
@@ -34,7 +34,8 @@ async function stateOf(): Promise<BreakfastsState> {
   const ctx = await loadContext();
   const choice = (id: number): BreakfastChoice | null => {
     const card = ctx.cards.get(id);
-    if (!card || !card.ingredients.length) return null;
+    // A recipe still waiting to be read can be chosen too: it is read when it is added.
+    if (!card || (!card.ingredients.length && stateOfCard(card) !== "unread")) return null;
     const dish = dishFromCard(card);
     return {
       id,
@@ -67,8 +68,10 @@ export const changeMine = (change: { add?: number[]; remove?: number[] }) =>
     const ctx = await loadContext();
     const removed = new Set(change.remove ?? []);
     for (const id of change.add ?? []) {
-      const card = ctx.cards.get(id);
+      let card = ctx.cards.get(id);
       if (!card) throw new UserError("That card is no longer in the library.", 404);
+      // Adding a recipe to the plan by hand reads it first, if the AI hasn't yet.
+      if (stateOfCard(card) === "unread") card = await ensureRead(id);
       if (!card.ingredients.length) throw new UserError(`“${card.title}” has no ingredients yet. Add them to the card first.`);
     }
     const next = [...ctx.settings.myBreakfasts.filter((id) => !removed.has(id) && ctx.cards.has(id))];
