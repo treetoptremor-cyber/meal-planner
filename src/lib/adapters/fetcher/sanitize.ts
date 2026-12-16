@@ -48,7 +48,7 @@ const list = (value: unknown, max = 200): string[] =>
   (Array.isArray(value) ? value : [value]).flatMap((item) => text(item, max) ?? []).slice(0, 100);
 
 /** A name or title; dropped if it is really sentences of directions. */
-const label = (value: unknown, max: number): string | undefined => {
+export const label = (value: unknown, max: number): string | undefined => {
   const clean = text(value, max);
   if (!clean) return undefined;
   const sentences = clean.split(/(?<=[^\d\s][.!?])\s+/).length;
@@ -84,7 +84,11 @@ const personName = (value: unknown): string | undefined => {
   return label(typeof first === "object" && first ? (first as { name?: unknown }).name : first, 100);
 };
 
-function toRecipe(node: Record<string, unknown>): PageRecipe {
+/**
+ * The fields kept of a schema.org Recipe, or of anything shaped like one, such as what the
+ * save button sends or a line of an imported file. Directions are left out.
+ */
+export function recipeFromData(node: Record<string, unknown>): PageRecipe {
   // Some pages put steps among the ingredients.
   const listed = list(node.recipeIngredient ?? node.ingredients);
   const kept = listed.map(listedIngredient);
@@ -114,7 +118,7 @@ function findRecipes(value: unknown, found: PageRecipe[], depth = 0): void {
   const node = value as Record<string, unknown>;
   const types = [node["@type"]].flat();
   if (types.includes("Recipe")) {
-    found.push(toRecipe(node));
+    found.push(recipeFromData(node));
     return;
   }
   for (const child of Object.values(node)) findRecipes(child, found, depth + 1);

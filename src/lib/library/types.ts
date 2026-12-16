@@ -177,3 +177,25 @@ export const LIBRARY_LIMITS = {
   ingredients: 100,
   cookMinutes: 10_080,
 } as const;
+
+/** A saved card as the /save page shows it. */
+export interface SavedCard {
+  id: number;
+  title: string;
+  /** How many ingredients, or ingredient lines while it waits to be read. */
+  ingredients: number;
+  mealTypes: MealType[];
+  course: Course;
+  state: LibraryCard["state"];
+  /** It is on the Check these list. */
+  check: boolean;
+  problem: string | null;
+}
+
+/** What the save button's data came to. */
+export type SaveResult =
+  | { status: "confirm"; title: string; url: string }
+  | { status: "nothing"; title: string; url: string }
+  | { status: "already"; url: string; card: SavedCard }
+  | { status: "saved"; url: string; card: SavedCard }
+  | { status: "filled"; url: string; card: SavedCard; blank: { title: string; creator: string | null; problem: string | null } };

@@ -10,9 +10,11 @@ const PROBLEMS: Record<string, string> = {
   unavailable: "The app can't check your password right now. Try again in a moment.",
 };
 
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
-  if (await hasSession()) redirect("/");
-  const { error } = await searchParams;
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string; next?: string }> }) {
+  const { error, next } = await searchParams;
+  // A recipe waiting to be saved is finished after logging in.
+  const saving = next === "/save";
+  if (await hasSession()) redirect(saving ? "/save" : "/");
   const configured = authConfig() !== null;
 
   return (
@@ -25,6 +27,12 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         </p>
       ) : (
         <form method="post" action="/api/auth/login" className="flex flex-col gap-4">
+          {saving && (
+            <>
+              <p className="text-stone-700">Log in to finish saving your recipe.</p>
+              <input type="hidden" name="next" value="/save" />
+            </>
+          )}
           <label className="flex flex-col gap-2 font-medium">
             Password
             <input
