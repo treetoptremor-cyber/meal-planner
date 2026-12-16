@@ -1,15 +1,15 @@
 // The weekly plan in the database: generating, re-planning, swapping and changing meals,
 // and working out what the screen shows. Every change refreshes servings and shopping.
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { isDeepStrictEqual } from "node:util";
 import { AiError, getAi } from "@/lib/adapters/ai";
 import { getNutrition } from "@/lib/adapters/nutrition";
-import { normalizeIngredientName } from "@/lib/cache/normalize";
+import { normalizeIngredientName, normalizeText } from "@/lib/cache/normalize";
 import { getDb } from "@/lib/db";
-import { cookEvents, intakeLogs, planMeals, plans, prepBatches, shoppingItems } from "@/lib/db/schema";
+import { cookEvents, intakeLogs, planMeals, plans, prepBatches, prepRecipes, shoppingItems } from "@/lib/db/schema";
 import { UserError } from "@/lib/errors";
 import { getHousehold } from "@/lib/household/store";
-import { listCards } from "@/lib/library/store";
+import { ensureRead, listCards, stateOfCard } from "@/lib/library/store";
 import { matchFoods, storedFoods, type FoodRow } from "@/lib/nutrition/engine";
 import { computeMacros } from "@/lib/nutrition/macros";
 import { addDays } from "@/lib/pantry/amounts";
@@ -35,22 +35,15 @@ import {
   type MealRow,
   type Outlook,
 } from "./board";
+import { bowlStillFits, isBowlRow } from "./bowl";
 import { place, rankBreakfasts, whyNot, whyNotFor } from "./breakfast";
 import { dishFromCard, dishKey, isSafe } from "./dish";
-import {
-  fillSlots,
-  ideaRequest,
-  openAlternates,
-  putCard,
-  putIdea,
-  rankCards,
-  takeAlternate,
-  usesWaitingPrep,
-} from "./fill";
+import { fillLunch, fillWeek, lookUpNewFoods, putCard, putIdea, takeAlternate, takeLibrary, writeMeal } from "./fill";
 import { sectionOf, matchKey } from "./foods";
+import { OPTIONS_PER_SLOT } from "./ideas";
 import { prepReport, weekPreps, type PrepUse } from "./preps";
-import { askForIdeas, OPTIONS_PER_SLOT } from "./ideas";
 import { planStep } from "./progress";
+import { doesntKeep } from "./shortlist";
 import { shoppingList, type Batches, type Need } from "./shopping";
 import { keysOf } from "./cover";
 import { slotOrder, type BreakfastView, type Dish, type MealKind, type MealView, type PlanState, type ShoppingView, type Slot } from "./types";
@@ -66,14 +59,28 @@ export function inTurn<T>(task: () => Promise<T>): Promise<T> {
 }
 
 export async function loadContext(): Promise<Context> {
-  const [{ people, settings }, cards, pantry, preps, planned] = await Promise.all([
+  const [{ people, settings }, cards, pantry, preps, planned, bowls] = await Promise.all([
     getHousehold(),
     listCards(),
     listPantry(),
     loadPrepBook(),
     loadPlanned(),
+    getDb().then((db) =>
+      db
+        .select({ name: prepRecipes.name, grams: prepRecipes.bowlGrams })
+        .from(prepRecipes)
+        .where(isNotNull(prepRecipes.bowlGrams)),
+    ),
   ]);
-  return { people, settings, cards: new Map(cards.map(({ row }) => [row.id, row])), pantry, preps, planned };
+  return {
+    people,
+    settings,
+    cards: new Map(cards.map(({ row }) => [row.id, row])),
+    pantry,
+    preps,
+    planned,
+    bowlGrams: new Map(bowls.map(({ name, grams }) => [normalizeText(name), grams!])),
+  };
 }
 
 async function mealOn(date: string, slot: Slot): Promise<MealRow | null> {
@@ -275,6 +282,7 @@ async function stateOf(week: string): Promise<PlanState> {
     units: ctx.settings.units,
     warnings: [...warningsFor(ctx), ...mine.warnings],
     aiMock: getAi().mode === "mock",
+    note: null,
     preps: [],
     myBreakfasts: mine.views,
     noBreakfasts: false,
@@ -327,12 +335,14 @@ async function stateOf(week: string): Promise<PlanState> {
     if (view.state === "ready" && view.status !== "skipped") view.preps = report.byMeal.get(view.id) ?? [];
   }
 
+  const plan = (await planFor(week))!;
   return {
     ...base,
     planned: true,
+    note: plan.note,
     noBreakfasts: !board.rows.some((row) => row.slot === "breakfast"),
     days: weekDates(week).map((date) => ({ date, meals: views.filter((view) => view.date === date) })),
-    shopping: await syncShopping((await planFor(week))!.id, needs, ctx, batches),
+    shopping: await syncShopping(plan.id, needs, ctx, batches),
     preps: report.preps,
   };
 }
@@ -459,11 +469,11 @@ export const generatePlan = (week: string, report: Report = () => {}, options: G
       today: options.today,
     };
 
-    await fillSlots(
+    const { note } = await fillWeek(
       rows.filter((row) => row.kind === "idea"),
       board,
       ctx,
-      { report, askForPreps: true },
+      { report },
     );
     planStep.saving(report);
 
@@ -473,7 +483,7 @@ export const generatePlan = (week: string, report: Report = () => {}, options: G
       const [plan] = await tx.select().from(plans).where(eq(plans.weekStart, week)).for("update");
       const [taken] = await tx.select({ id: planMeals.id }).from(planMeals).where(eq(planMeals.planId, plan.id)).limit(1);
       if (taken) return;
-      await tx.update(plans).set({ leftOutPreps: leftOut }).where(eq(plans.id, plan.id));
+      await tx.update(plans).set({ leftOutPreps: leftOut, note }).where(eq(plans.id, plan.id));
       for (const { id, prepDate } of moved) {
         await tx.update(prepBatches).set({ weekStart: week, prepDate }).where(eq(prepBatches.id, id));
       }
@@ -522,12 +532,14 @@ export const replanWeek = (week: string, report: Report = () => {}, today?: stri
     // A lunch on leftovers may still remember an idea of its own; that goes too.
     const resting = board.rows.filter((row) => row.kind === "leftover" && row.status === "planned" && !row.locked);
     for (const row of [...open, ...resting]) {
-      Object.assign(row, { cardId: null, idea: null, source: null, alternates: [], seen: [] });
+      Object.assign(row, { cardId: null, idea: null, source: null, alternates: [], seen: [], altCards: [] });
     }
-    if (open.length) await fillSlots(open, board, ctx, { recentCards, avoid, report, askForPreps: true });
+    const { note } = open.length ? await fillWeek(open, board, ctx, { recentCards, avoid, report }) : { note: plan.note };
     planStep.saving(report);
     await save([...open, ...resting].filter((row) => !added.includes(row)));
-    for (const row of added) await (await getDb()).insert(planMeals).values(columns(row));
+    const db = await getDb();
+    for (const row of added) await db.insert(planMeals).values(columns(row));
+    if (note !== plan.note) await db.update(plans).set({ note }).where(eq(plans.id, plan.id));
     return refreshAround(week);
   });
 
@@ -547,9 +559,24 @@ export const requirePlanned = (row: MealRow) => {
   if (row.status !== "planned") throw new UserError("That meal is already done, so it can't be changed.");
 };
 
+const NO_SAFE_IDEA = "No safe new idea came back. Try again.";
+
+/** One new meal from the AI for this slot. The ask is counted first, so asking again is a new question. */
+async function writeFor(row: MealRow, board: Board, ctx: Context, avoid: string[]) {
+  row.asks += 1;
+  await (await getDb()).update(planMeals).set({ asks: row.asks }).where(eq(planMeals.id, row.id));
+  const seen = row.seen.flatMap((key) => (key.startsWith("ai:") ? [key.slice(3)] : []));
+  // Rounds 1 and 2 are used by planning.
+  const found = await writeMeal(row, board, ctx, { avoid: [...new Set([...seen, ...avoid])], round: row.asks + 2 });
+  if (!found.dish) throw new UserError(NO_SAFE_IDEA, 502);
+  putIdea(row, found.dish);
+  // Breakfast options come in threes; a lunch or dinner is one meal.
+  row.alternates = row.slot === "breakfast" ? found.spares.slice(0, OPTIONS_PER_SLOT - 1) : [];
+}
+
 /**
- * Another meal for this slot: the next-best library card, else a stored alternate, and only
- * when both are used up, one AI call for three new ones.
+ * Another meal for this slot. A saved recipe or a bowl takes the next one that fits, with no AI
+ * call. A meal the AI wrote is replaced with one call for one meal.
  */
 export const swapMeal = (id: number) =>
   inTurn(async () => {
@@ -560,40 +587,60 @@ export const swapMeal = (id: number) =>
     if (leftoversEaten(row, board)) throw new UserError("Its leftovers have been eaten, so this meal can't be swapped.");
     const ctx = await loadContext();
     const current = dishOf(row, ctx);
+    const shown = outlookFor(row, board, ctx).dish;
     if (current) row.seen = [...new Set([...row.seen, dishKey(current, row.cardId)])];
 
-    const morning = row.slot === "breakfast";
-    // A breakfast is swapped for another of the user's own, a prepped one or a breakfast card.
-    const [breakfast] = morning ? rankBreakfasts(row, board, ctx) : [];
-    const [card] = morning ? [] : rankCards(row, board, ctx);
-    const waits = (dish: Dish) => usesWaitingPrep(dish, row, board, ctx);
-    // A stored idea that uses up a waiting prep goes before a card that doesn't.
-    if (breakfast) {
-      place(row, breakfast.option);
-    } else if (card && (waits(card.dish) || !openAlternates(row, board, ctx).some(waits))) {
-      putCard(row, card);
-    } else if (!takeAlternate(row, board, ctx)) {
-      // Counted before asking, so that asking again is a new question.
-      row.asks += 1;
-      await (await getDb()).update(planMeals).set({ asks: row.asks }).where(eq(planMeals.id, row.id));
-      const seenTitles = row.seen.flatMap((key) => (key.startsWith("ai:") ? [key.slice(3)] : []));
-      // Another morning's breakfast isn't "another" breakfast.
-      const otherMornings = morning
-        ? board.rows.flatMap((other) => (other.slot === "breakfast" && other !== row ? (dishOf(other, ctx)?.title ?? []) : []))
-        : [];
-      const request = ideaRequest([row], board, ctx, {
-        avoid: [...new Set([...seenTitles, ...(current ? [current.title] : []), ...otherMornings])],
-        // Rounds 1 and 2 are used by planning.
-        round: row.asks + 2,
-      });
-      const [ideas] = await askForIdeas(request, ctx.settings.equipment, [rulesFor(row, board, ctx)], ctx.preps);
-      const seen = new Set(row.seen);
-      const fresh = ideas.safe.filter((dish) => !seen.has(dishKey(dish, null)));
-      const best = fresh.find(waits) ?? fresh[0];
-      if (!best) throw new UserError("No safe new idea came back. Try again.", 502);
-      putIdea(row, best);
-      row.alternates = fresh.filter((dish) => dish !== best).slice(0, OPTIONS_PER_SLOT - 1);
+    if (row.slot === "breakfast") {
+      // Another of the user's own, a prepped one or a breakfast card, else a spare idea, else the AI.
+      const [breakfast] = rankBreakfasts(row, board, ctx);
+      if (breakfast) place(row, breakfast.option);
+      else if (!takeAlternate(row, board, ctx)) {
+        // Another morning's breakfast isn't "another" breakfast.
+        const otherMornings = board.rows.flatMap((other) =>
+          other.slot === "breakfast" && other !== row ? (dishOf(other, ctx)?.title ?? []) : [],
+        );
+        await writeFor(row, board, ctx, [...(current ? [current.title] : []), ...otherMornings]);
+      }
+    } else {
+      const written = !!shown && row.source === "ai";
+      if (written || !takeLibrary(row, board, ctx)) {
+        // Spare ideas kept by a week planned before are used before anything is asked.
+        if (!takeAlternate(row, board, ctx)) {
+          if (!written && shown) {
+            throw new UserError("None of your other recipes fits this meal. Tap Something new for a new idea.");
+          }
+          await writeFor(row, board, ctx, current ? [current.title] : []);
+        }
+      } else {
+        const card = row.cardId === null ? undefined : ctx.cards.get(row.cardId);
+        // An imported recipe's nutrition waits until it is first planned.
+        if (card?.sourceType === "import" && card.macrosPerServing === null && row.idea) {
+          await lookUpNewFoods([row.idea], ctx.preps);
+        }
+      }
     }
+    await save([row]);
+    return refreshAround(week);
+  });
+
+/** A new meal the AI writes for this slot, whatever is there: one call for one meal. */
+export const somethingNew = (id: number) =>
+  inTurn(async () => {
+    const { week, board, row } = await findMeal(id);
+    requirePlanned(row);
+    if (row.kind === "idea" && row.locked) throw new UserError("Unlock this meal to change it.");
+    if (leftoversEaten(row, board)) throw new UserError("Its leftovers have been eaten, so this meal can't be changed.");
+    const ctx = await loadContext();
+    const shown = outlookFor(row, board, ctx).dish;
+    const own = row.kind === "idea" ? dishOf(row, ctx) : null;
+    if (own) row.seen = [...new Set([...row.seen, dishKey(own, row.cardId)])];
+    if (row.kind === "leftover") {
+      // A lunch on leftovers becomes a meal of its own.
+      Object.assign(row, { kind: "idea", leftoverOf: null, cardId: null, idea: null, source: null });
+    }
+    row.fallback = false;
+    await writeFor(row, board, ctx, shown ? [shown.title] : []);
+    if (row.idea) await lookUpNewFoods([row.idea, ...row.alternates], ctx.preps);
     await save([row]);
     return refreshAround(week);
   });
@@ -610,7 +657,8 @@ async function followSunday(week: string, sunday: MealRow, board: Board, ctx: Co
     if (!monday.fallback || monday.kind !== "idea" || monday.locked || !ctx.settings.leftoversDefault) return;
     const dish = dishOf(sunday, ctx);
     const linked: MealRow = { ...monday, kind: "leftover", leftoverOf: sunday.id, fallback: false };
-    if (dish && isSafe(dish, rulesFor(linked, board, ctx), prepsFor(sunday, ctx))) await save([linked]);
+    const keeps = !doesntKeep(sunday.cardId === null ? null : ctx.cards.get(sunday.cardId));
+    if (dish && keeps && isSafe(dish, rulesFor(linked, board, ctx), prepsFor(sunday, ctx))) await save([linked]);
     return;
   }
 
@@ -621,7 +669,7 @@ async function followSunday(week: string, sunday: MealRow, board: Board, ctx: Co
   const own = dishOf(lunch, ctx);
   if (own && isSafe(own, rulesFor(lunch, next, ctx), ctx.preps)) return;
   try {
-    await fillSlots([lunch], next, ctx);
+    await fillLunch(lunch, next, ctx);
     await save([lunch]);
   } catch (error) {
     // The skip stands; the lunch shows "Needs a pick" until one is found.
@@ -683,7 +731,8 @@ export const updateMeal = (id: number, patch: MealPatch) =>
         row.leftoverOf = null;
         // Its earlier idea comes back, if it had one that still suits.
         const own = dishOf(row, ctx);
-        if (!own || !isSafe(own, rulesFor(row, board, ctx), ctx.preps)) await fillSlots([row], board, ctx);
+        const suits = !!own && isSafe(own, rulesFor(row, board, ctx), ctx.preps) && (!isBowlRow(row) || bowlStillFits(row, board, ctx));
+        if (!suits) await fillLunch(row, board, ctx);
       } else {
         const date = addDays(row.date, -1);
         const dinner =
@@ -696,6 +745,9 @@ export const updateMeal = (id: number, patch: MealPatch) =>
           throw new UserError(`${dayName(date)}'s dinner didn't make enough for this lunch.`);
         }
         const dish = dishOf(dinner, ctx);
+        if (doesntKeep(dinner.cardId === null ? null : ctx.cards.get(dinner.cardId))) {
+          throw new UserError(`${dayName(date)}'s dinner doesn't keep overnight. Swap the dinner first to have it for lunch.`);
+        }
         const lunchRules = rulesFor({ ...row, kind: "leftover" }, board, ctx);
         if (dish && !isSafe(dish, lunchRules, prepsFor(dinner, ctx))) {
           throw new UserError(`${dayName(date)}'s dinner isn't safe for everyone at this lunch.`);
@@ -709,15 +761,22 @@ export const updateMeal = (id: number, patch: MealPatch) =>
       if (row.slot !== "breakfast") throw new UserError("Only a breakfast can be set from the library here.");
       requirePlanned(row);
       if (row.locked) throw new UserError("Unlock this meal to change it.");
-      const card = ctx.cards.get(patch.cardId);
+      let card = ctx.cards.get(patch.cardId);
       if (!card) throw new UserError("That card is no longer in the library.", 404);
-      if (!card.ingredients.length) throw new UserError("That card has no ingredients yet. Add them first.");
-      const dish = dishFromCard(card);
       const rules = rulesFor(row, board, ctx);
-      if (!isSafe(dish, rules, prepsFor(row, ctx))) {
+      const refuseUnsafe = (dish: Dish) => {
+        if (isSafe(dish, rules, prepsFor(row, ctx))) return;
         const why = whyNotFor(dish, row, ctx);
         throw new UserError(`“${dish.title}” isn't safe for ${why.length ? why.join("; ") : "everyone eating"}, so it can't go here.`);
+      };
+      if (stateOfCard(card) === "unread") {
+        // Checked on its whole lines first, so a recipe that can't go here costs nothing to refuse.
+        refuseUnsafe(dishFromCard(card));
+        card = await ensureRead(patch.cardId);
       }
+      if (!card.ingredients.length) throw new UserError("That card has no ingredients yet. Add them first.");
+      const dish = dishFromCard(card);
+      refuseUnsafe(dish);
       putCard(row, { id: card.id, dish });
       row.alternates = [];
       row.seen = [];

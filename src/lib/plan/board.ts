@@ -24,6 +24,8 @@ export interface Context {
   preps: PrepBook;
   /** Batches planned and not yet made. */
   planned: Planned[];
+  /** Grams one person gets in a lunch bowl, by template name, where the user has set them. */
+  bowlGrams?: ReadonlyMap<string, number>;
 }
 
 export interface Board {
@@ -99,7 +101,7 @@ export const leftoversEaten = (dinner: MealRow, board: Board) =>
   lunchesFrom(dinner, board).some((lunch) => lunch.status === "eaten");
 
 /** True for a Sunday dinner whose next Monday isn't planned yet but is expected to use it. */
-const awaitsNextWeek = (row: MealRow, board: Board, ctx: Context) =>
+export const awaitsNextWeek = (row: MealRow, board: Board, ctx: Context) =>
   row.slot === "dinner" && row.date === addDays(board.week, 6) && !board.nextMonday && ctx.settings.leftoversDefault;
 
 /**

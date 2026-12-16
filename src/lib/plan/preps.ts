@@ -5,6 +5,7 @@ import { findViolations } from "@/lib/household/match";
 import type { HardRule } from "@/lib/household/types";
 import { addDays, formatDate } from "@/lib/pantry/amounts";
 import { contentsOf, insideOf } from "@/lib/prep/book";
+import type { PrepKind } from "@/lib/prep/types";
 import { batchesOf, outputOf } from "@/lib/prep/week";
 import { dishOf, rulesFor, type Board, type Context, type MealRow } from "./board";
 import { keysOf } from "./cover";
@@ -29,6 +30,7 @@ export interface WeekPrep {
   frozen: boolean;
   /** What the template was called. */
   recipeName: string;
+  kind: PrepKind;
   /** Made for breakfast: its servings fill mornings. */
   breakfast: boolean;
   /** What one serving weighs, for a breakfast. */
@@ -67,6 +69,7 @@ export function weekPreps(week: string, ctx: Context): WeekPrep[] {
       texts: [item.name, made.recipeName, ...made.contents],
       frozen: item.category === "frozen",
       recipeName: made.recipeName,
+      kind: made.kind,
       breakfast: !!made.breakfast,
       portionGrams: portionOf(made.breakfast, made.portions, made.yieldGrams),
     });
@@ -85,6 +88,7 @@ export function weekPreps(week: string, ctx: Context): WeekPrep[] {
       texts: [entry.name, ...contentsOf(batch.recipe, ctx.preps)],
       frozen: false,
       recipeName: batch.recipe.name,
+      kind: batch.recipe.kind,
       breakfast: !!batch.recipe.breakfast,
       portionGrams: portionOf(batch.recipe.breakfast, batch.recipe.portions, batch.recipe.yieldGrams),
     });

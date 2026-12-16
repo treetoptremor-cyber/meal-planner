@@ -121,6 +121,8 @@ export interface PlanState {
   warnings: string[];
   /** True while no AI key is set, so AI meals are placeholder examples. */
   aiMock: boolean;
+  /** Something to know about how the week was planned, such as the AI not answering. */
+  note: string | null;
   /** Prepped food for this week. Empty until it is planned. */
   preps: WeekPrepView[];
   /** The breakfasts to rotate, kept from week to week. */

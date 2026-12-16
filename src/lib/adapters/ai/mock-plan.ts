@@ -1,5 +1,7 @@
-// The mock's "plan-meals" answer: simple example meals written for this app, picked to
-// respect the rules in the prompt and to use the foods it asks for first.
+// The mock's "plan-meals" answer. Where the question lists saved recipes it picks the
+// top-scored ones, as ranked in each slot's "suggested". Where a meal has to be written it
+// gives simple example meals written for this app, which respect the rules in the prompt and
+// use the foods it asks for first.
 import { findViolations } from "@/lib/household/match";
 import type { HardRule } from "@/lib/household/types";
 import type { AiPrompt } from "./types";
@@ -77,6 +79,9 @@ interface Slot {
   meal: "breakfast" | "lunch" | "dinner";
   rules: string[];
   rejected: string[];
+  write?: boolean;
+  lunch?: "leftovers" | "own";
+  suggested?: (number | null)[];
 }
 
 interface Request {
@@ -84,7 +89,16 @@ interface Request {
   preps?: { name: string; slots: number[]; needed: boolean }[];
   planned: { title: string }[];
   avoid: string[];
+  lunch_cards?: { id: number; tags: string[] }[];
   slots: Slot[];
+}
+
+interface Answer {
+  index: number;
+  pick: number | null;
+  alternates: number[] | null;
+  lunch_picks: { card: number | null; packs: boolean }[] | null;
+  options: Option[] | null;
 }
 
 const line = ([name, grams, query]: Line) => ({ name, qty: grams, unit: "g", grams, query });
@@ -116,27 +130,45 @@ export function mockPlanMeals(prompt: AiPrompt) {
   const taken = new Set([...request.planned.map((meal) => meal.title), ...request.avoid]);
   let next = 0;
   let nextBreakfast = 0;
-  const slots = request.slots.map((slot) => {
+  const written = (slot: Slot): Option[] => {
     const rules = rulesFor(slot.rules);
-    if (slot.meal === "breakfast") {
-      // Each breakfast slot is one option of the rotation: go round the list so they differ.
-      const safe = BREAKFASTS.map(option).filter((candidate) => allowed(candidate, rules));
-      const start = nextBreakfast % (safe.length || 1);
-      const rotated = [...safe.slice(start), ...safe.slice(0, start)];
-      const fresh = rotated.filter((candidate) => !taken.has(candidate.title) && !slot.rejected.includes(candidate.title));
-      const options = [...fresh, ...rotated.filter((candidate) => !fresh.includes(candidate))].slice(0, 3);
-      nextBreakfast += 3;
-      if (options[0]) taken.add(options[0].title);
-      return { index: slot.index, options };
-    }
-    const safe = TEMPLATES.map(option).filter((candidate) => allowed(candidate, rules));
-    // Fresh titles first, going round the list so neighboring days differ.
-    const rotated = [...safe.slice(next % (safe.length || 1)), ...safe.slice(0, next % (safe.length || 1))];
+    const breakfast = slot.meal === "breakfast";
+    const safe = (breakfast ? BREAKFASTS : TEMPLATES).map(option).filter((candidate) => allowed(candidate, rules));
+    // Fresh titles first, going round the list so neighboring days differ. Each breakfast slot
+    // is one option of the rotation, so those go round too.
+    const start = (breakfast ? nextBreakfast : next) % (safe.length || 1);
+    const rotated = [...safe.slice(start), ...safe.slice(0, start)];
     const fresh = rotated.filter((candidate) => !taken.has(candidate.title) && !slot.rejected.includes(candidate.title));
     const options = [...fresh, ...rotated.filter((candidate) => !fresh.includes(candidate))].slice(0, 3);
-    next += 3;
+    if (breakfast) nextBreakfast += 3;
+    else next += 3;
     if (options[0]) taken.add(options[0].title);
-    return { index: slot.index, options };
+    return options;
+  };
+
+  const packs = new Set(
+    (request.lunch_cards ?? []).filter((card) => card.tags.includes("packs well")).map((card) => card.id),
+  );
+  const picked = new Set<number>();
+  const slots = request.slots.map((slot): Answer => {
+    const answer: Answer = { index: slot.index, pick: null, alternates: null, lunch_picks: null, options: null };
+    const suggested = slot.suggested ?? [];
+    if (slot.meal === "lunch") {
+      answer.lunch_picks = suggested
+        .slice(0, 3)
+        .map((card) => ({ card, packs: card === null || packs.has(card) }));
+      if (slot.lunch === "leftovers" || (suggested.length && !slot.write)) return answer;
+    }
+    if (slot.meal === "dinner" && suggested.length && !slot.write) {
+      const ids = suggested.filter((id): id is number => id !== null);
+      const pick = ids.find((id) => !picked.has(id)) ?? ids[0];
+      picked.add(pick);
+      answer.pick = pick;
+      answer.alternates = ids.filter((id) => id !== pick && !picked.has(id)).slice(0, 3);
+      return answer;
+    }
+    answer.options = written(slot);
+    return answer;
   });
 
   const added = new Map<number, number>();
@@ -145,8 +177,8 @@ export function mockPlanMeals(prompt: AiPrompt) {
     for (let tries = 0; tries < candidates.length; tries++) {
       const slot = candidates[(start + tries) % candidates.length];
       const answer = slots.find((entry) => entry.index === slot.index)!;
-      const main = answer.options[0];
-      if (!main || findViolations([food], rulesFor(slot.rules)).length) continue;
+      const main = answer.options?.[0];
+      if (!answer.options || !main || findViolations([food], rulesFor(slot.rules)).length) continue;
       answer.options[0] = {
         ...main,
         title: `${main.title} with ${food}`.slice(0, 120),
@@ -158,13 +190,18 @@ export function mockPlanMeals(prompt: AiPrompt) {
     return 0;
   };
 
-  // Each prep still wanting a meal goes into one of the slots it is allowed in, the emptiest first.
+  // Each prep still wanting a meal goes into one of the slots it is allowed in, the emptiest
+  // first. Where none of those has a meal being written, one is written for it.
   const used = new Set<string>();
   for (const prep of request.preps ?? []) {
     if (!prep.needed) continue;
     const allowedSlots = request.slots
       .filter((slot) => prep.slots.includes(slot.index))
       .sort((a, b) => (added.get(a.index) ?? 0) - (added.get(b.index) ?? 0));
+    if (!allowedSlots.some((slot) => slots[slot.index]?.options?.length)) {
+      const room = [...allowedSlots].sort((a, b) => Number(a.meal === "dinner") - Number(b.meal === "dinner"))[0];
+      if (room) slots.find((entry) => entry.index === room.index)!.options = written(room);
+    }
     if (addTo(prep.name, allowedSlots, 0)) used.add(prep.name);
   }
 

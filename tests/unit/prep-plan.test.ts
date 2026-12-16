@@ -220,7 +220,7 @@ describe("planning around preps with an empty library", () => {
 });
 
 describe("planning around preps with a library", () => {
-  it("places cards that use a prep while it keeps, without asking the AI", async () => {
+  it("places cards that use a prep while it keeps, with one call that writes nothing", async () => {
     await household(["Ana"]);
     await plainLibrary();
     await card("Rice bowl", ["rice", "carrots"]);
@@ -231,13 +231,14 @@ describe("planning around preps with a library", () => {
     resetCallCounters();
 
     const state = await generatePlan(WEEK);
-    expect(aiCallsMade()).toBe(0);
+    expect(aiCallsMade()).toBe(1);
+    expect(meals(state).filter((meal) => meal.slot === "dinner" && meal.source === "ai")).toEqual([]);
     inTime(report(state, rice));
     inTime(report(state, chickpeas));
     expect(report(state, rice)).toMatchObject({ from: day(3), until: day(6) });
   });
 
-  it("hands the AI one slot for a prep no card uses, and keeps the cards if it fails", async () => {
+  it("asks the AI to write one meal for a prep no card uses, and keeps the cards if it fails", async () => {
     await household(["Ana"]);
     await plainLibrary();
     const dressing = await prep("Vinaigrette");
@@ -245,7 +246,13 @@ describe("planning around preps with a library", () => {
     const state = await generatePlan(WEEK);
     expect(aiCallsMade()).toBeLessThanOrEqual(2);
     expect(aiCallsMade()).toBeGreaterThanOrEqual(1);
-    expect(JSON.parse(mockAi.prompts[0].input).slots).toHaveLength(1);
+    const asked = JSON.parse(mockAi.prompts[0].input) as {
+      preps: { name: string; needed: boolean }[];
+      slots: { write?: boolean }[];
+    };
+    expect(asked.preps).toEqual([expect.objectContaining({ name: "vinaigrette", needed: true })]);
+    // The library fills every slot, so no slot as such is to be written.
+    expect(asked.slots.filter((slot) => slot.write)).toEqual([]);
     inTime(report(state, dressing));
     expect(meals(state).filter((meal) => meal.source === "ai" && meal.kind === "idea")).toHaveLength(1);
 
@@ -254,6 +261,7 @@ describe("planning around preps with a library", () => {
     mockAi.setResponse("plan-meals", { slots: "nothing usable" });
     const following = await generatePlan(next);
     expect(meals(following).every((meal) => meal.state === "ready")).toBe(true);
+    expect(following.note).toContain("The AI didn't answer");
     expect(report(following, second).problem).toContain("No meal uses it yet");
   });
 

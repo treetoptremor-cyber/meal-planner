@@ -198,6 +198,23 @@ export const KIND_DEFAULTS: Record<PrepKind, Defaults> = {
   },
 };
 
+/**
+ * What one person gets of each kind of prep in a lunch bowl, in grams. These are rough figures
+ * for putting a bowl together; a template can say otherwise.
+ */
+export const BOWL_GRAMS: Record<PrepKind, number> = {
+  grain: 180,
+  roasted_veg: 150,
+  legume: 150,
+  protein: 120,
+  pickle: 40,
+  ferment: 40,
+  dressing: 30,
+  sauce: 40,
+  stock: 0,
+  other: 100,
+};
+
 export const UNKNOWN_PROTEIN_SAFETY = ANY_PROTEIN;
 
 /** What one counted thing weighs, for inputs given as "2 carrots". */

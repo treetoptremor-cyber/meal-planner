@@ -11,6 +11,7 @@ import { checkedTexts, dishFromCard, dishKey, insideDish, isSafe } from "./dish"
 import { pantryUse, scoreDish, type Taste } from "./pick";
 import { prepSafe, usesPrep, weekPreps, type WeekPrep } from "./preps";
 import { putCard, putIdea, putPrep } from "./put";
+import { plannable } from "./shortlist";
 import type { Dish, MealSource } from "./types";
 
 /** How many options the rotation aims for. */
@@ -78,7 +79,7 @@ export function userOptions(board: Board, ctx: Context): Option[] {
 export function libraryOptions(ctx: Context, skip: readonly Option[]): Option[] {
   const taken = new Set(skip.map((option) => option.key));
   return [...ctx.cards.values()]
-    .filter((card) => card.mealTypes.includes("breakfast"))
+    .filter((card) => card.mealTypes.includes("breakfast") && plannable(card))
     .sort((a, b) => a.id - b.id)
     .flatMap((card, index) => cardOption(card.id, ctx, 2000 + index, false) ?? [])
     .filter((option) => !taken.has(option.key));

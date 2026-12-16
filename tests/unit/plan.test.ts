@@ -133,12 +133,12 @@ const rowFor = async (id: number) => (await (await getDb()).select().from(planMe
 const buying = (state: PlanState) => state.shopping.map((item) => item.name);
 
 describe("a library that covers the week", () => {
-  it("is used for every open slot, without asking the AI", async () => {
+  it("is used for every open slot, with one call that writes no new meals", async () => {
     await household(["Ana"], ["Bo"]);
     await addCards([...SEVEN, ...BREAKFAST_CARDS]);
     const state = await generatePlan(WEEK);
 
-    expect(counts().ai).toBe(0);
+    expect(counts().ai).toBe(1);
     expect(meals(state)).toHaveLength(21);
     expect(meals(state).every((meal) => meal.state === "ready" && meal.source === "library")).toBe(true);
     expect(new Set(dinners(state).map((meal) => meal.title)).size).toBe(7);
@@ -187,15 +187,16 @@ describe("a library that covers the week", () => {
 });
 
 describe("an empty library", () => {
-  it("is filled by exactly one AI call, with two alternates per slot", async () => {
+  it("is filled by exactly one AI call: written lunches and dinners without alternates, breakfast options with two", async () => {
     await household(["Ana"], ["Bo"]);
     const state = await generatePlan(WEEK);
 
     expect(counts().ai).toBe(1);
     expect(meals(state).every((meal) => meal.state === "ready" && meal.source === "ai")).toBe(true);
     for (const meal of [...dinners(state), at(state, 0, "lunch")]) {
-      expect((await rowFor(meal.id)).alternates).toHaveLength(2);
+      expect((await rowFor(meal.id)).alternates).toHaveLength(0);
     }
+    expect((await rowFor(at(state, 0, "breakfast").id)).alternates).toHaveLength(2);
     expect(at(state, 0, "dinner").macros!.totals.kcal).toBeGreaterThan(0);
     // The browser never gets the alternates or the food searches.
     expect(JSON.stringify(state)).not.toMatch(/alternates|"query"/);
@@ -300,22 +301,20 @@ describe("call budgets", () => {
     expect(counts()).toEqual(NONE);
   });
 
-  it("makes no calls for the first two swaps, then one for three new ideas", async () => {
+  it("swaps a meal the AI wrote with one call for one new meal", async () => {
     await household(["Ana"]);
     const state = await generatePlan(WEEK);
     const meal = at(state, 2, "dinner");
     const titles = [meal.title];
     resetCallCounters();
 
-    for (let swap = 0; swap < 2; swap++) {
+    for (let swap = 1; swap <= 3; swap++) {
       titles.push(at(await swapMeal(meal.id), 2, "dinner").title);
-      expect(counts()).toEqual(NONE);
+      expect(counts()).toEqual({ ai: swap, search: 0, foods: 0 });
+      // One meal comes back, with no alternates kept for later.
+      expect((await rowFor(meal.id)).alternates).toEqual([]);
     }
-    titles.push(at(await swapMeal(meal.id), 2, "dinner").title);
-    expect(counts()).toEqual({ ai: 1, search: 0, foods: 0 });
-    for (let swap = 0; swap < 2; swap++) titles.push(at(await swapMeal(meal.id), 2, "dinner").title);
-    expect(counts()).toEqual({ ai: 1, search: 0, foods: 0 });
-    expect(new Set(titles).size).toBe(6);
+    expect(new Set(titles).size).toBe(4);
   });
 
   it("swaps to the next-best library card first", async () => {
@@ -366,7 +365,8 @@ describe("pantry and shopping", () => {
       { title: "Mushroom toast", ingredients: ["mushrooms", "bread"], cuisine: "British" },
     ]);
     const state = await generatePlan(WEEK);
-    expect(callCounters.ai.count()).toBe(0);
+    expect(callCounters.ai.count()).toBe(1);
+    expect(dinners(state).every((meal) => meal.source === "library")).toBe(true);
     expect(usedByWednesday(state)).toEqual(expect.arrayContaining(["kale", "ground turkey", "mushrooms"]));
   });
 
@@ -596,7 +596,8 @@ describe("re-planning", () => {
     const next = await replanWeek(WEEK);
     const before = new Set(dinners(state).map((meal) => meal.title));
     expect(dinners(next).filter((meal) => before.has(meal.title))).toHaveLength(0);
-    expect(callCounters.ai.count()).toBe(0);
+    // One call to plan the week, and one to plan it again.
+    expect(callCounters.ai.count()).toBe(2);
   });
 });
 

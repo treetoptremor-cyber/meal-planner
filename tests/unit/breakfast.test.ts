@@ -201,13 +201,13 @@ describe("My breakfasts", () => {
     }
   });
 
-  it("covers every slot from the library without asking the AI", async () => {
+  it("covers every slot from the library, with one call that writes nothing", async () => {
     await household(["Ana"]);
     for (const make of GOOD) await make();
     await dinners();
     const state = await generatePlan(WEEK);
-    expect(calls()).toBe(0);
-    expect(meals(state).every((meal) => meal.state === "ready")).toBe(true);
+    expect(calls()).toBe(1);
+    expect(meals(state).every((meal) => meal.state === "ready" && meal.source !== "ai")).toBe(true);
   });
 
   it("is kept from week to week and cleared when a card is deleted", async () => {
