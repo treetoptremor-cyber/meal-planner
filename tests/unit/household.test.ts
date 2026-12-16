@@ -150,6 +150,7 @@ describe("people", () => {
       equipment: ["Oven", "Wok"],
       leftoversDefault: false,
       myBreakfasts: [],
+      packedLunchDays: [],
     });
     await updatePerson(sam, { macroTargets: null });
     expect((await listPeople())[0].macroTargets).toBeNull();

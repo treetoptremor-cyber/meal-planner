@@ -54,3 +54,17 @@ export function readLink(raw: string): Link {
   if (url.href.length > MAX_URL) throw new FetchError("That link is too long.", "blocked");
   return { kind: "blog", url: url.href };
 }
+
+/**
+ * The link in one spelling for telling whether two are the same recipe: https, lowercase host,
+ * and no query, fragment or trailing slash. A link to a site's front page keeps its query, which
+ * is all that tells its recipes apart (?p=123). The backfill in drizzle/0014_phase11.sql matches.
+ */
+export function normalizeLink(href: string): string {
+  const link = readLink(href);
+  if (link.kind === "youtube" && link.videoId) return link.url;
+  const url = new URL(link.url);
+  url.hash = "";
+  if (url.pathname !== "/" || !url.search) url.search = "";
+  return url.href.replace(/^http:\/\//, "https://").replace(/\/+$/, "");
+}

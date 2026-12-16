@@ -48,8 +48,10 @@ async function settingsRow() {
 }
 
 export async function getHousehold(): Promise<Household> {
-  const { id: _id, onboardedAt, ...current } = await settingsRow();
+  // The save key has its own request, and is never sent with the rest of the settings.
+  const { id: _id, onboardedAt, saveKey: _key, ...current } = await settingsRow();
   void _id;
+  void _key;
   const members = await listPeople();
   const mode = adapterMode("ai");
   return {

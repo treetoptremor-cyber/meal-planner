@@ -2,7 +2,7 @@ import { z } from "zod";
 import { countDirections, isStepLike } from "@/lib/adapters/fetcher/instructions";
 import { PANTRY_LIMITS, UNITS } from "@/lib/pantry/types";
 import { storable } from "@/lib/storable";
-import { LIBRARY_LIMITS, MEAL_TYPES } from "./types";
+import { COURSES, LIBRARY_LIMITS, MEAL_TYPES } from "./types";
 
 // Request body shapes for the library API. Cards never hold cooking instructions, so
 // text that reads as steps is turned away here too.
@@ -70,6 +70,14 @@ export const cardBody = z.strictObject({
   ingredients: z
     .array(ingredient)
     .max(LIBRARY_LIMITS.ingredients, `A card can list up to ${LIBRARY_LIMITS.ingredients} ingredients.`),
+  course: z.enum(COURSES).optional(),
+  servings: z
+    .number()
+    .int("Give the servings as a whole number.")
+    .min(1, "A recipe makes at least one serving.")
+    .max(1000, "That's a lot of servings.")
+    .nullable()
+    .optional(),
 });
 
 export const addLinksBody = z.strictObject({

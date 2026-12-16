@@ -109,7 +109,7 @@ export function createLiveTransport(limits: FetchLimits = {}): FetchTransport {
           continue;
         }
         if (status < 200 || status >= 300) {
-          throw new FetchError(`The site answered with an error (${status}).`, "status");
+          throw new FetchError(`The site answered with an error (${status}).`, "status", undefined, status);
         }
         const contentType = response.headers["content-type"] ?? "text/html";
         if (!/^(text\/html|application\/xhtml\+xml|text\/plain)\b/i.test(contentType)) {

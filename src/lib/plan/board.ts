@@ -69,6 +69,8 @@ export const blankRow = (
   seen: [],
   asks: 0,
   prepContents: [],
+  altCards: [],
+  lunchPicks: [],
 });
 
 const everyRow = (board: Board) =>

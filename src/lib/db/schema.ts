@@ -2,10 +2,10 @@ import { sql } from "drizzle-orm";
 import { boolean, date, doublePrecision, index, integer, jsonb, pgTable, primaryKey, serial, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 import type { HardRule, MacroTargets, Preferences, Units, WeekStart } from "@/lib/household/types";
 import type { QuickPart } from "@/lib/intake/types";
-import type { MealType, SourceType, StoredIngredient } from "@/lib/library/types";
+import type { CardCheck, Course, ImportCounts, ImportRead, MealType, RecipeData, SkippedLine, SourceType, StoredIngredient } from "@/lib/library/types";
 import type { MacroResult, Per100g } from "@/lib/nutrition/types";
 import type { Category, ItemKind, ItemSource, StockLevel, Unit } from "@/lib/pantry/types";
-import type { Deductions, Dish, MealKind, MealSource, MealStatus, PantryChange, Slot } from "@/lib/plan/types";
+import type { Deductions, Dish, ExtraStatus, LunchPick, MealKind, MealSource, MealStatus, PantryChange, Slot } from "@/lib/plan/types";
 import type { MadeFrom, Method, PrepKind, PrepRecipe, Storage } from "@/lib/prep/types";
 
 // Later phases add their tables here, then run `npm run db:generate`.
@@ -63,6 +63,10 @@ export const settings = pgTable("settings", {
   leftoversDefault: boolean("leftovers_default").notNull().default(true),
   /** Library card ids to rotate at breakfast. */
   myBreakfasts: jsonb("my_breakfasts").$type<number[]>().notNull().default([]),
+  /** Weekdays (0 is Monday) on which a lunch is taken along. */
+  packedLunchDays: jsonb("packed_lunch_days").$type<number[]>().notNull().default([]),
+  /** What the save button in the user's browser carries, so other sites can't add cards. */
+  saveKey: text("save_key"),
   onboardedAt: timestamp("onboarded_at", { withTimezone: true }),
 });
 
@@ -130,7 +134,52 @@ export const libraryCards = pgTable("library_cards", {
   partial: boolean("partial").notNull().default(false),
   /** Why the link couldn't be read, until the user fills the card in. */
   readProblem: text("read_problem"),
+  /** Saved with the save button, from the user's own browser. */
+  saved: boolean("saved").notNull().default(false),
+  /** False while the card is blank, or until the AI has read its ingredient lines. */
+  aiRead: boolean("ai_read").notNull().default(true),
+  /** The link in one spelling, so a file, the save button and pasted links agree on the recipe. */
+  normalizedLink: text("normalized_link").unique(),
+  /** Keywords and category values as the recipe gave them. Meal types and the course come from these first. */
+  keywords: jsonb("keywords").$type<string[]>().notNull().default([]),
+  category: jsonb("category").$type<string[]>().notNull().default([]),
+  /** A main can be planned as a meal. Anything else is an extra. */
+  course: text("course").$type<Course>().notNull().default("main"),
+  /** Why the card is on the Check these list, if it is. */
+  check: jsonb("check").$type<CardCheck>(),
+  /** The user has changed the card, so an import leaves it alone. */
+  edited: boolean("edited").notNull().default(false),
+  /** A hash of the imported line the card was last filled from. */
+  importHash: text("import_hash"),
+  /** How many servings the whole recipe makes, once known. */
+  servings: integer("servings"),
+  /** What the page or file said besides the ingredient lines, for reading the card later. */
+  recipeData: jsonb("recipe_data").$type<RecipeData>(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** One recipe file import, and the AI read that follows it. */
+export const imports = pgTable("imports", {
+  id: serial("id").primaryKey(),
+  fileName: text("file_name").notNull(),
+  startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+  /** When the last line was in. */
+  finishedAt: timestamp("finished_at", { withTimezone: true }),
+  counts: jsonb("counts").$type<ImportCounts>().notNull(),
+  skipped: jsonb("skipped").$type<SkippedLine[]>().notNull(),
+  /** Recipes the user deleted earlier may come back. */
+  bringBack: boolean("bring_back").notNull().default(false),
+  /** The cards to read, grouped into the requests of the AI read. */
+  read: jsonb("read").$type<ImportRead>(),
+  /** The provider's batch job, when batch mode is used. */
+  batchId: text("batch_id"),
+  batchStatus: text("batch_status"),
+});
+
+/** Links of cards the user deleted, so importing a file again doesn't bring them back. */
+export const deletedLinks = pgTable("deleted_links", {
+  normalizedLink: text("normalized_link").primaryKey(),
+  deletedAt: timestamp("deleted_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
 /** One planned week. */
@@ -140,6 +189,8 @@ export const plans = pgTable("plans", {
   weekStart: date("week_start", { mode: "string" }).notNull().unique(),
   /** Batches the user chose not to plan this week around. */
   leftOutPreps: jsonb("left_out_preps").$type<number[]>().notNull().default([]),
+  /** Something to know about how the week was planned, such as the AI not answering. */
+  note: text("note"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -177,6 +228,10 @@ export const planMeals = pgTable(
     asks: integer("asks").notNull().default(0),
     /** Once cooked: what was inside the prepped food it used. Rules are checked against it. */
     prepContents: jsonb("prep_contents").$type<string[]>().notNull().default([]),
+    /** A dinner's ranked alternate library cards, for swaps. */
+    altCards: jsonb("alt_cards").$type<number[]>().notNull().default([]),
+    /** A lunch's ranked picks for when it is a meal of its own. */
+    lunchPicks: jsonb("lunch_picks").$type<LunchPick[]>().notNull().default([]),
   },
   (table) => [uniqueIndex("plan_meals_slot_idx").on(table.planId, table.date, table.slot)],
 );
@@ -220,6 +275,33 @@ export const cookEvents = pgTable(
   (table) => [uniqueIndex("cook_events_active_idx").on(table.planMealId).where(sql`${table.undoneAt} is null`)],
 );
 
+/** A side, sauce, dessert or other extra added to a meal, a day or the whole week. */
+export const planExtras = pgTable("plan_extras", {
+  id: serial("id").primaryKey(),
+  planId: integer("plan_id")
+    .notNull()
+    .references(() => plans.id, { onDelete: "cascade" }),
+  /** The library card. Not a foreign key: `dish` outlives the card. */
+  cardId: integer("card_id").notNull(),
+  /** The extra as it was when added. */
+  dish: jsonb("dish").$type<Dish>().notNull(),
+  /** Null: the whole week. */
+  date: date("date", { mode: "string" }),
+  /** Null: the whole day, or the whole week. */
+  slot: text("slot").$type<Slot>(),
+  /** Person ids; null means whoever it is for by where it sits. */
+  attendees: jsonb("attendees").$type<number[]>(),
+  /** Null on a meal: the meal's own servings. */
+  servings: doublePrecision("servings"),
+  status: text("status").$type<ExtraStatus>().notNull().default("planned"),
+  /** What making it took from the pantry, so that it can be undone. */
+  deductions: jsonb("deductions").$type<Deductions>(),
+  undoneAt: timestamp("undone_at", { withTimezone: true }),
+  /** Why it was taken off, when a later change made it break someone's rules. */
+  removed: text("removed"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 /** What each person ate: planned meals, and anything typed into the quick log. */
 export const intakeLogs = pgTable(
   "intake_logs",
@@ -230,6 +312,8 @@ export const intakeLogs = pgTable(
       .references(() => people.id, { onDelete: "cascade" }),
     date: date("date", { mode: "string" }).notNull(),
     planMealId: integer("plan_meal_id").references(() => planMeals.id, { onDelete: "set null" }),
+    /** A day or week extra that was marked eaten. */
+    planExtraId: integer("plan_extra_id").references(() => planExtras.id, { onDelete: "set null" }),
     /** The meal's name, or what the user typed. */
     text: text("text").notNull(),
     servings: doublePrecision("servings").notNull(),
@@ -247,6 +331,7 @@ export const intakeLogs = pgTable(
   (table) => [
     index("intake_logs_person_day_idx").on(table.personId, table.date),
     uniqueIndex("intake_logs_meal_person_idx").on(table.planMealId, table.personId),
+    uniqueIndex("intake_logs_extra_person_idx").on(table.planExtraId, table.personId),
   ],
 );
 
@@ -283,6 +368,8 @@ export const prepRecipes = pgTable("prep_recipes", {
   breakfast: boolean("breakfast").notNull().default(false),
   /** How many servings one batch makes, for a breakfast. */
   portions: doublePrecision("portions"),
+  /** Grams one person gets of it in a lunch bowl. Null: the rough figure for its kind. */
+  bowlGrams: doublePrecision("bowl_grams"),
   /** A built-in starter nobody has changed. */
   starter: boolean("starter").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

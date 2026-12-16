@@ -9,6 +9,15 @@ export type MealKind = "idea" | "leftover";
 export type MealStatus = "planned" | "cooked" | "eaten" | "skipped";
 /** "prep": breakfast made from a batch of prepped food. */
 export type MealSource = "library" | "ai" | "prep";
+export type ExtraStatus = "planned" | "made" | "eaten" | "skipped";
+
+/** One of a lunch's ranked picks for when it is a meal of its own. */
+export interface LunchPick {
+  /** A library card, or a bowl put together from the week's preps. */
+  pick: number | "bowl";
+  /** Travels well, and is fine cold or microwaved. */
+  packs: boolean;
+}
 
 export const SLOT_LABELS: Record<Slot, string> = { breakfast: "Breakfast", lunch: "Lunch", dinner: "Dinner" };
 /** The order a day's meals are shown and kept in. */

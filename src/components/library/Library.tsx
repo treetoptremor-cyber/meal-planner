@@ -19,7 +19,7 @@ import { describePer100g } from "@/lib/nutrition/macros";
 import { formatAmount, formatWeight } from "@/lib/pantry/amounts";
 import { CardEditor, type LibraryStore } from "./CardEditor";
 
-const SOURCE_LABELS: Record<SourceType, string> = { blog: "Blog", youtube: "Video", seed: "Starter", manual: "Your own" };
+const SOURCE_LABELS: Record<SourceType, string> = { blog: "Blog", youtube: "Video", seed: "Starter", import: "Imported", manual: "Your own" };
 const TIMES = [15, 30, 45, 60];
 
 const RESULT_TEXT: Record<LinkResult["status"], string> = {

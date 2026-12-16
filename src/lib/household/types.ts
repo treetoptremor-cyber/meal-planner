@@ -100,6 +100,8 @@ export interface Settings {
   leftoversDefault: boolean;
   /** Library cards to rotate through at breakfast. Kept from week to week. */
   myBreakfasts: number[];
+  /** Weekdays on which lunch is taken along, counted from 0 for Monday. */
+  packedLunchDays: number[];
 }
 
 export const DEFAULT_EQUIPMENT = ["Stovetop", "Oven", "Microwave"];

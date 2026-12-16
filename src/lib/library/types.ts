@@ -13,7 +13,79 @@ export const MEAL_TYPE_LABELS = {
 export type MealType = keyof typeof MEAL_TYPE_LABELS;
 export const MEAL_TYPES = Object.keys(MEAL_TYPE_LABELS) as [MealType, ...MealType[]];
 
-export type SourceType = "blog" | "youtube" | "seed" | "manual";
+export type SourceType = "blog" | "youtube" | "seed" | "manual" | "import";
+
+/** A main can be planned as a meal. Every other course is an extra, added to meals, days or weeks. */
+export const COURSE_LABELS = {
+  main: "Main",
+  side: "Side",
+  sauce: "Sauce",
+  dressing: "Dressing",
+  condiment: "Condiment",
+  bread: "Bread",
+  baked: "Baked good",
+  snack: "Snack",
+  dessert: "Dessert",
+  drink: "Drink",
+  other: "Other",
+} as const;
+export type Course = keyof typeof COURSE_LABELS;
+export const COURSES = Object.keys(COURSE_LABELS) as [Course, ...Course[]];
+export const isExtraCourse = (course: Course) => course !== "main";
+
+/** One opinion on what a recipe is. */
+export interface Sorting {
+  mealTypes: MealType[];
+  course: Course | null;
+}
+
+/**
+ * Why a card is on the Check these list. "disagree": the keywords and the AI read say different
+ * things. "unsorted": the recipe came with no keywords or category. "no-meal-type": neither the
+ * keywords nor the AI said which meal it is for.
+ */
+export interface CardCheck {
+  reason: "disagree" | "unsorted" | "no-meal-type";
+  keywords: Sorting;
+  ai: Sorting;
+}
+
+/** What a saved page or an imported line said about a recipe, besides its ingredient lines. */
+export interface RecipeData {
+  title: string;
+  servings?: string;
+  cuisine?: string[];
+  times?: { prep?: string; cook?: string; total?: string };
+}
+
+export interface ImportCounts {
+  /** Lines received. */
+  lines: number;
+  new: number;
+  already: number;
+  filled: number;
+  skipped: number;
+}
+
+export interface SkippedLine {
+  /** 1-based line number in the file. */
+  line: number;
+  reason: string;
+  /** The recipe's title or link, when it had one. */
+  label?: string;
+}
+
+/** One request of an import's AI read: up to 10 cards, read together. */
+export interface ReadRequest {
+  cards: number[];
+  status: "pending" | "done" | "failed";
+  problem?: string;
+}
+
+export interface ImportRead {
+  mode: "batch" | "calls";
+  requests: ReadRequest[];
+}
 
 /** One ingredient, for one serving. `grams` is an estimate, and null means unknown. */
 export interface CardIngredient {
@@ -39,12 +111,31 @@ export interface CardDraft {
   mealTypes: MealType[];
   note: string;
   ingredients: CardIngredient[];
+  /** Left out: stays as it is. */
+  course?: Course;
+  /** How many servings the whole recipe makes. Left out: stays as it is. */
+  servings?: number | null;
 }
 
 export interface LibraryCard extends CardDraft {
   id: number;
   sourceUrl: string | null;
   sourceType: SourceType;
+  course: Course;
+  servings: number | null;
+  /** On the Check these list, and why. */
+  check: CardCheck | null;
+  /** Saved with the save button. */
+  saved: boolean;
+  /**
+   * "read": the ingredients are known. "unread": its ingredient lines are waiting for the AI.
+   * "blank": there are no ingredients at all yet.
+   */
+  state: "read" | "unread" | "blank";
+  /** The original ingredient lines of an unread card. */
+  lines: string[];
+  /** Only the parts the list needs were sent: open the card to get the rest. */
+  slim?: boolean;
   /** Per serving. Null while the card has no ingredients. */
   macros: MacroResult | null;
   partial: boolean;
@@ -81,8 +172,8 @@ export const LIBRARY_LIMITS = {
   note: 300,
   creator: 100,
   cuisine: 40,
-  tag: 30,
-  tags: 12,
+  tag: 40,
+  tags: 40,
   ingredients: 100,
   cookMinutes: 10_080,
 } as const;

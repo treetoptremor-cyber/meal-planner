@@ -62,3 +62,8 @@ export const PAGE_FIXTURES: Record<string, () => string> = {
 
   "https://big.example.com/huge": () => `<!doctype html><html><body>${"x".repeat(10 * 1024 * 1024)}</body></html>`,
 };
+
+/** Fixture sites that turn the app away, with the status they answer. */
+export const BLOCKED_FIXTURES: Record<string, number> = {
+  "https://blocked.example.com/miso-noodles": 403,
+};

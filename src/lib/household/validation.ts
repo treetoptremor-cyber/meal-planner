@@ -83,4 +83,9 @@ export const settingsBody = z.strictObject({
   leftoversDefault: z.boolean().optional(),
   /** Sent back along with the other settings; it is changed through /api/breakfasts instead. */
   myBreakfasts: z.array(z.number().int()).max(100).optional(),
+  packedLunchDays: z
+    .array(z.number().int().min(0).max(6))
+    .max(7)
+    .transform((days) => [...new Set(days)].sort())
+    .optional(),
 });

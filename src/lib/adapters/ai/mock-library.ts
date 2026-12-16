@@ -1,5 +1,6 @@
 // The mock's "library-extract" answer: reads simple ingredient lines and writes a plain
 // summary. The weights are round example numbers.
+import { sortByKeywords } from "@/lib/library/keywords";
 import { gramsFor, isWeightUnit } from "@/lib/pantry/amounts";
 import { UNITS, type Unit } from "@/lib/pantry/types";
 import { GRAMS_PER_UNIT } from "./mock-ingredients";
@@ -12,6 +13,8 @@ interface MockLink {
   ingredientLines?: string[];
   text?: string;
   cuisine?: string[];
+  category?: string[];
+  keywords?: string[];
 }
 
 const UNIT_WORDS = new Map<string, Unit>([
@@ -43,13 +46,31 @@ const numberOf = (text: string) =>
     return sum + (bottom ? top / bottom : top);
   }, 0);
 
+const FRACTIONS: Record<string, number> = { "¼": 0.25, "½": 0.5, "¾": 0.75, "⅓": 0.333, "⅔": 0.667, "⅛": 0.125 };
+/** Words that describe a food without naming it, as a model would know to skip. */
+const DESCRIBING = new Set(["skinless", "boneless"]);
+
+/** The food in what follows the amount: "skinless, boneless chicken thighs" is chicken thighs. */
+function foodIn(text: string): string {
+  const parts = text.split(/[,(]/).map((part) => part.trim()).filter(Boolean);
+  const part = parts.find((candidate) => !candidate.split(/\s+/).every((word) => DESCRIBING.has(word))) ?? parts[0] ?? "";
+  return part
+    .split(/\s+/)
+    .filter((word) => !DESCRIBING.has(word))
+    .join(" ")
+    .replace(/^thai or sweet /, "");
+}
+
 function ingredient(line: string) {
-  const match = /^\W*(\d+\/\d+|\d+(?:\.\d+)?(?:\s+\d+\/\d+)?)?\s*(.*)$/.exec(line)!;
-  let rest = match[2].split(/[,(]/)[0].trim().toLowerCase();
+  const decimal = line.replace(/(\d+)?\s*([¼½¾⅓⅔⅛])/g, (_, whole, part) => `${Number(whole ?? 0) + FRACTIONS[part]}`);
+  const match = /^\W*(\d+\/\d+|\d+(?:\.\d+)?(?:\s+\d+\/\d+)?)?\s*(.*)$/.exec(decimal)!;
   const qty = match[1] ? numberOf(match[1]) : null;
-  const first = rest.split(/\s+/)[0];
+  // "1 large bunch kale": the size belongs to the bunch.
+  let rest = match[2].trim().toLowerCase().replace(/^(?:large|small|medium)\s+(?=(?:bunch|head|can|jar)\b)/, "");
+  const first = rest.split(/\s+/)[0].replace(/\.$/, "");
   const unit = qty === null ? null : (UNIT_WORDS.get(first) ?? "item");
-  if (qty !== null && UNIT_WORDS.has(first)) rest = rest.slice(first.length).replace(/^\s*(of\s+)?/, "");
+  if (qty !== null && UNIT_WORDS.has(first)) rest = rest.slice(first.length).replace(/^\.?\s*(of\s+)?/, "");
+  rest = foodIn(rest);
   const each = GRAMS_PER_UNIT[unit ?? "item"];
   const grams = qty === null ? null : isWeightUnit(unit) ? gramsFor({ qty, unit }) : each ? qty * each : null;
   return { name: rest, qty, unit, grams, query: rest };
@@ -72,10 +93,15 @@ function listed(names: string[]): string {
 export function mockLibraryExtract(prompt: AiPrompt) {
   const { links } = JSON.parse(prompt.input) as { links: MockLink[] };
   return {
-    links: links.map(({ index, kind, title, ingredientLines: lines, text, cuisine }) => {
+    links: links.map(({ index, kind, title, ingredientLines: lines, text, cuisine, category, keywords }) => {
       const found = lines ?? ingredientLines(text ?? "");
       const ingredients = found.map(ingredient).filter((item) => item.name);
       const names = ingredients.slice(0, 3).map((item) => item.name);
+      const words = [...(keywords ?? []), ...(category ?? [])];
+      const sorted = sortByKeywords(words);
+      // Agrees with the keywords. With recipe data that says nothing at all, it can't tell either.
+      const extra = sorted.course !== null && sorted.course !== "main";
+      const meals = sorted.mealTypes.length || extra || (kind === "recipe-data" && !words.length) ? sorted.mealTypes : ["dinner"];
       return {
         index,
         is_recipe: kind.startsWith("video") || ingredients.length > 0,
@@ -85,7 +111,10 @@ export function mockLibraryExtract(prompt: AiPrompt) {
         ingredients,
         complete_list: ingredients.length > 0,
         cuisine: cuisine?.[0] ?? null,
-        meal_types: ["dinner"],
+        meal_types: meals,
+        course: sorted.course,
+        keeps_well: null,
+        packs_well: null,
         tags: [],
         cook_minutes: null,
       };

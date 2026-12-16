@@ -7,12 +7,16 @@ import { insideOf, type PrepBook } from "@/lib/prep/book";
 import type { Dish } from "./types";
 
 export function dishFromCard(card: typeof libraryCards.$inferSelect): Dish {
+  // Until the AI has read a card, its ingredients are its own lines, whole, so hard rules see every word.
+  const unread = !card.aiRead && !card.ingredients.length;
   return {
     title: card.title,
     summary: card.summary,
     cuisine: card.cuisine,
     cookMinutes: card.cookMinutes,
-    ingredients: card.ingredients,
+    ingredients: unread
+      ? card.sourceLines.map((line) => ({ name: line, qty: null, unit: null, grams: null, query: "" }))
+      : card.ingredients,
     extra: [...card.sourceLines, ...card.tags, card.note].filter(Boolean),
     partial: card.partial,
     sourceUrl: card.sourceUrl,
