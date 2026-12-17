@@ -75,10 +75,10 @@ describe("a blog with recipe data", () => {
       needsLookup: false,
     });
     expect(card.ingredients).toEqual([
-      { name: "chickpeas", qty: 0.25, unit: "can", grams: 100 },
-      { name: "kale", qty: 0.25, unit: "bunch", grams: 50 },
-      { name: "lemon", qty: 0.25, unit: "item", grams: 25 },
-      { name: "garlic", qty: 0.5, unit: "clove", grams: 2.5 },
+      { name: "chickpeas", qty: 0.25, unit: "can", grams: 100, line: "1 can chickpeas" },
+      { name: "kale", qty: 0.25, unit: "bunch", grams: 50, line: "1 bunch kale" },
+      { name: "lemon", qty: 0.25, unit: "item", grams: 25, line: "1 lemon" },
+      { name: "garlic", qty: 0.5, unit: "clove", grams: 2.5, line: "2 cloves garlic" },
     ]);
     expect(card.summary).toBe("A dish built around chickpeas, kale and lemon.");
     const kcal = per100("Chickpeas, canned", 1008) + 0.5 * per100("Kale, raw", 1008) + 0.025 * per100("Garlic, raw", 1008);

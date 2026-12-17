@@ -78,6 +78,15 @@ const MEANINGS = new Map(Object.entries(TABLE).map(([word, meaning]) => [keyword
 const CUISINE_NAMES = new Map(CUISINES.map((name) => [keywordKey(name), name]));
 const QUICK_KEYS = new Set(QUICK.map(keywordKey));
 
+/**
+ * True if the tables above know this keyword. Such a keyword is kept as it is, even where it
+ * would otherwise look like part of a cooking step ("Under 30 Minutes").
+ */
+export const isSortingWord = (value: string): boolean => {
+  const key = keywordKey(value);
+  return MEANINGS.has(key) || CUISINE_NAMES.has(key) || QUICK_KEYS.has(key);
+};
+
 /** A value and its parts: "Lunch / Dinner" says both. */
 const pieces = (value: string): string[] => {
   const parts = value.split(/[,;|/&]|\band\b/i);

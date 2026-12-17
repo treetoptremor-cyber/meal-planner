@@ -6,9 +6,12 @@ import { resetCallCounters, callCounters } from "@/lib/adapters/counter";
 import { getDb } from "@/lib/db";
 import { apiCache, deletedLinks, libraryCards } from "@/lib/db/schema";
 import { newRule, parseRuleInput } from "@/lib/household/rules";
+import { sourceFromFields } from "@/lib/library/fields";
+import { filterCards, NO_FILTER } from "@/lib/library/filter";
 import { cuisineByKeywords, reconcile, saysQuick, sortByKeywords } from "@/lib/library/keywords";
 import { normalizeLink } from "@/lib/library/links";
-import { minutesOf, timeOf } from "@/lib/library/recipe";
+import { minutesOf, timeOf, unreadFields } from "@/lib/library/recipe";
+import { saveScript } from "@/lib/library/save-script";
 import { addLinks, findCard, getLibraryState, readCardAgain, resolveCheck, updateCard } from "@/lib/library/store";
 import { dishFromCard, isSafe } from "@/lib/plan/dish";
 import { emptyBook } from "./support/phase11";
@@ -104,6 +107,84 @@ describe("keywords first, the AI fills the gaps", () => {
     expect(reconcile(nothing, { mealTypes: ["dinner"], course: "main" }, { unsorted: true }).check?.reason).toBe("unsorted");
     expect(reconcile(nothing, nothing, { unsorted: false }).check?.reason).toBe("no-meal-type");
     expect(reconcile(sorted("Dessert"), nothing, { unsorted: false }).check).toBeNull();
+  });
+});
+
+describe("keywords on their way in", () => {
+  const through = (keywords: unknown) => sourceFromFields({ title: "A dish", ingredients: ["1 lemon"], keywords });
+
+  it.each([
+    "30 Minutes or Less", "Under 30 Minutes", "30-Minute Meals", "Quick", "One-Pot Meals", "Sheet-Pan Dinners",
+    "Weeknight Meals", "Middle Eastern", "Vegetarian", "Vegan", "Gluten-Free", "Dairy-Free", "Nut-Free",
+  ])("keeps %s, as a keyword and as a tag", (keyword) => {
+    const source = through(keyword);
+    expect(source.keywords).toEqual([keyword]);
+    expect(unreadFields(source).tags).toContain(keyword.toLowerCase());
+  });
+
+  it("sorts by a keyword however far down the list it comes", () => {
+    const labels = Array.from({ length: 35 }, (_, index) => `label${index}`);
+    const card = unreadFields(through([...labels, "Dessert"].join(", ")));
+    expect(card.course).toBe("dessert");
+    expect(card.tags).toContain("dessert");
+  });
+
+  it("gives 30 minutes for a keyword that says so, when the recipe has no time", () => {
+    expect(unreadFields(through("Dinner, Under 30 Minutes")).cookMinutes).toBe(30);
+    expect(unreadFields(through("Dinner")).cookMinutes).toBeNull();
+  });
+
+  it("still drops directions planted among them", () => {
+    expect(through("Dinner, Preheat the oven until golden, Simmer for 10 minutes, Bake the dough for 20 minutes").keywords).toEqual(["Dinner"]);
+  });
+
+  it("are sent by the save button, time keywords included and directions left out", () => {
+    let opened = "";
+    const recipe = {
+      "@type": "Recipe",
+      name: "Soup",
+      recipeIngredient: ["1 lemon"],
+      keywords:
+        "Dinner, 30 Minutes or Less, Under 30 Minutes, 30-Minute Meals, Stir-Fry, Cook 10 minutes, Bake at 375, " +
+        "Preheat the oven, Stir in the herbs, Heat to 400 degrees, Simmer until thick, Then serve",
+    };
+    const page = {
+      title: "Soup",
+      querySelector: () => null,
+      querySelectorAll: () => [{ textContent: JSON.stringify(recipe) }],
+    };
+    new Function("document", "location", "getSelection", "open", saveScript("https://app.example.com", "key"))(
+      page,
+      { href: "https://recipes.example.test/soup" },
+      () => "",
+      (address: string) => {
+        opened = address;
+      },
+    );
+    const sent = JSON.parse(decodeURIComponent(opened.split("#")[1])) as { d: { keywords: string[] } };
+    expect(sent.d.keywords).toEqual(["Dinner", "30 Minutes or Less", "Under 30 Minutes", "30-Minute Meals", "Stir-Fry"]);
+  });
+
+  it("are all searchable, in a library big enough that older cards are listed short", async () => {
+    const db = await getDb();
+    await db.delete(libraryCards);
+    const tags = [...Array.from({ length: 20 }, (_, index) => `label${index}`), "zanzibar"];
+    const [old] = await db
+      .insert(libraryCards)
+      .values({
+        title: "The oldest card", summary: "", sourceType: "import", tags, ingredients: [], mealTypes: [], sourceLines: [], partial: false,
+        createdAt: new Date("2020-01-01T00:00:00Z"),
+      })
+      .returning({ id: libraryCards.id });
+    await db.insert(libraryCards).values(
+      Array.from({ length: 300 }, (_, index) => ({
+        title: `Card ${index}`, summary: "", sourceType: "import" as const, tags: [], ingredients: [], mealTypes: [], sourceLines: [], partial: false,
+      })),
+    );
+    const { cards } = await getLibraryState();
+    expect(cards.find((card) => card.id === old.id)).toMatchObject({ slim: true });
+    expect(filterCards(cards, { ...NO_FILTER, search: "zanzibar" }).map((card) => card.id)).toEqual([old.id]);
+    await db.delete(libraryCards);
   });
 });
 

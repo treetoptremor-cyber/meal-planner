@@ -103,7 +103,7 @@ function viewOf({ row, needsLookup }: ListedCard): LibraryCard {
     sourceType: row.sourceType,
     creator: row.creator,
     // The search terms stay on the server.
-    ingredients: row.ingredients.map(({ name, qty, unit, grams }) => ({ name, qty, unit, grams })),
+    ingredients: row.ingredients.map(({ name, qty, unit, grams, line }) => ({ name, qty, unit, grams, ...(line ? { line } : {}) })),
     tags: row.tags,
     cuisine: row.cuisine,
     cookMinutes: row.cookMinutes,
@@ -130,7 +130,13 @@ const slim = (card: LibraryCard): LibraryCard => ({
   summary: card.summary.slice(0, 120),
   tags: card.tags.slice(0, 12),
   ingredients: [],
-  terms: (card.state === "unread" ? card.lines : card.ingredients.map((item) => item.name)).join(", ").slice(0, 240),
+  // The start of the ingredients, and the tags that didn't fit above: every tag stays searchable.
+  terms: [
+    (card.state === "unread" ? card.lines : card.ingredients.map((item) => item.name)).join(", ").slice(0, 240),
+    ...card.tags.slice(12),
+  ]
+    .filter(Boolean)
+    .join(", "),
   macros: null,
   lines: [],
   slim: true,
@@ -367,6 +373,8 @@ export async function updateCard(id: number, draft: CardDraft): Promise<void> {
       unit,
       grams: gramsFor({ qty: item.qty, unit }, before, item.grams ?? undefined),
       query: same[0]?.query ?? (searchText(item.name) || item.name),
+      // An ingredient the user kept keeps the recipe's own line for it.
+      ...(same[0]?.line ? { line: same[0].line } : {}),
       // A weight arrives only if the user typed one. It stays theirs while the unit does.
       ...((item.grams !== null || (before?.weighed && before.unit === unit)) && { weighed: true }),
     };

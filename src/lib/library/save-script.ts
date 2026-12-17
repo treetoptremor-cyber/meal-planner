@@ -18,8 +18,8 @@ export function saveScript(origin: string, key: string, ending: ScriptEnding = "
     `D.querySelectorAll('script[type*="ld+json"]').forEach(e=>{try{f(JSON.parse(e.textContent),0)}catch(_){}});`,
     'var t=v=>typeof v=="string"||typeof v=="number"?(""+v).slice(0,400):"",',
     "a=v=>[].concat(v==null?[]:v).map(t).filter(Boolean),",
-    // Short labels only, so a sentence of directions planted in one isn't taken.
-    'g=v=>a(v).join(",").split(",").map(x=>x.trim()).filter(x=>x&&x.length<60&&!/\\b(preheat|until|minutes?|degrees)\\b|[.!?] /i.test(x)).slice(0,30),',
+    // Short labels only, so directions planted in one aren't taken. "30 Minutes or Less" is a label.
+    'g=v=>a(v).join(",").split(",").map(x=>x.trim()).filter(x=>x&&x.length<60&&!/\\b(preheat|until|then|degrees)\\b|[.!?] |^\\W*(add|bake|boil|cook|heat|mix|place|pour|roast|serve|simmer|stir|whisk)\\b.*(\\d|\\bthe\\b)/i.test(x)).slice(0,60),',
     `c=D.querySelector('link[rel="canonical"]'),`,
     "u=c&&/^https?:/.test(c.href)?c.href:location.href,",
     "d={url:u,title:D.title.slice(0,300)};",

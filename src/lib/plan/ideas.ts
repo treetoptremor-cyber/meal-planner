@@ -18,7 +18,7 @@ import type { Dish, LunchPick, Slot } from "./types";
 
 export const PLAN_MEALS_PURPOSE = "plan-meals";
 /** Bump whenever the instructions, schema or cleaning of answers change. */
-const PROMPT_VERSION = "5";
+const PROMPT_VERSION = "6";
 /** How many options a written answer may hold for one slot. Breakfast options use all three. */
 export const OPTIONS_PER_SLOT = 3;
 
@@ -52,6 +52,7 @@ Write new meals in "options" only for:
 - a slot for which no listed recipe suits at all: set "pick" to null and give one option,
 - a prep marked "needed" that no listed recipe uses: give one option using it, in one of its slots,
 - every breakfast slot with day "Any morning": give exactly ${OPTIONS_PER_SLOT} different options, best first.
+A meal you write for a lunch where "packed" is true is taken along: it must travel well and be fine cold or microwaved.
 
 Hard rules: each slot lists the keys of the rules its eaters have. No option may contain, or be made with,
 any food those rules forbid, including inside sauces, stocks, dressings and packaged foods. When unsure, leave it out.

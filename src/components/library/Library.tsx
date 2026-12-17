@@ -232,6 +232,16 @@ function CardRow({
                   </li>
                 ))}
               </ul>
+              {card.ingredients.some((item) => item.line) && (
+                <details className="text-sm text-stone-600">
+                  <summary className="min-h-11 content-center">As the recipe lists them</summary>
+                  <ul aria-label="Original lines" className="flex flex-col gap-1">
+                    {[...new Set(card.ingredients.flatMap((item) => item.line ?? []))].map((line) => (
+                      <li key={line}>{line}</li>
+                    ))}
+                  </ul>
+                </details>
+              )}
             </div>
           ) : card.state === "unread" ? (
             <div>

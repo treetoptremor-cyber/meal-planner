@@ -30,9 +30,29 @@ function failureOf(error: unknown): Failure {
 // Household data is never to be kept by a browser or a shared cache.
 const NO_STORE = { "Cache-Control": "no-store" };
 
+// The host refuses an answer over 4.5 MB unless it is streamed, and a library of thousands of
+// recipes is bigger than that. Answers past this many characters go out as a stream.
+const STREAM_OVER = 1024 * 1024;
+const STREAM_CHUNK = 256 * 1024;
+
+function jsonResponse(value: unknown): Response {
+  const body = JSON.stringify(value);
+  if (body === undefined || body.length <= STREAM_OVER) return Response.json(value, { headers: NO_STORE });
+  const bytes = new TextEncoder().encode(body);
+  let sent = 0;
+  const stream = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      controller.enqueue(bytes.subarray(sent, sent + STREAM_CHUNK));
+      sent += STREAM_CHUNK;
+      if (sent >= bytes.length) controller.close();
+    },
+  });
+  return new Response(stream, { headers: { ...NO_STORE, "Content-Type": "application/json" } });
+}
+
 async function answer(work: () => Promise<unknown>): Promise<Response> {
   try {
-    return Response.json(await work(), { headers: NO_STORE });
+    return jsonResponse(await work());
   } catch (error) {
     const { error: message, status, headers } = failureOf(error);
     return Response.json({ error: message }, { status, headers: { ...NO_STORE, ...headers } });

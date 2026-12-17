@@ -44,7 +44,7 @@ import { sectionOf, matchKey } from "./foods";
 import { OPTIONS_PER_SLOT } from "./ideas";
 import { prepReport, weekPreps, type PrepUse } from "./preps";
 import { planStep } from "./progress";
-import { doesntKeep } from "./shortlist";
+import { doesntKeep, packedOn, packsWell } from "./shortlist";
 import { shoppingList, type Batches, type Need } from "./shopping";
 import { keysOf } from "./cover";
 import { slotOrder, type BreakfastView, type Dish, type MealKind, type MealView, type PlanState, type ShoppingView, type Slot } from "./types";
@@ -693,6 +693,16 @@ async function followSunday(week: string, sunday: MealRow, board: Board, ctx: Co
   }
 }
 
+/**
+ * On a packed day a remembered recipe comes back only if it packs well: by the pick stored for
+ * it, or by its tag where there is none. Bowls always pack, and a written lunch was asked to.
+ */
+function travels(row: MealRow, ctx: Context): boolean {
+  if (row.cardId === null || !packedOn(row.date, ctx)) return true;
+  const pick = row.lunchPicks.find((item) => item.pick === row.cardId);
+  return pick ? pick.packs : packsWell(ctx.cards.get(row.cardId));
+}
+
 export interface MealPatch {
   /** Skip a meal, or take that back. Cooking has its own request. */
   status?: "planned" | "skipped";
@@ -747,7 +757,10 @@ export const updateMeal = (id: number, patch: MealPatch) =>
         row.leftoverOf = null;
         // Its earlier idea comes back, if it had one that still suits.
         const own = dishOf(row, ctx);
-        const suits = !!own && isSafe(own, rulesFor(row, board, ctx), ctx.preps) && (!isBowlRow(row) || bowlStillFits(row, board, ctx));
+        const suits =
+          !!own &&
+          isSafe(own, rulesFor(row, board, ctx), ctx.preps) &&
+          (isBowlRow(row) ? bowlStillFits(row, board, ctx) : travels(row, ctx));
         if (!suits) await fillLunch(row, board, ctx);
       } else {
         const date = addDays(row.date, -1);

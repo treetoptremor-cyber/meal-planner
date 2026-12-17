@@ -144,6 +144,8 @@ function viewOf(row: ImportRow): ImportView {
   const counted = read.requests.filter((request) => request.status !== "replaced");
   const cards = (...statuses: ReadRequest["status"][]) =>
     counted.filter((request) => statuses.includes(request.status)).reduce((sum, request) => sum + request.cards.length, 0);
+  // Recipes of a closed upload whose read hasn't been asked for yet.
+  const unasked = read.mode === null ? read.pending.length : 0;
   return {
     id: row.id,
     fileName: row.fileName,
@@ -153,10 +155,10 @@ function viewOf(row: ImportRow): ImportView {
     read: row.finishedAt
       ? {
           mode: read.mode,
-          total: cards("pending", "running", "done", "failed"),
+          total: cards("pending", "running", "done", "failed") + unasked,
           done: cards("done"),
           failed: cards("failed"),
-          waiting: cards("pending", "running"),
+          waiting: cards("pending", "running") + unasked,
           problem: counted.find((request) => request.status === "failed")?.problem ?? null,
         }
       : null,
@@ -530,6 +532,18 @@ async function runCalls(row: ImportRow, max: number, ai: AiAdapter): Promise<Imp
   return retryAfter ? { ...view, retryAfter } : view;
 }
 
+/** Asks for the read of an upload whose last request died after closing it and before asking. */
+async function resume(row: ImportRow, ai: AiAdapter): Promise<ImportView> {
+  // Only one caller gets it, so two open screens don't send the job twice.
+  const [claimed] = await (await getDb())
+    .update(imports)
+    .set({ finishedAt: new Date() })
+    .where(and(eq(imports.id, row.id), eq(imports.finishedAt, row.finishedAt!)))
+    .returning();
+  if (!claimed) return viewOf(await find(row.id));
+  return begin(row.id, [], await requestsFor(claimed.read?.pending ?? [], ai), ai);
+}
+
 /**
  * Moves an import's AI read along: collects a batch job that has finished, or runs a few of the
  * waiting requests as ordinary calls. The import screen calls this while it is open.
@@ -537,6 +551,7 @@ async function runCalls(row: ImportRow, max: number, ai: AiAdapter): Promise<Imp
 export async function advanceImport(id: number, max: number = IMPORT_LIMITS.callsAtOnce, ai: AiAdapter = getAi()): Promise<ImportView> {
   const row = await find(id);
   if (!row.finishedAt || !row.read) return viewOf(row);
+  if (row.read.mode === null && row.read.pending.length && Date.now() - row.finishedAt.getTime() > STALE_MS) return resume(row, ai);
   if (row.read.mode === "batch") return row.batchId && row.batchStatus === "running" ? collect(row, ai) : viewOf(row);
   if (row.read.mode === "calls") return runCalls(row, max, ai);
   return viewOf(row);
