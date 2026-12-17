@@ -80,8 +80,13 @@ export interface ReadRequest {
   cards: number[];
   /** A hash of what was sent for each card, so an answer is only used for the recipe it is about. */
   sent: string[];
-  /** "replaced": it failed, and Read again has taken its recipes into new requests. */
-  status: "pending" | "running" | "done" | "failed" | "replaced";
+  /**
+   * "invalid": its batch job answered it with something unusable, and its recipes wait for their one
+   * automatic retry. "replaced": new requests have taken its recipes, for that retry or for Read again.
+   */
+  status: "pending" | "running" | "done" | "failed" | "invalid" | "replaced";
+  /** It is the automatic retry. If its answer is unusable too, its recipes wait for Read again. */
+  retry?: true;
   /** When a "running" request was taken, in milliseconds. */
   since?: number;
   problem?: string;

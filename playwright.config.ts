@@ -7,6 +7,13 @@ export default defineConfig({
   testDir: "./tests",
   testMatch: "**/*.spec.ts",
   workers: 1,
+  // Every spec shares one database, and one worker runs these in order. The phase 11 verifier's
+  // screens spec plans this week and leaves it planned, and the prep specs size their batches from
+  // the week's needs, so it goes after them.
+  projects: [
+    { name: "app", testIgnore: "**/verifier/phase11-screens.spec.ts" },
+    { name: "leaves-a-week-planned", testMatch: "**/verifier/phase11-screens.spec.ts" },
+  ],
   forbidOnly: !!process.env.CI,
   reporter: "list",
   use: {

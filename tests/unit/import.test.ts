@@ -2,9 +2,9 @@
 // reads what is new in one batch job (or as ordinary calls where there is no batch mode).
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { mockAi } from "@/lib/adapters/ai";
+import { AiError, getAi, mockAi, type AiAdapter, type AiPrompt } from "@/lib/adapters/ai";
+import { mockLibraryExtract } from "@/lib/adapters/ai/mock-library";
 import { callCounters, resetCallCounters } from "@/lib/adapters/counter";
-import type { AiPrompt } from "@/lib/adapters/ai";
 import { getDb } from "@/lib/db";
 import { aiCalls, apiCache, deletedLinks, imports, ingredientFoods, libraryCards, rateLimits } from "@/lib/db/schema";
 import {
@@ -502,12 +502,18 @@ describe("the AI read of an import", () => {
   });
 
   it("leaves a failed request's recipes unread, and Read again sends only those", async () => {
-    mockAi.queueResponses("library-extract", {});
+    mockAi.setResponse("library-extract", (prompt: AiPrompt) => {
+      if (linksOf(prompt).some((link) => link.title === "Dish number 0")) throw new Error("server_error");
+      return mockLibraryExtract(prompt);
+    });
     const view = await importAll(twentyFive);
     expect(view.read).toMatchObject({ total: 25, done: 15, failed: 10, waiting: 0 });
+    // A request that got no answer at all isn't one with an invalid answer: it isn't sent again by itself.
+    expect(mockAi.batches).toHaveLength(1);
     const unread = (await cards()).filter((card) => card.state === "unread");
     expect(unread.map((card) => card.title).sort()).toEqual(Array.from({ length: 10 }, (_, n) => `Dish number ${n}`).sort());
 
+    mockAi.setResponse("library-extract", mockLibraryExtract);
     resetCallCounters();
     const again = await readImportAgain(view.id);
     expect(mockAi.batches).toHaveLength(2);
@@ -598,5 +604,216 @@ describe("the AI read of an import", () => {
     }
     await db.delete(rateLimits);
     expect((await advanceImport(view.id, 5)).read).toMatchObject({ done: 25 });
+  });
+});
+
+describe("an invalid answer inside a batch job", () => {
+  const twentyFive = fileOf(Array.from({ length: 25 }, (_, n) => recipe(n)));
+  /** The titles of dishes `from` to `from + count - 1`, in the order `sentIn` gives them. */
+  const dishes = (from: number, count = 10) => Array.from({ length: count }, (_, n) => `Dish number ${from + n}`).sort();
+  /** What one batch job held, request by request. */
+  const sentIn = (job: number) => mockAi.batches[job].items.map((item) => linksOf(item.prompt).map((link) => link.title).sort());
+
+  /** Requests holding any of these recipes are answered with something that doesn't match the schema, while `when` holds. */
+  const invalidFor = (titles: string[], when: () => boolean = () => true) =>
+    mockAi.setResponse("library-extract", (prompt: AiPrompt) =>
+      when() && linksOf(prompt).some((link) => titles.includes(link.title)) ? { not: "an answer" } : mockLibraryExtract(prompt),
+    );
+  // The mock answers a job's requests when the job is looked at, and until the retry goes there is one job.
+  const inFirstJob = () => mockAi.batches.length === 1;
+
+  it("gets its recipes, and only those, sent once more by itself", async () => {
+    invalidFor(["Dish number 0"], inFirstJob);
+    const view = await importAll(twentyFive);
+    expect(view.read).toMatchObject({ mode: "batch", total: 25, done: 15, failed: 0, waiting: 10 });
+    expect(mockAi.batches).toHaveLength(2);
+    expect(sentIn(1)).toEqual([dishes(0)]);
+    expect(callCounters.ai.count()).toBe(2);
+    expect(callCounters.ai.count("batch")).toBe(2);
+    // The retry is still out: there is nothing to tap yet, and the Library keeps looking.
+    expect((await getLibraryState()).reading).toBe(true);
+    await expect(readImportAgain(view.id)).rejects.toThrow(/still reading/);
+
+    expect((await advanceImport(view.id)).read).toMatchObject({ total: 25, done: 25, failed: 0, waiting: 0 });
+    expect((await cards()).every((card) => card.state === "read")).toBe(true);
+    expect((await getLibraryState()).reading).toBe(false);
+    expect(mockAi.batches).toHaveLength(2);
+    expect(callCounters.fetcher.count()).toBe(0);
+  });
+
+  it("sends every request that came back invalid together, in one job", async () => {
+    invalidFor(["Dish number 0", "Dish number 20"], inFirstJob);
+    const view = await importAll(twentyFive);
+    expect(view.read).toMatchObject({ done: 10, failed: 0, waiting: 15 });
+    expect(mockAi.batches).toHaveLength(2);
+    expect(sentIn(1).flat().sort()).toEqual([...dishes(0), ...dishes(20, 5)].sort());
+    // Regrouped, so it is one request per 10 recipes.
+    expect(sentIn(1).map((titles) => titles.length)).toEqual([10, 5]);
+    expect((await advanceImport(view.id)).read).toMatchObject({ done: 25, failed: 0, waiting: 0 });
+  });
+
+  it("leaves them unread for Read again only when the retry is invalid too, and doesn't ask a third time", async () => {
+    invalidFor(["Dish number 0"]);
+    const view = await importAll(twentyFive);
+    expect(view.read).toMatchObject({ failed: 0, waiting: 10, problem: null });
+
+    const after = await advanceImport(view.id);
+    expect(after.read).toMatchObject({
+      total: 25,
+      done: 15,
+      failed: 10,
+      waiting: 0,
+      problem: "The AI didn't return a usable answer for these recipes.",
+    });
+    expect((await cards()).filter((card) => card.state === "unread").map((card) => card.title).sort()).toEqual(dishes(0));
+    await advanceImport(view.id);
+    expect(await collectImports()).toEqual({ waiting: 0, changed: false });
+    expect(mockAi.batches).toHaveLength(2);
+
+    // Read again is a new request, and its answer gets a retry of its own.
+    invalidFor(["Dish number 0"], () => mockAi.batches.length === 3);
+    resetCallCounters();
+    await readImportAgain(view.id);
+    expect(sentIn(2)).toEqual([dishes(0)]);
+    expect((await advanceImport(view.id)).read).toMatchObject({ failed: 0, waiting: 10 });
+    expect(sentIn(3)).toEqual([dishes(0)]);
+    expect((await advanceImport(view.id)).read).toMatchObject({ total: 25, done: 25, failed: 0, waiting: 0 });
+    expect(callCounters.ai.count("batch")).toBe(2);
+    await expect(readImportAgain(view.id)).rejects.toThrow(/Nothing is waiting/);
+  });
+
+  it("waits until all of a big job is in, so there is still only one retry job", async () => {
+    // One request more than a single look at a job takes in.
+    const last = IMPORT_LIMITS.collectAtOnce * IMPORT_LIMITS.perRequest;
+    const recipes = last + 10;
+    invalidFor(["Dish number 0", `Dish number ${last}`], inFirstJob);
+    const view = await importAll(fileOf(Array.from({ length: recipes }, (_, n) => recipe(n))));
+    expect(mockAi.batches[0].items).toHaveLength(IMPORT_LIMITS.collectAtOnce + 1);
+    expect(view.read).toMatchObject({ total: recipes, done: last - 10, failed: 0, waiting: 20 });
+    expect(mockAi.batches).toHaveLength(1);
+
+    expect((await advanceImport(view.id)).read).toMatchObject({ done: last - 10, failed: 0, waiting: 20 });
+    expect(mockAi.batches).toHaveLength(2);
+    expect(sentIn(1)).toEqual([dishes(0), dishes(last)]);
+    expect((await advanceImport(view.id)).read).toMatchObject({ done: recipes, failed: 0, waiting: 0 });
+    expect(mockAi.batches).toHaveLength(2);
+  }, 120_000);
+
+  it("is sent again once when the import screen and the Library look at the same moment", async () => {
+    invalidFor(["Dish number 0"], inFirstJob);
+    const view = await run(twentyFive);
+    await Promise.all([advanceImport(view.id), advanceImport(view.id), collectImports(), collectImports()]);
+    expect(mockAi.batches).toHaveLength(2);
+    expect(sentIn(1)).toEqual([dishes(0)]);
+    expect(callCounters.ai.count("batch")).toBe(2);
+    expect((await advanceImport(view.id)).read).toMatchObject({ total: 25, done: 25, failed: 0, waiting: 0 });
+    expect(mockAi.batches).toHaveLength(2);
+  });
+
+  it("is picked up by the Library when the import screen is closed", async () => {
+    invalidFor(["Dish number 0"], inFirstJob);
+    await run(twentyFive);
+    expect(await collectImports()).toEqual({ waiting: 10, changed: true });
+    expect(mockAi.batches).toHaveLength(2);
+    expect(await collectImports()).toEqual({ waiting: 0, changed: true });
+    expect((await cards()).every((card) => card.state === "read")).toBe(true);
+  });
+
+  it("leaves out of the retry a recipe deleted while the job was out", async () => {
+    invalidFor(["Dish number 0"], inFirstJob);
+    const view = await run(twentyFive);
+    await deleteCard((await cards()).find((card) => card.title === "Dish number 3")!.id);
+    await advanceImport(view.id);
+    expect(sentIn(1)).toEqual([dishes(0).filter((title) => title !== "Dish number 3")]);
+    expect((await advanceImport(view.id)).read).toMatchObject({ total: 24, done: 24, failed: 0, waiting: 0 });
+  });
+
+  it("makes no second job when nothing in it needs reading any more", async () => {
+    invalidFor(["Dish number 0"], inFirstJob);
+    const view = await run(fileOf([recipe(0)]));
+    await deleteCard((await cards())[0].id);
+    expect((await advanceImport(view.id)).read).toMatchObject({ total: 0, failed: 0, waiting: 0 });
+    expect(mockAi.batches).toHaveLength(1);
+    expect((await getLibraryState()).reading).toBe(false);
+  });
+
+  it("waits out the rate limit before the retry, without failing anything", async () => {
+    invalidFor(["Dish number 0"], inFirstJob);
+    const view = await run(twentyFive);
+    const db = await getDb();
+    const { takeAiSlot } = await import("@/lib/adapters/ai/limit");
+    vi.stubEnv("AI_LIMIT_PER_MINUTE", "3");
+    try {
+      while (!(await takeAiSlot(db))) {
+        /* use up the allowance */
+      }
+      const held = await advanceImport(view.id);
+      expect(held.read).toMatchObject({ done: 15, failed: 0, waiting: 10 });
+      expect(held.retryAfter).toBeGreaterThan(0);
+      expect(mockAi.batches).toHaveLength(1);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    await db.delete(rateLimits);
+    expect((await advanceImport(view.id)).read).toMatchObject({ waiting: 10 });
+    expect(mockAi.batches).toHaveLength(2);
+    expect((await advanceImport(view.id)).read).toMatchObject({ total: 25, done: 25, failed: 0, waiting: 0 });
+  });
+
+  it("offers Read again if the retry can't be handed over", async () => {
+    invalidFor(["Dish number 0"], inFirstJob);
+    const view = await run(twentyFive);
+    const ai = getAi();
+    const down: AiAdapter = {
+      ...ai,
+      batch: {
+        ...ai.batch!,
+        submit: async () => {
+          throw new AiError("The AI service could not take the batch job. Please try again.");
+        },
+      },
+    };
+    expect((await advanceImport(view.id, 1, down)).read).toMatchObject({
+      total: 25,
+      done: 15,
+      failed: 10,
+      waiting: 0,
+      problem: "The AI service could not take the batch job. Please try again.",
+    });
+    expect((await getLibraryState()).reading).toBe(false);
+    await readImportAgain(view.id);
+    expect((await advanceImport(view.id)).read).toMatchObject({ total: 25, done: 25, failed: 0, waiting: 0 });
+  });
+
+  it("is taken up again when the server request that was sending the retry died", async () => {
+    invalidFor(["Dish number 0"], inFirstJob);
+    const view = await run(twentyFive);
+    const ai = getAi();
+    let reached!: () => void;
+    const sending = new Promise<void>((resolve) => (reached = resolve));
+    const dying: AiAdapter = {
+      ...ai,
+      batch: {
+        ...ai.batch!,
+        submit: () => {
+          reached();
+          return new Promise<string>(() => {});
+        },
+      },
+    };
+    void advanceImport(view.id, 1, dying);
+    await sending;
+    // Taken a moment ago, so that request may still be at work.
+    expect((await advanceImport(view.id)).read).toMatchObject({ done: 15, failed: 0, waiting: 10 });
+    expect(mockAi.batches).toHaveLength(1);
+
+    const later = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 10 * 60_000);
+    try {
+      expect((await advanceImport(view.id)).read).toMatchObject({ waiting: 10 });
+    } finally {
+      later.mockRestore();
+    }
+    expect(mockAi.batches).toHaveLength(2);
+    expect((await advanceImport(view.id)).read).toMatchObject({ total: 25, done: 25, failed: 0, waiting: 0 });
   });
 });

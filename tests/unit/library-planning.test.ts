@@ -589,6 +589,68 @@ describe("lunches of their own", () => {
     expect(at(switched, 3, "lunch")).toMatchObject({ kind: "idea", source: "ai", state: "ready" });
   });
 
+  /** Answers every slot asked about with a lunch that has tahini in it. */
+  const withTahini = (prompt: AiPrompt) => ({
+    slots: (JSON.parse(prompt.input) as Asked).slots.map((slot) => ({ index: slot.index, options: [written("Sesame noodles", "tahini")] })),
+  });
+
+  it("still makes one call when the lunch it gets breaks an eater's rule, and leaves it needing a pick", async () => {
+    await household(["Ana", "sesame"]);
+    const state = await plannedWeek();
+    const lunch = at(state, 3, "lunch");
+    expect(lunch.kind).toBe("leftover");
+    resetCallCounters();
+    mockAi.reset();
+    mockAi.queueResponses("plan-meals", withTahini);
+    const switched = await updateMeal(lunch.id, { kind: "idea" });
+    expect(calls()).toBe(1);
+    expect(at(switched, 3, "lunch")).toMatchObject({ kind: "idea", state: "needs_pick", title: null });
+    expect(JSON.stringify(switched)).not.toMatch(/tahini|sesame noodles/i);
+    expect(await rowFor(lunch.id)).toMatchObject({ idea: null, cardId: null, alternates: [] });
+
+    // "Find a meal" on the card is how it is asked again: one new question, one call.
+    const found = await swapMeal(lunch.id);
+    expect(calls()).toBe(2);
+    expect(at(found, 3, "lunch")).toMatchObject({ kind: "idea", source: "ai", state: "ready" });
+  });
+
+  it("gives an answer that doesn't match the schema its one retry", async () => {
+    await household(["Ana"]);
+    const state = await plannedWeek();
+    resetCallCounters();
+    mockAi.reset();
+    mockAi.queueResponses("plan-meals", { not: "an answer" });
+    const switched = await updateMeal(at(state, 3, "lunch").id, { kind: "idea" });
+    expect(calls()).toBe(2);
+    expect(at(switched, 3, "lunch")).toMatchObject({ kind: "idea", source: "ai", state: "ready" });
+  });
+
+  it("stays on leftovers, with a clear error, when the retry doesn't match the schema either", async () => {
+    await household(["Ana"]);
+    const state = await plannedWeek();
+    resetCallCounters();
+    mockAi.reset();
+    mockAi.setResponse("plan-meals", { not: "an answer" });
+    await expect(updateMeal(at(state, 3, "lunch").id, { kind: "idea" })).rejects.toThrow(/could not use/);
+    expect(calls()).toBe(2);
+    expect(at(await getPlanState(WEEK), 3, "lunch").kind).toBe("leftover");
+  });
+
+  it("is also one call for Monday's lunch when Sunday's dinner is skipped and no recipe fits", async () => {
+    await household(["Ana", "sesame"]);
+    // No dinner recipes: Monday's lunch could otherwise take one.
+    await breakfasts();
+    const state = await generatePlan(WEEK);
+    const next = addDays(WEEK, 7);
+    expect(at(await generatePlan(next), 0, "lunch").kind).toBe("leftover");
+    resetCallCounters();
+    mockAi.reset();
+    mockAi.queueResponses("plan-meals", withTahini);
+    await updateMeal(at(state, 6, "dinner").id, { status: "skipped" });
+    expect(calls()).toBe(1);
+    expect(at(await getPlanState(next), 0, "lunch")).toMatchObject({ kind: "idea", state: "needs_pick", title: null });
+  });
+
   it("takes a prep bowl first, with no call", async () => {
     await household(["Ana"]);
     await made("White rice");

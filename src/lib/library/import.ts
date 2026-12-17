@@ -5,7 +5,7 @@
 import { createHash } from "node:crypto";
 import { and, desc, eq, inArray, isNull, lt, or } from "drizzle-orm";
 import { z } from "zod";
-import { AiError, AiRateLimitError, getAi, type AiAdapter } from "@/lib/adapters/ai";
+import { AiError, AiRateLimitError, getAi, type AiAdapter, type AiBatch, type AiBatchAnswer } from "@/lib/adapters/ai";
 import { FetchError } from "@/lib/adapters/fetcher";
 import { getDb } from "@/lib/db";
 import { deletedLinks, imports, libraryCards } from "@/lib/db/schema";
@@ -139,10 +139,14 @@ type ImportRow = typeof imports.$inferSelect;
 const emptyRead = (): ImportRead => ({ mode: null, requests: [], pending: [], chunks: [] });
 const noCounts = (): ImportCounts => ({ lines: 0, new: 0, already: 0, filled: 0, skipped: 0 });
 
+type RequestStatus = ReadRequest["status"];
+/** A request that hasn't come to an end: its recipes are with the AI, or due to go to it. */
+const UNSETTLED: readonly RequestStatus[] = ["pending", "running", "invalid"];
+
 function viewOf(row: ImportRow): ImportView {
   const read = row.read ?? emptyRead();
   const counted = read.requests.filter((request) => request.status !== "replaced");
-  const cards = (...statuses: ReadRequest["status"][]) =>
+  const cards = (statuses: readonly RequestStatus[]) =>
     counted.filter((request) => statuses.includes(request.status)).reduce((sum, request) => sum + request.cards.length, 0);
   // Recipes of a closed upload whose read hasn't been asked for yet.
   const unasked = read.mode === null ? read.pending.length : 0;
@@ -155,10 +159,10 @@ function viewOf(row: ImportRow): ImportView {
     read: row.finishedAt
       ? {
           mode: read.mode,
-          total: cards("pending", "running", "done", "failed") + unasked,
-          done: cards("done"),
-          failed: cards("failed"),
-          waiting: cards("pending", "running") + unasked,
+          total: cards([...UNSETTLED, "done", "failed"]) + unasked,
+          done: cards(["done"]),
+          failed: cards(["failed"]),
+          waiting: cards(UNSETTLED) + unasked,
           problem: counted.find((request) => request.status === "failed")?.problem ?? null,
         }
       : null,
@@ -351,6 +355,20 @@ async function requestsFor(ids: readonly number[], ai: AiAdapter): Promise<ReadR
 
 const requestId = (index: number) => `request-${index + 1}`;
 
+/**
+ * Hands requests over as one batch job, and returns the job's id. `from` is the first one's place
+ * among the import's requests, which is how each answer is found again.
+ */
+async function submitJob(batch: AiBatch, requests: readonly ReadRequest[], from: number): Promise<string> {
+  const cards = await cardsOf(requests.flatMap((request) => request.cards));
+  const items = requests.map((request, index) => {
+    const contents = request.cards.map((card) => storedContent(cards.get(card)!));
+    const { instructions, input, schema } = promptFor(contents);
+    return { id: requestId(from + index), prompt: { instructions, input }, schema };
+  });
+  return batch.submit(LIBRARY_EXTRACT_PURPOSE, items);
+}
+
 /** Sends new requests off: as one batch job where there is batch mode, otherwise to wait for "run". */
 async function begin(id: number, before: ReadRequest[], fresh: ReadRequest[], ai: AiAdapter): Promise<ImportView> {
   const db = await getDb();
@@ -359,14 +377,8 @@ async function begin(id: number, before: ReadRequest[], fresh: ReadRequest[], ai
   let mode: ImportRead["mode"] = null;
   if (fresh.length && ai.batch) {
     mode = "batch";
-    const cards = await cardsOf(fresh.flatMap((request) => request.cards));
-    const items = fresh.map((request, index) => {
-      const contents = request.cards.map((card) => storedContent(cards.get(card)!));
-      const { instructions, input, schema } = promptFor(contents);
-      return { id: requestId(before.length + index), prompt: { instructions, input }, schema };
-    });
     try {
-      batchId = await ai.batch.submit(LIBRARY_EXTRACT_PURPOSE, items);
+      batchId = await submitJob(ai.batch, fresh, before.length);
     } catch (error) {
       if (!(error instanceof AiError)) throw error;
       for (const request of fresh) Object.assign(request, { status: "failed", problem: error.message });
@@ -415,52 +427,74 @@ export async function finishImport(id: number, ai: AiAdapter = getAi()): Promise
   return begin(id, [], await requestsFor([...new Set([...(row.read?.pending ?? []), ...left])], ai), ai);
 }
 
+/** A request with a change made to it. When it was taken, and what went wrong, belong to the state it leaves. */
+function changed(request: ReadRequest, change: Partial<ReadRequest>): ReadRequest {
+  const { since: _since, problem: _problem, ...rest } = request;
+  void _since;
+  void _problem;
+  return { ...rest, ...change };
+}
+
 /** Changes some of an import's requests, leaving what other requests to the server did to the rest. */
-async function settle(id: number, changes: Map<number, Partial<ReadRequest>>, batchStatus?: string): Promise<ImportRow> {
+async function settle(id: number, changes: Map<number, Partial<ReadRequest>>): Promise<void> {
   const db = await getDb();
-  return db.transaction(async (tx) => {
+  await db.transaction(async (tx) => {
     const [row] = await tx.select().from(imports).where(eq(imports.id, id)).for("update");
     if (!row) throw new UserError("That import is no longer here.", 404);
     const read = row.read ?? emptyRead();
     const requests = read.requests.map((request, index) => {
       const change = changes.get(index);
-      if (!change) return request;
-      const { since: _since, problem: _problem, ...rest } = request;
-      void _since;
-      void _problem;
-      return { ...rest, ...change };
+      return change ? changed(request, change) : request;
     });
+    await tx.update(imports).set({ read: { ...read, requests } }).where(eq(imports.id, id));
+  });
+}
+
+/**
+ * Takes in what became of requests of a batch job. Only requests still in one of the `from` states
+ * change, and none do if the import has gone on to another job since `seen` was read, so two looks
+ * at the same job come to the same thing. The job is running until every request has come to an end.
+ */
+async function settleJob(
+  seen: ImportRow,
+  changes: Map<number, Partial<ReadRequest>>,
+  ended: "finished" | "failed",
+  from: readonly RequestStatus[] = ["pending"],
+): Promise<ImportRow> {
+  const db = await getDb();
+  return db.transaction(async (tx) => {
+    const [row] = await tx.select().from(imports).where(eq(imports.id, seen.id)).for("update");
+    if (!row) throw new UserError("That import is no longer here.", 404);
+    if (!row.read || row.batchId !== seen.batchId) return row;
+    const requests = row.read.requests.map((request, index) => {
+      const change = changes.get(index);
+      return change && from.includes(request.status) ? changed(request, change) : request;
+    });
+    const batchStatus = requests.some((request) => UNSETTLED.includes(request.status)) ? "running" : ended;
     const [updated] = await tx
       .update(imports)
-      .set({ read: { ...read, requests }, ...(batchStatus ? { batchStatus } : {}) })
-      .where(eq(imports.id, id))
+      .set({ read: { ...row.read, requests }, batchStatus })
+      .where(eq(imports.id, seen.id))
       .returning();
     return updated;
   });
 }
 
-/** Collects a batch job's answers, if it has finished. */
-async function collect(row: ImportRow, ai: AiAdapter): Promise<ImportView> {
-  const read = row.read ?? emptyRead();
-  const waiting = [...read.requests.entries()].filter(([, request]) => request.status === "pending");
-  if (!ai.batch) {
-    const problem = "The AI settings changed while this file was being read. Tap Read again.";
-    return viewOf(await settle(row.id, new Map(waiting.map(([index]) => [index, { status: "failed", problem }])), "failed"));
-  }
-  // The job's answers stay with the provider, so what isn't taken in now is taken in next time.
-  const open = waiting.slice(0, IMPORT_LIMITS.collectAtOnce);
-  const schemas = new Map(open.map(([index, request]) => [requestId(index), schemaFor(request.cards.length)]));
-  const answer = await ai.batch.check(LIBRARY_EXTRACT_PURPOSE, row.batchId!, schemas);
-  if (answer.status === "running") return viewOf(row);
-  if (answer.status === "failed") {
-    return viewOf(await settle(row.id, new Map(waiting.map(([index]) => [index, { status: "failed", problem: answer.error }])), "failed"));
-  }
+type BatchAnswers = Extract<AiBatchAnswer, { status: "finished" }>["answers"];
+
+/** Gives the cards of these requests what their job answered for them, and says how each request came out. */
+async function takeIn(open: readonly [number, ReadRequest][], answers: BatchAnswers, ai: AiAdapter): Promise<Map<number, Partial<ReadRequest>>> {
   const cards = await cardsOf(open.flatMap(([, request]) => request.cards));
   const changes = new Map<number, Partial<ReadRequest>>();
   for (const [index, request] of open) {
-    const result = answer.answers.get(requestId(index));
+    const result = answers.get(requestId(index));
     if (!result || "error" in result) {
-      changes.set(index, { status: "failed", problem: "The AI didn't return a usable answer for these recipes." });
+      changes.set(
+        index,
+        result?.invalid && !request.retry
+          ? { status: "invalid" }
+          : { status: "failed", problem: "The AI didn't return a usable answer for these recipes." },
+      );
       continue;
     }
     // Cards deleted or rewritten since the job went off have no use for their answer.
@@ -477,7 +511,133 @@ async function collect(row: ImportRow, ai: AiAdapter): Promise<ImportView> {
     }
     changes.set(index, { status: "done" });
   }
-  return viewOf(await settle(row.id, changes, open.length === waiting.length ? "finished" : undefined));
+  return changes;
+}
+
+/** Requests whose recipes this server request has taken, to send them again. */
+interface Taken {
+  id: number;
+  /** When they were taken, which is also how it knows they are still its own. */
+  since: number;
+  indexes: ReadonlySet<number>;
+  requests: ReadRequest[];
+  /** Where new requests for their recipes will go among the import's requests. */
+  from: number;
+}
+
+/**
+ * Takes the requests that wait for their retry, once nothing of their job is still to be collected,
+ * so two looks don't both send them. Ones taken by a server request that died are taken again.
+ */
+async function takeInvalid(id: number): Promise<Taken | null> {
+  const db = await getDb();
+  return db.transaction(async (tx) => {
+    const [row] = await tx.select().from(imports).where(eq(imports.id, id)).for("update");
+    if (!row?.read || row.batchStatus !== "running") return null;
+    const { read } = row;
+    if (read.requests.some((request) => request.status === "pending")) return null;
+    const since = Date.now();
+    const taken = [...read.requests.entries()].filter(
+      ([, request]) => request.status === "invalid" || (request.status === "running" && since - (request.since ?? 0) > STALE_MS),
+    );
+    if (!taken.length) return null;
+    const indexes = new Set(taken.map(([index]) => index));
+    const requests = read.requests.map((request, index) => (indexes.has(index) ? changed(request, { status: "running", since }) : request));
+    await tx.update(imports).set({ read: { ...read, requests } }).where(eq(imports.id, id));
+    return { id, since, indexes, requests: taken.map(([, request]) => request), from: requests.length };
+  });
+}
+
+/**
+ * Lets go of taken requests: their recipes have gone into new requests of a new job, or the
+ * requests become what `change` says. Nothing happens if they were taken again in the meantime.
+ */
+async function release(
+  taken: Taken,
+  outcome: { fresh: readonly ReadRequest[]; batchId: string | null } | { change: Partial<ReadRequest> },
+): Promise<ImportRow> {
+  const db = await getDb();
+  return db.transaction(async (tx) => {
+    const [row] = await tx.select().from(imports).where(eq(imports.id, taken.id)).for("update");
+    if (!row) throw new UserError("That import is no longer here.", 404);
+    const read = row.read ?? emptyRead();
+    const mine = (request: ReadRequest | undefined) => request?.status === "running" && request.since === taken.since;
+    if (![...taken.indexes].every((index) => mine(read.requests[index]))) return row;
+    const change = "change" in outcome ? outcome.change : { status: "replaced" as const };
+    const requests = read.requests.map((request, index) => (taken.indexes.has(index) ? changed(request, change) : request));
+    if ("fresh" in outcome) requests.push(...outcome.fresh);
+    const open = requests.some((request) => UNSETTLED.includes(request.status));
+    const [updated] = await tx
+      .update(imports)
+      .set({
+        read: { ...read, requests },
+        batchStatus: open ? "running" : "change" in outcome ? "failed" : "finished",
+        ...("batchId" in outcome && outcome.batchId ? { batchId: outcome.batchId } : {}),
+      })
+      .where(eq(imports.id, taken.id))
+      .returning();
+    return updated;
+  });
+}
+
+/** The cards of these requests that still hold the recipe that was sent. One rewritten since is a later import's to send. */
+async function stillAsSent(requests: readonly ReadRequest[]): Promise<number[]> {
+  const cards = await cardsOf(requests.flatMap((request) => request.cards));
+  return requests.flatMap((request) =>
+    request.cards.filter((id, position) => {
+      const card = cards.get(id);
+      return !!card && hashOf(storedContent(card)) === request.sent[position];
+    }),
+  );
+}
+
+/**
+ * The one retry for answers that didn't match the schema (plan §3, invariant 4): the recipes they
+ * were for go off again, all together as one more batch job.
+ */
+async function retryInvalid(id: number, ai: AiAdapter, batch: AiBatch): Promise<ImportView> {
+  const taken = await takeInvalid(id);
+  if (!taken) return viewOf(await find(id));
+  try {
+    const fresh = (await requestsFor(await stillAsSent(taken.requests), ai)).map((request): ReadRequest => ({ ...request, retry: true }));
+    const batchId = fresh.length ? await submitJob(batch, fresh, taken.from) : null;
+    return viewOf(await release(taken, { fresh, batchId }));
+  } catch (error) {
+    if (error instanceof AiError && !(error instanceof AiRateLimitError)) {
+      return viewOf(await release(taken, { change: { status: "failed", problem: error.message } }));
+    }
+    // Nothing was sent, so they still wait for their retry, which a later look makes.
+    const view = viewOf(await release(taken, { change: { status: "invalid" } }));
+    if (error instanceof AiRateLimitError) return { ...view, retryAfter: error.retryAfterSeconds };
+    throw error;
+  }
+}
+
+/**
+ * Collects a batch job's answers, if it has finished. Once all of them are in, recipes whose answer
+ * was invalid are sent once more. Only if that answer is invalid too do they wait for Read again.
+ */
+async function collect(row: ImportRow, ai: AiAdapter): Promise<ImportView> {
+  const requests = [...(row.read ?? emptyRead()).requests.entries()];
+  if (!ai.batch) {
+    const problem = "The AI settings changed while this file was being read. Tap Read again.";
+    const open = requests.filter(([, request]) => UNSETTLED.includes(request.status));
+    return viewOf(await settleJob(row, new Map(open.map(([index]) => [index, { status: "failed", problem }])), "failed", UNSETTLED));
+  }
+  const waiting = requests.filter(([, request]) => request.status === "pending");
+  if (waiting.length) {
+    // The job's answers stay with the provider, so what isn't taken in now is taken in next time.
+    const open = waiting.slice(0, IMPORT_LIMITS.collectAtOnce);
+    const schemas = new Map(open.map(([index, request]) => [requestId(index), schemaFor(request.cards.length)]));
+    const answer = await ai.batch.check(LIBRARY_EXTRACT_PURPOSE, row.batchId!, schemas);
+    if (answer.status === "running") return viewOf(row);
+    const settled =
+      answer.status === "failed"
+        ? await settleJob(row, new Map(waiting.map(([index]) => [index, { status: "failed", problem: answer.error }])), "failed")
+        : await settleJob(row, await takeIn(open, answer.answers, ai), "finished");
+    if (!settled.read?.requests.some((request) => request.status === "invalid")) return viewOf(settled);
+  }
+  return retryInvalid(row.id, ai, ai.batch);
 }
 
 /** Takes up to `max` waiting requests for this server request to run, so two screens don't send the same one. */

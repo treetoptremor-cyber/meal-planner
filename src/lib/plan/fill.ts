@@ -333,48 +333,32 @@ export async function lookUpNewFoods(dishes: Dish[], preps: PrepBook): Promise<v
 
 /**
  * One meal written by the AI for one slot: the best safe option not shown there before, or
- * null. With `retry`, an answer with nothing safe in it is asked for once more.
+ * null. It is one call, for a swap, Something new and a lunch switch alike: an answer with
+ * nothing safe in it is not asked for again. (An answer that doesn't match the schema still
+ * gets the AI adapter's own retry.)
  */
 export async function writeMeal(
   row: MealRow,
   board: Board,
   ctx: Context,
-  options: { retry?: boolean; avoid?: string[]; round?: number } = {},
+  options: { avoid?: string[]; round?: number } = {},
 ): Promise<{ dish: Dish | null; spares: Dish[] }> {
-  const rules = [rulesFor(row, board, ctx)];
-  const write = new Set([row]);
-  const seen = new Set(row.seen);
-  const round = options.round ?? 1;
-  const choose = (ideas: SlotIdeas) => {
-    const fresh = ideas.safe.filter((dish) => !seen.has(dishKey(dish, null)));
-    const dish = fresh.find((idea) => usesWaitingPrep(idea, row, board, ctx)) ?? fresh[0] ?? null;
-    return { dish, spares: fresh.filter((idea) => idea !== dish) };
-  };
-  const [first] = await askForIdeas(
-    ideaRequest([row], board, ctx, { avoid: options.avoid, round, write }),
+  const [ideas] = await askForIdeas(
+    ideaRequest([row], board, ctx, { avoid: options.avoid, round: options.round ?? 1, write: new Set([row]) }),
     ctx.settings.equipment,
-    rules,
+    [rulesFor(row, board, ctx)],
     ctx.preps,
   );
-  const found = choose(first);
-  if (found.dish || !options.retry) return found;
-  try {
-    const [second] = await askForIdeas(
-      ideaRequest([row], board, ctx, { avoid: options.avoid, round: round + 1, write, rejected: [first.rejected] }),
-      ctx.settings.equipment,
-      rules,
-      ctx.preps,
-    );
-    return choose(second);
-  } catch (error) {
-    if (!(error instanceof AiError)) throw error;
-    return found;
-  }
+  const seen = new Set(row.seen);
+  const fresh = ideas.safe.filter((dish) => !seen.has(dishKey(dish, null)));
+  const dish = fresh.find((idea) => usesWaitingPrep(idea, row, board, ctx)) ?? fresh[0] ?? null;
+  return { dish, spares: fresh.filter((idea) => idea !== dish) };
 }
 
 /**
  * A lunch that has just become a meal of its own: a stored pick, a prep bowl or a quick recipe,
- * with no AI call, and otherwise one call for a meal. Throws `AiError` if that call fails.
+ * with no AI call, and otherwise one call for a meal. If nothing in that answer is safe for the
+ * people eating, the lunch is left needing a pick. Throws `AiError` if the call fails.
  */
 export async function fillLunch(row: MealRow, board: Board, ctx: Context): Promise<void> {
   Object.assign(row, { cardId: null, idea: null, source: null, alternates: [] });
@@ -382,7 +366,7 @@ export async function fillLunch(row: MealRow, board: Board, ctx: Context): Promi
   if (choice) {
     placeLunch(row, choice);
   } else {
-    const { dish } = await writeMeal(row, board, ctx, { retry: true });
+    const { dish } = await writeMeal(row, board, ctx);
     if (dish) putIdea(row, dish);
   }
   if (row.idea) await lookUpNewFoods([row.idea], ctx.preps);
