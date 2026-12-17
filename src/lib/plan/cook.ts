@@ -229,7 +229,7 @@ export const undoCook = (id: number) =>
         await tx.update(cookEvents).set({ undoneAt: new Date() }).where(eq(cookEvents.id, event.id));
       }
       await tx.delete(intakeLogs).where(eq(intakeLogs.planMealId, id));
-      await tx.update(planMeals).set({ status: "planned", prepContents: [] }).where(eq(planMeals.id, id));
+      await tx.update(planMeals).set({ status: "planned", rating: null, prepContents: [] }).where(eq(planMeals.id, id));
     });
     return refreshAround(week);
   });

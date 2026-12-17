@@ -12,6 +12,7 @@ import { pantryUse, scoreDish, type Taste } from "./pick";
 import { prepSafe, usesPrep, weekPreps, type WeekPrep } from "./preps";
 import { putCard, putIdea, putPrep } from "./put";
 import { plannable } from "./shortlist";
+import { tasteModel } from "./taste";
 import type { Dish, MealSource } from "./types";
 
 /** How many options the rotation aims for. */
@@ -196,11 +197,15 @@ export function planBreakfasts(
   if (safe < 2) {
     const pantry = pantryUse(ctx.pantry, board.week);
     const taste = tasteFor(open[0], ctx);
+    const learned = tasteModel(board, ctx);
     const topUp = libraryOptions(ctx, own)
-      .filter(everyone)
+      .filter((option) => everyone(option) && !learned.rejected(option.dish, option.cardId))
       .map((option) => ({
         option,
-        score: scoreDish(option.dish, taste, pantry) - (option.cardId !== null && recent.has(option.cardId) ? 30 : 0),
+        score:
+          scoreDish(option.dish, taste, pantry) +
+          learned.liking(option.dish, option.cardId) -
+          (option.cardId !== null && recent.has(option.cardId) ? 30 : 0),
       }))
       .sort((a, b) => b.score - a.score || a.option.order - b.option.order);
     for (const { option } of topUp) {
@@ -349,9 +354,11 @@ export function rankBreakfasts(row: MealRow, board: Board, ctx: Context): { opti
   const user = userOptions(board, ctx);
   const pantry = pantryUse(ctx.pantry, board.week);
   const taste = tasteFor(row, ctx);
+  const learned = tasteModel(board, ctx);
   return [...user, ...libraryOptions(ctx, user)]
     .filter(
       (option) =>
+        (option.mine || !learned.rejected(option.dish, option.cardId)) &&
         !seen.has(option.key) && !around.has(option.key) && suits(option, row, board, ctx, rules) && fits(option, row, ctx, free),
     )
     .map((option) => ({
@@ -359,7 +366,8 @@ export function rankBreakfasts(row: MealRow, board: Board, ctx: Context): { opti
       score:
         (option.prep ? 1000 : 0) +
         (option.mine ? 20 : 0) +
-        scoreDish(option.dish, taste, pantry) -
+        scoreDish(option.dish, taste, pantry) +
+        learned.liking(option.dish, option.cardId) -
         (used.get(option.key) ?? 0) * 15,
     }))
     .sort((a, b) => b.score - a.score || a.option.order - b.option.order);

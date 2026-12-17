@@ -881,7 +881,19 @@ describe("Done when: leftover lunches and dinner servings come out the same as b
     const PHASE11 = ["2027-03-04|lunch|idea|Bean tacos|3||1,2,3|0|library", "2027-03-04|lunch|idea|Black bean rice bowl|3||1,2,3|0|ai"];
     const expected = golden.map((state) => state.map((line) => (line === PHASE11[0] ? PHASE11[1] : line)));
     expect(golden.flat().filter((line) => line === PHASE11[0])).toHaveLength(3);
-    expect(out).toEqual(expected);
+    // Taste learning: a new week holds back dinners had lately, so which recipe lands on which day
+    // of the second week is no longer as golden. Titles there are left out of the comparison; date,
+    // slot, kind, servings, eaters, guests and source are still compared, as is Monday's lunch,
+    // which is the first week's Sunday dinner.
+    const SECOND = "2027-03-08";
+    const untitled = (state: string[]) =>
+      state.map((line) => {
+        const fields = line.split("|");
+        const [date, slot] = fields;
+        if (date > SECOND || (date === SECOND && slot === "dinner")) fields[3] = "*";
+        return fields.join("|");
+      });
+    expect(out.map(untitled)).toEqual(expected.map(untitled));
   });
 });
 
