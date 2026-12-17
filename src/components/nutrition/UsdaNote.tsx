@@ -36,7 +36,7 @@ export function UsdaNote({ kind = "counted" }: { kind?: keyof typeof TEXT }) {
         id={id}
         popover="auto"
         role="note"
-        className="m-auto max-w-[min(20rem,calc(100vw-2.5rem))] rounded-lg border border-stone-300 bg-white p-4 text-left text-sm font-normal not-italic text-stone-800 shadow-lg backdrop:bg-black/20"
+        className="m-auto max-w-[min(20rem,calc(100vw-2.5rem))] card p-4 text-left text-sm font-normal not-italic text-stone-800 !shadow-[0_24px_60px_-24px_rgb(35_35_46/0.55)] backdrop:bg-stone-900/25 backdrop:backdrop-blur-[2px]"
       >
         {mock ? "No FoodData Central key is set, so these are example values. With a key, they come from USDA FoodData Central." : TEXT[kind]}
       </span>

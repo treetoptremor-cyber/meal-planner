@@ -107,7 +107,7 @@ function Choice({ picker, choice }: { picker: Picker; choice: PrepChoice }) {
           <span className="inline-block first-letter:uppercase">{choice.name}</span>
           <span className="block text-sm font-normal text-stone-600">{facts.filter(Boolean).join(" · ")}</span>
           {choice.breaks.length > 0 && (
-            <span className="block text-sm text-red-700">Not safe for {choice.breaks.join(" and ")}.</span>
+            <span className="block text-sm text-madder-700">Not safe for {choice.breaks.join(" and ")}.</span>
           )}
         </span>
       </Toggle>
@@ -151,10 +151,10 @@ function AddPrep({ picker }: { picker: Picker }) {
       {template && (
         <>
           {template.breaks.length > 0 && (
-            <p className="text-sm text-red-700">Not safe for {template.breaks.join(" and ")}.</p>
+            <p className="text-sm text-madder-700">Not safe for {template.breaks.join(" and ")}.</p>
           )}
           {template.warning && (
-            <p className="rounded-lg border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900">{template.warning}</p>
+            <p className="wash-ochre p-2 text-sm text-ochre-900">{template.warning}</p>
           )}
           {template.readyDays > 0 && (
             <p className="text-sm text-stone-600">Meals can use it {template.readyDays} days after you start it.</p>
@@ -198,7 +198,7 @@ export function PrepPicker({ picker }: { picker: Picker }) {
             <p className="text-sm text-stone-600">None yet.</p>
           )}
           <AddPrep picker={picker} />
-          <Link href="/prep" className="inline-flex min-h-11 items-center self-start font-medium underline">
+          <Link href="/prep" className="inline-flex min-h-11 items-center self-start font-medium text-leaf-800 underline decoration-leaf-300 decoration-2 underline-offset-4 hover:decoration-leaf-600">
             Edit preps
           </Link>
         </>

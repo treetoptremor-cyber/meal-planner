@@ -48,14 +48,14 @@ type DiaryStore = ReturnType<typeof useDiary>;
 
 function EstimateBadge() {
   return (
-    <span className="rounded border border-amber-400 bg-amber-50 px-1.5 text-sm font-medium text-amber-900">Estimate</span>
+    <span className="rounded border border-ochre-400 bg-ochre-50 px-1.5 text-sm font-medium text-ochre-900">Estimate</span>
   );
 }
 
 function DayTotals({ diary }: { diary: DiaryState }) {
   const { day, targets } = diary;
   return (
-    <section aria-labelledby="totals-heading" className="rounded-lg border border-stone-300 bg-white p-3">
+    <section aria-labelledby="totals-heading" className="card p-3">
       <div className="flex items-center">
         <h2 id="totals-heading" className="flex flex-wrap items-center gap-2 text-lg font-semibold">
           Totals {day.isEstimate && <EstimateBadge />}
@@ -76,7 +76,7 @@ function DayTotals({ diary }: { diary: DiaryState }) {
               </div>
               {!!target && (
                 <progress
-                  className="h-2 w-full accent-emerald-700"
+                  className="h-2 w-full accent-leaf-700"
                   aria-label={`${NAMES[key]} against target`}
                   value={Math.min(total ?? 0, target)}
                   max={target}
@@ -86,8 +86,8 @@ function DayTotals({ diary }: { diary: DiaryState }) {
           );
         })}
       </dl>
-      {day.isEstimate && <p className="mt-2 text-sm text-amber-900">Includes AI estimates.</p>}
-      {day.partial && <p className="mt-2 text-sm text-amber-900">Some food isn&apos;t counted, so these are too low.</p>}
+      {day.isEstimate && <p className="mt-2 text-sm text-ochre-900">Includes AI estimates.</p>}
+      {day.partial && <p className="mt-2 text-sm text-ochre-900">Some food isn&apos;t counted, so these are too low.</p>}
       {diary.micros.length > 0 && (
         <details className="mt-2">
           <summary className="flex min-h-11 cursor-pointer items-center font-medium">Micronutrients</summary>
@@ -124,7 +124,7 @@ function Entry({ store, entry }: { store: DiaryStore; entry: EntryView }) {
           ? `Planned ${SLOT_LABELS[entry.slot].toLowerCase()}`
           : "Planned meal";
   return (
-    <li aria-label={entry.title} className="flex min-w-0 flex-col gap-2 rounded-lg border border-stone-300 bg-white p-3 [overflow-wrap:anywhere]">
+    <li aria-label={entry.title} className="flex min-w-0 flex-col gap-2 card p-3 [overflow-wrap:anywhere]">
       <div>
         <p className="flex flex-wrap items-center gap-2">
           <span className="font-semibold first-letter:uppercase">{entry.title}</span>
@@ -139,15 +139,15 @@ function Entry({ store, entry }: { store: DiaryStore; entry: EntryView }) {
           {entry.parts.map((part, index) => (
             <li key={index}>
               {part.name}: {part.foods.map((food) => `${food.name} ${number(food.grams)} g`).join(", ") || "no breakdown"}
-              {part.estimate && <span className="font-medium text-amber-900"> (estimate)</span>}
+              {part.estimate && <span className="font-medium text-ochre-900"> (estimate)</span>}
             </li>
           ))}
         </ul>
       )}
-      {entry.note && <p className="text-sm text-amber-900">{entry.note}</p>}
-      {entry.uncounted.length > 0 && <p className="text-sm text-amber-900">Not counted: {entry.uncounted.join(", ")}.</p>}
+      {entry.note && <p className="text-sm text-ochre-900">{entry.note}</p>}
+      {entry.uncounted.length > 0 && <p className="text-sm text-ochre-900">Not counted: {entry.uncounted.join(", ")}.</p>}
       {entry.incomplete.length > 0 && (
-        <p className="text-sm text-amber-900">Too low for {entry.incomplete.join(", ")}: some foods lack a value.</p>
+        <p className="text-sm text-ochre-900">Too low for {entry.incomplete.join(", ")}: some foods lack a value.</p>
       )}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
@@ -198,15 +198,15 @@ function WeekSummary({ diary, onPick, disabled }: { diary: DiaryState; onPick: (
     <li key={day.date}>
       <button
         type="button"
-        className="flex min-h-12 w-full flex-col items-start rounded-lg border border-stone-300 bg-white px-3 py-2 text-left"
+        className="paper-button flex min-h-12 w-full flex-col items-start px-3 py-2 text-left aria-[current=date]:!border-leaf-600 aria-[current=date]:!bg-none aria-[current=date]:!bg-leaf-50"
         aria-current={day.date === diary.date ? "date" : undefined}
         disabled={disabled}
         onClick={() => onPick(day.date)}
       >
         <span className="font-medium">{shortDay(day.date)}</span>
         <span className="text-sm text-stone-600">{day.entries ? line(day.totals) : "Nothing logged"}</span>
-        {day.isEstimate && <span className="text-sm text-amber-900">Includes estimates</span>}
-        {day.partial && <span className="text-sm text-amber-900">Not everything counted</span>}
+        {day.isEstimate && <span className="text-sm text-ochre-900">Includes estimates</span>}
+        {day.partial && <span className="text-sm text-ochre-900">Not everything counted</span>}
       </button>
     </li>
   );
@@ -242,23 +242,23 @@ export function Diary() {
 
   return (
     <div className="flex flex-col gap-4 pb-32">
-      <h1 className="text-2xl font-semibold">Diary</h1>
+      <h1 className="text-2xl font-semibold">Notes</h1>
       {!diary ? (
         store.ready ? (
-          <LoadFailed what="The diary" disabled={store.disabled} onRetry={() => show(today, null)} />
+          <LoadFailed what="Your notes" disabled={store.disabled} onRetry={() => show(today, null)} />
         ) : (
-          <p className="text-stone-600">Loading the diary…</p>
+          <p className="text-stone-600">Loading your notes…</p>
         )
       ) : diary.person === null ? (
         <>
-          <p className="text-stone-600">Add the people you cook for to keep a diary.</p>
-          <Link href="/onboarding" className="flex min-h-12 items-center justify-center rounded-lg bg-emerald-700 px-4 font-semibold text-white">
+          <p className="text-stone-600">Add the people you cook for to keep notes.</p>
+          <Link href="/onboarding" className="paint-leaf flex min-h-12 items-center justify-center px-5 font-semibold tracking-wide">
             Set up your household
           </Link>
         </>
       ) : (
         <>
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Whose diary">
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Whose notes">
             {diary.people.map((person) => (
               <Toggle key={person.id} pressed={person.id === diary.person} disabled={store.disabled} onClick={() => show(diary.date, person.id)}>
                 {person.name}
@@ -309,7 +309,7 @@ export function Diary() {
           {/* A new day or person starts it over, so nothing lands in the wrong diary. */}
           <Scanner key={`${diary.person}-${diary.date}`} store={store} person={diary.person} date={diary.date} />
           {(diary.aiMock || diary.nutritionMock) && (
-            <p className="text-sm text-amber-800">
+            <p className="text-sm text-ochre-800">
               {diary.aiMock && "No AI key is set, so the quick log is a placeholder. "}
               {diary.nutritionMock && "No FoodData Central key is set, so nutrition values are examples."}
             </p>

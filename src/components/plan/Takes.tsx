@@ -60,12 +60,12 @@ export function useTakes(
                     You have {inUnit(line.have, line.unit)}
                     {line.useBy && `, use by ${formatDate(line.useBy)}`}
                   </span>
-                  {line.warning && <span className="block text-sm text-red-700">{line.warning}</span>}
+                  {line.warning && <span className="block text-sm text-madder-700">{line.warning}</span>}
                   {line.take === 0 && (
-                    <span className="block text-sm text-amber-800">Couldn&apos;t work out how much. Enter what you used.</span>
+                    <span className="block text-sm text-ochre-800">Couldn&apos;t work out how much. Enter what you used.</span>
                   )}
                   {Number(amountOf(line)) > line.have && (
-                    <span className="block text-sm text-amber-800">That uses all of it.</span>
+                    <span className="block text-sm text-ochre-800">That uses all of it.</span>
                   )}
                 </span>
                 <span className="flex shrink-0 items-center gap-2">

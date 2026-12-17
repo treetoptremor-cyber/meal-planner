@@ -51,9 +51,9 @@ function Nutrition({ card }: { card: LibraryCard }) {
         {macros.totals.kcal !== null && <UsdaNote />}
       </div>
       <p>{macros.totals.kcal === null ? "No nutrition values yet." : describePer100g(macros.totals)}</p>
-      {left.length > 0 && <p className="text-sm text-amber-800">Not counted: {left.join(", ")}.</p>}
+      {left.length > 0 && <p className="text-sm text-ochre-800">Not counted: {left.join(", ")}.</p>}
       {macros.incomplete.length > 0 && (
-        <p className="text-sm text-amber-800">Too low for {macros.incomplete.join(", ")}: some foods lack a value.</p>
+        <p className="text-sm text-ochre-800">Too low for {macros.incomplete.join(", ")}: some foods lack a value.</p>
       )}
     </div>
   );
@@ -78,7 +78,7 @@ function Check({ store, card }: { store: LibraryStore; card: LibraryCard }) {
   const check = card.check!;
   const use = (which: "keywords" | "ai") => void store.send("POST", `/api/library/${card.id}/check`, { use: which });
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-900">
+    <div className="flex flex-col gap-2 wash-ochre p-3 text-ochre-900">
       <h3 className="font-semibold">Check this one</h3>
       {check.reason === "disagree" && <p>The recipe&apos;s keywords and the AI don&apos;t agree. It stays out of your week until you pick.</p>}
       {check.reason === "unsorted" && <p>This recipe came with no keywords or category. It stays out of your week until you say what it is.</p>}
@@ -172,7 +172,7 @@ function CardRow({
   }, [due]);
 
   return (
-    <li ref={row} className="min-w-0 scroll-mt-4 rounded-lg border border-stone-300 bg-white p-3 [overflow-wrap:anywhere]">
+    <li ref={row} className="min-w-0 scroll-mt-4 card p-3 [overflow-wrap:anywhere]">
       <button
         type="button"
         className="flex min-h-11 w-full flex-col items-start gap-1 text-left"
@@ -187,17 +187,17 @@ function CardRow({
         {card.summary && <span>{card.summary}</span>}
         <span className="text-sm text-stone-600">{facts.join(" · ")}</span>
         {blank && (
-          <span className="text-sm text-amber-800">{card.sourceType === "import" ? "No ingredients yet" : "Blank card · fill it in"}</span>
+          <span className="text-sm text-ochre-800">{card.sourceType === "import" ? "No ingredients yet" : "Blank card · fill it in"}</span>
         )}
-        {card.state === "unread" && <span className="text-sm text-amber-800">Not read yet</span>}
-        {card.check && <span className="text-sm text-amber-800">Check this one</span>}
+        {card.state === "unread" && <span className="text-sm text-ochre-800">Not read yet</span>}
+        {card.check && <span className="text-sm text-ochre-800">Check this one</span>}
       </button>
       {card.sourceUrl && (
         <a
           href={card.sourceUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex min-h-11 items-center font-medium text-emerald-800 underline"
+          className="inline-flex min-h-11 items-center font-medium text-leaf-800 underline decoration-leaf-300 decoration-2 underline-offset-4 hover:decoration-leaf-600"
         >
           {card.sourceType === "youtube" ? "Watch the video" : "Open the recipe"}
         </a>
@@ -208,20 +208,20 @@ function CardRow({
         <div className="flex flex-col gap-3 border-t border-stone-200 pt-3">
           {blank &&
             (card.sourceType === "import" ? (
-              <p className="text-amber-900">
+              <p className="text-ochre-900">
                 No ingredients yet. Open the recipe and use the save button, or import a file that has them.
               </p>
             ) : (
-              <p className="text-amber-900">Couldn&apos;t read this link: {card.readProblem}</p>
+              <p className="text-ochre-900">Couldn&apos;t read this link: {card.readProblem}</p>
             ))}
           {card.state === "unread" && (
-            <p className="text-amber-900">
+            <p className="text-ochre-900">
               {card.readProblem ?? "The AI hasn't read this recipe yet."} Your week uses it once it has been read.
             </p>
           )}
           {card.check && <Check store={store} card={card} />}
           {card.partial && (
-            <p className="text-sm text-amber-800">The ingredient list may be incomplete. Check the source.</p>
+            <p className="text-sm text-ochre-800">The ingredient list may be incomplete. Check the source.</p>
           )}
           {card.ingredients.length > 0 ? (
             <div>
@@ -344,7 +344,7 @@ function AddLinks({ store }: { store: LibraryStore }) {
         <div role="status">
           <ul aria-label="Added links" className="flex flex-col gap-1 [overflow-wrap:anywhere]">
             {results.map((result, index) => (
-              <li key={index} className={result.status === "added" ? "" : "text-amber-900"}>
+              <li key={index} className={result.status === "added" ? "" : "text-ochre-900"}>
                 {RESULT_TEXT[result.status]}: {result.link}
                 {result.message && ` (${result.message})`}
               </li>
@@ -494,7 +494,7 @@ export function Library({ initial, focus }: { initial: LibraryState; focus?: { i
         <h1 className="text-2xl font-semibold">Library</h1>
         <p className="text-stone-600">Recipe ideas you&apos;ve saved. Cooking steps stay on the original page.</p>
         {aiMock && (
-          <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-900">
+          <p className="wash-ochre p-3 text-ochre-900">
             No AI key yet, so links are read by a simple placeholder. Check each card.
           </p>
         )}

@@ -58,12 +58,12 @@ function Warnings({ breaks, warning, safety }: { breaks: string[]; warning: stri
   return (
     <>
       {breaks.map((line) => (
-        <span key={line} className="block text-sm font-medium text-red-700">
+        <span key={line} className="block text-sm font-medium text-madder-700">
           {line}
         </span>
       ))}
       {warning && (
-        <span className="block rounded-lg border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900">{warning}</span>
+        <span className="block wash-ochre p-2 text-sm text-ochre-900">{warning}</span>
       )}
       {safety && <span className="block text-sm text-stone-700">{safety}</span>}
     </>
@@ -93,7 +93,7 @@ function PlannedBatch({ store, batch }: { store: PrepStore; batch: BatchView }) 
   }
 
   return (
-    <li className="flex flex-col gap-3 rounded-lg border border-stone-300 bg-white p-3">
+    <li className="flex flex-col gap-3 card p-3">
       <div className="[overflow-wrap:anywhere]">
         <h3 className="font-semibold">{recipe.name}</h3>
         <p className="text-sm text-stone-600">
@@ -102,7 +102,7 @@ function PlannedBatch({ store, batch }: { store: PrepStore; batch: BatchView }) 
           {how && ` · ${how}`} · {formatKeeping(recipe)}
         </p>
         {batch.week !== store.week && (
-          <p className="text-sm text-amber-800">On the shopping list for the week of {formatDate(batch.week)}.</p>
+          <p className="text-sm text-ochre-800">On the shopping list for the week of {formatDate(batch.week)}.</p>
         )}
         <p className="mt-1 text-sm">
           {batch.missing.length
@@ -163,7 +163,7 @@ function PlannedBatch({ store, batch }: { store: PrepStore; batch: BatchView }) 
 
 function MadeBatch({ store, batch }: { store: PrepStore; batch: BatchView }) {
   return (
-    <li className="flex items-center justify-between gap-3 rounded-lg border border-stone-300 bg-white p-3">
+    <li className="flex items-center justify-between gap-3 card p-3">
       <span className="min-w-0 [overflow-wrap:anywhere]">
         <span className="block font-semibold">{batch.recipe.name}</span>
         <span className="block text-sm text-stone-600">
@@ -215,7 +215,7 @@ function Template({
   }
 
   return (
-    <li className="rounded-lg border border-stone-300 bg-white p-3">
+    <li className="card p-3">
       <button
         type="button"
         className="flex min-h-11 w-full flex-col items-start text-left [overflow-wrap:anywhere]"
@@ -232,8 +232,8 @@ function Template({
           {template.method !== "none" && ` · ${METHOD_LABELS[template.method]}`}
         </span>
         <span className="text-sm text-stone-600">{formatKeeping(template)}</span>
-        {template.guess && <span className="text-sm text-amber-800">Times and yield are guesses</span>}
-        {needed && needed.scale > 0 && <span className="text-sm text-emerald-800">Used in this week&apos;s meals</span>}
+        {template.guess && <span className="text-sm text-ochre-800">Times and yield are guesses</span>}
+        {needed && needed.scale > 0 && <span className="text-sm text-leaf-800">Used in this week&apos;s meals</span>}
         <Warnings breaks={template.breaks} warning={template.warning} safety={template.safety} />
       </button>
 
@@ -247,7 +247,7 @@ function Template({
             </p>
           )}
           {needed && (
-            <p className="rounded-lg border border-emerald-200 bg-emerald-50 p-2 text-sm">
+            <p className="rounded-lg border border-leaf-200 bg-leaf-50 p-2 text-sm">
               This week&apos;s meals use about {formatWeight(needed.grams, store.units)}
               {needed.haveGrams > 0 && ` and you have ${formatWeight(needed.haveGrams, store.units)}`}.{" "}
               {needed.scale > 0
@@ -322,7 +322,7 @@ export function Prep() {
               </h2>
               <p className="text-sm text-stone-600">
                 What you lack is on the{" "}
-                <Link href="/" className="inline-flex min-h-11 items-center font-medium underline">
+                <Link href="/" className="inline-flex min-h-11 items-center font-medium text-leaf-800 underline decoration-leaf-300 decoration-2 underline-offset-4 hover:decoration-leaf-600">
                   shopping list
                 </Link>
                 .
@@ -352,7 +352,7 @@ export function Prep() {
               Templates
             </h2>
             {adding ? (
-              <div className="rounded-lg border border-stone-300 bg-white p-3">
+              <div className="card p-3">
                 <h3 className="mb-2 font-semibold">New template</h3>
                 <Editor store={store} onClose={() => setAdding(false)} />
               </div>

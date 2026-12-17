@@ -30,14 +30,14 @@ function Working({ busy, progress }: { busy: string; progress: Progress | null }
         <span
           aria-hidden="true"
           data-testid="spinner"
-          className="size-5 shrink-0 animate-spin rounded-full border-2 border-stone-300 border-t-emerald-700 motion-reduce:animate-none"
+          className="size-5 shrink-0 animate-spin rounded-full border-[2.5px] border-stone-300 border-t-leaf-600 border-r-ochre-400 motion-reduce:animate-none"
         />
         <p role="status">{busy}</p>
       </div>
       {progress && (
         <>
           <progress
-            className="h-2 w-full accent-emerald-700"
+            className="h-2 w-full accent-leaf-700"
             aria-label="Progress"
             // Half a step short, so the bar isn't full while the last step runs.
             value={progress.step - 0.5}
@@ -58,13 +58,13 @@ export function Status({ store }: { store: StatusStore }) {
   const { busy, progress, failure, setFailure } = store;
   if (!busy && !failure) return null;
   return (
-    <div className="fixed inset-x-0 bottom-0 z-10 border-t border-stone-300 bg-white p-4">
+    <div className="fixed inset-x-0 bottom-0 z-10 border-t border-stone-300/80 bg-stone-50/92 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[0_-10px_30px_-18px_rgb(70_52_30/0.45)] backdrop-blur-md">
       <div className="mx-auto max-w-xl">
         {busy ? (
           <Working busy={busy} progress={progress} />
         ) : (
           <div className="flex flex-col gap-3">
-            <p role="alert" className="text-red-700">
+            <p role="alert" className="text-madder-700">
               {failure!.message}
             </p>
             <div className="flex gap-3">

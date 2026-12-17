@@ -278,8 +278,8 @@ test("§5 final acceptance journey (mocked, phone size)", async ({ page }) => {
   await step(page, "07b-cooked");
 
   // 8. Day view (Tuesday) shows macros, Tuesday's breakfast included.
-  await nav(page, "Diary").click();
-  await expect(heading(page, "Diary")).toBeVisible();
+  await nav(page, "Notes").click();
+  await expect(heading(page, "Notes")).toBeVisible();
   await expect(page.getByTestId("total-kcal")).toContainText(/[1-9][\d,]* kcal/);
   const eaten = page.getByRole("list", { name: "Eaten" });
   await expect(eaten.locator(":scope > li")).toHaveCount(1);

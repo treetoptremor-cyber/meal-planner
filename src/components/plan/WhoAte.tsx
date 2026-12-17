@@ -24,7 +24,7 @@ export function WhoAte({ store, plan, meal }: { store: PlanStore; plan: PlanStat
           />
         </div>
       ))}
-      <p className="text-sm text-stone-600">Servings go into each person&apos;s diary. 0 means they didn&apos;t eat it.</p>
+      <p className="text-sm text-stone-600">Servings go into each person&apos;s notes. 0 means they didn&apos;t eat it.</p>
     </fieldset>
   );
 }

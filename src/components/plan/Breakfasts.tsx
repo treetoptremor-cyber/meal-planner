@@ -117,7 +117,7 @@ function ReviewForm({
             onChange={(event) => change(review.key, { title: event.target.value })}
           />
           {review.breaks.length > 0 && (
-            <p className="text-sm text-red-700">
+            <p className="text-sm text-madder-700">
               Not safe for {[...new Set(review.breaks.map((line) => line.split(":")[0]))].join(" and ")}: it won&apos;t be
               planned on mornings they eat.
             </p>
@@ -212,7 +212,7 @@ function Why({ choice }: { choice: BreakfastChoice }) {
   if (!choice.breaks.length) return null;
   const who = [...new Set(choice.breaks.map((line) => line.split(":")[0]))].join(" and ");
   return (
-    <span className="block text-sm text-red-700">
+    <span className="block text-sm text-madder-700">
       Not safe for {who} ({choice.breaks.map((line) => line.split(": ")[1] ?? line).join("; ")}).
     </span>
   );
@@ -301,7 +301,7 @@ export function Finder({
             {state && found.length === 0 && <p className="text-sm text-stone-600">No cards match.</p>}
             <ul className="flex flex-col gap-2" aria-label="Library cards">
               {found.map((choice) => (
-                <li key={choice.id} className="flex flex-col gap-2 rounded-lg border border-stone-200 bg-white p-2 [overflow-wrap:anywhere]">
+                <li key={choice.id} className="flex flex-col gap-2 rounded-lg border border-stone-200 bg-stone-50 p-2 [overflow-wrap:anywhere]">
                   <span className="font-medium">{choice.title}</span>
                   <span className="text-sm text-stone-600">
                     {choice.keyIngredients.join(", ")}
@@ -334,7 +334,7 @@ export function Finder({
               />
             </Field>
             {state?.aiMock && (
-              <p className="text-sm text-amber-800">No AI key is set, so typed breakfasts are read by a simple placeholder.</p>
+              <p className="text-sm text-ochre-800">No AI key is set, so typed breakfasts are read by a simple placeholder.</p>
             )}
             <button type="button" className={`${buttonClass.secondary} self-start`} disabled={store.disabled || !typing.trim()} onClick={read}>
               Read my breakfasts
@@ -374,11 +374,11 @@ export function MyBreakfasts({ onChanged, disabled }: { onChanged: () => void; d
         mine.length ? (
           <ul className="flex flex-col gap-2" aria-label="My breakfasts">
             {mine.map((choice) => (
-              <li key={choice.id} className="flex flex-col gap-2 rounded-lg border border-stone-300 bg-white p-3 [overflow-wrap:anywhere]">
+              <li key={choice.id} className="flex flex-col gap-2 card p-3 [overflow-wrap:anywhere]">
                 <span className="font-semibold">{choice.title}</span>
                 <span className="text-sm text-stone-600">{choice.keyIngredients.join(", ")}</span>
                 {choice.breaks.length > 0 && (
-                  <span className="text-sm text-red-700">
+                  <span className="text-sm text-madder-700">
                     Not safe for {[...new Set(choice.breaks.map((line) => line.split(":")[0]))].join(" and ")} (
                     {choice.breaks.map((line) => line.split(": ")[1] ?? line).join("; ")}): never planned on mornings they eat.
                   </span>

@@ -247,8 +247,8 @@ test("the whole week, from an empty app", async ({ page }) => {
   await checkPhoneLayout(page, "journey-07b-cooked");
 
   // 8. The day's macros.
-  await nav(page, "Diary").click();
-  await expect(heading(page, "Diary")).toBeVisible();
+  await nav(page, "Notes").click();
+  await expect(heading(page, "Notes")).toBeVisible();
   await expect(page.getByTestId("diary-date")).toHaveText("Today");
   await expect(page.getByTestId("total-kcal")).toContainText(/[1-9][\d,]* kcal/);
   const eaten = page.getByRole("list", { name: "Eaten" });
@@ -271,7 +271,7 @@ test("the whole week, from an empty app", async ({ page }) => {
   expect((await pantry(page)).length).toBeGreaterThanOrEqual(cooked.length);
   await expect(meal(page, "Monday dinner")).toContainText("· Cooked");
   await checkPhoneLayout(page, "journey-10-undone");
-  await nav(page, "Diary").click();
+  await nav(page, "Notes").click();
   await expect(eaten.getByRole("listitem", { name: "a banana" })).toBeVisible();
   // Tuesday's breakfast is gone from the day. (Only the entries, not their breakdowns.)
   await expect(eaten.locator(":scope > li")).toHaveCount(1);

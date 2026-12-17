@@ -145,11 +145,11 @@ function TermList({ store, person, rule }: { store: HouseholdStore; person: Pers
               <button
                 type="button"
                 aria-label={`Remove ${term}`}
-                className="min-h-11 min-w-11 rounded-lg border border-stone-300 bg-white px-3"
+                className="paper-button min-h-11 min-w-11 px-3"
                 onClick={() => void change({ remove: [term] })}
               >
                 {term}
-                {fromAi.has(term) && <span className="ml-1 rounded bg-sky-100 px-1 text-xs text-sky-900">AI</span>}
+                {fromAi.has(term) && <span className="ml-1 rounded border border-iris-300 bg-iris-50 px-1 text-xs font-medium text-iris-900">AI</span>}
                 <span aria-hidden="true" className="ml-2 text-stone-400">
                   ✕
                 </span>
@@ -184,7 +184,7 @@ export function RuleList({
   return (
     <ul className="flex flex-col gap-2">
       {person.hardRules.map((rule) => (
-        <li key={rule.key} className="flex flex-col gap-3 rounded-lg border border-stone-300 bg-white p-3">
+        <li key={rule.key} className="flex flex-col gap-3 card p-3">
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
               <p className="font-semibold">{rule.label}</p>
@@ -202,7 +202,7 @@ export function RuleList({
             )}
           </div>
           {rule.terms.length === 0 && (
-            <p className="rounded-lg bg-amber-100 p-3 text-amber-950">
+            <p className="wash-ochre p-3 text-ochre-950">
               No foods are listed, so this rule blocks nothing yet. Add the foods it excludes.
             </p>
           )}
@@ -229,7 +229,7 @@ export function PendingSuggestions({ store }: { store: HouseholdStore }) {
   const count = store.household.pendingSuggestions;
   if (!count) return null;
   return (
-    <div className="flex flex-col gap-2 rounded-lg bg-sky-100 p-3 text-sky-950">
+    <div className="wash-sky flex flex-col gap-2 p-3 text-sky-950">
       <p>
         {count === 1 ? "1 rule hasn't" : `${count} rules haven't`} had AI suggestions yet. The built-in lists already
         apply.

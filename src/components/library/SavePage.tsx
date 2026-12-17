@@ -178,7 +178,7 @@ export function SavePage() {
         return (
           <>
             <h1 className="text-2xl font-semibold">Not saved</h1>
-            <p role="alert" className="text-red-700">{phase.message}</p>
+            <p role="alert" className="text-madder-700">{phase.message}</p>
             {phase.retry && (
               <button type="button" className={buttonClass.primary} disabled={busy} onClick={() => void send(false)}>
                 Try again
@@ -219,7 +219,7 @@ export function SavePage() {
         return (
           <>
             <h1 className="text-2xl font-semibold">Save this recipe?</h1>
-            <div className="flex flex-col gap-1 rounded-lg border border-stone-300 bg-white p-3 [overflow-wrap:anywhere]">
+            <div className="flex flex-col gap-1 card p-3 [overflow-wrap:anywhere]">
               <span className="font-semibold">{result.title}</span>
               <span className="text-sm text-stone-600">{new URL(result.url).hostname}</span>
             </div>
@@ -260,7 +260,7 @@ export function SavePage() {
             <div role="status">
               <h1 className="text-2xl font-semibold">Already saved</h1>
             </div>
-            <div className="flex flex-col gap-1 rounded-lg border border-stone-300 bg-white p-3 [overflow-wrap:anywhere]">
+            <div className="flex flex-col gap-1 card p-3 [overflow-wrap:anywhere]">
               <span className="font-semibold">{result.card.title}</span>
               <span className="text-sm text-stone-600">{summaryOf(result.card)}</span>
             </div>
@@ -279,12 +279,12 @@ export function SavePage() {
             </div>
             <p className="text-stone-700">{summaryOf(result.card)}</p>
             {result.card.state === "unread" && (
-              <p className="text-amber-900">
+              <p className="text-ochre-900">
                 It&apos;s saved with its ingredient lines, but the AI hasn&apos;t read them yet
                 {result.card.problem ? `: ${result.card.problem}` : "."} Tap Read again on the card later.
               </p>
             )}
-            {result.card.check && <p className="text-amber-900">It&apos;s on your Check these list, to say what kind of meal it is.</p>}
+            {result.card.check && <p className="text-ochre-900">It&apos;s on your Check these list, to say what kind of meal it is.</p>}
             <div className="grid grid-cols-2 gap-2">
               <button type="button" className={buttonClass.secondary} disabled={busy} onClick={() => void undo(result)}>
                 Undo

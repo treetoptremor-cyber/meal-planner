@@ -73,7 +73,7 @@ export const setAte = (id: number, ate: { personId: number; servings: number }[]
       if (!dish) throw new UserError("There's no meal here to log.");
       if (!isSafe(dish, person.hardRules, settled(ctx.preps))) {
         throw new UserError(
-          `This meal doesn't fit ${person.name}'s rules, so it isn't logged for them. If they ate something else, add it in their diary.`,
+          `This meal doesn't fit ${person.name}'s rules, so it isn't logged for them. If they ate something else, add it in their notes.`,
         );
       }
     }

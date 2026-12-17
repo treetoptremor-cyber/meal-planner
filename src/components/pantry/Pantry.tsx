@@ -46,7 +46,7 @@ function ItemEditor({ store, item, onClose }: { store: PantryStore; item: Pantry
 function ItemRow({ store, item, today }: { store: PantryStore; item: PantryItem; today?: string }) {
   const [open, setOpen] = useState(false);
   return (
-    <li className="rounded-lg border border-stone-300 bg-white p-3">
+    <li className="card p-3">
       <button
         type="button"
         className="flex min-h-11 w-full flex-col items-start text-left"

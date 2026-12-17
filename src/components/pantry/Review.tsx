@@ -59,7 +59,7 @@ export function Review({
           const item = "item" in read ? read.item : row.base;
           const name = row.form.name.trim() || "unnamed item";
           return (
-            <li key={row.key} className="rounded-lg border border-stone-300 bg-white p-3">
+            <li key={row.key} className="card p-3">
               <p className="font-semibold first-letter:uppercase">{name}</p>
               <p className="text-sm text-stone-600">{describeAmount(item, store.pantry.units)}</p>
               <p className="text-sm">

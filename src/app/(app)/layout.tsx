@@ -1,5 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { AppNav } from "@/components/AppNav";
+import { SunMark } from "@/components/art";
 import { NutritionSource } from "@/components/nutrition/UsdaNote";
 import { adapterMode } from "@/lib/adapters/mode";
 import { requireSession } from "@/lib/auth/server";
@@ -8,31 +10,25 @@ import { requireSession } from "@/lib/auth/server";
 export default async function AppLayout({ children }: { children: ReactNode }) {
   await requireSession();
   return (
-    <div className="mx-auto max-w-xl px-5 py-4">
+    <div className="mx-auto max-w-xl px-5 pt-3 pb-4">
       <header className="flex items-center justify-between gap-2">
-        <Link href="/" className="inline-flex min-h-11 items-center text-lg font-semibold">
+        <Link
+          href="/"
+          className="inline-flex min-h-12 items-center gap-2 font-display text-[1.35rem] font-medium italic tracking-tight text-stone-900 [font-variation-settings:'SOFT'_100]"
+        >
+          <SunMark className="size-8 shrink-0" />
           Meal Planner
         </Link>
         <form method="post" action="/api/auth/logout">
-          <button type="submit" className="min-h-11 rounded-lg border border-stone-300 bg-white px-4">
+          <button
+            type="submit"
+            className="min-h-11 min-w-11 rounded-full px-4 text-sm font-medium text-stone-600 underline decoration-stone-300 underline-offset-4 hover:text-stone-900"
+          >
             Log out
           </button>
         </form>
       </header>
-      <nav className="flex flex-wrap justify-between border-b border-stone-200">
-        {[
-          ["/pantry", "Pantry"],
-          ["/prep", "Prep"],
-          ["/library", "Library"],
-          ["/foods", "Foods"],
-          ["/diary", "Diary"],
-          ["/profile", "Profile"],
-        ].map(([href, label]) => (
-          <Link key={href} href={href} className="inline-flex min-h-11 min-w-11 items-center justify-center px-1 font-medium">
-            {label}
-          </Link>
-        ))}
-      </nav>
+      <AppNav />
       <main className="py-6">
         <NutritionSource mock={adapterMode("nutrition") === "mock"}>{children}</NutritionSource>
       </main>

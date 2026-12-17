@@ -32,7 +32,7 @@ test("look up a barcode, choose how much, and see it in the diary", async ({ pag
   await expect(page.getByTestId("scan-amount")).toHaveText("80 g · 320 kcal");
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);
-  await page.getByRole("button", { name: "Add to diary" }).click();
+  await page.getByRole("button", { name: "Add to notes" }).click();
 
   const entry = page.getByRole("listitem", { name: "Example oat bar (Sample Foods)" });
   await expect(entry).toContainText("Scanned");

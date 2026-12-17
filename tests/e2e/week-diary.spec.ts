@@ -116,8 +116,8 @@ test("cooked and eaten meals and the quick log fill the diary", async ({ page })
     await expect(dinner).toContainText("Undo cooking");
     await checkPhoneLayout(page, "diary-2-ate-it");
 
-    await page.getByRole("link", { name: "Diary", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Diary" })).toBeVisible();
+    await page.getByRole("link", { name: "Notes", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Notes" })).toBeVisible();
     await page.getByRole("button", { name: "Diary Dee" }).click();
     await expect(page.getByRole("button", { name: "Diary Dee" })).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByTestId("diary-date")).toHaveText("Today");

@@ -112,8 +112,8 @@ test("diary at phone size: who ate, ate it, totals = sum, estimates labeled, no-
     await phoneLayout(page, "ate-it");
 
     // Diary opens on the primary person.
-    await page.getByRole("link", { name: "Diary", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Diary" })).toBeVisible();
+    await page.getByRole("link", { name: "Notes", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Notes" })).toBeVisible();
     await expect(page.getByRole("button", { name: primary.name, exact: true })).toHaveAttribute("aria-pressed", "true");
 
     await page.getByRole("button", { name: "Vera Verifier" }).click();

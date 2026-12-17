@@ -65,7 +65,7 @@ function AiRead({
       </p>
       {read.waiting > 0 && (
         <>
-          <progress className="h-2 w-full accent-emerald-700" aria-label="Recipes read" value={read.done + read.failed} max={read.total} />
+          <progress className="h-2 w-full accent-leaf-700" aria-label="Recipes read" value={read.done + read.failed} max={read.total} />
           {read.mode === "batch" ? (
             <p className="text-sm text-stone-600">
               They went to the AI as one batch, which can take a while. You can leave this page: the Library shows them as
@@ -77,7 +77,7 @@ function AiRead({
                 {paused ? "Reading is stopped. Nothing more is sent until you carry on." : "They're read a few at a time while this screen is open."}
               </p>
               {view.retryAfter !== undefined && !paused && (
-                <p className="text-sm text-amber-800">That&apos;s a lot of AI requests at once. It carries on by itself in a few minutes.</p>
+                <p className="text-sm text-ochre-800">That&apos;s a lot of AI requests at once. It carries on by itself in a few minutes.</p>
               )}
               <div>
                 <button type="button" className={buttonClass.secondary} onClick={() => onPause(!paused)}>
@@ -89,7 +89,7 @@ function AiRead({
         </>
       )}
       {read.failed > 0 && read.waiting === 0 && (
-        <div className="flex flex-col items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-900">
+        <div className="flex flex-col items-start gap-2 wash-ochre p-3 text-ochre-900">
           <p>
             {count(read.failed, "recipe")} couldn&apos;t be read. {read.problem}
           </p>
@@ -257,7 +257,7 @@ export function ImportScreen({ initial }: { initial: ImportView[] }) {
     <div className="flex flex-col gap-6 pb-16">
       <div className="flex flex-col gap-2">
         <div>
-          <Link href="/library" className="inline-flex min-h-11 items-center font-medium text-emerald-800 underline">
+          <Link href="/library" className="inline-flex min-h-11 items-center font-medium text-leaf-800 underline decoration-leaf-300 decoration-2 underline-offset-4 hover:decoration-leaf-600">
             Back to the Library
           </Link>
         </div>
@@ -298,19 +298,19 @@ export function ImportScreen({ initial }: { initial: ImportView[] }) {
             <p role="status">
               {sending.done < sending.of ? `Sending the file: ${sending.done.toLocaleString("en-US")} of ${count(sending.of, "line")}.` : "Handing the new recipes to the AI…"}
             </p>
-            <progress className="h-2 w-full accent-emerald-700" aria-label="Upload" value={sending.done} max={sending.of} />
+            <progress className="h-2 w-full accent-leaf-700" aria-label="Upload" value={sending.done} max={sending.of} />
             <p className="text-sm text-stone-600">Keep this page open until it&apos;s done.</p>
           </div>
         )}
         {error && (
-          <p role="alert" className="text-red-700">
+          <p role="alert" className="text-madder-700">
             {error}
           </p>
         )}
       </div>
 
       {view?.finished && (
-        <section aria-label="This import" className="flex flex-col gap-3 rounded-lg border border-stone-300 bg-white p-3 [overflow-wrap:anywhere]">
+        <section aria-label="This import" className="flex flex-col gap-3 card p-3 [overflow-wrap:anywhere]">
           <h2 className="font-semibold">{view.fileName}</h2>
           <Summary view={view} />
           <AiRead view={view} paused={paused} onPause={setPaused} onReadAgain={() => void readAgain(view.id)} disabled={busy} />
@@ -322,7 +322,7 @@ export function ImportScreen({ initial }: { initial: ImportView[] }) {
           <h2 className="font-semibold">Earlier imports</h2>
           <ul aria-label="Earlier imports" className="flex flex-col gap-2">
             {earlier.map((one) => (
-              <li key={one.id} className="flex min-w-0 items-center justify-between gap-3 rounded-lg border border-stone-200 bg-white p-2 [overflow-wrap:anywhere]">
+              <li key={one.id} className="flex min-w-0 items-center justify-between gap-3 rounded-lg border border-stone-200 bg-stone-50 p-2 [overflow-wrap:anywhere]">
                 <div className="flex min-w-0 flex-col">
                   <span className="font-medium">{one.fileName}</span>
                   <span className="text-sm text-stone-600">

@@ -5,7 +5,8 @@ import { useState } from "react";
 import { Intake } from "@/components/pantry/Intake";
 import { usePantry } from "@/components/pantry/usePantry";
 import { Status } from "@/components/Status";
-import { buttonClass, LoadFailed, Toggle } from "@/components/ui";
+import { StillLife } from "@/components/art";
+import { buttonClass, LoadFailed, secondaryLinkClass, Toggle } from "@/components/ui";
 import { useServerState } from "@/components/useServerState";
 import { addDays, formatDate, localToday } from "@/lib/pantry/amounts";
 import type { PantryState } from "@/lib/pantry/types";
@@ -137,21 +138,26 @@ export function Week({ pantry }: { pantry: PantryState }) {
           </div>
 
           {plan.warnings.map((warning) => (
-            <p key={warning} className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-900">
+            <p key={warning} className="wash-ochre p-3 text-ochre-900">
               {warning}
             </p>
           ))}
 
           {!plan.planned && !asking && (
             <>
-              <p className="text-stone-600">Nothing planned for this week yet.</p>
+              <div className="flex flex-col items-center gap-1 pt-2 text-center">
+                <StillLife className="w-full max-w-xs" />
+                <p className="font-display text-lg text-stone-600 italic [font-variation-settings:'SOFT'_100]">
+                  Nothing planned for this week yet.
+                </p>
+              </div>
               <button type="button" className={buttonClass.primary} disabled={store.disabled} onClick={() => setAsking(true)}>
                 Plan my week
               </button>
               {pantry.items.length === 0 && (
                 <Link
                   href="/pantry"
-                  className="flex min-h-12 items-center justify-center rounded-lg border border-stone-300 bg-white px-4 font-medium"
+                  className={secondaryLinkClass}
                 >
                   Fill your pantry
                 </Link>
@@ -206,16 +212,16 @@ export function Week({ pantry }: { pantry: PantryState }) {
                     <p className="text-sm text-stone-600">Locked meals stay as they are.</p>
                   </div>
                   {plan.note && (
-                    <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-900">{plan.note}</p>
+                    <p className="wash-ochre p-3 text-ochre-900">{plan.note}</p>
                   )}
                   <ExtraNotes store={store} plan={plan} />
                   {plan.aiMock && plan.days.some((day) => day.meals.some((meal) => meal.source === "ai")) && (
-                    <p className="text-sm text-amber-800">
+                    <p className="text-sm text-ochre-800">
                       No AI key is set, so meals marked AI are made-up examples.
                     </p>
                   )}
                   {plan.noBreakfasts && (
-                    <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-900">
+                    <p className="wash-ochre p-3 text-ochre-900">
                       This week was planned before breakfasts. Tap Re-plan unlocked to add them: meals you have locked,
                       cooked, eaten or skipped stay as they are.
                     </p>
@@ -231,9 +237,12 @@ export function Week({ pantry }: { pantry: PantryState }) {
                   )}
                   <WeekPreps store={store} plan={plan} />
                   {plan.days.map((day) => (
-                    <section key={day.date} className="flex flex-col gap-2">
-                      <h3 className="text-lg font-semibold">
-                        {dayName(day.date)}, {formatDate(day.date).replace(/, \d{4}$/, "")}
+                    <section key={day.date} className="flex flex-col gap-2 pt-2">
+                      <h3 className="flex items-baseline gap-2 text-xl font-semibold">
+                        {dayName(day.date)},{" "}
+                        <span className="font-sans text-sm font-medium tracking-wide text-stone-600">
+                          {formatDate(day.date).replace(/, \d{4}$/, "")}
+                        </span>
                       </h3>
                       <ul className="flex flex-col gap-2">
                         {day.meals.map((meal) => (

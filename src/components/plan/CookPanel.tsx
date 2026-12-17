@@ -58,7 +58,7 @@ export function CookPanel({
       {takes.fields}
 
       {problem && (
-        <p role="alert" className="text-red-700">
+        <p role="alert" className="text-madder-700">
           {problem}
         </p>
       )}

@@ -75,7 +75,7 @@ function Details({ store, plan, extra }: { store: PlanStore; plan: PlanState; ex
             {macros.totals.kcal !== null && <UsdaNote />}
           </div>
           <p>{macros.totals.kcal === null ? "No nutrition values yet." : describeNutrients(macros.totals)}</p>
-          {uncounted.length > 0 && <p className="text-sm text-amber-800">Not counted: {uncounted.join(", ")}.</p>}
+          {uncounted.length > 0 && <p className="text-sm text-ochre-800">Not counted: {uncounted.join(", ")}.</p>}
         </div>
       )}
       {extra.sourceUrl && (
@@ -83,7 +83,7 @@ function Details({ store, plan, extra }: { store: PlanStore; plan: PlanState; ex
           href={extra.sourceUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex min-h-11 items-center self-start font-medium text-emerald-800 underline"
+          className="inline-flex min-h-11 items-center self-start font-medium text-leaf-800 underline decoration-leaf-300 decoration-2 underline-offset-4 hover:decoration-leaf-600"
         >
           {extra.sourceType === "youtube" ? "Watch the video" : "Open the recipe"}
         </a>
@@ -167,7 +167,7 @@ function Extra({ store, plan, extra }: { store: PlanStore; plan: PlanState; extr
         <span className="text-sm font-medium text-stone-600">Extra</span>
         <span className="font-semibold">{extra.title}</span>
         <span className="text-sm text-stone-600">{facts.join(" · ")}</span>
-        {extra.checkLabels && <span className="text-sm font-medium text-amber-800">Always check labels</span>}
+        {extra.checkLabels && <span className="text-sm font-medium text-ochre-800">Always check labels</span>}
       </button>
       {open && <Details store={store} plan={plan} extra={extra} />}
     </li>
@@ -232,7 +232,7 @@ function AddExtra({ store, plan, date, slot, label }: { store: PlanStore; plan: 
   const extras = (cards ?? []).filter((card) => isExtraCourse(card.course) && card.state !== "blank");
   const found = extras.filter((card) => !words || searchable(card).includes(words));
   return (
-    <section aria-label={label} className="flex min-w-0 flex-col gap-2 rounded-lg border border-stone-300 bg-white p-3 [overflow-wrap:anywhere]">
+    <section aria-label={label} className="flex min-w-0 flex-col gap-2 card p-3 [overflow-wrap:anywhere]">
       <h4 className="font-semibold">{label}</h4>
       {cards === null ? (
         <p className="text-sm text-stone-600">Loading your extras…</p>
@@ -280,7 +280,7 @@ function AddExtra({ store, plan, date, slot, label }: { store: PlanStore; plan: 
         </>
       )}
       {problem && (
-        <p role="alert" className="text-red-700">
+        <p role="alert" className="text-madder-700">
           {problem}
         </p>
       )}
@@ -335,7 +335,7 @@ export function ExtraNotes({ store, plan }: { store: PlanStore; plan: PlanState 
       {plan.extraNotes.map((note) => {
         const url = `/api/plan/extras/${note.id}`;
         return (
-          <li key={note.id} className="flex flex-col items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-900">
+          <li key={note.id} className="flex flex-col items-start gap-2 wash-ochre p-3 text-ochre-900">
             <span>{note.text}</span>
             <button
               type="button"

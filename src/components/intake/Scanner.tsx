@@ -73,7 +73,7 @@ function Camera({ onCode }: { onCode: (code: string) => void }) {
   }, []);
 
   return problem ? (
-    <p role="status" className="text-sm text-amber-900">
+    <p role="status" className="text-sm text-ochre-900">
       {problem}
     </p>
   ) : (
@@ -138,7 +138,7 @@ function Amount({ store, product, person, date, onDone }: { store: Store; produc
         </p>
       )}
       <button type="submit" className={buttonClass.primary} disabled={store.disabled}>
-        Add to diary
+        Add to notes
       </button>
     </form>
   );
@@ -183,7 +183,7 @@ export function Scanner({ store, person, date }: { store: Store; person: number;
     );
   }
   return (
-    <section aria-labelledby="scan-heading" className="flex flex-col gap-3 rounded-lg border border-stone-300 bg-white p-3">
+    <section aria-labelledby="scan-heading" className="flex flex-col gap-3 card p-3">
       <div className="flex items-center justify-between gap-2">
         <h2 id="scan-heading" className="text-lg font-semibold">
           Scan a barcode

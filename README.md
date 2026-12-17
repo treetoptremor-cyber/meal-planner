@@ -2,7 +2,7 @@
 
 A phone-first web app for one household: who eats and what they can't have, what is in the
 pantry, batch prep, a library of recipe ideas, a weekly plan with a shopping list, and a
-food diary.
+food notes.
 
 It runs with no accounts and no keys. Each outside service is replaced by a placeholder
 until you add its key, and the screens say so.

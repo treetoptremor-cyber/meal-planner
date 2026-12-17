@@ -28,7 +28,7 @@ export function WeekPreps({ store, plan }: { store: PlanStore; plan: PlanState }
         {plan.preps.map((prep) => {
           const spare = leftover(prep, plan.units);
           return (
-            <li key={prep.id} className="flex flex-col gap-1 rounded-lg border border-stone-300 bg-white p-3 [overflow-wrap:anywhere]">
+            <li key={prep.id} className="flex flex-col gap-1 card p-3 [overflow-wrap:anywhere]">
               <span className="font-semibold first-letter:uppercase">{prep.name}</span>
               <span className="text-sm text-stone-600">
                 {[
@@ -44,8 +44,8 @@ export function WeekPreps({ store, plan }: { store: PlanStore; plan: PlanState }
                   Used in {prep.meals.map((meal) => `${dayName(meal.date)} ${SLOT_LABELS[meal.slot].toLowerCase()}`).join(", ")}.
                 </span>
               )}
-              {prep.problem && <span className="text-sm text-amber-800">{prep.problem}</span>}
-              {spare && <span className="text-sm text-amber-800">{spare}</span>}
+              {prep.problem && <span className="text-sm text-ochre-800">{prep.problem}</span>}
+              {spare && <span className="text-sm text-ochre-800">{spare}</span>}
               {prep.leftOut && (
                 <>
                   <span className="text-sm text-stone-600">Not planned around.</span>
