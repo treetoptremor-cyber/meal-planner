@@ -10,7 +10,7 @@ import { findViolations } from "@/lib/household/match";
 import { hardRulesForEaters } from "@/lib/household/rules";
 import type { HardRule } from "@/lib/household/types";
 import type { FoodRow } from "@/lib/nutrition/engine";
-import { computeMacros } from "@/lib/nutrition/macros";
+import { computeMacros, lineFor } from "@/lib/nutrition/macros";
 import { countedList } from "@/lib/prep/book";
 import { whyNot } from "./breakfast";
 import { eatersOf, findRow, requiredEaters, servingsOf, type Board, type Context, type MealRow } from "./board";
@@ -210,7 +210,7 @@ export function extraView(
     keyIngredients: (main.length ? main : dish.ingredients).slice(0, 4).map((item) => item.name),
     ingredients: needsFor(dish, servings).map(({ name, qty, unit, grams }) => ({ name, qty, unit, grams })),
     macros: computeMacros(
-      counted.map((item) => ({ name: item.name, grams: item.grams, per100g: foods.get(keyOf(item.name))?.nutrients ?? null })),
+      counted.map((item) => lineFor(item, foods.get(keyOf(item.name)))),
     ),
     needsLookup: counted.some((item) => !foods.has(keyOf(item.name))),
     checkLabels: rulesForPlace(extra, board, ctx).some((rule) => rule.kind === "allergy"),

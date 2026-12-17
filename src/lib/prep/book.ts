@@ -219,6 +219,10 @@ export interface Countable {
   name: string;
   grams: number | null;
   query: string;
+  /** Kept on a plain ingredient, so it can be weighed with USDA's portion sizes. */
+  qty?: number | null;
+  unit?: Unit | null;
+  weighed?: boolean;
 }
 
 const OTHER_ROWS = PREP_TABLE.filter((row) => ["protein", "roasted_veg", "pickle", "ferment"].includes(row.kind));

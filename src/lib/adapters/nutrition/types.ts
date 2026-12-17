@@ -6,18 +6,32 @@ export interface FoodSearchHit {
   dataType: string;
   /** Per 100 g, so a food without an energy value can be passed over before fetching details. */
   nutrients?: FoodNutrient[];
+  /** Branded foods only: the barcode number as the label data gives it. */
+  gtinUpc?: string;
 }
 
 export interface FoodNutrient {
   /** FDC nutrient ID, e.g. 1008 energy (kcal), 2047/2048 energy on Foundation foods. */
   id: number;
+  /** FDC's own name for it, such as "Sodium, Na". */
+  name?: string;
   unit: string;
   /** Amount per 100 g. */
   amount: number;
 }
 
+/** A household measure and what it weighs, such as { label: "1 cup, chopped", grams: 128 }. */
+export interface FoodPortion {
+  label: string;
+  grams: number;
+}
+
 export interface FoodDetails extends FoodSearchHit {
+  /** Every nutrient FDC gives a value for, micronutrients included. */
   nutrients: FoodNutrient[];
+  portions?: FoodPortion[];
+  /** Branded foods only. */
+  brand?: string;
 }
 
 export interface NutritionTransport {

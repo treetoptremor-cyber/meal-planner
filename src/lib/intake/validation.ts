@@ -29,6 +29,17 @@ export const quickLogBody = z.strictObject({
     .refine((text) => /\p{L}/u.test(text), "Type what you ate."),
 });
 
+const code = z.string({ message: "Enter the barcode number." }).trim().max(32, "That doesn't look like a barcode number.");
+
+export const barcodeLookupBody = z.strictObject({ code });
+
+export const barcodeLogBody = z.strictObject({
+  date,
+  person: id,
+  code,
+  grams: z.number({ message: "Enter how much you had." }).positive("Enter how much you had.").max(5000, "Up to 5,000 g at a time."),
+});
+
 export const entryPatchBody = z.strictObject({ servings });
 
 export const ateBody = z.strictObject({

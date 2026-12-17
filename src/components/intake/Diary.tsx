@@ -7,9 +7,11 @@ import { buttonClass, ConfirmButton, Field, inputClass, LoadFailed, Toggle } fro
 import { useServerState } from "@/components/useServerState";
 import { MACRO_KEYS, type MacroKey } from "@/lib/household/types";
 import { INTAKE_LIMITS, type DaySummary, type DiaryState, type EntryView, type Totals } from "@/lib/intake/types";
+import { formatNutrient } from "@/lib/nutrition/micros";
 import { addDays, formatDate, localToday } from "@/lib/pantry/amounts";
 import { SLOT_LABELS } from "@/lib/plan/types";
 import { dayName } from "@/lib/plan/week";
+import { Scanner } from "./Scanner";
 import { Servings } from "./Servings";
 
 const NAMES: Record<MacroKey, string> = { kcal: "Calories", protein: "Protein", carbs: "Carbs", fat: "Fat", fiber: "Fiber" };
@@ -78,6 +80,25 @@ function DayTotals({ diary }: { diary: DiaryState }) {
       </dl>
       {day.isEstimate && <p className="mt-2 text-sm text-amber-900">Includes AI estimates.</p>}
       {day.partial && <p className="mt-2 text-sm text-amber-900">Some food isn&apos;t counted, so these are too low.</p>}
+      {diary.micros.length > 0 && (
+        <details className="mt-2">
+          <summary className="flex min-h-11 cursor-pointer items-center font-medium">Micronutrients</summary>
+          <dl className="flex flex-col gap-1 text-sm" aria-label="Micronutrients">
+            {diary.micros.map((micro) => (
+              <div key={micro.label} className="flex justify-between gap-3">
+                <dt>{micro.label}</dt>
+                <dd className="text-right">
+                  {micro.partial && "at least "}
+                  {formatNutrient(micro.amount, micro.unit)}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          {diary.micros.some((micro) => micro.partial) && (
+            <p className="mt-2 text-sm text-stone-600">“At least” means some of what was eaten has no USDA value for it.</p>
+          )}
+        </details>
+      )}
     </section>
   );
 }
@@ -87,7 +108,9 @@ function Entry({ store, entry }: { store: DiaryStore; entry: EntryView }) {
   const kind =
     entry.source === "quick"
       ? "Quick log"
-      : entry.extra
+      : entry.source === "scan"
+        ? "Scanned"
+        : entry.extra
         ? "Extra"
         : entry.slot
           ? `Planned ${SLOT_LABELS[entry.slot].toLowerCase()}`
@@ -271,6 +294,8 @@ export function Diary() {
           </section>
 
           <QuickLog store={store} person={diary.person} date={diary.date} />
+          {/* A new day or person starts it over, so nothing lands in the wrong diary. */}
+          <Scanner key={`${diary.person}-${diary.date}`} store={store} person={diary.person} date={diary.date} />
           {(diary.aiMock || diary.nutritionMock) && (
             <p className="text-sm text-amber-800">
               {diary.aiMock && "No AI key is set, so the quick log is a placeholder. "}

@@ -1,0 +1,42 @@
+// Logging a packaged food by its barcode, and the micronutrients that come with it.
+import { expect, test } from "@playwright/test";
+import { E2E_PASSWORD } from "./env";
+
+test("the barcode routes need a session", async ({ request }) => {
+  for (const url of ["/api/intake/barcode", "/api/intake/barcode/lookup", "/api/foods/details"]) {
+    const response = await request.post(url, { data: {}, maxRedirects: 0 });
+    expect(response.status(), url).toBe(401);
+  }
+});
+
+test("look up a barcode, choose how much, and see it in the diary", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByLabel("Password").fill(E2E_PASSWORD);
+  await page.getByRole("button", { name: "Log in" }).click();
+  await expect(page.getByRole("heading", { name: "Your week" })).toBeVisible();
+  expect((await page.request.post("/api/people", { data: { name: "Scan Sam" } })).ok()).toBe(true);
+  expect((await page.request.post("/api/onboarding/complete")).ok()).toBe(true);
+
+  await page.goto("/diary");
+  await page.getByRole("button", { name: "Scan Sam" }).click();
+  await page.getByRole("button", { name: "Scan a barcode" }).click();
+  await page.getByLabel("Or type the number under it").fill("4006381333931");
+  await page.getByRole("button", { name: "Look up" }).click();
+  await expect(page.getByText("isn't in the USDA database")).toBeVisible();
+
+  await page.getByLabel("Or type the number under it").fill("036000291452");
+  await page.getByRole("button", { name: "Look up" }).click();
+  await expect(page.getByText("Example oat bar (Sample Foods)")).toBeVisible();
+  await expect(page.getByTestId("scan-amount")).toHaveText("40 g · 160 kcal");
+  await page.getByLabel("How many").fill("2");
+  await expect(page.getByTestId("scan-amount")).toHaveText("80 g · 320 kcal");
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+  await page.getByRole("button", { name: "Add to diary" }).click();
+
+  const entry = page.getByRole("listitem", { name: "Example oat bar (Sample Foods)" });
+  await expect(entry).toContainText("Scanned");
+  await expect(entry).toContainText("320 kcal");
+  await page.getByText("Micronutrients", { exact: true }).click();
+  await expect(page.locator('dl[aria-label="Micronutrients"]')).toContainText("200 mg");
+});

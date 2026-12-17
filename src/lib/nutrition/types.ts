@@ -1,4 +1,5 @@
 // Shared by server and browser code, so this file must not import anything server-only.
+import type { FoodNutrient, FoodPortion } from "@/lib/adapters/nutrition/types";
 import type { MacroKey } from "@/lib/household/types";
 
 /** A food's values per 100 g. `null` means FoodData Central gives no value, not zero. */
@@ -15,6 +16,9 @@ export interface IngredientFood {
   description: string | null;
   dataType: string | null;
   per100g: Per100g | null;
+  /** Both are null until the food's details have been fetched. */
+  allNutrients: FoodNutrient[] | null;
+  portions: FoodPortion[] | null;
   userConfirmed: boolean;
 }
 
@@ -31,6 +35,8 @@ export interface FoodsState {
   foods: IngredientFood[];
   /** Pantry foods that have not been looked up yet. */
   pantryToMatch: number;
+  /** Matched foods whose micronutrients and portion sizes have not been fetched yet. */
+  detailsToFetch: number;
   /** True while no FoodData Central key is set, so the values are examples. */
   mock: boolean;
 }

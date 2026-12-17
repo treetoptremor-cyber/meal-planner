@@ -79,7 +79,17 @@ describe("live FDC transport", () => {
     const foods = await liveNutritionTransport("test-value").foods([1, 2]);
     expect(foods).toEqual([
       null,
-      { fdcId: 2, description: "Fixture food", dataType: "Foundation", nutrients: [{ id: 2047, unit: "kcal", amount: 41 }] },
+      {
+        fdcId: 2,
+        description: "Fixture food",
+        dataType: "Foundation",
+        // Micronutrients are kept; a nutrient with no value is not.
+        nutrients: [
+          { id: 2047, unit: "kcal", amount: 41 },
+          { id: 1089, unit: "mg", amount: 1 },
+        ],
+        portions: [],
+      },
     ]);
     expect(requests[0].url).toBe("https://api.nal.usda.gov/fdc/v1/foods");
     expect(requests[0].headers.get("x-api-key")).toBe("test-value");

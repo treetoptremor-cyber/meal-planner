@@ -42,7 +42,7 @@ export function getNutrition(deps: { cache?: Cache; apiKey?: string } = {}) {
     getFoods(ids: number[]): Promise<(FoodDetails | null)[]> {
       return cache.fetchBatch<number, FoodDetails>({
         service: "nutrition",
-        purpose: "food",
+        purpose: "food-details",
         model: mode,
         items: ids,
         inputOf: (id) => id,

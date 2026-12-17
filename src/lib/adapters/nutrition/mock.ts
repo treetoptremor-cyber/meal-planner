@@ -7,6 +7,11 @@ const words = (text: string): string[] => normalizeIngredientName(text).match(/\
 export const mockNutritionTransport: NutritionTransport = {
   async search(query, dataTypes, pageSize) {
     const wanted = words(query);
+    if (/^\d+$/.test(query)) {
+      return FOOD_FIXTURES.filter(
+        (food) => dataTypes.includes(food.dataType as (typeof dataTypes)[number]) && food.gtinUpc === query,
+      ).map((food) => structuredClone(food));
+    }
     return FOOD_FIXTURES.filter((food) => dataTypes.includes(food.dataType as (typeof dataTypes)[number]))
       .map((food) => {
         const have = words(food.description);

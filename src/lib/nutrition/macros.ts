@@ -1,6 +1,8 @@
 // The arithmetic of nutrition. Shared by server and browser code.
-import type { FoodNutrient } from "@/lib/adapters/nutrition/types";
+import type { FoodNutrient, FoodPortion } from "@/lib/adapters/nutrition/types";
 import { MACRO_KEYS, type MacroKey } from "@/lib/household/types";
+import type { Unit } from "@/lib/pantry/types";
+import { portionGrams } from "./portions";
 import type { MacroResult, Per100g } from "./types";
 
 const KJ_PER_KCAL = 4.184;
@@ -35,6 +37,25 @@ export interface MacroLine {
   grams: number | null;
   /** `null` when the ingredient has no food match. */
   per100g: Per100g | null;
+}
+
+/** An ingredient as it is stored: its amount, and a weight that may be the AI's guess. */
+export interface Measured {
+  name: string;
+  grams: number | null;
+  qty?: number | null;
+  unit?: Unit | null;
+  /** The user typed the weight, so nothing replaces it. */
+  weighed?: boolean;
+}
+
+/** An ingredient ready to count, weighed with its food's USDA portions where they apply. */
+export function lineFor(
+  item: Measured,
+  food: { nutrients: Per100g | null; portions: FoodPortion[] | null } | null | undefined,
+): MacroLine {
+  const measured = item.weighed ? null : portionGrams(item.qty, item.unit, food?.portions, item.grams);
+  return { name: item.name, grams: measured ?? item.grams, per100g: food?.nutrients ?? null };
 }
 
 /**

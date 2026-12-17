@@ -10,7 +10,8 @@ import { UserError } from "@/lib/errors";
 import { listPeople } from "@/lib/household/store";
 import type { Person } from "@/lib/household/types";
 import { matchFoods, storedFoods, type FoodRow } from "@/lib/nutrition/engine";
-import { computeMacros } from "@/lib/nutrition/macros";
+import { computeMacros, lineFor } from "@/lib/nutrition/macros";
+import { microTotals, type MicroLine } from "@/lib/nutrition/micros";
 import { addDays } from "@/lib/pantry/amounts";
 import { isSafe } from "@/lib/plan/dish";
 import { settled, type PrepBook } from "@/lib/prep/book";
@@ -46,7 +47,7 @@ function resolve(row: Row, foods: Map<string, FoodRow>, person: Person, preps: P
       macros,
       isEstimate: estimated.some(Boolean),
       view: {
-        source: "quick" as const,
+        source: row.parts.some((part) => part.barcode) ? ("scan" as const) : ("quick" as const),
         title: row.text,
         parts: row.parts.map((part, index) => ({
           name: part.name,
@@ -59,7 +60,7 @@ function resolve(row: Row, foods: Map<string, FoodRow>, person: Person, preps: P
   }
   const dish = row.dish!;
   const items = dish.counted ?? dish.ingredients;
-  const macros = computeMacros(items.map(({ name, grams }) => ({ name, grams, per100g: per100g(name) })));
+  const macros = computeMacros(items.map((item) => lineFor(item, foods.get(normalizeIngredientName(item.name)))));
   // A dish that breaks this person's rules is not named, even in their own history (plan §3.2).
   const hidden = !isSafe(dish, person.hardRules, preps);
   return {
@@ -77,6 +78,18 @@ function resolve(row: Row, foods: Map<string, FoodRow>, person: Person, preps: P
     },
     hidden,
   };
+}
+
+/** What an entry adds to the day's micronutrients. */
+function microLines(row: Row, foods: Map<string, FoodRow>, estimated: readonly boolean[]) {
+  const items = row.parts
+    ? row.parts.flatMap((part, index) => (estimated[index] ? [] : part.items))
+    : (row.dish!.counted ?? row.dish!.ingredients);
+  return items.map((item): MicroLine => {
+    const food = foods.get(normalizeIngredientName(item.name));
+    const { grams } = lineFor(item, food);
+    return { grams: grams === null ? null : grams * row.servings, nutrients: food?.allNutrients ?? null };
+  });
 }
 
 function summarize(date: string, entries: EntryView[]): DaySummary {
@@ -130,6 +143,14 @@ export async function getDiary(date: string, personId?: number): Promise<DiarySt
     views.push({ date: row.date, entry });
   }
 
+  const onDate = rows.filter((row) => row.date === date);
+  const estimatedParts = (row: Row) =>
+    row.parts ? quickMacros(row.parts, (name) => foods.get(normalizeIngredientName(name))?.nutrients ?? null).estimated : [];
+  const micros = microTotals(
+    onDate.flatMap((row) => microLines(row, foods, estimatedParts(row))),
+    onDate.some((row) => estimatedParts(row).some(Boolean)),
+  );
+
   const on = (day: string) => views.filter((view) => view.date === day).map((view) => view.entry);
   const week = dates.map((day) => summarize(day, on(day)));
   return {
@@ -139,6 +160,7 @@ export async function getDiary(date: string, personId?: number): Promise<DiarySt
     targets: person?.macroTargets && Object.keys(person.macroTargets).length ? person.macroTargets : null,
     entries: on(date),
     day: week[6],
+    micros,
     week,
     average: averageTotals(week.filter((day) => day.entries > 0).map((day) => day.totals)),
     needsLookup: rows.some((row) => itemsOf(row).some((item) => !foods.has(normalizeIngredientName(item.name)))),

@@ -1,5 +1,8 @@
 // Shared by server and browser code, so this file must not import anything server-only.
 import type { MacroKey, MacroTargets } from "@/lib/household/types";
+import type { FoodPortion } from "@/lib/adapters/nutrition/types";
+import type { MicroTotal } from "@/lib/nutrition/micros";
+import type { Per100g } from "@/lib/nutrition/types";
 import type { Slot } from "@/lib/plan/types";
 
 /** `null` means unknown, never zero. */
@@ -12,12 +15,23 @@ export interface QuickPart {
   items: { name: string; grams: number; query: string }[];
   /** The AI's own figures for it, used only when the foods can't all be matched. */
   estimate: Record<MacroKey, number>;
+  /** A packaged food logged by its barcode. */
+  barcode?: string;
+}
+
+/** A packaged food found by its barcode, before it is logged. */
+export interface ProductView {
+  code: string;
+  title: string;
+  per100g: Per100g;
+  /** The label's serving first, when it gives one. */
+  portions: FoodPortion[];
 }
 
 export interface EntryView {
   id: number;
   /** A planned meal, or something typed into the quick log. */
-  source: "meal" | "quick";
+  source: "meal" | "quick" | "scan";
   slot: Slot | null;
   /** A day's or the week's extra, marked eaten on the plan. */
   extra?: true;
@@ -54,6 +68,8 @@ export interface DiaryState {
   targets: MacroTargets | null;
   entries: EntryView[];
   day: DaySummary;
+  /** Micronutrients eaten on `date`, for the foods that have values. */
+  micros: MicroTotal[];
   /** The seven days ending on `date`, oldest first. */
   week: DaySummary[];
   /** Per day, over the days with something logged. */

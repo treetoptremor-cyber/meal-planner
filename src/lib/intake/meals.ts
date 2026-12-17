@@ -4,7 +4,7 @@ import { normalizeIngredientName } from "@/lib/cache/normalize";
 import { getDb } from "@/lib/db";
 import type { intakeLogs } from "@/lib/db/schema";
 import { storedFoods } from "@/lib/nutrition/engine";
-import { computeMacros } from "@/lib/nutrition/macros";
+import { computeMacros, lineFor } from "@/lib/nutrition/macros";
 import type { MacroResult } from "@/lib/nutrition/types";
 import { countedList, type PrepBook } from "@/lib/prep/book";
 import { withContents } from "@/lib/plan/dish";
@@ -29,11 +29,7 @@ export async function dishMacros(dish: Dish): Promise<MacroResult> {
     await getDb(),
   );
   return computeMacros(
-    items.map(({ name, grams }) => ({
-      name,
-      grams,
-      per100g: foods.get(normalizeIngredientName(name))?.nutrients ?? null,
-    })),
+    items.map((item) => lineFor(item, foods.get(normalizeIngredientName(item.name)))),
   );
 }
 

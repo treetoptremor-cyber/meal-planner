@@ -13,7 +13,7 @@ import { getHousehold } from "@/lib/household/store";
 import { searchText } from "@/lib/nutrition/choose";
 import { matchFoods, storedFoods, type FoodRow } from "@/lib/nutrition/engine";
 import { estimateIngredients } from "@/lib/nutrition/estimate";
-import { computeMacros } from "@/lib/nutrition/macros";
+import { computeMacros, lineFor } from "@/lib/nutrition/macros";
 import type { MacroResult } from "@/lib/nutrition/types";
 import { gramsFor } from "@/lib/pantry/amounts";
 import { countedList, type PrepBook } from "@/lib/prep/book";
@@ -47,11 +47,7 @@ function macrosFor(
 ): MacroResult | null {
   if (!ingredients.length) return null;
   return computeMacros(
-    countedList(ingredients, preps).map((item) => ({
-      name: item.name,
-      grams: item.grams,
-      per100g: foods.get(keyOf(item))?.nutrients ?? null,
-    })),
+    countedList(ingredients, preps).map((item) => lineFor(item, foods.get(keyOf(item)))),
   );
 }
 
@@ -371,6 +367,8 @@ export async function updateCard(id: number, draft: CardDraft): Promise<void> {
       unit,
       grams: gramsFor({ qty: item.qty, unit }, before, item.grams ?? undefined),
       query: same[0]?.query ?? (searchText(item.name) || item.name),
+      // A weight arrives only if the user typed one. It stays theirs while the unit does.
+      ...((item.grams !== null || (before?.weighed && before.unit === unit)) && { weighed: true }),
     };
   });
   const ingredients = await fillGrams(edited, newNames);
