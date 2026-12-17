@@ -2,7 +2,7 @@
 // links with recipe data, the save button and imported files all come through here.
 import { gramsFor, isWeightUnit } from "@/lib/pantry/amounts";
 import { shortValue, type Extraction, type LinkContent } from "./extract";
-import { aiSorting, cuisineByKeywords, reconcile, saysQuick, sortByKeywords } from "./keywords";
+import { aiSorting, cuisineByKeywords, isSortingWord, reconcile, saysQuick, sortByKeywords } from "./keywords";
 import {
   LIBRARY_LIMITS,
   MEAL_TYPES,
@@ -123,7 +123,10 @@ export function tagsOf(
   found?: Pick<Extraction, "tags" | "keepsWell" | "packsWell">,
   cuisine?: string | null,
 ): string[] {
-  const given = words.flatMap((word) => word.split(",")).map((tag) => shortValue(tag, LIBRARY_LIMITS.tag).toLowerCase());
+  const given = words
+    .flatMap((word) => word.split(","))
+    .map((word) => word.replace(/\s+/g, " ").trim())
+    .map((word) => (isSortingWord(word) && word.length <= LIBRARY_LIMITS.tag ? word : shortValue(word, LIBRARY_LIMITS.tag)).toLowerCase());
   const written = (found?.tags ?? [])
     .map((tag) => shortValue(tag, LIBRARY_LIMITS.tag).toLowerCase())
     // Meal types and the cuisine have their own fields.
@@ -169,7 +172,7 @@ export function readFields(
   return {
     summary: found.summary,
     servings,
-    ingredients: found.ingredients.map(({ name, qty, unit, grams, query }) => {
+    ingredients: found.ingredients.map(({ name, qty, unit, grams, query, line }) => {
       const total = isWeightUnit(unit) && qty ? gramsFor({ qty, unit }) : grams;
       return {
         name,
@@ -177,6 +180,7 @@ export function readFields(
         unit,
         grams: total === null ? null : share(total, servings),
         query,
+        ...(line ? { line } : {}),
       };
     }),
     cookMinutes: given ?? (saysQuick(words) ? Math.min(found.cookMinutes ?? 30, 30) : found.cookMinutes),

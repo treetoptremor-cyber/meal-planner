@@ -12,7 +12,7 @@ import { COURSES, LIBRARY_LIMITS, MEAL_TYPES, type Course, type MealType } from 
 
 export const LIBRARY_EXTRACT_PURPOSE = "library-extract";
 /** Bump whenever the instructions, schema or cleaning of answers change. */
-export const PROMPT_VERSION = "4";
+export const PROMPT_VERSION = "5";
 
 /** What was read from one link. */
 export interface LinkContent {
@@ -51,6 +51,7 @@ Some may be unrelated, such as a comment count; ignore those.
   - grams: your estimate of the total weight in grams of that amount in this recipe, or null if you can't tell.
   - query: a short USDA FoodData Central search for the plain, unbranded food, such as "onion raw",
     "rice white raw", "oil olive" or "beans black canned". Use "raw" for uncooked fresh food and grains.
+  - line: the position in "ingredientLines" of the line it came from, counting from 0. Null if there is none.
 - complete_list: true only if the content gives the recipe's whole ingredient list.
 - cuisine: one word or short phrase such as "Italian", or null.
 - meal_types: which meals it suits. "keywords" and "category", when given, are how the source sorts it.
@@ -86,6 +87,7 @@ const answerSchema = z.object({
         unit: z.enum(UNITS).nullable(),
         grams: z.number().positive().max(PANTRY_LIMITS.maxGrams).nullable(),
         query: z.string(),
+        line: z.number().int().nullable().optional(),
       }),
     )
     .max(LIBRARY_LIMITS.ingredients),
@@ -118,7 +120,7 @@ export interface Extraction {
   title: string;
   summary: string;
   servings: number;
-  ingredients: { name: string; qty: number | null; unit: Unit | null; grams: number | null; query: string }[];
+  ingredients: { name: string; qty: number | null; unit: Unit | null; grams: number | null; query: string; line?: string }[];
   completeList: boolean;
   cuisine: string | null;
   mealTypes: MealType[];
@@ -174,8 +176,12 @@ function clean(answer: z.infer<typeof answerSchema>, content: LinkContent): Extr
   const source = ` ${wordsOf(plain([...(content.ingredientLines ?? []), content.text ?? ""].join("\n"))).join(" ")} `;
   const isName = (name: string) =>
     !isStepLike(name) && (source.includes(` ${wordsOf(plain(name)).join(" ")} `) || isFoodPhrase(name, "free"));
-  const ingredients = answer.ingredients.flatMap((item) => {
+  // Where the answer points, or the line in the same place when there is one line for each.
+  const lines = content.ingredientLines ?? [];
+  const inStep = lines.length === answer.ingredients.length;
+  const ingredients = answer.ingredients.flatMap((item, position) => {
     const name = oneLine(item.name, PANTRY_LIMITS.nameLength);
+    const line = lines[item.line ?? (inStep ? position : -1)];
     // An entry that is a step, or has no name, is left out and the list marked incomplete.
     if (!/\p{L}/u.test(name) || !isName(name)) {
       dropped = true;
@@ -189,6 +195,7 @@ function clean(answer: z.infer<typeof answerSchema>, content: LinkContent): Extr
         grams: item.grams,
         // A search puts the food first ("oil olive"), so it is checked word by word.
         query: searchText(isSearch(item.query, name) ? item.query : "") || searchText(name),
+        ...(line ? { line } : {}),
       },
     ];
   });

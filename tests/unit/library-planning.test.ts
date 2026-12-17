@@ -779,6 +779,23 @@ describe("packed lunch days and dinners that don't keep", () => {
     expect(at(thursday, 3, "lunch")).toMatchObject({ source: "ai", title: "Potato salad" });
   });
 
+  it("doesn't bring a remembered lunch back on a day that has become a packed day", async () => {
+    await household(["Ana"]);
+    await card({ title: "Soft omelet", foods: ["eggs"], mealTypes: ["lunch"], minutes: 10 });
+    await dinners(9);
+    await breakfasts();
+    const state = await generatePlan(WEEK);
+    const id = at(state, 3, "lunch").id;
+    expect(at(await updateMeal(id, { kind: "idea" }), 3, "lunch").title).toBe("Soft omelet");
+    await updateMeal(id, { kind: "leftover" });
+    // With no packed days, the same lunch comes back.
+    expect(at(await updateMeal(id, { kind: "idea" }), 3, "lunch").title).toBe("Soft omelet");
+    await updateMeal(id, { kind: "leftover" });
+    await updateSettings({ packedLunchDays: [3] });
+    await card({ title: "Grain salad", foods: ["farro", "cucumber"], mealTypes: ["lunch"], minutes: 20, tags: ["packs well"] });
+    expect(at(await updateMeal(id, { kind: "idea" }), 3, "lunch").title).toBe("Grain salad");
+  });
+
   it("never plans a card that doesn't keep the night before a leftover lunch", async () => {
     await household(["Ana"]);
     const fragile = await card({ title: "Crispy fish", foods: ["white fish"], tags: ["doesn't keep"] });

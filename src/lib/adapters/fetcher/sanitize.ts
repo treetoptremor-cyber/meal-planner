@@ -1,4 +1,5 @@
 import * as cheerio from "cheerio";
+import { isSortingWord } from "@/lib/library/keywords";
 import { HEADING_MARK, ingredientText, isYield, listedIngredient } from "./ingredient-text";
 import { countDirections, isStepLike } from "./instructions";
 import { isTagPhrase } from "./phrases";
@@ -36,6 +37,8 @@ export interface Page {
 
 const MAX_TEXT = 20_000;
 const MAX_PHRASES = 20;
+/** Keywords come in long lists, and any one of them may be what says which meal a recipe is for. */
+const MAX_KEYWORDS = 60;
 
 const text = (value: unknown, max = 200): string | undefined => {
   if (typeof value === "number") return String(value);
@@ -57,22 +60,24 @@ export const label = (value: unknown, max: number): string | undefined => {
 
 /**
  * Keywords, cuisines and categories: a few words each. Comma-separated strings are split
- * first, and anything longer or reading like part of a sentence is dropped.
+ * first, and anything longer or reading like part of a sentence is dropped, unless it is a
+ * keyword the sorting table knows ("30 Minutes or Less").
  */
-const phrases = (value: unknown): string[] =>
-  list(value, 1000)
+const phrases = (value: unknown, max = MAX_PHRASES): string[] =>
+  list(value, 4000)
     .flatMap((item) => item.split(/[,;|]|(?<=[.!?])\s+/))
     .map((piece) => piece.trim())
     .filter(
       (piece) =>
         piece &&
         piece.length <= 40 &&
-        piece.split(" ").length <= 4 &&
-        !/[.!?]$|\b(?:the|it|them|then|until)\b/i.test(piece) &&
-        !isStepLike(piece) &&
-        isTagPhrase(piece),
+        (isSortingWord(piece) ||
+          (piece.split(" ").length <= 4 &&
+            !/[.!?]$|\b(?:the|it|them|then|until)\b/i.test(piece) &&
+            !isStepLike(piece) &&
+            isTagPhrase(piece))),
     )
-    .slice(0, MAX_PHRASES);
+    .slice(0, max);
 
 const duration = (value: unknown): string | undefined => {
   const clean = text(value, 30);
@@ -104,7 +109,7 @@ export function recipeFromData(node: Record<string, unknown>): PageRecipe {
     totalTime: duration(node.totalTime),
     cuisine: phrases(node.recipeCuisine),
     category: phrases(node.recipeCategory),
-    keywords: phrases(node.keywords),
+    keywords: phrases(node.keywords, MAX_KEYWORDS),
     yield: servings && /\d/.test(servings) && servings.split(" ").length <= 6 && isYield(servings) ? servings : undefined,
   };
 }

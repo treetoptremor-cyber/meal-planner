@@ -123,6 +123,8 @@ export interface CardIngredient {
   qty: number | null;
   unit: Unit | null;
   grams: number | null;
+  /** The recipe's own line for it, kept beside what was read from that line. */
+  line?: string;
 }
 
 export interface StoredIngredient extends CardIngredient {
@@ -207,7 +209,8 @@ export const LIBRARY_LIMITS = {
   creator: 100,
   cuisine: 40,
   tag: 40,
-  tags: 40,
+  // Every keyword a recipe comes with is kept as a tag, with room for the AI's and the user's.
+  tags: 80,
   ingredients: 100,
   cookMinutes: 10_080,
 } as const;

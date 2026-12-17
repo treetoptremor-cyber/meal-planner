@@ -1,6 +1,7 @@
 // Phase 11: importing a recipe file. Every line is accounted for, nothing is fetched, and the AI
 // reads what is new in one batch job (or as ordinary calls where there is no batch mode).
-import { beforeEach, describe, expect, it } from "vitest";
+import { eq } from "drizzle-orm";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { mockAi } from "@/lib/adapters/ai";
 import { callCounters, resetCallCounters } from "@/lib/adapters/counter";
 import type { AiPrompt } from "@/lib/adapters/ai";
@@ -327,6 +328,20 @@ describe("importing again", () => {
     expect((await cards()).filter((card) => card.state === "read")).toHaveLength(2);
   });
 
+  it("asks for the read after all when the request that closed the upload died before asking", async () => {
+    const { id } = await upload(fileOf([recipe(1), recipe(2)]));
+    const closed = (at: Date) => getDb().then((db) => db.update(imports).set({ finishedAt: at }).where(eq(imports.id, id)));
+    // Closed a moment ago, the finishing request may still be at work.
+    await closed(new Date());
+    expect((await advanceImport(id)).read).toMatchObject({ mode: null, waiting: 2 });
+    expect(mockAi.batches).toHaveLength(0);
+    await closed(new Date(Date.now() - 10 * 60_000));
+    expect((await advanceImport(id)).read).toMatchObject({ mode: "batch", total: 2, waiting: 2 });
+    expect(mockAi.batches).toHaveLength(1);
+    expect((await advanceImport(id)).read).toMatchObject({ done: 2, waiting: 0 });
+    expect(mockAi.batches).toHaveLength(1);
+  });
+
   it("counts a recipe that is in the file twice once", async () => {
     const view = await run(fileOf([recipe(1), { ...recipe(1), url: "https://kitchen.example.org/recipes/dish-1/?from=feed" }]));
     expect(view.counts).toEqual({ lines: 2, new: 1, already: 1, filled: 0, skipped: 0 });
@@ -433,6 +448,31 @@ describe("the AI read of an import", () => {
     expect(card.ingredients.map((item) => item.name)).toEqual(["chicken thighs", "kale", "basil"]);
     const [row] = await (await getDb()).select().from(libraryCards);
     expect(row.sourceLines).toEqual(lines);
+    // Each original line is kept beside what was read from it.
+    expect(row.ingredients.map((item) => item.line)).toEqual(lines);
+  });
+
+  it("keeps each line beside the ingredient the answer says came from it", async () => {
+    mockAi.setResponse("library-extract", (prompt: AiPrompt) => ({
+      links: linksOf(prompt).map(({ index }) => ({
+        index, is_recipe: true, title: "Kale plate", summary: "", servings: 2, complete_list: true, cuisine: null,
+        ingredients: [
+          { name: "kale", qty: 1, unit: "bunch", grams: 250, query: "kale raw", line: 1 },
+          { name: "lemon", qty: 1, unit: "item", grams: 100, query: "lemon", line: 0 },
+          { name: "olive oil", qty: null, unit: null, grams: null, query: "olive oil", line: 7 },
+          { name: "garlic", qty: 2, unit: "clove", grams: 10, query: "garlic raw", line: null },
+        ],
+        meal_types: ["dinner"], tags: [], cook_minutes: null,
+      })),
+    }));
+    await importAll(fileOf([recipe(1, { title: "Kale plate", ingredients: ["1 lemon", "1 large bunch kale"] })]));
+    const [row] = await (await getDb()).select().from(libraryCards);
+    expect(row.ingredients.map((item) => [item.name, item.line])).toEqual([
+      ["kale", "1 large bunch kale"],
+      ["lemon", "1 lemon"],
+      ["olive oil", undefined],
+      ["garlic", undefined],
+    ]);
   });
 
   it("runs the same 3 requests as ordinary calls without batch mode, and resumes with only the rest", async () => {
@@ -544,12 +584,18 @@ describe("the AI read of an import", () => {
     const view = await run(twentyFive);
     const db = await getDb();
     const { takeAiSlot } = await import("@/lib/adapters/ai/limit");
-    while (!(await takeAiSlot(db))) {
-      /* use up the allowance */
+    // Tests run with the limit far out of the way, so it is brought close for this one.
+    vi.stubEnv("AI_LIMIT_PER_MINUTE", "3");
+    try {
+      while (!(await takeAiSlot(db))) {
+        /* use up the allowance */
+      }
+      const held = await advanceImport(view.id, 5);
+      expect(held.read).toMatchObject({ done: 0, failed: 0, waiting: 25 });
+      expect(held.retryAfter).toBeGreaterThan(0);
+    } finally {
+      vi.unstubAllEnvs();
     }
-    const held = await advanceImport(view.id, 5);
-    expect(held.read).toMatchObject({ done: 0, failed: 0, waiting: 25 });
-    expect(held.retryAfter).toBeGreaterThan(0);
     await db.delete(rateLimits);
     expect((await advanceImport(view.id, 5)).read).toMatchObject({ done: 25 });
   });

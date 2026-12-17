@@ -95,7 +95,7 @@ export function mockLibraryExtract(prompt: AiPrompt) {
   return {
     links: links.map(({ index, kind, title, ingredientLines: lines, text, cuisine, category, keywords }) => {
       const found = lines ?? ingredientLines(text ?? "");
-      const ingredients = found.map(ingredient).filter((item) => item.name);
+      const ingredients = found.map((text, position) => ({ ...ingredient(text), line: position })).filter((item) => item.name);
       const names = ingredients.slice(0, 3).map((item) => item.name);
       const words = [...(keywords ?? []), ...(category ?? [])];
       const sorted = sortByKeywords(words);
