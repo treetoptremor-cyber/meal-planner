@@ -5,6 +5,7 @@ import { buttonClass, Field, inputClass } from "@/components/ui";
 import type { useServerState } from "@/components/useServerState";
 import { expandUpcE, readGtin } from "@/lib/intake/gtin";
 import type { DiaryState, ProductView } from "@/lib/intake/types";
+import { UsdaNote } from "@/components/nutrition/UsdaNote";
 import { describePer100g } from "@/lib/nutrition/macros";
 
 type Store = Omit<ReturnType<typeof useServerState<DiaryState | null>>, "value">;
@@ -103,7 +104,10 @@ function Amount({ store, product, person, date, onDone }: { store: Store; produc
     <form className="flex flex-col gap-3" onSubmit={add} noValidate>
       <div>
         <p className="font-semibold [overflow-wrap:anywhere]">{product.title}</p>
-        <p className="text-sm text-stone-600">Per 100 g: {describePer100g(product.per100g)}</p>
+        <div className="flex items-center">
+          <p className="min-w-0 text-sm text-stone-600">Per 100 g: {describePer100g(product.per100g)}</p>
+          <UsdaNote kind="label" />
+        </div>
       </div>
       {product.portions.length > 0 && (
         <Field label="Measure">

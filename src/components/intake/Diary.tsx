@@ -7,6 +7,7 @@ import { buttonClass, ConfirmButton, Field, inputClass, LoadFailed, Toggle } fro
 import { useServerState } from "@/components/useServerState";
 import { MACRO_KEYS, type MacroKey } from "@/lib/household/types";
 import { INTAKE_LIMITS, type DaySummary, type DiaryState, type EntryView, type Totals } from "@/lib/intake/types";
+import { UsdaNote } from "@/components/nutrition/UsdaNote";
 import { formatNutrient } from "@/lib/nutrition/micros";
 import { addDays, formatDate, localToday } from "@/lib/pantry/amounts";
 import { SLOT_LABELS } from "@/lib/plan/types";
@@ -33,6 +34,10 @@ const line = (totals: Totals) =>
     </Fragment>
   ));
 
+/** Whether any of an entry's numbers are USDA's, as opposed to all AI estimates. */
+const usesUsda = (entry: EntryView) =>
+  entry.totals.kcal !== null && (entry.source !== "quick" || entry.parts.some((part) => !part.estimate));
+
 const shortDay = (date: string) => `${dayName(date)}, ${formatDate(date).replace(/, \d{4}$/, "")}`;
 
 function useDiary(today: string) {
@@ -51,9 +56,12 @@ function DayTotals({ diary }: { diary: DiaryState }) {
   const { day, targets } = diary;
   return (
     <section aria-labelledby="totals-heading" className="rounded-lg border border-stone-300 bg-white p-3">
-      <h2 id="totals-heading" className="flex flex-wrap items-center gap-2 text-lg font-semibold">
-        Totals {day.isEstimate && <EstimateBadge />}
-      </h2>
+      <div className="flex items-center">
+        <h2 id="totals-heading" className="flex flex-wrap items-center gap-2 text-lg font-semibold">
+          Totals {day.isEstimate && <EstimateBadge />}
+        </h2>
+        {diary.entries.some(usesUsda) && <UsdaNote />}
+      </div>
       <dl className="flex flex-col gap-2">
         {MACRO_KEYS.map((key) => {
           const total = day.totals[key];
@@ -121,6 +129,7 @@ function Entry({ store, entry }: { store: DiaryStore; entry: EntryView }) {
         <p className="flex flex-wrap items-center gap-2">
           <span className="font-semibold first-letter:uppercase">{entry.title}</span>
           {entry.isEstimate && <EstimateBadge />}
+          {usesUsda(entry) && <UsdaNote kind={entry.source === "scan" ? "label" : "counted"} />}
         </p>
         <p className="text-sm text-stone-600">{kind}</p>
         <p data-testid="entry-totals">{line(entry.totals)}</p>
@@ -203,9 +212,12 @@ function WeekSummary({ diary, onPick, disabled }: { diary: DiaryState; onPick: (
   );
   return (
     <section aria-labelledby="week-heading" className="flex flex-col gap-2">
-      <h2 id="week-heading" className="text-lg font-semibold">
-        Last 7 days
-      </h2>
+      <div className="flex items-center">
+        <h2 id="week-heading" className="text-lg font-semibold">
+          Last 7 days
+        </h2>
+        {diary.week.some((day) => day.entries > 0 && day.totals.kcal !== null) && <UsdaNote />}
+      </div>
       {diary.average && (
         <p data-testid="average">
           <span className="font-medium">Average per logged day: </span>

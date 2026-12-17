@@ -39,4 +39,10 @@ test("look up a barcode, choose how much, and see it in the diary", async ({ pag
   await expect(entry).toContainText("320 kcal");
   await page.getByText("Micronutrients", { exact: true }).click();
   await expect(page.locator('dl[aria-label="Micronutrients"]')).toContainText("200 mg");
+
+  // The (i) says where the numbers come from. Here they are examples, and it says that.
+  const note = page.getByRole("note").filter({ hasText: "FoodData Central" });
+  await expect(note).toHaveCount(0);
+  await entry.getByRole("button", { name: "Where these numbers come from" }).click();
+  await expect(note).toContainText("these are example values");
 });

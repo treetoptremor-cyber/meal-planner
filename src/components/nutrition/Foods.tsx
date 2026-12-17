@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { Status } from "@/components/Status";
 import { buttonClass, Field, inputClass } from "@/components/ui";
 import { useServerState } from "@/components/useServerState";
+import { UsdaNote } from "@/components/nutrition/UsdaNote";
 import { describePer100g } from "@/lib/nutrition/macros";
 import { formatNutrient } from "@/lib/nutrition/micros";
 import { FOOD_QUERY_LENGTH, type FoodCandidate, type FoodsState, type IngredientFood } from "@/lib/nutrition/types";
@@ -162,7 +163,10 @@ export function Foods({ initial }: { initial: FoodsState }) {
   return (
     <div className="flex flex-col gap-6 pb-32">
       <div className="flex flex-col gap-2">
-        <h1 className="text-2xl font-semibold">Foods</h1>
+        <div className="flex items-center">
+          <h1 className="text-2xl font-semibold">Foods</h1>
+          {foods.some((food) => food.per100g) && <UsdaNote kind="per100g" />}
+        </div>
         <p className="text-stone-600">
           The USDA food each ingredient counts as, with values per 100 g. Tap one to check or change it.
         </p>
