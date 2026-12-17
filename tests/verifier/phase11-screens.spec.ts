@@ -10,7 +10,9 @@ test.describe.configure({ mode: "serial" });
 
 const APP = `http://localhost:${E2E_PORT}`;
 const SITE = "https://verifier-recipes.example.test";
-const SHOTS = path.join(process.cwd(), "verification", "phase-11");
+// The committed screenshots are only rewritten when asked for (VERIFY_SHOTS=1); an ordinary e2e run
+// writes them under test-results instead, so it leaves the repo unchanged.
+const SHOTS = process.env.VERIFY_SHOTS === "1" ? path.join(process.cwd(), "verification", "phase-11") : path.join(process.cwd(), "test-results", "verifier-phase-11");
 
 async function logIn(page: Page) {
   await page.goto("/login");
@@ -214,8 +216,10 @@ test("import screen, Check these, the week with extras and packed days, at 375x8
     await phoneCheck(page, "check-these");
   }
 
+  // Next week, not this one: every spec shares one database, and the prep specs size their batches
+  // from this week's plan, so this spec leaves this week as it found it, whatever order specs run in.
   const now = new Date();
-  const monday = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7)));
+  const monday = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7) + 7));
   const week = monday.toISOString().slice(0, 10);
   const planned = await page.request.post("/api/plan", { data: { week } });
   expect(planned.ok(), await planned.text()).toBe(true);
@@ -226,6 +230,7 @@ test("import screen, Check these, the week with extras and packed days, at 375x8
   const added = await page.request.post("/api/plan/extras", { data: { week, cardId: dressing.id, date: tuesday, slot: "dinner" } });
   expect(added.status(), await added.text()).toBe(200);
   await page.goto("/");
+  await page.getByRole("button", { name: "Next week" }).click();
   await expect(page.getByRole("listitem", { name: "Extra: Verifier lemon dressing" }).first()).toBeVisible();
   await phoneCheck(page, "week-with-extra");
 
