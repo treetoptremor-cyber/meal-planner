@@ -1,3 +1,4 @@
+import { mine } from "@/lib/auth/current-user";
 // Eating a planned meal: "Ate it" for a leftover lunch, and changing who ate any meal.
 // Neither touches the pantry: that food was taken out when it was cooked.
 import { and, eq, inArray } from "drizzle-orm";
@@ -30,7 +31,7 @@ export const eatLeftovers = (id: number) =>
 
     await (await getDb()).transaction(async (tx) => {
       requirePlanned(await lockMeal(tx, id));
-      await tx.update(planMeals).set({ status: "eaten", servings }).where(eq(planMeals.id, id));
+      await tx.update(planMeals).set({ status: "eaten", servings }).where(mine(planMeals, eq(planMeals.id, id)));
       if (eaters.length) await tx.insert(intakeLogs).values(eaters.map((person) => mealEntry(row, dish, macros, person)));
     });
     return refreshAround(week);
@@ -43,8 +44,8 @@ export const undoEaten = (id: number) =>
     const { week } = await findMeal(id);
     await (await getDb()).transaction(async (tx) => {
       if ((await lockMeal(tx, id)).status !== "eaten") throw notEaten();
-      await tx.delete(intakeLogs).where(eq(intakeLogs.planMealId, id));
-      await tx.update(planMeals).set({ status: "planned" }).where(eq(planMeals.id, id));
+      await tx.delete(intakeLogs).where(mine(intakeLogs, eq(intakeLogs.planMealId, id)));
+      await tx.update(planMeals).set({ status: "planned" }).where(mine(planMeals, eq(planMeals.id, id)));
     });
     return refreshAround(week);
   });
@@ -59,7 +60,7 @@ export const setAte = (id: number, ate: { personId: number; servings: number }[]
 
     const ctx = await loadContext();
     const db = await getDb();
-    const logged = await db.select().from(intakeLogs).where(eq(intakeLogs.planMealId, id));
+    const logged = await db.select().from(intakeLogs).where(mine(intakeLogs, eq(intakeLogs.planMealId, id)));
     const source = row.kind === "leftover" ? findRow(board, row.leftoverOf) : row;
     // What was eaten is the meal as already logged; with nobody logged yet, the meal as planned.
     const before = logged.find((entry) => entry.dish)?.dish;
@@ -83,13 +84,13 @@ export const setAte = (id: number, ate: { personId: number; servings: number }[]
       if (!done((await lockMeal(tx, id)).status)) throw early();
       const keep = new Set(ate.map((entry) => entry.personId));
       const dropped = logged.filter((entry) => !keep.has(entry.personId)).map((entry) => entry.id);
-      if (dropped.length) await tx.delete(intakeLogs).where(inArray(intakeLogs.id, dropped));
+      if (dropped.length) await tx.delete(intakeLogs).where(mine(intakeLogs, inArray(intakeLogs.id, dropped)));
       for (const { personId, servings } of ate) {
         const theirs = and(eq(intakeLogs.planMealId, id), eq(intakeLogs.personId, personId));
         if (added.some((entry) => entry.personId === personId)) {
           await tx.insert(intakeLogs).values(mealEntry(row, dish!, macros!, personId, servings));
         } else {
-          await tx.update(intakeLogs).set({ servings }).where(theirs);
+          await tx.update(intakeLogs).set({ servings }).where(mine(intakeLogs, theirs));
         }
       }
     });

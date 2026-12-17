@@ -1,3 +1,4 @@
+import { mine } from "@/lib/auth/current-user";
 // Extras: sides, sauces, breads, desserts and the like, which the user adds to a meal, a day or
 // the whole week (plan §4 phase 11). The planner never places one. An extra sits on its week,
 // day and slot rather than on a meal row, so it stays put through swaps and re-plans. Whether
@@ -119,7 +120,7 @@ export async function loadExtras(planIds: readonly number[], board: Board, ctx: 
   const rows = await db
     .select()
     .from(planExtras)
-    .where(inArray(planExtras.planId, [...planIds]))
+    .where(mine(planExtras, inArray(planExtras.planId, [...planIds])))
     .orderBy(asc(planExtras.id));
   const active: ExtraRow[] = [];
   const notes: ExtraNote[] = [];
@@ -138,7 +139,7 @@ export async function loadExtras(planIds: readonly number[], board: Board, ctx: 
       await db
         .update(planExtras)
         .set({ removed: note.text })
-        .where(and(eq(planExtras.id, row.id), isNull(planExtras.removed)));
+        .where(mine(planExtras, and(eq(planExtras.id, row.id), isNull(planExtras.removed))));
     }
     notes.push(note);
   }

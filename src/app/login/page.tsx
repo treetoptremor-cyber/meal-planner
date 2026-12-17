@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { availableProviders } from "@/lib/auth/oauth";
 import { hasSession } from "@/lib/auth/server";
 import { authConfig, MIN_SECRET_LENGTH } from "@/lib/auth/session";
 
@@ -8,6 +9,9 @@ const PROBLEMS: Record<string, string> = {
   password: "That password isn't right. Try again.",
   wait: "Too many tries. Wait 15 minutes, then try again. If it still says this, try again in an hour.",
   unavailable: "The app can't check your password right now. Try again in a moment.",
+  oauth: "That sign-in didn't finish. Try again.",
+  provider: "That way of signing in isn't set up here.",
+  closed: "This app isn't taking new accounts right now.",
 };
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string; next?: string }> }) {
@@ -16,6 +20,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const saving = next === "/save";
   if (await hasSession()) redirect(saving ? "/save" : "/");
   const configured = authConfig() !== null;
+  const providers = availableProviders();
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center gap-6 px-5 py-8">
@@ -26,6 +31,22 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           then restart the app.
         </p>
       ) : (
+        <>
+        {providers.length > 0 && (
+          <div className="flex flex-col gap-3">
+            {providers.map(({ id, label }) => (
+              // A plain link: the route answers with a redirect to another site.
+              <a
+                key={id}
+                href={`/api/auth/${id}${saving ? "?next=%2Fsave" : ""}`}
+                className="flex min-h-12 items-center justify-center rounded-lg border border-stone-300 bg-white px-4 font-semibold"
+              >
+                Continue with {label}
+              </a>
+            ))}
+            <p className="text-center text-sm text-stone-500">or log in as the owner</p>
+          </div>
+        )}
         <form method="post" action="/api/auth/login" className="flex flex-col gap-4">
           {saving && (
             <>
@@ -52,6 +73,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
             Log in
           </button>
         </form>
+        </>
       )}
     </main>
   );

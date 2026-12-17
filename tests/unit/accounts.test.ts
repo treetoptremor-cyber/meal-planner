@@ -1,0 +1,318 @@
+// Accounts: one person must not be able to see or change anything of another's.
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { eq } from "drizzle-orm";
+import { generateKeyPair, SignJWT, type JWTVerifyGetKey } from "jose";
+import { NextRequest } from "next/server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { GET as oauthCallback } from "@/app/api/auth/[provider]/callback/route";
+import { GET as oauthStart } from "@/app/api/auth/[provider]/route";
+import * as foodRoute from "@/app/api/foods/[id]/route";
+import * as skippedRoute from "@/app/api/import/[id]/skipped/route";
+import * as importRoute from "@/app/api/import/[id]/route";
+import * as intakeRoute from "@/app/api/intake/[id]/route";
+import * as libraryRoute from "@/app/api/library/[id]/route";
+import * as pantryRoute from "@/app/api/pantry/[id]/route";
+import * as personRoute from "@/app/api/people/[id]/route";
+import * as rulesRoute from "@/app/api/people/[id]/rules/route";
+import * as extraRoute from "@/app/api/plan/extras/[id]/route";
+import * as eatRoute from "@/app/api/plan/meals/[id]/eat/route";
+import * as mealRoute from "@/app/api/plan/meals/[id]/route";
+import * as shoppingRoute from "@/app/api/plan/shopping/[id]/route";
+import * as batchRoute from "@/app/api/prep/batches/[id]/route";
+import * as copyRoute from "@/app/api/prep/templates/[id]/copy/route";
+import * as templateRoute from "@/app/api/prep/templates/[id]/route";
+import { accountFor } from "@/lib/auth/accounts";
+import { runAs } from "@/lib/auth/current-user";
+import { finishFlow, FLOW_COOKIE, newFlow, openFlow, provider, sealFlow } from "@/lib/auth/oauth";
+import { createSessionToken, sessionTokenUser } from "@/lib/auth/session";
+import { getDb } from "@/lib/db";
+import * as t from "@/lib/db/schema";
+import { unscopedTable } from "@/lib/db/scope-guard";
+import { getHousehold, addPerson, updateSettings } from "@/lib/household/store";
+import { getDiary } from "@/lib/intake/store";
+import { getSaveKey } from "@/lib/library/save";
+import { getLibraryState } from "@/lib/library/store";
+import { getFoodsState } from "@/lib/nutrition/store";
+import { getPantry } from "@/lib/pantry/store";
+import { getPlanState } from "@/lib/plan/store";
+import { proxy } from "@/proxy";
+
+const session = vi.hoisted(() => ({ token: undefined as string | undefined }));
+vi.mock("next/headers", () => ({
+  cookies: async () => ({ get: () => (session.token ? { value: session.token } : undefined) }),
+}));
+
+const WEEK = "2026-12-14";
+const SECRET = "zanzibar";
+let sam: number;
+let ids: Record<string, number>;
+
+async function ownersRows() {
+  const db = await getDb();
+  const out: Record<string, unknown[]> = {};
+  for (const [name, table] of Object.entries({
+    people: t.people, pantry: t.pantryItems, foods: t.ingredientFoods, cards: t.libraryCards,
+    imports: t.imports, plans: t.plans, meals: t.planMeals, shopping: t.shoppingItems,
+    extras: t.planExtras, intake: t.intakeLogs, templates: t.prepRecipes, batches: t.prepBatches,
+  })) {
+    out[name] = await db.select().from(table).where(eq(table.userId, 1));
+  }
+  return JSON.parse(JSON.stringify(out));
+}
+
+beforeEach(async () => {
+  vi.stubEnv("APP_PASSWORD", "unit-test-password");
+  vi.stubEnv("SESSION_SECRET", "unit-test-session-secret-value");
+  const db = await getDb();
+  for (const table of [t.intakeLogs, t.planExtras, t.shoppingItems, t.planMeals, t.plans, t.imports, t.prepBatches, t.prepRecipes, t.prepSeed, t.ingredientFoods, t.libraryCards, t.deletedLinks, t.pantryItems, t.people, t.settings, t.identities]) {
+    await db.delete(table);
+  }
+  [{ id: sam }] = await db.insert(t.users).values({}).returning();
+
+  const one = async (rows: Promise<{ id: number }[]>) => (await rows)[0].id;
+  const person = await one(db.insert(t.people).values({ name: SECRET, isPrimary: true, hardRules: [], preferences: {} as never }).returning());
+  const plan = await one(db.insert(t.plans).values({ weekStart: WEEK }).returning());
+  ids = {
+    person,
+    plan,
+    pantry: await one(db.insert(t.pantryItems).values({ name: SECRET, normalizedName: SECRET, category: "other", kind: "staple", source: "typed" }).returning()),
+    food: await one(db.insert(t.ingredientFoods).values({ name: SECRET, normalizedName: SECRET, query: SECRET, source: "mock", matchedAt: new Date() }).returning()),
+    card: await one(db.insert(t.libraryCards).values({ title: SECRET, sourceType: "blog", ingredients: [], tags: [], mealTypes: ["dinner"], sourceLines: [], sourceUrl: "https://example.test/chili", normalizedLink: "example.test/chili" }).returning()),
+    import: await one(db.insert(t.imports).values({ fileName: SECRET, counts: { lines: 0, new: 0, already: 0, filled: 0, skipped: 0 }, skipped: [] }).returning()),
+    meal: await one(db.insert(t.planMeals).values({ planId: plan, date: WEEK, slot: "dinner", kind: "idea", idea: { name: SECRET, ingredients: [], counted: [], tags: [] } as never, alternates: [], seen: [] }).returning()),
+    shopping: await one(db.insert(t.shoppingItems).values({ planId: plan, key: SECRET, name: SECRET, section: "other" }).returning()),
+    template: await one(db.insert(t.prepRecipes).values({ name: SECRET, kind: "other" as never, inputs: [], yieldGrams: 100, minutes: 5, fridgeDays: 3 }).returning()),
+    batch: await one(db.insert(t.prepBatches).values({ recipe: template as never, scale: 1, weekStart: WEEK }).returning()),
+  };
+  ids.extra = await one(db.insert(t.planExtras).values({ planId: plan, cardId: ids.card, dish: { name: SECRET, ingredients: [], counted: [], tags: [] } as never }).returning());
+  ids.intake = await one(db.insert(t.intakeLogs).values({ personId: person, date: WEEK, text: SECRET, servings: 1, macros: {} as never, parts: [] }).returning());
+  session.token = createSessionToken(Date.now(), sam);
+});
+afterEach(() => vi.unstubAllEnvs());
+
+type Handler = (request: Request, context: { params: Promise<{ id: string }> }) => Promise<Response>;
+const call = (handler: unknown, method: string, id: number, body?: unknown) =>
+  (handler as Handler)(
+    new Request(`http://localhost/api/x?week=${WEEK}`, {
+      method,
+      ...(body !== undefined && { body: JSON.stringify(body), headers: { "content-type": "application/json" } }),
+    }),
+    { params: Promise.resolve({ id: String(id) }) },
+  );
+
+const template = {
+  name: "mine now", kind: "grain", method: "none", mainInput: "rice", inputs: [{ name: "rice", grams: 100 }],
+  yieldGrams: 100, minutes: 5, readyDays: 0, fridgeDays: 3, freezerDays: null, note: "",
+};
+
+describe("someone else's rows, asked for by id", () => {
+  const attempts: [string, () => Promise<Response>][] = [
+    ["read a recipe", () => call(libraryRoute.GET, "GET", ids.card)],
+    ["edit a recipe", () => call(libraryRoute.PUT, "PUT", ids.card, { title: "mine now", ingredients: [], tags: [], cuisine: null, cookMinutes: null, mealTypes: ["dinner"], note: "", summary: "" })],
+    ["delete a recipe", () => call(libraryRoute.DELETE, "DELETE", ids.card)],
+    ["edit a pantry item", () => call(pantryRoute.PATCH, "PATCH", ids.pantry, { name: "mine now" })],
+    ["delete a pantry item", () => call(pantryRoute.DELETE, "DELETE", ids.pantry)],
+    ["rename a person", () => call(personRoute.PATCH, "PATCH", ids.person, { name: "mine now" })],
+    ["remove a person", () => call(personRoute.DELETE, "DELETE", ids.person)],
+    ["add a food rule", () => call(rulesRoute.POST, "POST", ids.person, { text: "peanuts", kind: "allergy" })],
+    ["edit a food rule", () => call(rulesRoute.PATCH, "PATCH", ids.person, { key: "peanut", add: ["x"] })],
+    ["remove a food rule", () => call(rulesRoute.DELETE, "DELETE", ids.person, { key: "peanut" })],
+    ["change a diary entry", () => call(intakeRoute.PATCH, "PATCH", ids.intake, { servings: 9 })],
+    ["delete a diary entry", () => call(intakeRoute.DELETE, "DELETE", ids.intake)],
+    ["change a nutrition match", () => call(foodRoute.PUT, "PUT", ids.food, { fdcId: null })],
+    ["edit a prep template", () => call(templateRoute.PUT, "PUT", ids.template, template)],
+    ["delete a prep template", () => call(templateRoute.DELETE, "DELETE", ids.template)],
+    ["copy a prep template", () => call(copyRoute.POST, "POST", ids.template)],
+    ["resize a batch", () => call(batchRoute.PATCH, "PATCH", ids.batch, { scale: 2 })],
+    ["delete a batch", () => call(batchRoute.DELETE, "DELETE", ids.batch)],
+    ["tick a shopping line", () => call(shoppingRoute.PATCH, "PATCH", ids.shopping, { checked: true })],
+    ["lock a meal", () => call(mealRoute.PATCH, "PATCH", ids.meal, { locked: true })],
+    ["mark a meal eaten", () => call(eatRoute.POST, "POST", ids.meal)],
+    ["undo a meal eaten", () => call(eatRoute.DELETE, "DELETE", ids.meal)],
+    ["resize an extra", () => call(extraRoute.PATCH, "PATCH", ids.extra, { servings: 9 })],
+    ["remove an extra", () => call(extraRoute.DELETE, "DELETE", ids.extra)],
+    ["read an import", () => call(importRoute.GET, "GET", ids.import)],
+    ["download an import's report", () => call(skippedRoute.GET, "GET", ids.import)],
+  ];
+
+  it.each(attempts)("can't %s", async (_name, attempt) => {
+    const before = await ownersRows();
+    const response = await attempt();
+    expect(await response.text()).not.toContain(SECRET);
+    expect(await ownersRows()).toEqual(before);
+  });
+});
+
+describe("what a new account sees", () => {
+  it.each([
+    ["household", () => getHousehold()],
+    ["pantry", () => getPantry()],
+    ["library", () => getLibraryState()],
+    ["week", () => getPlanState(WEEK)],
+    ["foods", () => getFoodsState()],
+    ["diary", () => getDiary(WEEK)],
+  ] as [string, () => Promise<unknown>][])("nothing of the owner's in the %s", async (_name, read) => {
+    expect(JSON.stringify(await runAs(1, read))).toBeTruthy();
+    expect(JSON.stringify(await runAs(sam, read))).not.toContain(SECRET);
+  });
+
+  it("has its own settings and its own save button key", async () => {
+    await runAs(1, () => updateSettings({ weekStart: "sunday" }));
+    expect((await runAs(sam, getHousehold)).settings.weekStart).toBe("monday");
+    expect(await runAs(sam, getSaveKey)).not.toBe(await runAs(1, getSaveKey));
+  });
+
+  it("has its own first person, who is primary", async () => {
+    await runAs(sam, () => addPerson("Sam"));
+    expect((await runAs(sam, getHousehold)).people).toMatchObject([{ name: "Sam", isPrimary: true }]);
+  });
+
+  it("can save a recipe the owner already has, and plan a week the owner already planned", async () => {
+    const db = await getDb();
+    await db.insert(t.libraryCards).values({ userId: sam, title: "chili", sourceType: "blog", ingredients: [], tags: [], mealTypes: [], sourceLines: [], sourceUrl: "https://example.test/chili", normalizedLink: "example.test/chili" });
+    await db.insert(t.plans).values({ userId: sam, weekStart: WEEK });
+    await db.insert(t.ingredientFoods).values({ userId: sam, name: SECRET, normalizedName: SECRET, query: "q", source: "mock", matchedAt: new Date() });
+  });
+});
+
+describe("the test-time query guard", () => {
+  it("flags a private query with no owner, and passes one with", () => {
+    expect(unscopedTable('select "id" from "people" where "people"."id" = $1')).toBe("people");
+    expect(unscopedTable('delete from "library_cards"')).toBe("library_cards");
+    expect(unscopedTable('select "id" from "settings"')).toBe("settings");
+    expect(unscopedTable('select "id" from "people" where ("people"."user_id" = $1 and "people"."id" = $2)')).toBeNull();
+    expect(unscopedTable('select "key" from "api_cache"')).toBeNull();
+  });
+});
+
+describe("session tokens for accounts", () => {
+  it("name their account, and can't be edited to name another", () => {
+    const token = createSessionToken(Date.now(), sam);
+    expect(sessionTokenUser(token)).toBe(sam);
+    expect(sessionTokenUser(token.replace(`v2.${sam}.`, "v2.1."))).toBeNull();
+    expect(sessionTokenUser(createSessionToken())).toBe(1);
+  });
+
+  it("stop working when the account is deleted", async () => {
+    expect((await call(libraryRoute.DELETE, "DELETE", 999_999)).status).not.toBe(401);
+    await (await getDb()).delete(t.users).where(eq(t.users.id, sam));
+    expect((await call(libraryRoute.GET, "GET", ids.card)).status).toBe(401);
+  });
+});
+
+describe("which account a Google or Apple login opens", () => {
+  const who = { provider: "google" as const, subject: "g-123", email: "sam@example.test" };
+
+  it("makes no account while signups are closed", async () => {
+    expect(await accountFor(who, null)).toEqual({ ok: false, reason: "closed" });
+  });
+
+  it("makes one when they are open, and the same one next time", async () => {
+    vi.stubEnv("SIGNUPS_OPEN", "1");
+    const first = await accountFor(who, null);
+    expect(first.ok).toBe(true);
+    vi.stubEnv("SIGNUPS_OPEN", "");
+    expect(await accountFor(who, null)).toEqual(first);
+  });
+
+  it("never matches on email", async () => {
+    vi.stubEnv("SIGNUPS_OPEN", "1");
+    const google = await accountFor(who, null);
+    const apple = await accountFor({ ...who, provider: "apple" }, null);
+    expect(apple).not.toEqual(google);
+  });
+
+  it("connects to the signed-in account, even with signups closed, but not to a second one", async () => {
+    expect(await accountFor(who, 1)).toEqual({ ok: true, userId: 1 });
+    expect(await accountFor(who, null)).toEqual({ ok: true, userId: 1 });
+    expect(await accountFor(who, sam)).toEqual({ ok: false, reason: "taken" });
+  });
+});
+
+describe("the sign-in flow", () => {
+  beforeEach(() => {
+    vi.stubEnv("GOOGLE_CLIENT_ID", "client-id");
+    vi.stubEnv("GOOGLE_CLIENT_SECRET", "client-secret");
+  });
+
+  async function finish(claims: Record<string, unknown> = {}, options: { issuer?: string; audience?: string; wrongKey?: boolean } = {}) {
+    const real = await generateKeyPair("RS256");
+    const signer = options.wrongKey ? await generateKeyPair("RS256") : real;
+    const flow = newFlow("google", "/", null);
+    const token = await new SignJWT({ nonce: flow.nonce, email: "sam@example.test", email_verified: true, ...claims })
+      .setProtectedHeader({ alg: "RS256" })
+      .setSubject("g-123")
+      .setIssuer(options.issuer ?? "https://accounts.google.com")
+      .setAudience(options.audience ?? "client-id")
+      .setExpirationTime("5m")
+      .sign(signer.privateKey);
+    return finishFlow(provider("google")!, flow, "code", "http://localhost/cb", {
+      fetch: (async () => Response.json({ id_token: token })) as typeof fetch,
+      keys: (async () => real.publicKey) as JWTVerifyGetKey,
+    });
+  }
+
+  it("accepts a properly signed answer", async () => {
+    expect(await finish()).toEqual({ subject: "g-123", email: "sam@example.test" });
+  });
+  it("drops an email the provider hasn't verified", async () => {
+    expect((await finish({ email_verified: false })).email).toBeNull();
+  });
+  it.each([
+    ["a different sign-in's nonce", () => finish({ nonce: "other" })],
+    ["another app's audience", () => finish({}, { audience: "someone-else" })],
+    ["another issuer", () => finish({}, { issuer: "https://evil.test" })],
+    ["a signature from another key", () => finish({}, { wrongKey: true })],
+  ])("refuses %s", async (_name, attempt) => {
+    await expect(attempt()).rejects.toThrow();
+  });
+
+  it("refuses a flow cookie that was altered or has expired", () => {
+    const sealed = sealFlow(newFlow("google", "/", null));
+    expect(openFlow(sealed)).not.toBeNull();
+    const forged = Buffer.from(JSON.stringify(newFlow("google", "/", 1))).toString("base64url");
+    expect(openFlow(`${forged}.${sealed.split(".")[1]}`)).toBeNull();
+    expect(openFlow(sealFlow(newFlow("google", "/", null, 0)))).toBeNull();
+  });
+
+  it("starts at the provider with state in a signed cookie", async () => {
+    const response = await oauthStart(new NextRequest("http://localhost/api/auth/google"), { params: Promise.resolve({ provider: "google" }) });
+    const location = new URL(response.headers.get("location")!);
+    expect(location.origin).toBe("https://accounts.google.com");
+    expect(openFlow(response.cookies.get(FLOW_COOKIE)?.value)?.state).toBe(location.searchParams.get("state"));
+  });
+
+  it.each([
+    ["no cookie", undefined, "x"],
+    ["the wrong state", "sealed", "x"],
+  ])("sends a callback with %s back to the login page", async (_name, cookie, state) => {
+    const headers: Record<string, string> = cookie ? { cookie: `${FLOW_COOKIE}=${sealFlow(newFlow("google", "/", null))}` } : {};
+    const response = await oauthCallback(new NextRequest(`http://localhost/api/auth/google/callback?code=abc&state=${state}`, { headers }), { params: Promise.resolve({ provider: "google" }) });
+    expect(response.headers.get("location")).toBe("/login?error=oauth");
+  });
+
+  it("is reachable signed out, and nothing next to it is", () => {
+    for (const path of ["/api/auth/google", "/api/auth/google/callback", "/api/auth/apple", "/api/auth/apple/callback"]) {
+      expect(proxy(new NextRequest(`http://localhost${path}`)).status).toBe(200);
+    }
+    expect(proxy(new NextRequest("http://localhost/api/auth/google/anything")).status).toBe(401);
+  });
+});
+
+describe("pages that read someone's data", () => {
+  // Outside tests there is no default user, so a page that forgets `runAs` breaks when opened.
+  it("do it as the signed-in user", () => {
+    const root = "src/app/(app)";
+    const pages = readdirSync(root, { recursive: true, encoding: "utf8" }).filter((file) => file.endsWith("page.tsx"));
+    expect(pages.length).toBeGreaterThanOrEqual(9);
+    for (const file of pages) {
+      const source = readFileSync(path.join(root, file), "utf8");
+      const imports = source.matchAll(/import \{ ([^}]+) \} from "@\/lib\/(?:household|pantry|library|nutrition|plan|prep|intake)\/(?:store|save|import)";/g);
+      for (const name of [...imports].flatMap((match) => match[1].split(", "))) {
+        expect(source, `${file} calls ${name}`).toContain(`runAs(user, ${name})`);
+        expect(source, `${file} calls ${name}`).not.toMatch(new RegExp(`\\b${name}\\(`));
+      }
+    }
+  });
+});

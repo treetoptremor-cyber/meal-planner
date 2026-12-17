@@ -1,3 +1,4 @@
+import { mine } from "@/lib/auth/current-user";
 // Reads what the prep book is built from. Depends only on the database, so the planner, the
 // library and the diary can all use it.
 import { asc, desc, eq, isNotNull, or } from "drizzle-orm";
@@ -35,10 +36,10 @@ export async function loadPrepBook(within?: Db): Promise<PrepBook> {
     db
       .select({ name: pantryItems.name, unit: pantryItems.unit, madeFrom: pantryItems.madeFrom })
       .from(pantryItems)
-      .where(or(eq(pantryItems.kind, "tracked"), isNotNull(pantryItems.madeFrom)))
+      .where(mine(pantryItems, or(eq(pantryItems.kind, "tracked"), isNotNull(pantryItems.madeFrom))))
       .orderBy(desc(pantryItems.useBy), desc(pantryItems.id)),
-    db.select().from(prepBatches).orderBy(asc(prepBatches.madeAt), asc(prepBatches.id)),
-    db.select().from(prepRecipes).where(eq(prepRecipes.starter, false)),
+    db.select().from(prepBatches).where(mine(prepBatches)).orderBy(asc(prepBatches.madeAt), asc(prepBatches.id)),
+    db.select().from(prepRecipes).where(mine(prepRecipes, eq(prepRecipes.starter, false))),
   ]);
   return buildBook({
     stocked: items,

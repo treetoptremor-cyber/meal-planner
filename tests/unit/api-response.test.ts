@@ -3,7 +3,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/auth/server", () => ({
-  hasSession: async () => true,
+  sessionUserId: async () => 1,
   unauthorized: () => new Response(null, { status: 401 }),
 }));
 

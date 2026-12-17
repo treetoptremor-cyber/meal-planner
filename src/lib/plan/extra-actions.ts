@@ -1,3 +1,4 @@
+import { mine } from "@/lib/auth/current-user";
 // Adding, changing, making and eating extras. Adding one makes no AI call unless its recipe
 // hasn't been read yet, and FoodData Central is asked only about foods not looked up before.
 import { and, eq, isNull } from "drizzle-orm";
@@ -70,11 +71,11 @@ export const addExtra = (input: { week: string; cardId: number } & Place) =>
     refuse(dish);
 
     const db = await getDb();
-    const [plan] = await db.select().from(plans).where(eq(plans.weekStart, week));
+    const [plan] = await db.select().from(plans).where(mine(plans, eq(plans.weekStart, week)));
     const already = await db
       .select({ id: planExtras.id })
       .from(planExtras)
-      .where(
+      .where(mine(planExtras, 
         and(
           eq(planExtras.planId, plan.id),
           eq(planExtras.cardId, card.id),
@@ -82,7 +83,7 @@ export const addExtra = (input: { week: string; cardId: number } & Place) =>
           date ? eq(planExtras.date, date) : isNull(planExtras.date),
           slot ? eq(planExtras.slot, slot) : isNull(planExtras.slot),
         ),
-      );
+      ));
     if (already.length) throw new UserError(`“${card.title}” is already there.`);
     await db.insert(planExtras).values({
       planId: plan.id,
@@ -110,7 +111,7 @@ async function find(id: number): Promise<Found> {
     .select({ extra: planExtras, week: plans.weekStart })
     .from(planExtras)
     .innerJoin(plans, eq(planExtras.planId, plans.id))
-    .where(eq(planExtras.id, id));
+    .where(mine(planExtras, eq(planExtras.id, id)));
   if (!row) throw gone();
   return { ...row, board: await requireBoard(row.week), ctx: await loadContext() };
 }
@@ -126,7 +127,7 @@ async function findShown(id: number): Promise<Found> {
 
 /** Reads the extra again inside a transaction, so two requests can't both act on it. */
 async function lockExtra(tx: Db, id: number): Promise<ExtraRow> {
-  const [row] = await tx.select().from(planExtras).where(eq(planExtras.id, id)).for("update");
+  const [row] = await tx.select().from(planExtras).where(mine(planExtras, eq(planExtras.id, id))).for("update");
   if (!row || row.removed !== null) throw gone();
   return row;
 }
@@ -136,7 +137,7 @@ export const setExtraServings = (id: number, servings: number) =>
     const { extra, week } = await findShown(id);
     if (extra.slot) throw new UserError("An extra with a meal is made for as many servings as the meal.");
     if (extra.status !== "planned") throw new UserError("That extra is already made. Undo it first to change the servings.");
-    await (await getDb()).update(planExtras).set({ servings }).where(eq(planExtras.id, id));
+    await (await getDb()).update(planExtras).set({ servings }).where(mine(planExtras, eq(planExtras.id, id)));
     return refreshAround(week);
   });
 
@@ -148,7 +149,7 @@ export const removeExtra = (id: number) =>
       throw new UserError("That extra is marked made. Undo that first, so its food goes back in the pantry.");
     }
     if (extra.removed === null && extra.status === "eaten") throw new UserError("That extra is marked eaten. Undo that first.");
-    await (await getDb()).delete(planExtras).where(eq(planExtras.id, id));
+    await (await getDb()).delete(planExtras).where(mine(planExtras, eq(planExtras.id, id)));
     return refreshAround(week);
   });
 
@@ -190,7 +191,7 @@ export const makeExtra = (id: number, edits: CookEdits = {}) =>
           servings,
           dish: { ...made, extra: [...new Set([...made.extra, ...contents])] },
         })
-        .where(eq(planExtras.id, id));
+        .where(mine(planExtras, eq(planExtras.id, id)));
     });
     return refreshAround(week);
   });
@@ -208,7 +209,7 @@ export const undoMadeExtra = (id: number) =>
       await tx
         .update(planExtras)
         .set({ status: "planned", deductions: null, undoneAt: new Date(), ...(extra.slot && { servings: null }) })
-        .where(eq(planExtras.id, id));
+        .where(mine(planExtras, eq(planExtras.id, id)));
     });
     return refreshAround(week);
   });
@@ -234,7 +235,7 @@ export const eatExtra = (id: number, input: { today?: string; people?: number[] 
     const macros = await dishMacros(dish);
     await (await getDb()).transaction(async (tx) => {
       if ((await lockExtra(tx, id)).status === "eaten") throw new UserError("That extra is already marked eaten.");
-      await tx.update(planExtras).set({ status: "eaten", dish }).where(eq(planExtras.id, id));
+      await tx.update(planExtras).set({ status: "eaten", dish }).where(mine(planExtras, eq(planExtras.id, id)));
       if (ids.length) {
         await tx.insert(intakeLogs).values(
           ids.map((personId) => ({
@@ -259,11 +260,11 @@ export const undoEatenExtra = (id: number) =>
     await (await getDb()).transaction(async (tx) => {
       const extra = await lockExtra(tx, id);
       if (extra.status !== "eaten") throw new UserError("That extra isn't marked eaten.");
-      await tx.delete(intakeLogs).where(eq(intakeLogs.planExtraId, id));
+      await tx.delete(intakeLogs).where(mine(intakeLogs, eq(intakeLogs.planExtraId, id)));
       await tx
         .update(planExtras)
         .set({ status: extra.deductions ? "made" : "planned" })
-        .where(eq(planExtras.id, id));
+        .where(mine(planExtras, eq(planExtras.id, id)));
     });
     return refreshAround(week);
   });

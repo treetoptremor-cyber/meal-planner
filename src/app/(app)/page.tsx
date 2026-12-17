@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Week } from "@/components/plan/Week";
 import { RefreshOnShow } from "@/components/RefreshOnShow";
+import { runAs } from "@/lib/auth/current-user";
 import { requireSession } from "@/lib/auth/server";
 import { getHousehold } from "@/lib/household/store";
 import { getPantry } from "@/lib/pantry/store";
@@ -8,8 +9,8 @@ import { getPantry } from "@/lib/pantry/store";
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
-  await requireSession();
-  const { onboarded, people } = await getHousehold();
+  const user = await requireSession();
+  const { onboarded, people } = await runAs(user, getHousehold);
   return (
     <section className="flex flex-col gap-3">
       <RefreshOnShow />
@@ -17,7 +18,7 @@ export default async function HomePage() {
       {onboarded ? (
         <>
           <p>Cooking for {people.map((person) => person.name).join(", ")}.</p>
-          <Week pantry={await getPantry()} />
+          <Week pantry={await runAs(user, getPantry)} />
         </>
       ) : (
         <>

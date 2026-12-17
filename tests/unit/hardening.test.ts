@@ -290,7 +290,10 @@ async function handlers() {
 describe("auth inside the handlers, behind the proxy", () => {
   it("every API handler except login refuses a request without a session", async () => {
     session.token = undefined;
-    const all = (await handlers()).filter(([file]) => file !== path.join("auth", "login", "route.ts"));
+    const all = (await handlers()).filter(
+      // Logging in, by password or through Google or Apple, is what a request without a session is for.
+      ([file]) => file !== path.join("auth", "login", "route.ts") && !file.startsWith(path.join("auth", "[provider]")),
+    );
     expect(all.length).toBeGreaterThanOrEqual(40);
     for (const [file, method, handler] of all) {
       const request = new Request("http://localhost/api/x", {

@@ -1,3 +1,4 @@
+import { currentUserId, mine } from "@/lib/auth/current-user";
 // The saved recipe library: adding links, listing, editing and deleting cards.
 import { and, desc, eq, inArray, or } from "drizzle-orm";
 import { isDeepStrictEqual } from "node:util";
@@ -74,7 +75,7 @@ export interface ListedCard {
  */
 export async function listCards(): Promise<ListedCard[]> {
   const db = await getDb();
-  const rows = await db.select().from(libraryCards).orderBy(desc(libraryCards.createdAt), desc(libraryCards.id));
+  const rows = await db.select().from(libraryCards).where(mine(libraryCards)).orderBy(desc(libraryCards.createdAt), desc(libraryCards.id));
   const preps = await loadPrepBook(db);
   const foods = await foodsFor(
     rows.flatMap((row) => row.ingredients),
@@ -86,7 +87,7 @@ export async function listCards(): Promise<ListedCard[]> {
     const waiting = row.sourceType === "import" && needsLookup && row.macrosPerServing === null;
     const macros = waiting ? null : macrosFor(row.ingredients, foods, preps);
     if (!isDeepStrictEqual(macros, row.macrosPerServing)) {
-      await db.update(libraryCards).set({ macrosPerServing: macros }).where(eq(libraryCards.id, row.id));
+      await db.update(libraryCards).set({ macrosPerServing: macros }).where(mine(libraryCards, eq(libraryCards.id, row.id)));
     }
     cards.push({ row: { ...row, macrosPerServing: macros }, needsLookup });
   }
@@ -151,7 +152,7 @@ export async function getLibraryState(): Promise<LibraryState> {
   const [cards, { settings }, reading] = await Promise.all([
     listCards(),
     getHousehold(),
-    db.select({ id: imports.id }).from(imports).where(eq(imports.batchStatus, "running")).limit(1),
+    db.select({ id: imports.id }).from(imports).where(mine(imports, eq(imports.batchStatus, "running"))).limit(1),
   ]);
   return {
     reading: reading.length > 0,
@@ -184,7 +185,7 @@ export function keyOfLink(url: string): string | null {
 
 /** The links are wanted again, so an import may no longer skip them as deleted. */
 export async function forgetDeleted(keys: readonly string[]): Promise<void> {
-  if (keys.length) await (await getDb()).delete(deletedLinks).where(inArray(deletedLinks.normalizedLink, [...keys]));
+  if (keys.length) await (await getDb()).delete(deletedLinks).where(mine(deletedLinks, inArray(deletedLinks.normalizedLink, [...keys])));
 }
 
 /**
@@ -225,12 +226,12 @@ export async function addLinks(text: string): Promise<LinkResult[]> {
     const saved = await db
       .select({ url: libraryCards.sourceUrl, key: libraryCards.normalizedLink })
       .from(libraryCards)
-      .where(
+      .where(mine(libraryCards, 
         or(
           inArray(libraryCards.sourceUrl, [...links.values()].map(({ link }) => link.url)),
           inArray(libraryCards.normalizedLink, [...links.keys()]),
         ),
-      );
+      ));
     for (const { url, key } of saved) {
       for (const [candidate, { link, index }] of links) {
         if (candidate === key || link.url === url) {
@@ -337,7 +338,7 @@ export async function createCards(cards: readonly NewCard[]): Promise<number[]> 
 }
 
 export async function findCard(id: number): Promise<CardRow> {
-  const [row] = await (await getDb()).select().from(libraryCards).where(eq(libraryCards.id, id));
+  const [row] = await (await getDb()).select().from(libraryCards).where(mine(libraryCards, eq(libraryCards.id, id)));
   if (!row) throw new UserError("That card is no longer in the library.", 404);
   return row;
 }
@@ -406,7 +407,7 @@ export async function updateCard(id: number, draft: CardDraft): Promise<void> {
       partial: rewritten ? false : row.partial,
       readProblem: null,
     })
-    .where(eq(libraryCards.id, id));
+    .where(mine(libraryCards, eq(libraryCards.id, id)));
 }
 
 /** Settles a card on the Check these list with one of its two answers. */
@@ -421,22 +422,22 @@ export async function resolveCheck(id: number, use: "keywords" | "ai"): Promise<
   await (await getDb())
     .update(libraryCards)
     .set({ course, mealTypes, check: null, edited: true })
-    .where(eq(libraryCards.id, id));
+    .where(mine(libraryCards, eq(libraryCards.id, id)));
 }
 
 export async function deleteCard(id: number, options: { remember?: boolean } = {}): Promise<void> {
   const card = await findCard(id);
   const db = await getDb();
-  await db.delete(libraryCards).where(eq(libraryCards.id, id));
+  await db.delete(libraryCards).where(mine(libraryCards, eq(libraryCards.id, id)));
   // A deleted recipe stays deleted when its file is imported again.
   const key = card.normalizedLink ?? (card.sourceUrl ? keyOfLink(card.sourceUrl) : null);
   if (key && options.remember !== false) {
     await db.insert(deletedLinks).values({ normalizedLink: key }).onConflictDoNothing();
   }
   // A deleted card is no longer one of My breakfasts.
-  const [row] = await db.select({ mine: settings.myBreakfasts }).from(settings).where(eq(settings.id, 1));
+  const [row] = await db.select({ mine: settings.myBreakfasts }).from(settings).where(eq(settings.id, currentUserId()));
   if (row?.mine.includes(id)) {
-    await db.update(settings).set({ myBreakfasts: row.mine.filter((other) => other !== id) }).where(eq(settings.id, 1));
+    await db.update(settings).set({ myBreakfasts: row.mine.filter((other) => other !== id) }).where(eq(settings.id, currentUserId()));
   }
 }
 
@@ -479,7 +480,7 @@ export async function readStoredCards(rows: readonly CardRow[], ai: AiAdapter = 
       .update(libraryCards)
       .set(readUpdate(row, found[index]))
       // Only if it is still waiting: it may have been read or filled in meanwhile.
-      .where(and(eq(libraryCards.id, row.id), eq(libraryCards.aiRead, false)));
+      .where(mine(libraryCards, and(eq(libraryCards.id, row.id), eq(libraryCards.aiRead, false))));
   }
 }
 
@@ -487,7 +488,7 @@ export async function readStoredCards(rows: readonly CardRow[], ai: AiAdapter = 
 export async function lookUpCards(ids: readonly number[]): Promise<void> {
   if (!ids.length) return;
   const db = await getDb();
-  const rows = await db.select().from(libraryCards).where(inArray(libraryCards.id, [...ids]));
+  const rows = await db.select().from(libraryCards).where(mine(libraryCards, inArray(libraryCards.id, [...ids])));
   const preps = await loadPrepBook(db);
   const foods = await matchCounted(
     rows.flatMap((row) => row.ingredients),
@@ -496,7 +497,7 @@ export async function lookUpCards(ids: readonly number[]): Promise<void> {
   for (const row of rows) {
     if (!row.ingredients.length) continue;
     const macros = macrosFor(row.ingredients, foods, preps);
-    await db.update(libraryCards).set({ macrosPerServing: macros }).where(eq(libraryCards.id, row.id));
+    await db.update(libraryCards).set({ macrosPerServing: macros }).where(mine(libraryCards, eq(libraryCards.id, row.id)));
   }
 }
 
@@ -540,7 +541,7 @@ export async function readCardAgain(id: number): Promise<void> {
         ? { readProblem: card.readProblem }
         : { ...card, macrosPerServing: macrosFor(card.ingredients, foods, preps) },
     )
-    .where(eq(libraryCards.id, id));
+    .where(mine(libraryCards, eq(libraryCards.id, id)));
 }
 
 /** Looks up the card's ingredients that have no food match recorded yet. */
@@ -552,7 +553,7 @@ export async function lookUpCard(id: number): Promise<void> {
     await (await getDb())
       .update(libraryCards)
       .set({ macrosPerServing: macrosFor(row.ingredients, foods, preps) })
-      .where(eq(libraryCards.id, id));
+      .where(mine(libraryCards, eq(libraryCards.id, id)));
   }
   if (failed.size) throw new UserError("Couldn't reach FoodData Central. Please try again.", 502);
 }

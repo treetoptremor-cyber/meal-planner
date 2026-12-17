@@ -1,3 +1,4 @@
+import { currentUserId, mine } from "@/lib/auth/current-user";
 // The weekly plan in the database: generating, re-planning, swapping and changing meals,
 // and working out what the screen shows. Every change refreshes servings and shopping.
 import { and, asc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
@@ -50,12 +51,20 @@ import { keysOf } from "./cover";
 import { slotOrder, type BreakfastView, type Dish, type MealKind, type MealView, type PlanState, type ShoppingView, type Slot } from "./types";
 import { dayName, weekDates, weekday } from "./week";
 
-// Changes read the week, decide, then write, so they take turns.
-const globalQueue = globalThis as typeof globalThis & { __mealPlannerPlanQueue?: Promise<unknown> };
+// Changes read the week, decide, then write, so they take turns. Each account has its own
+// turns, so one person's slow plan doesn't hold up anyone else.
+const globalQueue = globalThis as typeof globalThis & { __mealPlannerPlanQueues?: Map<number, Promise<unknown>> };
 
 export function inTurn<T>(task: () => Promise<T>): Promise<T> {
-  const result = (globalQueue.__mealPlannerPlanQueue ?? Promise.resolve()).then(task);
-  globalQueue.__mealPlannerPlanQueue = result.catch(() => {});
+  const queues = (globalQueue.__mealPlannerPlanQueues ??= new Map());
+  const user = currentUserId();
+  const result = (queues.get(user) ?? Promise.resolve()).then(task);
+  const settled: Promise<unknown> = result
+    .catch(() => {})
+    .then(() => {
+      if (queues.get(user) === settled) queues.delete(user);
+    });
+  queues.set(user, settled);
   return result;
 }
 
@@ -70,7 +79,7 @@ export async function loadContext(): Promise<Context> {
       db
         .select({ name: prepRecipes.name, grams: prepRecipes.bowlGrams })
         .from(prepRecipes)
-        .where(isNotNull(prepRecipes.bowlGrams)),
+        .where(mine(prepRecipes, isNotNull(prepRecipes.bowlGrams))),
     ),
   ]);
   return {
@@ -89,12 +98,12 @@ async function mealOn(date: string, slot: Slot): Promise<MealRow | null> {
   const [row] = await db
     .select()
     .from(planMeals)
-    .where(and(eq(planMeals.date, date), eq(planMeals.slot, slot)));
+    .where(mine(planMeals, and(eq(planMeals.date, date), eq(planMeals.slot, slot))));
   return row ?? null;
 }
 
 async function planFor(week: string) {
-  const [plan] = await (await getDb()).select().from(plans).where(eq(plans.weekStart, week));
+  const [plan] = await (await getDb()).select().from(plans).where(mine(plans, eq(plans.weekStart, week)));
   return plan ?? null;
 }
 
@@ -105,7 +114,7 @@ const inDayOrder = (rows: MealRow[]) =>
 async function loadBoard(week: string): Promise<Board | null> {
   const plan = await planFor(week);
   if (!plan) return null;
-  const rows = await (await getDb()).select().from(planMeals).where(eq(planMeals.planId, plan.id));
+  const rows = await (await getDb()).select().from(planMeals).where(mine(planMeals, eq(planMeals.planId, plan.id)));
   if (!rows.length) return null;
   return {
     week,
@@ -230,7 +239,7 @@ function viewOf(
 async function syncShopping(planId: number, needs: Need[], ctx: Context, batches: Batches): Promise<ShoppingView[]> {
   const db = await getDb();
   const entries = shoppingList(needs, ctx.pantry, batches);
-  const existing = await db.select().from(shoppingItems).where(eq(shoppingItems.planId, planId));
+  const existing = await db.select().from(shoppingItems).where(mine(shoppingItems, eq(shoppingItems.planId, planId)));
   // Ticked lines are history: they stay as they were, and more of that food is a new line.
   const byKey = new Map(existing.filter((row) => !row.checked).map((row) => [row.key, row]));
   const rows = existing.filter((row) => row.checked);
@@ -245,11 +254,11 @@ async function syncShopping(planId: number, needs: Need[], ctx: Context, batches
       rows.push(saved);
     } else {
       const next = { ...old, ...entry };
-      if (!isDeepStrictEqual(old, next)) await db.update(shoppingItems).set(entry).where(eq(shoppingItems.id, old.id));
+      if (!isDeepStrictEqual(old, next)) await db.update(shoppingItems).set(entry).where(mine(shoppingItems, eq(shoppingItems.id, old.id)));
       rows.push(next);
     }
   }
-  for (const old of byKey.values()) await db.delete(shoppingItems).where(eq(shoppingItems.id, old.id));
+  for (const old of byKey.values()) await db.delete(shoppingItems).where(mine(shoppingItems, eq(shoppingItems.id, old.id)));
   return rows
     .sort(
       (a, b) =>
@@ -262,7 +271,7 @@ async function syncShopping(planId: number, needs: Need[], ctx: Context, batches
 async function stateOf(week: string): Promise<PlanState> {
   const ctx = await loadContext();
   const board = await loadBoard(week);
-  const mine = myBreakfastsOf(ctx);
+  const breakfastsSet = myBreakfastsOf(ctx);
   const base: PlanState = {
     week,
     planned: false,
@@ -270,13 +279,13 @@ async function stateOf(week: string): Promise<PlanState> {
     shopping: [],
     people: ctx.people.map(({ id, name }) => ({ id, name })),
     units: ctx.settings.units,
-    warnings: [...warningsFor(ctx), ...mine.warnings],
+    warnings: [...warningsFor(ctx), ...breakfastsSet.warnings],
     aiMock: getAi().mode === "mock",
     note: null,
     extras: [],
     extraNotes: [],
     preps: [],
-    myBreakfasts: mine.views,
+    myBreakfasts: breakfastsSet.views,
     noBreakfasts: false,
   };
   const db = await getDb();
@@ -308,12 +317,12 @@ async function stateOf(week: string): Promise<PlanState> {
   const logged = await db
     .select({ mealId: intakeLogs.planMealId, personId: intakeLogs.personId, servings: intakeLogs.servings })
     .from(intakeLogs)
-    .where(
+    .where(mine(intakeLogs, 
       inArray(
         intakeLogs.planMealId,
         board.rows.map((row) => row.id),
       ),
-    )
+    ))
     .orderBy(asc(intakeLogs.personId));
   const views: MealView[] = [];
   for (const row of board.rows) {
@@ -322,7 +331,7 @@ async function stateOf(week: string): Promise<PlanState> {
     const view = viewOf(row, board, ctx, outlook, foods, ate, extrasWith(row, board, ctx, around));
     views.push(view);
     if (row.servings !== view.servings || !isDeepStrictEqual(row.macrosPerServing, view.macros)) {
-      await db.update(planMeals).set({ servings: view.servings, macrosPerServing: view.macros }).where(eq(planMeals.id, row.id));
+      await db.update(planMeals).set({ servings: view.servings, macrosPerServing: view.macros }).where(mine(planMeals, eq(planMeals.id, row.id)));
     }
   }
 
@@ -335,12 +344,12 @@ async function stateOf(week: string): Promise<PlanState> {
     ? await db
         .select({ extraId: intakeLogs.planExtraId, personId: intakeLogs.personId })
         .from(intakeLogs)
-        .where(
+        .where(mine(intakeLogs, 
           inArray(
             intakeLogs.planExtraId,
             extras.active.map((extra) => extra.id),
           ),
-        )
+        ))
         .orderBy(asc(intakeLogs.personId))
     : [];
 
@@ -370,7 +379,7 @@ async function cookedPreps(board: Board): Promise<PrepUse[]> {
   const events = await (await getDb())
     .select()
     .from(cookEvents)
-    .where(
+    .where(mine(cookEvents, 
       and(
         isNull(cookEvents.undoneAt),
         inArray(
@@ -378,7 +387,7 @@ async function cookedPreps(board: Board): Promise<PrepUse[]> {
           board.rows.map((row) => row.id),
         ),
       ),
-    );
+    ));
   return events.flatMap((event) =>
     event.deductions.items.flatMap(({ before }) =>
       before.madeFrom ? [{ prepId: before.madeFrom.batchId, name: before.name, mealId: event.planMealId }] : [],
@@ -419,7 +428,7 @@ const columns = ({ id: _id, ...row }: MealRow) => {
 async function save(rows: MealRow[]): Promise<void> {
   const db = await getDb();
   await db.transaction(async (tx) => {
-    for (const row of rows) await tx.update(planMeals).set(columns(row)).where(eq(planMeals.id, row.id));
+    for (const row of rows) await tx.update(planMeals).set(columns(row)).where(mine(planMeals, eq(planMeals.id, row.id)));
   });
 }
 
@@ -500,12 +509,12 @@ export const generatePlan = (week: string, report: Report = () => {}, options: G
     await (await getDb()).transaction(async (tx) => {
       await tx.insert(plans).values({ weekStart: week }).onConflictDoNothing();
       // The week may have a row already, for a batch's shopping. Meals in it mean it is planned.
-      const [plan] = await tx.select().from(plans).where(eq(plans.weekStart, week)).for("update");
-      const [taken] = await tx.select({ id: planMeals.id }).from(planMeals).where(eq(planMeals.planId, plan.id)).limit(1);
+      const [plan] = await tx.select().from(plans).where(mine(plans, eq(plans.weekStart, week))).for("update");
+      const [taken] = await tx.select({ id: planMeals.id }).from(planMeals).where(mine(planMeals, eq(planMeals.planId, plan.id))).limit(1);
       if (taken) return;
-      await tx.update(plans).set({ leftOutPreps: leftOut, note }).where(eq(plans.id, plan.id));
+      await tx.update(plans).set({ leftOutPreps: leftOut, note }).where(mine(plans, eq(plans.id, plan.id)));
       for (const { id, prepDate } of moved) {
-        await tx.update(prepBatches).set({ weekStart: week, prepDate }).where(eq(prepBatches.id, id));
+        await tx.update(prepBatches).set({ weekStart: week, prepDate }).where(mine(prepBatches, eq(prepBatches.id, id)));
       }
       const ids = new Map<number, number>();
       const real = (id: number | null) => (id === null ? null : (ids.get(id) ?? id));
@@ -521,7 +530,7 @@ export const generatePlan = (week: string, report: Report = () => {}, options: G
         await tx
           .update(planMeals)
           .set({ kind: "leftover", leftoverOf: real(adopted.leftoverOf), fallback: false })
-          .where(eq(planMeals.id, adopted.id));
+          .where(mine(planMeals, eq(planMeals.id, adopted.id)));
       }
     });
     return refreshAround(week);
@@ -559,7 +568,7 @@ export const replanWeek = (week: string, report: Report = () => {}, today?: stri
     await save([...open, ...resting].filter((row) => !added.includes(row)));
     const db = await getDb();
     for (const row of added) await db.insert(planMeals).values(columns(row));
-    if (note !== plan.note) await db.update(plans).set({ note }).where(eq(plans.id, plan.id));
+    if (note !== plan.note) await db.update(plans).set({ note }).where(mine(plans, eq(plans.id, plan.id)));
     return refreshAround(week);
   });
 
@@ -569,7 +578,7 @@ export async function findMeal(id: number): Promise<{ week: string; board: Board
     .select({ week: plans.weekStart })
     .from(planMeals)
     .innerJoin(plans, eq(planMeals.planId, plans.id))
-    .where(eq(planMeals.id, id));
+    .where(mine(planMeals, eq(planMeals.id, id)));
   if (!found) throw new UserError("That meal is no longer planned.", 404);
   const board = await requireBoard(found.week);
   return { week: found.week, board, row: findRow(board, id)! };
@@ -584,7 +593,7 @@ const NO_SAFE_IDEA = "No safe new idea came back. Try again.";
 /** One new meal from the AI for this slot. The ask is counted first, so asking again is a new question. */
 async function writeFor(row: MealRow, board: Board, ctx: Context, avoid: string[]) {
   row.asks += 1;
-  await (await getDb()).update(planMeals).set({ asks: row.asks }).where(eq(planMeals.id, row.id));
+  await (await getDb()).update(planMeals).set({ asks: row.asks }).where(mine(planMeals, eq(planMeals.id, row.id)));
   const seen = row.seen.flatMap((key) => (key.startsWith("ai:") ? [key.slice(3)] : []));
   // Rounds 1 and 2 are used by planning.
   const found = await writeMeal(row, board, ctx, { avoid: [...new Set([...seen, ...avoid])], round: row.asks + 2 });
@@ -837,7 +846,7 @@ export const setWeekPrep = (week: string, id: number, use: boolean) =>
     await (await getDb())
       .update(plans)
       .set({ leftOutPreps: use ? others : [...others, id] })
-      .where(eq(plans.id, plan.id));
+      .where(mine(plans, eq(plans.id, plan.id)));
     return stateOf(week);
   });
 

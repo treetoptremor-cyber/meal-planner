@@ -1,3 +1,4 @@
+import { mine } from "@/lib/auth/current-user";
 // The diary: what each person ate, day by day.
 import { and, asc, between, eq, inArray } from "drizzle-orm";
 import { isDeepStrictEqual } from "node:util";
@@ -29,7 +30,7 @@ const weekOf = async (personId: number, date: string) =>
   (await getDb())
     .select()
     .from(intakeLogs)
-    .where(and(eq(intakeLogs.personId, personId), between(intakeLogs.date, addDays(date, -6), date)))
+    .where(mine(intakeLogs, and(eq(intakeLogs.personId, personId), between(intakeLogs.date, addDays(date, -6), date))))
     .orderBy(asc(intakeLogs.date), asc(intakeLogs.id));
 
 async function foodsFor(rows: Row[]): Promise<Map<string, FoodRow>> {
@@ -102,7 +103,7 @@ export async function getDiary(date: string, personId?: number): Promise<DiarySt
   const mealIds = rows.flatMap((row) => (row.planMealId === null ? [] : [row.planMealId]));
   const slots = new Map(
     mealIds.length
-      ? (await db.select({ id: planMeals.id, slot: planMeals.slot }).from(planMeals).where(inArray(planMeals.id, mealIds))).map(
+      ? (await db.select({ id: planMeals.id, slot: planMeals.slot }).from(planMeals).where(mine(planMeals, inArray(planMeals.id, mealIds)))).map(
           (meal) => [meal.id, meal.slot],
         )
       : [],
@@ -112,7 +113,7 @@ export async function getDiary(date: string, personId?: number): Promise<DiarySt
   for (const row of rows) {
     const { macros, isEstimate, view, hidden } = resolve(row, foods, person!, preps);
     if (row.isEstimate !== isEstimate || !isDeepStrictEqual(row.macros, macros)) {
-      await db.update(intakeLogs).set({ macros, isEstimate }).where(eq(intakeLogs.id, row.id));
+      await db.update(intakeLogs).set({ macros, isEstimate }).where(mine(intakeLogs, eq(intakeLogs.id, row.id)));
     }
     const uncounted = [...macros.unmatched, ...macros.unknownGrams];
     const entry: EntryView = {
@@ -178,13 +179,13 @@ export async function quickLog({ person, date, text }: { person: number; date: s
 const gone = () => new UserError("That entry is no longer in the diary.", 404);
 
 export async function setServings(id: number, servings: number): Promise<DiaryState> {
-  const [row] = await (await getDb()).update(intakeLogs).set({ servings }).where(eq(intakeLogs.id, id)).returning();
+  const [row] = await (await getDb()).update(intakeLogs).set({ servings }).where(mine(intakeLogs, eq(intakeLogs.id, id))).returning();
   if (!row) throw gone();
   return getDiary(row.date, row.personId);
 }
 
 export async function removeEntry(id: number): Promise<DiaryState> {
-  const [row] = await (await getDb()).delete(intakeLogs).where(eq(intakeLogs.id, id)).returning();
+  const [row] = await (await getDb()).delete(intakeLogs).where(mine(intakeLogs, eq(intakeLogs.id, id))).returning();
   if (!row) throw gone();
   return getDiary(row.date, row.personId);
 }

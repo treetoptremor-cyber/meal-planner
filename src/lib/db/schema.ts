@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { boolean, date, doublePrecision, index, integer, jsonb, pgTable, primaryKey, serial, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
+import { currentUserId, currentUserIdOrNull } from "../auth/current-user";
 import type { HardRule, MacroTargets, Preferences, Units, WeekStart } from "@/lib/household/types";
 import type { QuickPart } from "@/lib/intake/types";
 import type { CardCheck, Course, ImportCounts, ImportRead, MealType, RecipeData, SkippedLine, SourceType, StoredIngredient } from "@/lib/library/types";
@@ -8,7 +9,37 @@ import type { Category, ItemKind, ItemSource, StockLevel, Unit } from "@/lib/pan
 import type { Deductions, Dish, ExtraStatus, LunchPick, MealKind, MealSource, MealStatus, PantryChange, Slot } from "@/lib/plan/types";
 import type { MadeFrom, Method, PrepKind, PrepRecipe, Storage } from "@/lib/prep/types";
 
-// Later phases add their tables here, then run `npm run db:generate`.
+// Later phases add their tables here, then run `npm run db:generate`. A table holding anything
+// of a user's gets `userId: owner()`, and every query on it is filtered with `mine`.
+
+export const users = pgTable("users", {
+  id: serial("id").primaryKey(),
+  email: text("email"),
+  isAdmin: boolean("is_admin").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** A Google or Apple login that opens an account. One account can have both. */
+export const identities = pgTable(
+  "identities",
+  {
+    provider: text("provider").$type<"google" | "apple">().notNull(),
+    /** The provider's own id for the person. Emails can change hands; this doesn't. */
+    subject: text("subject").notNull(),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.provider, table.subject] })],
+);
+
+/** The account a private row belongs to. */
+const owner = () =>
+  integer("user_id")
+    .notNull()
+    .$defaultFn(currentUserId)
+    .references(() => users.id, { onDelete: "cascade" });
 
 export const apiCache = pgTable(
   "api_cache",
@@ -27,6 +58,10 @@ export const apiCache = pgTable(
 
 export const aiCalls = pgTable("ai_calls", {
   id: serial("id").primaryKey(),
+  /** Who the call was made for. */
+  userId: integer("user_id")
+    .$defaultFn(() => currentUserIdOrNull() as number)
+    .references(() => users.id, { onDelete: "set null" }),
   purpose: text("purpose").notNull(),
   model: text("model").notNull(),
   inputTokens: integer("input_tokens").notNull().default(0),
@@ -41,6 +76,7 @@ export const people = pgTable(
   "people",
   {
     id: serial("id").primaryKey(),
+    userId: owner(),
     name: text("name").notNull(),
     isPrimary: boolean("is_primary").notNull().default(false),
     hardRules: jsonb("hard_rules").$type<HardRule[]>().notNull(),
@@ -48,13 +84,15 @@ export const people = pgTable(
     macroTargets: jsonb("macro_targets").$type<MacroTargets>(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  // At most one primary person; the household code keeps it at exactly one.
-  (table) => [uniqueIndex("people_one_primary_idx").on(table.isPrimary).where(sql`${table.isPrimary}`)],
+  // At most one primary person per account; the household code keeps it at exactly one.
+  (table) => [uniqueIndex("people_one_primary_idx").on(table.userId).where(sql`${table.isPrimary}`)],
 );
 
-/** One row, id 1. */
+/** One row per account. `id` is the account's id. */
 export const settings = pgTable("settings", {
-  id: integer("id").primaryKey(),
+  id: integer("id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
   units: text("units").$type<Units>().notNull().default("us"),
   weekStart: text("week_start").$type<WeekStart>().notNull().default("monday"),
   maxCookMinutesWeekday: integer("max_cook_minutes_weekday").notNull().default(30),
@@ -74,6 +112,7 @@ export const pantryItems = pgTable(
   "pantry_items",
   {
     id: serial("id").primaryKey(),
+    userId: owner(),
     name: text("name").notNull(),
     normalizedName: text("normalized_name").notNull(),
     category: text("category").$type<Category>().notNull(),
@@ -95,7 +134,8 @@ export const pantryItems = pgTable(
 /** Which USDA food each ingredient name counts as. */
 export const ingredientFoods = pgTable("ingredient_foods", {
   id: serial("id").primaryKey(),
-  normalizedName: text("normalized_name").notNull().unique(),
+  userId: owner(),
+  normalizedName: text("normalized_name").notNull(),
   name: text("name").notNull(),
   /** The search that found (or failed to find) the food. */
   query: text("query").notNull(),
@@ -108,15 +148,16 @@ export const ingredientFoods = pgTable("ingredient_foods", {
   /** Example (mock) matches are never used once a real FDC key is set. */
   source: text("source").$type<"live" | "mock">().notNull(),
   matchedAt: timestamp("matched_at", { withTimezone: true }).notNull(),
-});
+}, (table) => [uniqueIndex("ingredient_foods_user_name_idx").on(table.userId, table.normalizedName)]);
 
 /** Recipe ideas saved from links. Cooking instructions are never stored. */
 export const libraryCards = pgTable("library_cards", {
   id: serial("id").primaryKey(),
+  userId: owner(),
   title: text("title").notNull(),
   summary: text("summary").notNull().default(""),
   // One card per link. Cards without a link (manual or seed) may repeat null.
-  sourceUrl: text("source_url").unique(),
+  sourceUrl: text("source_url"),
   sourceType: text("source_type").$type<SourceType>().notNull(),
   creator: text("creator"),
   /** Amounts are for one serving. */
@@ -139,7 +180,7 @@ export const libraryCards = pgTable("library_cards", {
   /** False while the card is blank, or until the AI has read its ingredient lines. */
   aiRead: boolean("ai_read").notNull().default(true),
   /** The link in one spelling, so a file, the save button and pasted links agree on the recipe. */
-  normalizedLink: text("normalized_link").unique(),
+  normalizedLink: text("normalized_link"),
   /** Keywords and category values as the recipe gave them. Meal types and the course come from these first. */
   keywords: jsonb("keywords").$type<string[]>().notNull().default([]),
   category: jsonb("category").$type<string[]>().notNull().default([]),
@@ -156,11 +197,15 @@ export const libraryCards = pgTable("library_cards", {
   /** What the page or file said besides the ingredient lines, for reading the card later. */
   recipeData: jsonb("recipe_data").$type<RecipeData>(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (table) => [
+  uniqueIndex("library_cards_user_url_idx").on(table.userId, table.sourceUrl),
+  uniqueIndex("library_cards_user_link_idx").on(table.userId, table.normalizedLink),
+]);
 
 /** One recipe file import, and the AI read that follows it. */
 export const imports = pgTable("imports", {
   id: serial("id").primaryKey(),
+  userId: owner(),
   fileName: text("file_name").notNull(),
   startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
   /** When the last line was in. */
@@ -177,27 +222,34 @@ export const imports = pgTable("imports", {
 });
 
 /** Links of cards the user deleted, so importing a file again doesn't bring them back. */
-export const deletedLinks = pgTable("deleted_links", {
-  normalizedLink: text("normalized_link").primaryKey(),
-  deletedAt: timestamp("deleted_at", { withTimezone: true }).notNull().defaultNow(),
-});
+export const deletedLinks = pgTable(
+  "deleted_links",
+  {
+    userId: owner(),
+    normalizedLink: text("normalized_link").notNull(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.normalizedLink] })],
+);
 
 /** One planned week. */
 export const plans = pgTable("plans", {
   id: serial("id").primaryKey(),
+  userId: owner(),
   /** The Monday. */
-  weekStart: date("week_start", { mode: "string" }).notNull().unique(),
+  weekStart: date("week_start", { mode: "string" }).notNull(),
   /** Batches the user chose not to plan this week around. */
   leftOutPreps: jsonb("left_out_preps").$type<number[]>().notNull().default([]),
   /** Something to know about how the week was planned, such as the AI not answering. */
   note: text("note"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (table) => [uniqueIndex("plans_user_week_idx").on(table.userId, table.weekStart)]);
 
 export const planMeals = pgTable(
   "plan_meals",
   {
     id: serial("id").primaryKey(),
+    userId: owner(),
     planId: integer("plan_id")
       .notNull()
       .references(() => plans.id, { onDelete: "cascade" }),
@@ -240,6 +292,7 @@ export const shoppingItems = pgTable(
   "shopping_items",
   {
     id: serial("id").primaryKey(),
+    userId: owner(),
     planId: integer("plan_id")
       .notNull()
       .references(() => plans.id, { onDelete: "cascade" }),
@@ -264,6 +317,7 @@ export const cookEvents = pgTable(
   "cook_events",
   {
     id: serial("id").primaryKey(),
+    userId: owner(),
     planMealId: integer("plan_meal_id")
       .notNull()
       .references(() => planMeals.id, { onDelete: "cascade" }),
@@ -278,6 +332,7 @@ export const cookEvents = pgTable(
 /** A side, sauce, dessert or other extra added to a meal, a day or the whole week. */
 export const planExtras = pgTable("plan_extras", {
   id: serial("id").primaryKey(),
+  userId: owner(),
   planId: integer("plan_id")
     .notNull()
     .references(() => plans.id, { onDelete: "cascade" }),
@@ -307,6 +362,7 @@ export const intakeLogs = pgTable(
   "intake_logs",
   {
     id: serial("id").primaryKey(),
+    userId: owner(),
     personId: integer("person_id")
       .notNull()
       .references(() => people.id, { onDelete: "cascade" }),
@@ -349,6 +405,7 @@ export const rateLimits = pgTable(
 /** Batch prep templates, for one batch each. Cooking steps are never stored. */
 export const prepRecipes = pgTable("prep_recipes", {
   id: serial("id").primaryKey(),
+  userId: owner(),
   name: text("name").notNull(),
   kind: text("kind").$type<PrepKind>().notNull(),
   method: text("method").$type<Method>().notNull().default("none"),
@@ -376,14 +433,20 @@ export const prepRecipes = pgTable("prep_recipes", {
 });
 
 /** One row for each wave of starter templates already added, so deleted ones stay deleted. */
-export const prepSeed = pgTable("prep_seed", {
-  id: integer("id").primaryKey(),
-  seededAt: timestamp("seeded_at", { withTimezone: true }).notNull().defaultNow(),
-});
+export const prepSeed = pgTable(
+  "prep_seed",
+  {
+    userId: owner(),
+    id: integer("id").notNull(),
+    seededAt: timestamp("seeded_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.id] })],
+);
 
 /** A batch that is planned or has been made. */
 export const prepBatches = pgTable("prep_batches", {
   id: serial("id").primaryKey(),
+  userId: owner(),
   /** The template it came from. Not a foreign key: `recipe` outlives the template. */
   recipeId: integer("recipe_id"),
   /** The template as it was when planned, for one batch. */

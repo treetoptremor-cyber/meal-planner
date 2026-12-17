@@ -1,3 +1,4 @@
+import { currentUserId, mine } from "@/lib/auth/current-user";
 import { asc, eq, ne } from "drizzle-orm";
 import { adapterMode } from "@/lib/adapters/mode";
 import { getDb, type Db } from "@/lib/db";
@@ -35,16 +36,16 @@ const toPerson = (row: typeof people.$inferSelect): Person => ({
 });
 
 export async function listPeople(db?: Db): Promise<Person[]> {
-  const rows = await (db ?? (await getDb())).select().from(people).orderBy(asc(people.id));
+  const rows = await (db ?? (await getDb())).select().from(people).where(mine(people)).orderBy(asc(people.id));
   return rows.map(toPerson);
 }
 
 async function settingsRow() {
   const db = await getDb();
-  const [row] = await db.select().from(settings).where(eq(settings.id, 1));
+  const [row] = await db.select().from(settings).where(eq(settings.id, currentUserId()));
   if (row) return row;
-  await db.insert(settings).values({ id: 1, equipment: DEFAULT_EQUIPMENT }).onConflictDoNothing();
-  return (await db.select().from(settings).where(eq(settings.id, 1)))[0];
+  await db.insert(settings).values({ id: currentUserId(), equipment: DEFAULT_EQUIPMENT }).onConflictDoNothing();
+  return (await db.select().from(settings).where(eq(settings.id, currentUserId())))[0];
 }
 
 export async function getHousehold(): Promise<Household> {
@@ -67,7 +68,7 @@ export async function getHousehold(): Promise<Household> {
 export async function addPerson(name: string): Promise<void> {
   const db = await getDb();
   await db.transaction(async (tx) => {
-    const existing = await tx.select({ id: people.id }).from(people);
+    const existing = await tx.select({ id: people.id }).from(people).where(mine(people));
     if (existing.length >= LIMITS.people) throw new HouseholdError(`A household can have up to ${LIMITS.people} people.`);
     await tx.insert(people).values({
       name,
@@ -91,10 +92,10 @@ const notFound = () => new HouseholdError("That person is no longer in the house
 export async function updatePerson(id: number, patch: PersonPatch): Promise<void> {
   const db = await getDb();
   await db.transaction(async (tx) => {
-    const [row] = await tx.select({ id: people.id }).from(people).where(eq(people.id, id)).for("update");
+    const [row] = await tx.select({ id: people.id }).from(people).where(mine(people, eq(people.id, id))).for("update");
     if (!row) throw notFound();
-    if (patch.isPrimary) await tx.update(people).set({ isPrimary: false }).where(ne(people.id, id));
-    if (Object.keys(patch).length) await tx.update(people).set(patch).where(eq(people.id, id));
+    if (patch.isPrimary) await tx.update(people).set({ isPrimary: false }).where(mine(people, ne(people.id, id)));
+    if (Object.keys(patch).length) await tx.update(people).set(patch).where(mine(people, eq(people.id, id)));
   });
 }
 
@@ -102,14 +103,14 @@ export async function updatePerson(id: number, patch: PersonPatch): Promise<void
 export async function removePerson(id: number): Promise<void> {
   const db = await getDb();
   await db.transaction(async (tx) => {
-    const rows = await tx.select().from(people).orderBy(asc(people.id)).for("update");
+    const rows = await tx.select().from(people).where(mine(people)).orderBy(asc(people.id)).for("update");
     const target = rows.find((row) => row.id === id);
     if (!target) throw notFound();
     if (rows.length === 1) throw new HouseholdError("Your household needs at least one person.");
-    await tx.delete(people).where(eq(people.id, id));
+    await tx.delete(people).where(mine(people, eq(people.id, id)));
     if (target.isPrimary) {
       const next = rows.find((row) => row.id !== id)!;
-      await tx.update(people).set({ isPrimary: true }).where(eq(people.id, next.id));
+      await tx.update(people).set({ isPrimary: true }).where(mine(people, eq(people.id, next.id)));
     }
   });
 }
@@ -118,9 +119,9 @@ export async function removePerson(id: number): Promise<void> {
 export async function changeRules(id: number, change: (rules: HardRule[]) => HardRule[]): Promise<void> {
   const db = await getDb();
   await db.transaction(async (tx) => {
-    const [row] = await tx.select().from(people).where(eq(people.id, id)).for("update");
+    const [row] = await tx.select().from(people).where(mine(people, eq(people.id, id))).for("update");
     if (!row) throw notFound();
-    await tx.update(people).set({ hardRules: change(row.hardRules.map(upgradeRule)) }).where(eq(people.id, id));
+    await tx.update(people).set({ hardRules: change(row.hardRules.map(upgradeRule)) }).where(mine(people, eq(people.id, id)));
   });
 }
 
@@ -167,11 +168,11 @@ export async function editRuleTerms(id: number, key: string, change: TermChange)
 export async function updateSettings(patch: Partial<Settings>): Promise<void> {
   await settingsRow();
   if (!Object.keys(patch).length) return;
-  await (await getDb()).update(settings).set(patch).where(eq(settings.id, 1));
+  await (await getDb()).update(settings).set(patch).where(eq(settings.id, currentUserId()));
 }
 
 export async function completeOnboarding(): Promise<void> {
   await settingsRow();
   if (!(await listPeople()).length) throw new HouseholdError("Add at least one person first.");
-  await (await getDb()).update(settings).set({ onboardedAt: new Date() }).where(eq(settings.id, 1));
+  await (await getDb()).update(settings).set({ onboardedAt: new Date() }).where(eq(settings.id, currentUserId()));
 }

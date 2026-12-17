@@ -1,3 +1,4 @@
+import { mine } from "@/lib/auth/current-user";
 // What the Foods screen shows and changes.
 import { eq } from "drizzle-orm";
 import { getNutrition } from "@/lib/adapters/nutrition";
@@ -18,8 +19,8 @@ const unreachable = () => new UserError("Couldn't reach FoodData Central. Please
 async function pantryToMatch(mode: "live" | "mock"): Promise<string[]> {
   const db = await getDb();
   const [pantry, matched] = await Promise.all([
-    db.select({ name: pantryItems.name }).from(pantryItems),
-    db.select().from(ingredientFoods).where(eq(ingredientFoods.source, mode)),
+    db.select({ name: pantryItems.name }).from(pantryItems).where(mine(pantryItems)),
+    db.select().from(ingredientFoods).where(mine(ingredientFoods, eq(ingredientFoods.source, mode))),
   ]);
   const done = new Set(matched.map((row) => row.normalizedName));
   const todo = new Map<string, string>();
@@ -33,7 +34,7 @@ async function pantryToMatch(mode: "live" | "mock"): Promise<string[]> {
 export async function getFoodsState(): Promise<FoodsState> {
   const { mode } = getNutrition();
   const db = await getDb();
-  const rows = await db.select().from(ingredientFoods).where(eq(ingredientFoods.source, mode));
+  const rows = await db.select().from(ingredientFoods).where(mine(ingredientFoods, eq(ingredientFoods.source, mode)));
   const foods = rows
     .map(toIngredientFood)
     .sort((a, b) => Number(a.fdcId !== null) - Number(b.fdcId !== null) || a.name.localeCompare(b.name));
@@ -80,14 +81,14 @@ export async function searchCandidates(query: string): Promise<FoodCandidate[]> 
 export async function setMatch(id: number, fdcId: number | null, query?: string): Promise<void> {
   const nutrition = getNutrition();
   const db = await getDb();
-  const [row] = await db.select().from(ingredientFoods).where(eq(ingredientFoods.id, id));
+  const [row] = await db.select().from(ingredientFoods).where(mine(ingredientFoods, eq(ingredientFoods.id, id)));
   if (!row || row.source !== nutrition.mode) throw new UserError("That ingredient is no longer listed.", 404);
 
   const save = async (match: Pick<FoodRow, "fdcId" | "description" | "dataType" | "nutrients">) => {
     await db
       .update(ingredientFoods)
       .set({ ...match, query: searchText(query ?? "") || row.query, userConfirmed: true, matchedAt: new Date() })
-      .where(eq(ingredientFoods.id, id));
+      .where(mine(ingredientFoods, eq(ingredientFoods.id, id)));
   };
   if (fdcId === null) return save({ fdcId: null, description: null, dataType: null, nutrients: null });
   // The values always come from FDC, never from the browser.

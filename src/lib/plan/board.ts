@@ -1,3 +1,4 @@
+import { currentUserId } from "@/lib/auth/current-user";
 // Who eats what in a week, how many servings that makes, and what may be shown. These are
 // the rules of plan §4 phase 5, over rows held in memory.
 import type { libraryCards, planMeals } from "@/lib/db/schema";
@@ -52,6 +53,7 @@ export const blankRow = (
   leftoverOf: number | null = null,
 ): MealRow => ({
   id,
+  userId: currentUserId(),
   planId: 0,
   date,
   slot,

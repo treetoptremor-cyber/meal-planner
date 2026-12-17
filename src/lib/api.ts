@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { AiError, AiRateLimitError } from "@/lib/adapters/ai";
-import { hasSession, unauthorized } from "@/lib/auth/server";
+import { runAs } from "@/lib/auth/current-user";
+import { sessionUserId, unauthorized } from "@/lib/auth/server";
 import { readCapped } from "@/lib/body";
 import { UserError } from "@/lib/errors";
 import { PROGRESS_TYPE, type ProgressLine, type Report } from "@/lib/progress";
@@ -62,8 +63,9 @@ async function answer(work: () => Promise<unknown>): Promise<Response> {
 /** Wraps an API handler: checks the session, and turns errors into readable JSON. */
 export function apiRoute<C>(handler: (request: Request, context: C) => Promise<unknown>) {
   return async (request: Request, context: C): Promise<Response> => {
-    if (!(await hasSession())) return unauthorized();
-    return answer(() => handler(request, context));
+    const user = await sessionUserId();
+    if (user === null) return unauthorized();
+    return runAs(user, () => answer(() => handler(request, context)));
   };
 }
 
@@ -102,11 +104,14 @@ function streamed(work: (report: Report) => Promise<unknown>): Response {
  */
 export function progressRoute<C>(handler: (request: Request, report: Report, context: C) => Promise<unknown>) {
   return async (request: Request, context: C): Promise<Response> => {
-    if (!(await hasSession())) return unauthorized();
-    if (!request.headers.get("accept")?.includes(PROGRESS_TYPE)) {
-      return answer(() => handler(request, () => {}, context));
-    }
-    return streamed((report) => handler(request, report, context));
+    const user = await sessionUserId();
+    if (user === null) return unauthorized();
+    return runAs(user, async () => {
+      if (!request.headers.get("accept")?.includes(PROGRESS_TYPE)) {
+        return answer(() => handler(request, () => {}, context));
+      }
+      return streamed((report) => handler(request, report, context));
+    });
   };
 }
 

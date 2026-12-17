@@ -1,3 +1,4 @@
+import { currentUserId, mine } from "@/lib/auth/current-user";
 // Saving a recipe from the user's own browser: the save button sends what the page says, and
 // nothing is fetched. At most one AI call, and FoodData Central only for new ingredients.
 import { randomBytes, timingSafeEqual } from "node:crypto";
@@ -23,10 +24,10 @@ const freshKey = () => randomBytes(18).toString("base64url");
 /** The key the save button carries, made the first time it is asked for. */
 export async function getSaveKey(): Promise<string> {
   const db = await getDb();
-  await db.insert(settings).values({ id: 1, equipment: DEFAULT_EQUIPMENT, saveKey: freshKey() }).onConflictDoNothing();
-  const [row] = await db.select({ key: settings.saveKey }).from(settings).where(eq(settings.id, 1));
+  await db.insert(settings).values({ id: currentUserId(), equipment: DEFAULT_EQUIPMENT, saveKey: freshKey() }).onConflictDoNothing();
+  const [row] = await db.select({ key: settings.saveKey }).from(settings).where(eq(settings.id, currentUserId()));
   if (row.key) return row.key;
-  await db.update(settings).set({ saveKey: freshKey() }).where(eq(settings.id, 1));
+  await db.update(settings).set({ saveKey: freshKey() }).where(eq(settings.id, currentUserId()));
   return getSaveKey();
 }
 
@@ -34,7 +35,7 @@ export async function getSaveKey(): Promise<string> {
 export async function newSaveKey(): Promise<string> {
   await getSaveKey();
   const key = freshKey();
-  await (await getDb()).update(settings).set({ saveKey: key }).where(eq(settings.id, 1));
+  await (await getDb()).update(settings).set({ saveKey: key }).where(eq(settings.id, currentUserId()));
   return key;
 }
 
@@ -130,7 +131,7 @@ export async function saveRecipe(body: z.infer<typeof saveBody>): Promise<SaveRe
   }
 
   const db = await getDb();
-  const [existing] = await db.select().from(libraryCards).where(sameRecipe(link, key));
+  const [existing] = await db.select().from(libraryCards).where(mine(libraryCards, sameRecipe(link, key)));
   if (existing && stateOfCard(existing) !== "blank") return { status: "already", url: link.url, card: brief(existing) };
   if (!source.lines.length) return { status: "nothing", url: link.url, title: source.title };
 
@@ -148,7 +149,7 @@ export async function saveRecipe(body: z.infer<typeof saveBody>): Promise<SaveRe
         saved: true,
         macrosPerServing: null,
       })
-      .where(and(eq(libraryCards.id, existing.id), eq(libraryCards.aiRead, false)))
+      .where(mine(libraryCards, and(eq(libraryCards.id, existing.id), eq(libraryCards.aiRead, false))))
       .returning();
     if (!filled) return { status: "already", url: link.url, card: brief(await findCard(existing.id)) };
     id = filled.id;
@@ -165,7 +166,7 @@ export async function saveRecipe(body: z.infer<typeof saveBody>): Promise<SaveRe
       .onConflictDoNothing()
       .returning();
     if (!created) {
-      const [other] = await db.select().from(libraryCards).where(sameRecipe(link, key));
+      const [other] = await db.select().from(libraryCards).where(mine(libraryCards, sameRecipe(link, key)));
       return { status: "already", url: link.url, card: brief(other) };
     }
     id = created.id;
@@ -222,7 +223,7 @@ export async function undoSave({ id, blank }: z.infer<typeof undoBody>): Promise
         saved: false,
         macrosPerServing: null,
       })
-      .where(eq(libraryCards.id, id));
+      .where(mine(libraryCards, eq(libraryCards.id, id)));
   }
   return { undone: true };
 }

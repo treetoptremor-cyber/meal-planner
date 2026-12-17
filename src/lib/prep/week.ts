@@ -1,3 +1,4 @@
+import { mine } from "@/lib/auth/current-user";
 // What one week's planned batches need, and what they will make.
 import { eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
@@ -77,7 +78,7 @@ export interface Planned {
 }
 
 export async function loadPlanned(): Promise<Planned[]> {
-  const rows = await (await getDb()).select().from(prepBatches).where(eq(prepBatches.status, "planned")).orderBy(prepBatches.id);
+  const rows = await (await getDb()).select().from(prepBatches).where(mine(prepBatches, eq(prepBatches.status, "planned"))).orderBy(prepBatches.id);
   return rows.map((row) => ({
     id: row.id,
     week: row.weekStart,

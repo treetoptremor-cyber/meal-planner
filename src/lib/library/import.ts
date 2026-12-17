@@ -1,3 +1,4 @@
+import { mine } from "@/lib/auth/current-user";
 // Importing a recipe file. The browser sends the file's lines in chunks, and each line becomes a
 // card or a skipped line with its reason. When the upload is done, the AI reads every recipe it
 // hasn't read before: as one batch job where the provider has batch mode, otherwise as ordinary
@@ -166,7 +167,7 @@ function viewOf(row: ImportRow): ImportView {
 }
 
 async function find(id: number): Promise<ImportRow> {
-  const [row] = await (await getDb()).select().from(imports).where(eq(imports.id, id));
+  const [row] = await (await getDb()).select().from(imports).where(mine(imports, eq(imports.id, id)));
   if (!row) throw new UserError("That import is no longer here.", 404);
   return row;
 }
@@ -185,7 +186,7 @@ export async function getImport(id: number): Promise<ImportView> {
 
 /** The latest imports, newest first. */
 export async function listImports(): Promise<ImportView[]> {
-  const rows = await (await getDb()).select().from(imports).orderBy(desc(imports.id)).limit(10);
+  const rows = await (await getDb()).select().from(imports).where(mine(imports)).orderBy(desc(imports.id)).limit(10);
   return rows.map(viewOf);
 }
 
@@ -202,7 +203,7 @@ export async function addLines(id: number, body: z.infer<typeof chunkBody>): Pro
   const good = parsed.filter((entry): entry is Extract<Parsed, { key: string }> => "key" in entry);
   const db = await getDb();
   return db.transaction(async (tx) => {
-    const [row] = await tx.select().from(imports).where(eq(imports.id, id)).for("update");
+    const [row] = await tx.select().from(imports).where(mine(imports, eq(imports.id, id))).for("update");
     if (!row) throw new UserError("That import is no longer here.", 404);
     const read = row.read ?? emptyRead();
     if (read.chunks.includes(body.chunk)) return viewOf(row);
@@ -214,7 +215,7 @@ export async function addLines(id: number, body: z.infer<typeof chunkBody>): Pro
       ? await tx
           .select()
           .from(libraryCards)
-          .where(or(inArray(libraryCards.normalizedLink, keys), inArray(libraryCards.sourceUrl, urls)))
+          .where(mine(libraryCards, or(inArray(libraryCards.normalizedLink, keys), inArray(libraryCards.sourceUrl, urls))))
       : [];
     const byKey = new Map<string, CardRow>();
     for (const card of existing) {
@@ -223,7 +224,7 @@ export async function addLines(id: number, body: z.infer<typeof chunkBody>): Pro
     }
     const deleted = new Set(
       keys.length
-        ? (await tx.select().from(deletedLinks).where(inArray(deletedLinks.normalizedLink, keys))).map((entry) => entry.normalizedLink)
+        ? (await tx.select().from(deletedLinks).where(mine(deletedLinks, inArray(deletedLinks.normalizedLink, keys)))).map((entry) => entry.normalizedLink)
         : [],
     );
 
@@ -263,7 +264,7 @@ export async function addLines(id: number, body: z.infer<typeof chunkBody>): Pro
         const [filled] = await tx
           .update(libraryCards)
           .set({ ...values, importHash: entry.hash, readProblem: null, macrosPerServing: null })
-          .where(and(eq(libraryCards.id, card.id), eq(libraryCards.aiRead, false), eq(libraryCards.edited, false)))
+          .where(mine(libraryCards, and(eq(libraryCards.id, card.id), eq(libraryCards.aiRead, false), eq(libraryCards.edited, false))))
           .returning();
         if (filled) {
           counts.filled++;
@@ -293,13 +294,13 @@ export async function addLines(id: number, body: z.infer<typeof chunkBody>): Pro
       counts.already += inserts.size - created.length;
       pending.push(...created.filter((card) => card.lines.length).map((card) => card.id));
       const back = created.flatMap((card) => (card.key && deleted.has(card.key) ? [card.key] : []));
-      if (back.length) await tx.delete(deletedLinks).where(inArray(deletedLinks.normalizedLink, back));
+      if (back.length) await tx.delete(deletedLinks).where(mine(deletedLinks, inArray(deletedLinks.normalizedLink, back)));
     }
 
     const [updated] = await tx
       .update(imports)
       .set({ counts, skipped, read: { ...read, pending, chunks: [...read.chunks, body.chunk] } })
-      .where(eq(imports.id, id))
+      .where(mine(imports, eq(imports.id, id)))
       .returning();
     return viewOf(updated);
   });
@@ -309,7 +310,7 @@ export async function addLines(id: number, body: z.infer<typeof chunkBody>): Pro
 
 async function cardsOf(ids: readonly number[]): Promise<Map<number, CardRow>> {
   if (!ids.length) return new Map();
-  const rows = await (await getDb()).select().from(libraryCards).where(inArray(libraryCards.id, [...ids]));
+  const rows = await (await getDb()).select().from(libraryCards).where(mine(libraryCards, inArray(libraryCards.id, [...ids])));
   return new Map(rows.map((row) => [row.id, row]));
 }
 
@@ -318,7 +319,7 @@ async function give(card: CardRow, found: Extraction): Promise<void> {
   await (await getDb())
     .update(libraryCards)
     .set(readUpdate(card, found))
-    .where(and(eq(libraryCards.id, card.id), eq(libraryCards.aiRead, false)));
+    .where(mine(libraryCards, and(eq(libraryCards.id, card.id), eq(libraryCards.aiRead, false))));
 }
 
 /** Gives the cards any answers already stored, and groups the rest into requests of up to 10. */
@@ -381,7 +382,7 @@ async function begin(id: number, before: ReadRequest[], fresh: ReadRequest[], ai
       batchId,
       batchStatus: batchId ? "running" : null,
     })
-    .where(eq(imports.id, id))
+    .where(mine(imports, eq(imports.id, id)))
     .returning();
   return viewOf(row);
 }
@@ -392,7 +393,7 @@ export async function finishImport(id: number, ai: AiAdapter = getAi()): Promise
   const [row] = await db
     .update(imports)
     .set({ finishedAt: new Date() })
-    .where(and(eq(imports.id, id), isNull(imports.finishedAt)))
+    .where(mine(imports, and(eq(imports.id, id), isNull(imports.finishedAt))))
     .returning();
   // Finished already, by an earlier try at this same request.
   if (!row) return viewOf(await find(id));
@@ -402,13 +403,13 @@ export async function finishImport(id: number, ai: AiAdapter = getAi()): Promise
     const cut = await tx
       .select()
       .from(imports)
-      .where(and(isNull(imports.finishedAt), lt(imports.id, id)))
+      .where(mine(imports, and(isNull(imports.finishedAt), lt(imports.id, id))))
       .for("update");
     if (cut.length) {
       await tx
         .update(imports)
         .set({ finishedAt: new Date(), read: emptyRead() })
-        .where(inArray(imports.id, cut.map((other) => other.id)));
+        .where(mine(imports, inArray(imports.id, cut.map((other) => other.id))));
     }
     return cut.flatMap((other) => other.read?.pending ?? []);
   });
@@ -419,7 +420,7 @@ export async function finishImport(id: number, ai: AiAdapter = getAi()): Promise
 async function settle(id: number, changes: Map<number, Partial<ReadRequest>>, batchStatus?: string): Promise<ImportRow> {
   const db = await getDb();
   return db.transaction(async (tx) => {
-    const [row] = await tx.select().from(imports).where(eq(imports.id, id)).for("update");
+    const [row] = await tx.select().from(imports).where(mine(imports, eq(imports.id, id))).for("update");
     if (!row) throw new UserError("That import is no longer here.", 404);
     const read = row.read ?? emptyRead();
     const requests = read.requests.map((request, index) => {
@@ -433,7 +434,7 @@ async function settle(id: number, changes: Map<number, Partial<ReadRequest>>, ba
     const [updated] = await tx
       .update(imports)
       .set({ read: { ...read, requests }, ...(batchStatus ? { batchStatus } : {}) })
-      .where(eq(imports.id, id))
+      .where(mine(imports, eq(imports.id, id)))
       .returning();
     return updated;
   });
@@ -484,7 +485,7 @@ async function collect(row: ImportRow, ai: AiAdapter): Promise<ImportView> {
 async function claim(id: number, max: number): Promise<[number, ReadRequest][]> {
   const db = await getDb();
   return db.transaction(async (tx) => {
-    const [row] = await tx.select().from(imports).where(eq(imports.id, id)).for("update");
+    const [row] = await tx.select().from(imports).where(mine(imports, eq(imports.id, id))).for("update");
     const read = row?.read;
     if (!read) return [];
     const now = Date.now();
@@ -494,7 +495,7 @@ async function claim(id: number, max: number): Promise<[number, ReadRequest][]> 
     if (!taken.length) return [];
     const indexes = new Set(taken.map(([index]) => index));
     const requests = read.requests.map((request, index) => (indexes.has(index) ? { ...request, status: "running" as const, since: now } : request));
-    await tx.update(imports).set({ read: { ...read, requests } }).where(eq(imports.id, id));
+    await tx.update(imports).set({ read: { ...read, requests } }).where(mine(imports, eq(imports.id, id)));
     return taken;
   });
 }
@@ -538,7 +539,7 @@ async function resume(row: ImportRow, ai: AiAdapter): Promise<ImportView> {
   const [claimed] = await (await getDb())
     .update(imports)
     .set({ finishedAt: new Date() })
-    .where(and(eq(imports.id, row.id), eq(imports.finishedAt, row.finishedAt!)))
+    .where(mine(imports, and(eq(imports.id, row.id), eq(imports.finishedAt, row.finishedAt!))))
     .returning();
   if (!claimed) return viewOf(await find(row.id));
   return begin(row.id, [], await requestsFor(claimed.read?.pending ?? [], ai), ai);
@@ -560,7 +561,7 @@ export async function advanceImport(id: number, max: number = IMPORT_LIMITS.call
 /** Looks for the answers of every batch job that is still out. Called while the Library is open. */
 export async function collectImports(ai: AiAdapter = getAi()): Promise<{ waiting: number; changed: boolean }> {
   const db = await getDb();
-  const rows = await db.select().from(imports).where(eq(imports.batchStatus, "running"));
+  const rows = await db.select().from(imports).where(mine(imports, eq(imports.batchStatus, "running")));
   let waiting = 0;
   let changed = false;
   for (const row of rows) {

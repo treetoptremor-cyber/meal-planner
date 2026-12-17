@@ -1,3 +1,4 @@
+import { mine } from "@/lib/auth/current-user";
 // Marking a meal cooked: the preview, taking it out of the pantry, and undoing that.
 // Leftover lunches take nothing, because their food was counted at dinner.
 import { and, eq, isNull } from "drizzle-orm";
@@ -108,7 +109,7 @@ export async function takeOut(
   takes: NonNullable<CookEdits["takes"]>,
   staples: NonNullable<CookEdits["staples"]>,
 ): Promise<{ deductions: Deductions; contents: string[] }> {
-  const rows = await tx.select().from(pantryItems).for("update");
+  const rows = await tx.select().from(pantryItems).where(mine(pantryItems)).for("update");
   const byId = new Map(rows.map((row) => [row.id, row]));
   const deductions: Deductions = { items: [], staples: [] };
   const contents: string[] = [];
@@ -120,8 +121,8 @@ export async function takeOut(
     if (row.kind === "staple") throw new UserError(`${row.name} is a staple, so no amount is taken from it.`);
     // Never below zero: taking more than there is takes all of it.
     const after = remainderOf(row, qty);
-    if (after) await tx.update(pantryItems).set(after).where(eq(pantryItems.id, itemId));
-    else await tx.delete(pantryItems).where(eq(pantryItems.id, itemId));
+    if (after) await tx.update(pantryItems).set(after).where(mine(pantryItems, eq(pantryItems.id, itemId)));
+    else await tx.delete(pantryItems).where(mine(pantryItems, eq(pantryItems.id, itemId)));
     deductions.items.push({ before: snapshotOf(row), after });
     if (row.madeFrom) contents.push(row.name, row.madeFrom.recipeName, ...row.madeFrom.contents);
   }
@@ -130,7 +131,7 @@ export async function takeOut(
     const row = byId.get(itemId);
     if (!row || row.kind !== "staple") throw changed();
     if (row.status === status) continue;
-    await tx.update(pantryItems).set({ status }).where(eq(pantryItems.id, itemId));
+    await tx.update(pantryItems).set({ status }).where(mine(pantryItems, eq(pantryItems.id, itemId)));
     deductions.staples.push({ itemId, from: row.status, to: status });
   }
   return { deductions, contents };
@@ -154,7 +155,7 @@ export const cookMeal = (id: number, edits: CookEdits = {}) =>
       // What went into it stays with the meal, so its leftovers are checked against it too.
       const prepContents = [...new Set([...insideDish(dish, preps), ...contents])];
       // What it was cooked for stays, however the week changes later.
-      await tx.update(planMeals).set({ status: "cooked", servings, prepContents }).where(eq(planMeals.id, id));
+      await tx.update(planMeals).set({ status: "cooked", servings, prepContents }).where(mine(planMeals, eq(planMeals.id, id)));
       // One serving each for whoever is eating it; guests have no diary.
       if (eaters.length) {
         const logged = { ...eaten, extra: [...new Set([...eaten.extra, ...contents])] };
@@ -171,7 +172,7 @@ const round = (value: number) => Math.round(value * 10_000) / 10_000;
  * old amount. One that has changed since keeps the change and gets back what was taken.
  */
 export async function putBack(tx: Db, { before, after }: Deductions["items"][number]): Promise<void> {
-  const [row] = await tx.select().from(pantryItems).where(eq(pantryItems.id, before.id)).for("update");
+  const [row] = await tx.select().from(pantryItems).where(mine(pantryItems, eq(pantryItems.id, before.id))).for("update");
   const taken = {
     qty: round((before.qty ?? 0) - (after?.qty ?? 0)),
     unit: before.unit,
@@ -188,7 +189,7 @@ export async function putBack(tx: Db, { before, after }: Deductions["items"][num
   if (row.kind === "staple") return;
   const current = toItem(row);
   if (after && row.unit === before.unit && row.qty === after.qty && row.grams === after.grams) {
-    await tx.update(pantryItems).set({ qty: before.qty, grams: before.grams }).where(eq(pantryItems.id, row.id));
+    await tx.update(pantryItems).set({ qty: before.qty, grams: before.grams }).where(mine(pantryItems, eq(pantryItems.id, row.id)));
     return;
   }
   const more = amountIn(taken, current);
@@ -204,14 +205,14 @@ export async function putBack(tx: Db, { before, after }: Deductions["items"][num
     current.grams !== null && taken.grams !== null
       ? round(current.grams + taken.grams)
       : gramsFor({ qty, unit: current.unit }, current);
-  await tx.update(pantryItems).set({ qty, grams }).where(eq(pantryItems.id, row.id));
+  await tx.update(pantryItems).set({ qty, grams }).where(mine(pantryItems, eq(pantryItems.id, row.id)));
 }
 
 export async function putBackStaple(tx: Db, { itemId, from, to }: Deductions["staples"][number]): Promise<void> {
-  const [row]: PantryRow[] = await tx.select().from(pantryItems).where(eq(pantryItems.id, itemId)).for("update");
+  const [row]: PantryRow[] = await tx.select().from(pantryItems).where(mine(pantryItems, eq(pantryItems.id, itemId))).for("update");
   // Left alone if it has been set to something else since.
   if (row?.kind === "staple" && row.status === to) {
-    await tx.update(pantryItems).set({ status: from }).where(eq(pantryItems.id, itemId));
+    await tx.update(pantryItems).set({ status: from }).where(mine(pantryItems, eq(pantryItems.id, itemId)));
   }
 }
 
@@ -222,14 +223,14 @@ export const undoCook = (id: number) =>
     await (await getDb()).transaction(async (tx) => {
       if ((await lockMeal(tx, id)).status !== "cooked") throw new UserError("That meal isn't marked cooked.");
       const active = and(eq(cookEvents.planMealId, id), isNull(cookEvents.undoneAt));
-      const [event] = await tx.select().from(cookEvents).where(active);
+      const [event] = await tx.select().from(cookEvents).where(mine(cookEvents, active));
       if (event) {
         for (const item of event.deductions.items) await putBack(tx, item);
         for (const staple of event.deductions.staples) await putBackStaple(tx, staple);
-        await tx.update(cookEvents).set({ undoneAt: new Date() }).where(eq(cookEvents.id, event.id));
+        await tx.update(cookEvents).set({ undoneAt: new Date() }).where(mine(cookEvents, eq(cookEvents.id, event.id)));
       }
-      await tx.delete(intakeLogs).where(eq(intakeLogs.planMealId, id));
-      await tx.update(planMeals).set({ status: "planned", prepContents: [] }).where(eq(planMeals.id, id));
+      await tx.delete(intakeLogs).where(mine(intakeLogs, eq(intakeLogs.planMealId, id)));
+      await tx.update(planMeals).set({ status: "planned", prepContents: [] }).where(mine(planMeals, eq(planMeals.id, id)));
     });
     return refreshAround(week);
   });

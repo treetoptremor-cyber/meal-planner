@@ -1,3 +1,4 @@
+import { mine } from "@/lib/auth/current-user";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { normalizeIngredientName } from "@/lib/cache/normalize";
 import { getDb, type Db } from "@/lib/db";
@@ -28,7 +29,7 @@ export const toItem = (row: PantryRow): PantryItem => ({
 export async function listPantry(): Promise<PantryItem[]> {
   const rows = await (await getDb())
     .select()
-    .from(pantryItems)
+    .from(pantryItems).where(mine(pantryItems))
     .orderBy(sql`${pantryItems.useBy} asc nulls last`, asc(pantryItems.name), asc(pantryItems.id));
   return rows.map(toItem);
 }
@@ -54,13 +55,13 @@ export async function addItems(drafts: ItemDraft[], source: ItemSource, within?:
         const [existing] = await tx
           .select({ id: pantryItems.id })
           .from(pantryItems)
-          .where(and(eq(pantryItems.kind, "staple"), eq(pantryItems.normalizedName, values.normalizedName)));
+          .where(mine(pantryItems, and(eq(pantryItems.kind, "staple"), eq(pantryItems.normalizedName, values.normalizedName))));
         if (existing) {
           saved.push(
             ...(await tx
               .update(pantryItems)
               .set({ ...values, source, addedAt: new Date() })
-              .where(eq(pantryItems.id, existing.id))
+              .where(mine(pantryItems, eq(pantryItems.id, existing.id)))
               .returning()),
           );
           continue;
@@ -73,12 +74,12 @@ export async function addItems(drafts: ItemDraft[], source: ItemSource, within?:
 }
 
 async function rememberName(tx: Db, batchId: number, names: string[]): Promise<void> {
-  const [batch] = await tx.select({ names: prepBatches.names }).from(prepBatches).where(eq(prepBatches.id, batchId));
+  const [batch] = await tx.select({ names: prepBatches.names }).from(prepBatches).where(mine(prepBatches, eq(prepBatches.id, batchId)));
   if (!batch) return;
   await tx
     .update(prepBatches)
     .set({ names: [...new Set([...batch.names, ...names])] })
-    .where(eq(prepBatches.id, batchId));
+    .where(mine(prepBatches, eq(prepBatches.id, batchId)));
 }
 
 const notFound = () => new UserError("That item is no longer in the pantry.", 404);
@@ -86,7 +87,7 @@ const notFound = () => new UserError("That item is no longer in the pantry.", 40
 export async function updateItem(id: number, patch: Partial<ItemDraft>): Promise<void> {
   const db = await getDb();
   await db.transaction(async (tx) => {
-    const [row] = await tx.select().from(pantryItems).where(eq(pantryItems.id, id)).for("update");
+    const [row] = await tx.select().from(pantryItems).where(mine(pantryItems, eq(pantryItems.id, id))).for("update");
     if (!row) throw notFound();
     const current = toItem(row);
     const next: ItemDraft = {
@@ -102,7 +103,7 @@ export async function updateItem(id: number, patch: Partial<ItemDraft>): Promise
     // A staple that becomes tracked has no earlier amount, so keep its weight estimate.
     const previous = current.kind === "staple" ? { ...current, qty: next.qty, unit: next.unit } : current;
     next.grams = next.kind === "staple" && patch.grams === undefined ? current.grams : gramsFor(next, previous, patch.grams);
-    await tx.update(pantryItems).set(columns(normalizeDraft(next))).where(eq(pantryItems.id, id));
+    await tx.update(pantryItems).set(columns(normalizeDraft(next))).where(mine(pantryItems, eq(pantryItems.id, id)));
     // A new name for something prepped is remembered, so renaming it can't hide what's in it.
     if (row.madeFrom && next.name !== row.name) await rememberName(tx, row.madeFrom.batchId, [row.name, next.name]);
   });
@@ -111,7 +112,7 @@ export async function updateItem(id: number, patch: Partial<ItemDraft>): Promise
 export async function deleteItem(id: number): Promise<void> {
   const deleted = await (await getDb())
     .delete(pantryItems)
-    .where(eq(pantryItems.id, id))
+    .where(mine(pantryItems, eq(pantryItems.id, id)))
     .returning({ id: pantryItems.id });
   if (!deleted.length) throw notFound();
 }

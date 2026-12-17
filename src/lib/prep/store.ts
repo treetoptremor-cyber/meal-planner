@@ -1,3 +1,4 @@
+import { mine } from "@/lib/auth/current-user";
 // Batch prep: templates, planned batches, making them and undoing that. Makes no AI calls;
 // FoodData Central only for foods not looked up before.
 import { asc, count, desc, eq } from "drizzle-orm";
@@ -86,12 +87,12 @@ async function seed(): Promise<void> {
         await tx.insert(prepRecipes).values(starters.map((item) => ({ ...starterRecipe(item, equipment), starter: true })));
       }
     }
-    for (const row of await tx.select().from(prepRecipes).where(eq(prepRecipes.starter, true))) {
+    for (const row of await tx.select().from(prepRecipes).where(mine(prepRecipes, eq(prepRecipes.starter, true)))) {
       // Mixes and breakfasts keep the method they were written for.
       if (row.kind === "other") continue;
       const method = preferredMethod(row.kind, row.mainInput, equipment);
       if (method === row.method) continue;
-      await tx.update(prepRecipes).set(withMethod(recipeOf(row), method)).where(eq(prepRecipes.id, row.id));
+      await tx.update(prepRecipes).set(withMethod(recipeOf(row), method)).where(mine(prepRecipes, eq(prepRecipes.id, row.id)));
     }
   });
 }
@@ -195,12 +196,12 @@ async function stateOf(week: string): Promise<PrepState> {
   const ctx = await loadContext();
   const { planned, needs } = await weekNeeds(week, ctx);
   const [templates, waiting, made] = await Promise.all([
-    db.select().from(prepRecipes).orderBy(asc(prepRecipes.id)),
-    db.select().from(prepBatches).where(eq(prepBatches.status, "planned")).orderBy(asc(prepBatches.id)),
+    db.select().from(prepRecipes).where(mine(prepRecipes)).orderBy(asc(prepRecipes.id)),
+    db.select().from(prepBatches).where(mine(prepBatches, eq(prepBatches.status, "planned"))).orderBy(asc(prepBatches.id)),
     db
       .select()
       .from(prepBatches)
-      .where(eq(prepBatches.status, "made"))
+      .where(mine(prepBatches, eq(prepBatches.status, "made")))
       .orderBy(desc(prepBatches.madeAt), desc(prepBatches.id))
       .limit(MADE_SHOWN),
   ]);
@@ -223,7 +224,7 @@ export const getPrepChoices = (week: string): Promise<PrepChoices> =>
     await seed();
     const db = await getDb();
     const ctx = await loadContext();
-    const templates = await db.select().from(prepRecipes).orderBy(asc(prepRecipes.id));
+    const templates = await db.select().from(prepRecipes).where(mine(prepRecipes)).orderBy(asc(prepRecipes.id));
     const made = weekPreps(week, ctx)
       .filter((prep) => prep.status === "made")
       .map((prep): PrepChoice => {
@@ -305,7 +306,7 @@ const gone = () => new UserError("That template is no longer there.", 404);
 
 async function findTemplate(id: number): Promise<TemplateRow> {
   await seed();
-  const [row] = await (await getDb()).select().from(prepRecipes).where(eq(prepRecipes.id, id));
+  const [row] = await (await getDb()).select().from(prepRecipes).where(mine(prepRecipes, eq(prepRecipes.id, id)));
   if (!row) throw gone();
   return row;
 }
@@ -370,7 +371,7 @@ function revised(old: PrepRecipe, draft: TemplateDraft, equipment: readonly stri
 }
 
 async function roomForTemplate(db: Db): Promise<void> {
-  const [{ total }] = await db.select({ total: count() }).from(prepRecipes);
+  const [{ total }] = await db.select({ total: count() }).from(prepRecipes).where(mine(prepRecipes));
   if (total >= PREP_LIMITS.templates) {
     throw new UserError(`You have ${PREP_LIMITS.templates} templates, which is the most. Delete one first.`);
   }
@@ -391,7 +392,7 @@ export const updateTemplate = (week: string, id: number, draft: TemplateDraft) =
     await (await getDb())
       .update(prepRecipes)
       .set({ ...revised(old, draft, await equipmentNow()), starter: false })
-      .where(eq(prepRecipes.id, id));
+      .where(mine(prepRecipes, eq(prepRecipes.id, id)));
     return stateOf(week);
   });
 
@@ -408,7 +409,7 @@ export const copyTemplate = (week: string, id: number) =>
 export const deleteTemplate = (week: string, id: number) =>
   inTurn(async () => {
     await findTemplate(id);
-    await (await getDb()).delete(prepRecipes).where(eq(prepRecipes.id, id));
+    await (await getDb()).delete(prepRecipes).where(mine(prepRecipes, eq(prepRecipes.id, id)));
     return stateOf(week);
   });
 
@@ -417,7 +418,7 @@ export const deleteTemplate = (week: string, id: number) =>
 const noBatch = () => new UserError("That batch is no longer there.", 404);
 
 async function findPlanned(id: number): Promise<BatchRow> {
-  const [row] = await (await getDb()).select().from(prepBatches).where(eq(prepBatches.id, id));
+  const [row] = await (await getDb()).select().from(prepBatches).where(mine(prepBatches, eq(prepBatches.id, id)));
   if (!row) throw noBatch();
   if (row.status !== "planned") throw new UserError("That batch is already made.");
   return row;
@@ -430,7 +431,7 @@ export const planBatch = (week: string, recipeId: number, scale: number, day?: s
   inTurn(async () => {
     const template = await findTemplate(recipeId);
     const db = await getDb();
-    const [{ total }] = await db.select({ total: count() }).from(prepBatches).where(eq(prepBatches.status, "planned"));
+    const [{ total }] = await db.select({ total: count() }).from(prepBatches).where(mine(prepBatches, eq(prepBatches.status, "planned")));
     if (total >= PREP_LIMITS.plannedBatches) {
       throw new UserError(`${PREP_LIMITS.plannedBatches} batches are planned already. Make or remove one first.`);
     }
@@ -443,7 +444,7 @@ export const planBatch = (week: string, recipeId: number, scale: number, day?: s
 export const scaleBatch = (week: string, id: number, scale: number) =>
   inTurn(async () => {
     await findPlanned(id);
-    await (await getDb()).update(prepBatches).set({ scale }).where(eq(prepBatches.id, id));
+    await (await getDb()).update(prepBatches).set({ scale }).where(mine(prepBatches, eq(prepBatches.id, id)));
     return stateOf(week);
   });
 
@@ -451,14 +452,14 @@ export const setPrepDay = (week: string, id: number, day: string) =>
   inTurn(async () => {
     const batch = await findPlanned(id);
     if (dayOf(batch.weekStart, day) !== day) throw new UserError("Choose a day in the week it is planned for.");
-    await (await getDb()).update(prepBatches).set({ prepDate: day }).where(eq(prepBatches.id, id));
+    await (await getDb()).update(prepBatches).set({ prepDate: day }).where(mine(prepBatches, eq(prepBatches.id, id)));
     return stateOf(week);
   });
 
 export const removeBatch = (week: string, id: number) =>
   inTurn(async () => {
     await findPlanned(id);
-    await (await getDb()).delete(prepBatches).where(eq(prepBatches.id, id));
+    await (await getDb()).delete(prepBatches).where(mine(prepBatches, eq(prepBatches.id, id)));
     return stateOf(week);
   });
 
@@ -605,7 +606,7 @@ export const makeBatch = (week: string, id: number, made: Made) =>
     const name = outputName(recipe).slice(0, PANTRY_LIMITS.nameLength);
 
     await db.transaction(async (tx) => {
-      const [now] = await tx.select().from(prepBatches).where(eq(prepBatches.id, id)).for("update");
+      const [now] = await tx.select().from(prepBatches).where(mine(prepBatches, eq(prepBatches.id, id))).for("update");
       if (!now || now.status !== "planned") throw changed();
       const { deductions, contents } = await takeOut(tx, takes, made.staples ?? []);
       const madeFrom: MadeFrom = {
@@ -658,7 +659,7 @@ export const makeBatch = (week: string, id: number, made: Made) =>
           names: [...new Set([...batch.names, name])],
           undoneAt: null,
         })
-        .where(eq(prepBatches.id, id));
+        .where(mine(prepBatches, eq(prepBatches.id, id)));
     });
     await lookUp(recipe);
     return stateOf(week);
@@ -669,11 +670,11 @@ export const undoBatch = (week: string, id: number) =>
   inTurn(async () => {
     const db = await getDb();
     await db.transaction(async (tx) => {
-      const [batch] = await tx.select().from(prepBatches).where(eq(prepBatches.id, id)).for("update");
+      const [batch] = await tx.select().from(prepBatches).where(mine(prepBatches, eq(prepBatches.id, id))).for("update");
       if (!batch) throw noBatch();
       if (batch.status !== "made" || !batch.deductions) throw new UserError("That batch isn't marked made.");
       const [item] = batch.pantryItemId
-        ? await tx.select().from(pantryItems).where(eq(pantryItems.id, batch.pantryItemId)).for("update")
+        ? await tx.select().from(pantryItems).where(mine(pantryItems, eq(pantryItems.id, batch.pantryItemId))).for("update")
         : [];
       const { added } = batch.deductions;
       // Putting the inputs back for food already eaten would count it twice.
@@ -682,7 +683,7 @@ export const undoBatch = (week: string, id: number) =>
           "Some of it has been used or changed since, so this can't be undone. Undo the meal that used it first, or correct the pantry by hand.",
         );
       }
-      await tx.delete(pantryItems).where(eq(pantryItems.id, item.id));
+      await tx.delete(pantryItems).where(mine(pantryItems, eq(pantryItems.id, item.id)));
       for (const taken of batch.deductions.items) await putBack(tx, taken);
       for (const staple of batch.deductions.staples) await putBackStaple(tx, staple);
       await tx
@@ -696,7 +697,7 @@ export const undoBatch = (week: string, id: number) =>
           deductions: null,
           undoneAt: new Date(),
         })
-        .where(eq(prepBatches.id, id));
+        .where(mine(prepBatches, eq(prepBatches.id, id)));
     });
     return stateOf(week);
   });

@@ -18,4 +18,12 @@ export const E2E_ENV: Record<string, string> = {
   YOUTUBE_API_KEY: "",
   BLOB_READ_WRITE_TOKEN: "",
   BLOB_STORE_ID: "",
+  APP_URL: "",
+  GOOGLE_CLIENT_ID: "",
+  GOOGLE_CLIENT_SECRET: "",
+  APPLE_CLIENT_ID: "",
+  APPLE_TEAM_ID: "",
+  APPLE_KEY_ID: "",
+  APPLE_PRIVATE_KEY: "",
+  SIGNUPS_OPEN: "",
 };

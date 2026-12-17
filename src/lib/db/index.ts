@@ -3,6 +3,7 @@ import path from "node:path";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { readEnv } from "@/lib/env";
 import * as schema from "./schema";
+import { scopeGuard } from "./scope-guard";
 
 export type Db = PgDatabase<PgQueryResultHKT, typeof schema>;
 
@@ -16,7 +17,7 @@ export async function createPgliteDb(dataDir: string): Promise<Db> {
   const inMemory = dataDir.startsWith("memory://");
   if (!inMemory) mkdirSync(dataDir, { recursive: true });
   const client = new PGlite(inMemory ? undefined : dataDir);
-  const db = drizzle(client, { schema });
+  const db = drizzle(client, { schema, logger: process.env.VITEST ? scopeGuard : false });
   await migrate(db, { migrationsFolder: MIGRATIONS_FOLDER });
   return db as unknown as Db;
 }

@@ -1,3 +1,4 @@
+import { mine } from "@/lib/auth/current-user";
 // Ticking off the shopping list: what was bought goes into the pantry, with a weight and a
 // use-by date, and unticking takes it out again. No external calls.
 import { and, eq, ne } from "drizzle-orm";
@@ -17,7 +18,7 @@ type Line = typeof shoppingItems.$inferSelect;
 
 async function buy(tx: Db, line: Line, today: string): Promise<PantryChange> {
   // Bought food is never a prepped entry.
-  const here = (await tx.select().from(pantryItems).for("update")).filter(
+  const here = (await tx.select().from(pantryItems).where(mine(pantryItems)).for("update")).filter(
     (item) => !item.madeFrom && matchKey(item.name) === line.key,
   );
   const staples = here.filter((item) => item.kind === "staple");
@@ -37,7 +38,7 @@ async function buy(tx: Db, line: Line, today: string): Promise<PantryChange> {
           useBy: addDays(today, shelfLifeDays(item.name, item.category)),
           grams: line.grams ?? item.grams,
         })
-        .where(eq(pantryItems.id, item.id));
+        .where(mine(pantryItems, eq(pantryItems.id, item.id)));
     }
     return { added: null, restocked };
   }
@@ -65,7 +66,7 @@ const SAME: (keyof PantrySnapshot)[] = ["name", "category", "kind", "qty", "unit
 
 async function unbuy(tx: Db, change: PantryChange): Promise<void> {
   const current = async (id: number) => {
-    const [row] = await tx.select().from(pantryItems).where(eq(pantryItems.id, id)).for("update");
+    const [row] = await tx.select().from(pantryItems).where(mine(pantryItems, eq(pantryItems.id, id))).for("update");
     return row ? snapshotOf(row) : null;
   };
   if (change.added) {
@@ -73,7 +74,7 @@ async function unbuy(tx: Db, change: PantryChange): Promise<void> {
     if (now && SAME.some((key) => now[key] !== change.added![key])) {
       throw new UserError("It has been used or edited since, so it stays ticked. Change it in your pantry.");
     }
-    if (now) await tx.delete(pantryItems).where(eq(pantryItems.id, now.id));
+    if (now) await tx.delete(pantryItems).where(mine(pantryItems, eq(pantryItems.id, now.id)));
   }
   for (const before of change.restocked) {
     const now = await current(before.id);
@@ -82,7 +83,7 @@ async function unbuy(tx: Db, change: PantryChange): Promise<void> {
     await tx
       .update(pantryItems)
       .set({ status, useBy, grams, addedAt: new Date(addedAt) })
-      .where(eq(pantryItems.id, before.id));
+      .where(mine(pantryItems, eq(pantryItems.id, before.id)));
   }
 }
 
@@ -94,15 +95,15 @@ export const setChecked = (id: number, checked: boolean, today = localToday()) =
       .select({ week: plans.weekStart })
       .from(shoppingItems)
       .innerJoin(plans, eq(shoppingItems.planId, plans.id))
-      .where(eq(shoppingItems.id, id));
+      .where(mine(shoppingItems, eq(shoppingItems.id, id)));
     if (!found) throw new UserError("That's no longer on the list.", 404);
 
     await db.transaction(async (tx) => {
-      const [line] = await tx.select().from(shoppingItems).where(eq(shoppingItems.id, id)).for("update");
+      const [line] = await tx.select().from(shoppingItems).where(mine(shoppingItems, eq(shoppingItems.id, id))).for("update");
       if (!line || line.checked === checked) return;
       if (checked) {
         const pantryChange = await buy(tx, line, today);
-        await tx.update(shoppingItems).set({ checked, pantryChange }).where(eq(shoppingItems.id, id));
+        await tx.update(shoppingItems).set({ checked, pantryChange }).where(mine(shoppingItems, eq(shoppingItems.id, id)));
         return;
       }
       if (line.pantryChange) await unbuy(tx, line.pantryChange);
@@ -110,16 +111,16 @@ export const setChecked = (id: number, checked: boolean, today = localToday()) =
       const [twin] = await tx
         .select({ id: shoppingItems.id })
         .from(shoppingItems)
-        .where(
+        .where(mine(shoppingItems, 
           and(
             eq(shoppingItems.planId, line.planId),
             eq(shoppingItems.key, line.key),
             eq(shoppingItems.checked, false),
             ne(shoppingItems.id, id),
           ),
-        );
-      if (twin) await tx.delete(shoppingItems).where(eq(shoppingItems.id, id));
-      else await tx.update(shoppingItems).set({ checked, pantryChange: null }).where(eq(shoppingItems.id, id));
+        ));
+      if (twin) await tx.delete(shoppingItems).where(mine(shoppingItems, eq(shoppingItems.id, id)));
+      else await tx.update(shoppingItems).set({ checked, pantryChange: null }).where(mine(shoppingItems, eq(shoppingItems.id, id)));
     });
     return refreshAround(found.week);
   });
