@@ -115,7 +115,8 @@ describe("over-blocking: ordinary safe foods stay allowed with the long lists", 
     expect(blocked(food, rule)).toBe(false);
   });
 
-  it("end to end: a pork-free person and 8 'beef meatballs' cards: the plan shows the cards, no AI call", async () => {
+  // Phase 11: a library-covered week makes exactly 1 pick call that writes no new meals.
+  it("end to end: a pork-free person and 8 'beef meatballs' cards: the plan shows the cards, 1 pick call", async () => {
     await addPerson("Ana");
     await addRules((await listPeople())[0].id, "pork-free", "diet");
     for (let i = 0; i < 8; i++) await card(`Beef meatballs ${i}`, ["beef meatballs", "spaghetti", "tomatoes"], ["Italian", "Greek"][i % 2]);
@@ -127,10 +128,12 @@ describe("over-blocking: ordinary safe foods stay allowed with the long lists", 
     resetCallCounters();
     const state = await generatePlan(WEEK);
     const fromCards = meals(state).filter((meal) => /Beef meatballs/.test(JSON.stringify(meal)));
-    expect({ ai: callCounters.ai.count(), dinnersFromCards: fromCards.length > 0 }).toEqual({ ai: 0, dinnersFromCards: true });
+    expect({ ai: callCounters.ai.count(), dinnersFromCards: fromCards.length > 0 }).toEqual({ ai: 1, dinnersFromCards: true });
+    expect(meals(state).some((meal) => meal.source === "ai")).toBe(false);
   });
 
-  it("Done when (≥7 library dinners, 0 AI calls) still holds for a household with vegan, gluten-free, pork-free and nut rules", async () => {
+  // Phase 11: "0 AI calls" is now "exactly 1 call that writes no new meals".
+  it("Done when (≥7 library dinners, 1 AI call writing nothing) still holds for a household with vegan, gluten-free, pork-free and nut rules", async () => {
     for (const name of ["Ana", "Bo", "Cy"]) await addPerson(name);
     const [ana, bo, cy] = await listPeople();
     await addRules(ana.id, "vegan", "diet");
@@ -154,7 +157,8 @@ describe("over-blocking: ordinary safe foods stay allowed with the long lists", 
     resetCallCounters();
     const state = await generatePlan(WEEK);
     const dinners = meals(state).filter((meal) => meal.slot === "dinner");
-    expect(callCounters.ai.count()).toBe(0);
+    expect(callCounters.ai.count()).toBe(1);
+    expect(meals(state).some((meal) => meal.source === "ai")).toBe(false);
     expect(new Set(dinners.map((meal) => JSON.stringify(meal).match(/"title":"([^"]+)"/)?.[1])).size).toBeGreaterThanOrEqual(7);
   });
 });

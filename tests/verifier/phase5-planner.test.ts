@@ -133,12 +133,13 @@ const slotsOf = (prompt: AiPrompt) => JSON.parse(prompt.input) as { slots: SlotI
 // ---------------------------------------------------------------------------------------
 
 describe("Done when: library covers the week", () => {
-  it("8 safe library dinners with rules in the household: 0 AI calls, every meal from the library", async () => {
+  // Phase 11: a library-covered week now makes exactly 1 call (the pick call) that writes no new meals.
+  it("8 safe library dinners with rules in the household: 1 AI call that writes nothing, every meal from the library", async () => {
     await household(["Ana", "peanut, shellfish"], ["Bo", "sesame"]);
     await addEight();
     await addBreakfasts();
     const state = await generatePlan(WEEK);
-    expect(counts().ai).toBe(0);
+    expect(counts().ai).toBe(1);
     expect(meals(state).every((meal) => meal.state === "ready" && meal.source === "library")).toBe(true);
     expect(new Set(meals(state).filter((m) => m.slot === "dinner").map((m) => m.title)).size).toBe(7);
   });
@@ -188,7 +189,9 @@ describe("Done when: empty library", () => {
     expect(state.shopping).toEqual([]);
   });
 
-  it("one bad option in a slot: still at most 2 calls, and two swaps of every AI slot then cost 0 calls", async () => {
+  // Phase 11: AI-written lunches and dinners no longer come with alternates; a swap of one makes
+  // 1 call that returns 1 meal. (The "first swaps cost 0" rule now applies to library meals.)
+  it("one bad option in a slot: still at most 2 calls, and each swap of an AI slot then costs exactly 1 call", async () => {
     await household(["Ana", "peanut"], ["Bo"]);
     mockAi.setResponse("plan-meals", (prompt: AiPrompt) => {
       const { slots, round } = slotsOf(prompt);
@@ -205,17 +208,20 @@ describe("Done when: empty library", () => {
     expect(counts().ai).toBe(2);
     const ideaSlots = meals(state).filter((m) => m.kind === "idea");
     expect(ideaSlots.every((m) => m.state === "ready" && m.source === "ai")).toBe(true);
-    resetCallCounters();
     for (const meal of ideaSlots) {
       const seen = new Set([meal.title]);
       for (let swap = 0; swap < 2; swap++) {
+        resetCallCounters();
         const next = meals(await swapMeal(meal.id)).find((m) => m.id === meal.id)!;
+        // Breakfast options keep their 2 alternates (phase 10), so their first two swaps stay free.
+        const expected = meal.slot === "breakfast" ? 0 : 1;
+        expect(callCounters.ai.count(), `${meal.date} ${meal.slot} swap ${swap + 1}`).toBe(expected);
         expect(next.state).toBe("ready");
+        expect(next.source).toBe("ai");
         seen.add(next.title);
       }
       expect(seen.size, `${meal.date} ${meal.slot}`).toBe(3);
     }
-    expect(counts()).toEqual({ ai: 0, nutrition: 0 });
   });
 });
 
@@ -427,7 +433,8 @@ describe("Done when: earliest use-by foods by Wednesday", () => {
     await card("Mushroom risotto", ["mushrooms", "rice"]);
     await card("Baked cod", ["cod", "potatoes"]);
     const state = await generatePlan(WEEK);
-    expect(counts().ai).toBe(0);
+    expect(counts().ai).toBe(1); // phase 11: the one pick call
+    expect(meals(state).some((meal) => meal.source === "ai")).toBe(false);
     const used = byWednesday(state);
     for (const name of ["zucchini", "mushrooms", "cod"]) expect(used, name).toContain(name);
   });
@@ -509,7 +516,7 @@ describe("Done when: leftovers, servings and the shopping list", () => {
       "manual",
     );
     const state = await generatePlan(WEEK);
-    expect(counts().ai).toBe(0);
+    expect(counts().ai).toBe(1); // phase 11: the one pick call
     expect(state.shopping).toEqual([]);
   });
 });

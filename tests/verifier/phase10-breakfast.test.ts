@@ -114,6 +114,19 @@ const consecutiveRepeats = (list: (string | null)[]) =>
   list.flatMap((title, index) => (index > 0 && title !== null && title === list[index - 1] ? [index] : []));
 const slotsAsked = (prompt: AiPrompt) => (JSON.parse(prompt.input) as { slots: { index: number; day: string; meal: string }[] }).slots;
 const planPrompts = () => mockAi.prompts.filter((prompt) => prompt.purpose === "plan-meals");
+/**
+ * Phase 11: a week the library and preps cover makes exactly 1 call (the pick call) that writes no
+ * new meals: no slot in it is marked "write", no breakfast option is asked for, and no meal is AI-written.
+ */
+const pickCallOnly = (state: PlanState) => {
+  expect(ai()).toBe(1);
+  for (const prompt of planPrompts()) {
+    const slots = JSON.parse(prompt.input).slots as { meal: string; write?: boolean }[];
+    expect(slots.filter((slot) => slot.write)).toEqual([]);
+    expect(slots.filter((slot) => slot.meal === "breakfast")).toEqual([]);
+  }
+  expect(meals(state).filter((meal) => meal.source === "ai").map((meal) => `${meal.date} ${meal.slot}`)).toEqual([]);
+};
 const textOf = (dish: { title: string | null; ingredients: { name: string }[] }) =>
   `${dish.title ?? ""} ${dish.ingredients.map((item) => item.name).join(" ")}`;
 const stock = (name: string, grams: number, extra: Partial<ItemDraft> = {}): ItemDraft =>
@@ -231,7 +244,7 @@ describe("Done when: My breakfasts", () => {
     await changeMine({ add: [a, b] });
     await addDinners();
     state = await generatePlan(WEEK);
-    expect(ai()).toBe(0);
+    pickCallOnly(state); // phase 11: was 0 calls
     expect(consecutiveRepeats(titles(state))).toEqual([]);
   });
 
@@ -377,8 +390,8 @@ describe("Done when: hard rules on typed and searched breakfasts", () => {
   });
 });
 
-describe("Done when: library and preps cover the week -> 0 AI calls", () => {
-  it("one My breakfast plus a made baked-oatmeal batch plus 7 library dinners: no AI call", async () => {
+describe("Done when: library and preps cover the week -> 1 pick call that writes nothing (phase 11)", () => {
+  it("one My breakfast plus a made baked-oatmeal batch plus 7 library dinners: only the pick call", async () => {
     await household(["Ana"]);
     await addDinners();
     const fruit = await card("Fruit bowl", ["apple", "banana"]);
@@ -389,7 +402,7 @@ describe("Done when: library and preps cover the week -> 0 AI calls", () => {
     await makeBatch(WEEK, planned.batches.find((entry) => entry.status === "planned")!.id, { storage: "fridge", today: WEEK });
     resetCallCounters();
     const state = await generatePlan(WEEK, undefined, { today: WEEK });
-    expect(ai()).toBe(0);
+    pickCallOnly(state); // phase 11: was 0 calls
     expect(meals(state).every((meal) => meal.state === "ready")).toBe(true);
     // Re-check (round 2): the plan forbids a consecutive repeat only "while 2 or more safe options
     // exist". The oatmeal can fill a morning only from the day it was made to its use-by date
@@ -466,7 +479,7 @@ describe("Done when: library and preps cover the week -> 0 AI calls", () => {
 });
 
 describe("round 2: the fix's exhaustive rotation search stays fast and correct with many options", () => {
-  it("12 My breakfasts, a locked morning: plan and re-plan each finish in under 5 s, 0 AI calls, no consecutive repeat", async () => {
+  it("12 My breakfasts, a locked morning: plan and re-plan each finish in under 5 s, only the pick call, no consecutive repeat", async () => {
     await household(["Ana"], ["Bo"]);
     await addDinners();
     const ids: number[] = [];
@@ -476,13 +489,18 @@ describe("round 2: the fix's exhaustive rotation search stays fast and correct w
     let started = Date.now();
     let state = await generatePlan(WEEK);
     expect(Date.now() - started).toBeLessThan(5000);
-    expect(ai()).toBe(0);
+    pickCallOnly(state); // phase 11: was 0 calls
+    resetCallCounters();
+    mockAi.reset();
     expect(consecutiveRepeats(titles(state)), titles(state).join(" > ")).toEqual([]);
     state = await updateMeal(at(state, 3, "breakfast").id, { locked: true });
     started = Date.now();
     state = await replanWeek(WEEK);
     expect(Date.now() - started).toBeLessThan(5000);
-    expect(ai()).toBe(0);
+    // Phase 11: at most the one pick call (0 when the same question is answered from the cache),
+    // and still nothing written.
+    expect(ai()).toBeLessThanOrEqual(1);
+    expect(meals(state).filter((meal) => meal.source === "ai")).toEqual([]);
     expect(consecutiveRepeats(titles(state)), titles(state).join(" > ")).toEqual([]);
   });
 });
@@ -551,7 +569,7 @@ describe("Done when: baked oatmeal batch", () => {
     const oats = oatmeal.inputs.find((input) => /oat/i.test(input.name))!;
     await planBatch(WEEK, oatmeal.id, 1, WEEK);
     const state = await generatePlan(WEEK, undefined, { today: WEEK });
-    expect(ai()).toBe(0);
+    pickCallOnly(state); // phase 11: was 0 calls
     const fromPrep = mornings(state).filter((meal) => meal.source === "prep");
     expect(fromPrep.length).toBeGreaterThan(1);
     const lines = state.shopping.filter((item) => /oat/i.test(item.name));
@@ -856,7 +874,14 @@ describe("Done when: leftover lunches and dinner servings come out the same as b
     out.push(rows(w2));
     s = await updateMeal(w2.days[0].meals.find((m) => m.slot === "lunch")!.id, { attendees: [bo.id] });
     out.push(rows(s));
-    expect(out).toEqual(golden);
+    // Phase 11: a lunch of its own is a prep bowl, a quick library recipe (tagged lunch, or 20 minutes
+    // or less) or an AI-written lunch. These cards are 25-minute dinners, so Thursday's lunch switched
+    // to its own meal is now AI-written instead of the "Bean tacos" dinner card. Only its title and
+    // source change; date, slot, kind, servings, eaters and guests (and every dinner) stay as golden.
+    const PHASE11 = ["2027-03-04|lunch|idea|Bean tacos|3||1,2,3|0|library", "2027-03-04|lunch|idea|Black bean rice bowl|3||1,2,3|0|ai"];
+    const expected = golden.map((state) => state.map((line) => (line === PHASE11[0] ? PHASE11[1] : line)));
+    expect(golden.flat().filter((line) => line === PHASE11[0])).toHaveLength(3);
+    expect(out).toEqual(expected);
   });
 });
 
