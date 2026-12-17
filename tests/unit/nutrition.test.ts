@@ -263,7 +263,8 @@ describe("choosing a food", () => {
 
   it("finds every example food by its own description", async () => {
     const nutrition = getNutrition();
-    for (const food of FOOD_FIXTURES) {
+    // Packaged foods are found by their barcode, not by name.
+    for (const food of FOOD_FIXTURES.filter((food) => food.dataType !== "Branded")) {
       const hits = await nutrition.search(searchText(food.description), { pageSize: 50 });
       expect(chooseFood(searchText(food.description), hits)?.description).toBe(food.description);
     }

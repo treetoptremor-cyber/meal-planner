@@ -1,5 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { NutritionSource } from "@/components/nutrition/UsdaNote";
+import { adapterMode } from "@/lib/adapters/mode";
 import { requireSession } from "@/lib/auth/server";
 
 // Every signed-in page goes in this route group.
@@ -31,7 +33,9 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           </Link>
         ))}
       </nav>
-      <main className="py-6">{children}</main>
+      <main className="py-6">
+        <NutritionSource mock={adapterMode("nutrition") === "mock"}>{children}</NutritionSource>
+      </main>
     </div>
   );
 }

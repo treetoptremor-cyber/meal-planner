@@ -4,7 +4,9 @@ import { useState, type FormEvent } from "react";
 import { Status } from "@/components/Status";
 import { buttonClass, Field, inputClass } from "@/components/ui";
 import { useServerState } from "@/components/useServerState";
+import { UsdaNote } from "@/components/nutrition/UsdaNote";
 import { describePer100g } from "@/lib/nutrition/macros";
+import { formatNutrient } from "@/lib/nutrition/micros";
 import { FOOD_QUERY_LENGTH, type FoodCandidate, type FoodsState, type IngredientFood } from "@/lib/nutrition/types";
 
 type Store = ReturnType<typeof useServerState<FoodsState>>;
@@ -84,6 +86,40 @@ function MatchEditor({ store, food, onClose }: { store: Store; food: IngredientF
   );
 }
 
+function FoodDetail({ food }: { food: IngredientFood }) {
+  const summary = "flex min-h-11 cursor-pointer items-center text-sm font-medium";
+  return (
+    <>
+      {!!food.portions?.length && (
+        <details className="mt-2">
+          <summary className={summary}>Portion sizes ({food.portions.length})</summary>
+          <ul className="flex flex-col gap-1 text-sm" aria-label={`Portion sizes of ${food.name}`}>
+            {food.portions.map((portion, index) => (
+              <li key={index} className="flex justify-between gap-3">
+                <span>{portion.label}</span>
+                <span className="whitespace-nowrap text-stone-600">{Math.round(portion.grams * 10) / 10} g</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {!!food.allNutrients?.length && (
+        <details className="mt-2">
+          <summary className={summary}>All nutrients per 100 g ({food.allNutrients.length})</summary>
+          <ul className="flex flex-col gap-1 text-sm" aria-label={`Nutrients in ${food.name}`}>
+            {food.allNutrients.map((nutrient, index) => (
+              <li key={index} className="flex justify-between gap-3">
+                <span>{nutrient.name ?? `Nutrient ${nutrient.id}`}</span>
+                <span className="whitespace-nowrap text-stone-600">{formatNutrient(nutrient.amount, nutrient.unit)}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </>
+  );
+}
+
 function FoodRow({ store, food }: { store: Store; food: IngredientFood }) {
   const [open, setOpen] = useState(false);
   return (
@@ -106,14 +142,19 @@ function FoodRow({ store, food }: { store: Store; food: IngredientFood }) {
         )}
         {food.userConfirmed && <span className="text-sm text-emerald-800">Checked by you</span>}
       </button>
-      {open && <MatchEditor store={store} food={food} onClose={() => setOpen(false)} />}
+      {open && (
+        <>
+          <FoodDetail food={food} />
+          <MatchEditor store={store} food={food} onClose={() => setOpen(false)} />
+        </>
+      )}
     </li>
   );
 }
 
 export function Foods({ initial }: { initial: FoodsState }) {
   const store = useServerState(initial, "/api/foods");
-  const { foods, pantryToMatch, mock } = store.value;
+  const { foods, pantryToMatch, detailsToFetch, mock } = store.value;
   const groups: [string, IngredientFood[]][] = [
     ["Needs a match", foods.filter((food) => food.fdcId === null)],
     ["Matched", foods.filter((food) => food.fdcId !== null)],
@@ -122,7 +163,10 @@ export function Foods({ initial }: { initial: FoodsState }) {
   return (
     <div className="flex flex-col gap-6 pb-32">
       <div className="flex flex-col gap-2">
-        <h1 className="text-2xl font-semibold">Foods</h1>
+        <div className="flex items-center">
+          <h1 className="text-2xl font-semibold">Foods</h1>
+          {foods.some((food) => food.per100g) && <UsdaNote kind="per100g" />}
+        </div>
         <p className="text-stone-600">
           The USDA food each ingredient counts as, with values per 100 g. Tap one to check or change it.
         </p>
@@ -140,6 +184,16 @@ export function Foods({ initial }: { initial: FoodsState }) {
           onClick={() => void store.send("POST", "/api/foods/match", undefined, "Looking up foods…")}
         >
           Look up {pantryToMatch} pantry {pantryToMatch === 1 ? "food" : "foods"}
+        </button>
+      )}
+      {detailsToFetch > 0 && (
+        <button
+          type="button"
+          className={buttonClass.secondary}
+          disabled={store.disabled}
+          onClick={() => void store.send("POST", "/api/foods/details", undefined, "Looking up foods…")}
+        >
+          Get micronutrients and portion sizes for {detailsToFetch} {detailsToFetch === 1 ? "food" : "foods"}
         </button>
       )}
       {foods.length === 0 && pantryToMatch === 0 && (

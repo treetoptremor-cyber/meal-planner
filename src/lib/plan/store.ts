@@ -12,7 +12,7 @@ import { UserError } from "@/lib/errors";
 import { getHousehold } from "@/lib/household/store";
 import { ensureRead, listCards, stateOfCard } from "@/lib/library/store";
 import { matchFoods, storedFoods, type FoodRow } from "@/lib/nutrition/engine";
-import { computeMacros } from "@/lib/nutrition/macros";
+import { computeMacros, lineFor } from "@/lib/nutrition/macros";
 import { addDays } from "@/lib/pantry/amounts";
 import { listPantry } from "@/lib/pantry/store";
 import { CATEGORIES } from "@/lib/pantry/types";
@@ -224,11 +224,7 @@ function viewOf(
     keyIngredients: (main.length ? main : dish.ingredients).slice(0, 4).map((item) => item.name),
     ingredients: needsFor(dish, servings).map(({ name, qty, unit, grams }) => ({ name, qty, unit, grams })),
     macros: computeMacros(
-      counted.map((item) => ({
-        name: item.name,
-        grams: item.grams,
-        per100g: foods.get(keyOf(item.name))?.nutrients ?? null,
-      })),
+      counted.map((item) => lineFor(item, foods.get(keyOf(item.name)))),
     ),
     needsLookup: counted.some((item) => !foods.has(keyOf(item.name))),
     preps: [],

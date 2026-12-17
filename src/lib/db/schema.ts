@@ -4,6 +4,7 @@ import { currentUserId, currentUserIdOrNull } from "../auth/current-user";
 import type { HardRule, MacroTargets, Preferences, Units, WeekStart } from "@/lib/household/types";
 import type { QuickPart } from "@/lib/intake/types";
 import type { CardCheck, Course, ImportCounts, ImportRead, MealType, RecipeData, SkippedLine, SourceType, StoredIngredient } from "@/lib/library/types";
+import type { FoodNutrient, FoodPortion } from "@/lib/adapters/nutrition/types";
 import type { MacroResult, Per100g } from "@/lib/nutrition/types";
 import type { Category, ItemKind, ItemSource, StockLevel, Unit } from "@/lib/pantry/types";
 import type { Deductions, Dish, ExtraStatus, LunchPick, MealKind, MealSource, MealStatus, PantryChange, Slot } from "@/lib/plan/types";
@@ -144,6 +145,10 @@ export const ingredientFoods = pgTable("ingredient_foods", {
   description: text("description"),
   dataType: text("data_type"),
   nutrients: jsonb("nutrients").$type<Per100g>(),
+  /** Every nutrient FDC lists for the food, per 100 g. Null until its details have been fetched. */
+  allNutrients: jsonb("all_nutrients").$type<FoodNutrient[]>(),
+  /** Household measures and their weights. Null until its details have been fetched. */
+  portions: jsonb("portions").$type<FoodPortion[]>(),
   userConfirmed: boolean("user_confirmed").notNull().default(false),
   /** Example (mock) matches are never used once a real FDC key is set. */
   source: text("source").$type<"live" | "mock">().notNull(),

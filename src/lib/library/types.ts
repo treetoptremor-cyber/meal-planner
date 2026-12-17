@@ -130,6 +130,8 @@ export interface CardIngredient {
 export interface StoredIngredient extends CardIngredient {
   /** What to search FoodData Central for. */
   query: string;
+  /** The user typed this weight, so USDA's portion sizes don't replace it. */
+  weighed?: boolean;
 }
 
 /** The editable values of a card. The link and where it came from don't change. */

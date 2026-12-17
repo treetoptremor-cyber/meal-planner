@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { buttonClass, ConfirmButton, inputClass } from "@/components/ui";
 import { COURSE_LABELS, isExtraCourse, type LibraryCard, type LibraryState } from "@/lib/library/types";
+import { UsdaNote } from "@/components/nutrition/UsdaNote";
 import { describePer100g as describeNutrients } from "@/lib/nutrition/macros";
 import { formatAmount, formatWeight, localToday } from "@/lib/pantry/amounts";
 import type { ExtraView, MealView, PlanState, Slot } from "@/lib/plan/types";
@@ -69,7 +70,10 @@ function Details({ store, plan, extra }: { store: PlanStore; plan: PlanState; ex
       )}
       {macros && (
         <div className="flex flex-col gap-1">
-          <h5 className="font-semibold">Per serving</h5>
+          <div className="flex items-center">
+            <h5 className="font-semibold">Per serving</h5>
+            {macros.totals.kcal !== null && <UsdaNote />}
+          </div>
           <p>{macros.totals.kcal === null ? "No nutrition values yet." : describeNutrients(macros.totals)}</p>
           {uncounted.length > 0 && <p className="text-sm text-amber-800">Not counted: {uncounted.join(", ")}.</p>}
         </div>

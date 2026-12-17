@@ -8,6 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as oauthCallback } from "@/app/api/auth/[provider]/callback/route";
 import { GET as oauthStart } from "@/app/api/auth/[provider]/route";
 import * as foodRoute from "@/app/api/foods/[id]/route";
+import * as foodDetailsRoute from "@/app/api/foods/details/route";
+import * as barcodeRoute from "@/app/api/intake/barcode/route";
 import * as skippedRoute from "@/app/api/import/[id]/skipped/route";
 import * as importRoute from "@/app/api/import/[id]/route";
 import * as intakeRoute from "@/app/api/intake/[id]/route";
@@ -77,7 +79,7 @@ beforeEach(async () => {
     person,
     plan,
     pantry: await one(db.insert(t.pantryItems).values({ name: SECRET, normalizedName: SECRET, category: "other", kind: "staple", source: "typed" }).returning()),
-    food: await one(db.insert(t.ingredientFoods).values({ name: SECRET, normalizedName: SECRET, query: SECRET, source: "mock", matchedAt: new Date() }).returning()),
+    food: await one(db.insert(t.ingredientFoods).values({ name: SECRET, normalizedName: SECRET, query: SECRET, fdcId: 999_001, source: "mock", matchedAt: new Date() }).returning()),
     card: await one(db.insert(t.libraryCards).values({ title: SECRET, sourceType: "blog", ingredients: [], tags: [], mealTypes: ["dinner"], sourceLines: [], sourceUrl: "https://example.test/chili", normalizedLink: "example.test/chili" }).returning()),
     import: await one(db.insert(t.imports).values({ fileName: SECRET, counts: { lines: 0, new: 0, already: 0, filled: 0, skipped: 0 }, skipped: [] }).returning()),
     meal: await one(db.insert(t.planMeals).values({ planId: plan, date: WEEK, slot: "dinner", kind: "idea", idea: { name: SECRET, ingredients: [], counted: [], tags: [] } as never, alternates: [], seen: [] }).returning()),
@@ -121,6 +123,8 @@ describe("someone else's rows, asked for by id", () => {
     ["change a diary entry", () => call(intakeRoute.PATCH, "PATCH", ids.intake, { servings: 9 })],
     ["delete a diary entry", () => call(intakeRoute.DELETE, "DELETE", ids.intake)],
     ["change a nutrition match", () => call(foodRoute.PUT, "PUT", ids.food, { fdcId: null })],
+    ["fill in nutrition details", () => call(foodDetailsRoute.POST, "POST", 0)],
+    ["log a barcode for a person", () => call(barcodeRoute.POST, "POST", 0, { person: ids.person, date: WEEK, code: "036000291452", grams: 50 })],
     ["edit a prep template", () => call(templateRoute.PUT, "PUT", ids.template, template)],
     ["delete a prep template", () => call(templateRoute.DELETE, "DELETE", ids.template)],
     ["copy a prep template", () => call(copyRoute.POST, "POST", ids.template)],

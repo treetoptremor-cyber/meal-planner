@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { buttonClass, Toggle } from "@/components/ui";
+import { UsdaNote } from "@/components/nutrition/UsdaNote";
 import { describePer100g as describeNutrients } from "@/lib/nutrition/macros";
 import { formatAmount, formatWeight } from "@/lib/pantry/amounts";
 import { PLAN_LIMITS, SLOT_LABELS, type MealView, type PlanState } from "@/lib/plan/types";
@@ -52,7 +53,10 @@ function Details({ store, plan, meal }: { store: PlanStore; plan: PlanState; mea
 
       {macros && (
         <div className="flex flex-col gap-1">
-          <h4 className="font-semibold">Per serving</h4>
+          <div className="flex items-center">
+            <h4 className="font-semibold">Per serving</h4>
+            {macros.totals.kcal !== null && <UsdaNote />}
+          </div>
           <p>{macros.totals.kcal === null ? "No nutrition values yet." : describeNutrients(macros.totals)}</p>
           {uncounted.length > 0 && <p className="text-sm text-amber-800">Not counted: {uncounted.join(", ")}.</p>}
           {macros.incomplete.length > 0 && (

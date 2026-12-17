@@ -11,7 +11,7 @@ import { gramsFor, isWeightUnit } from "@/lib/pantry/amounts";
 import type { Unit } from "@/lib/pantry/types";
 import { chooseFood, searchText } from "./choose";
 import { estimateIngredients, type Estimate } from "./estimate";
-import { computeMacros, per100gOf } from "./macros";
+import { computeMacros, lineFor, per100gOf } from "./macros";
 import type { IngredientFood, MacroResult } from "./types";
 
 /** One search covers all three; `chooseFood` prefers Foundation and SR Legacy. */
@@ -38,6 +38,8 @@ export const toIngredientFood = (row: FoodRow): IngredientFood => ({
   description: row.description,
   dataType: row.dataType,
   per100g: row.nutrients,
+  allNutrients: row.allNutrients,
+  portions: row.portions,
   userConfirmed: row.userConfirmed,
 });
 
@@ -149,6 +151,8 @@ export async function matchFoods(
         description: usable?.description ?? null,
         dataType: usable?.dataType ?? null,
         nutrients: usable ? per100g : null,
+        allNutrients: usable ? usable.nutrients : null,
+        portions: usable ? (usable.portions ?? []) : null,
         source: nutrition.mode,
         matchedAt: new Date(now),
       },
@@ -221,9 +225,10 @@ export async function analyzeIngredients(
 
   const ingredients = items.map((item, index): AnalyzedIngredient => {
     const row = foods.get(keys[index]);
+    const estimated = item.grams ?? estimates.get(item)?.grams ?? null;
     return {
       name: item.name,
-      grams: item.grams ?? estimates.get(item)?.grams ?? null,
+      grams: lineFor({ ...item, grams: estimated }, row).grams,
       food: row?.fdcId ? toIngredientFood(row) : null,
       status: row?.fdcId ? "matched" : failed.has(keys[index]) ? "lookup_failed" : "no_match",
     };

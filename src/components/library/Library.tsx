@@ -20,6 +20,7 @@ import {
   type Sorting,
   type SourceType,
 } from "@/lib/library/types";
+import { UsdaNote } from "@/components/nutrition/UsdaNote";
 import { describePer100g } from "@/lib/nutrition/macros";
 import { formatAmount, formatWeight } from "@/lib/pantry/amounts";
 import { CardEditor, type LibraryStore } from "./CardEditor";
@@ -45,7 +46,10 @@ function Nutrition({ card }: { card: LibraryCard }) {
   const left = [...macros.unmatched, ...macros.unknownGrams];
   return (
     <div className="flex flex-col gap-1">
-      <h3 className="font-semibold">Per serving</h3>
+      <div className="flex items-center">
+        <h3 className="font-semibold">Per serving</h3>
+        {macros.totals.kcal !== null && <UsdaNote />}
+      </div>
       <p>{macros.totals.kcal === null ? "No nutrition values yet." : describePer100g(macros.totals)}</p>
       {left.length > 0 && <p className="text-sm text-amber-800">Not counted: {left.join(", ")}.</p>}
       {macros.incomplete.length > 0 && (

@@ -40,7 +40,23 @@ const ROWS: Row[] = [
   ["Apples, raw, with skin", "SR Legacy", 52, 0.3, 0.2, 13.8, 2.4],
 ];
 
-const nutrient = (id: number, unit: string, amount: number) => ({ id, unit, amount });
+const nutrient = (id: number, unit: string, amount: number, name?: string) => ({ id, unit, amount, ...(name && { name }) });
+
+// A few foods have micronutrients and household measures, so both can be seen without a key.
+const EXTRAS: Record<string, Pick<FoodDetails, "nutrients" | "portions">> = {
+  "Carrots, raw": {
+    nutrients: [nutrient(1093, "mg", 69, "Sodium, Na"), nutrient(1092, "mg", 320, "Potassium, K"), nutrient(1106, "µg", 835, "Vitamin A, RAE")],
+    portions: [{ label: "1 cup, chopped", grams: 128 }, { label: "1 medium", grams: 61 }],
+  },
+  "Egg, whole, raw": {
+    nutrients: [nutrient(1093, "mg", 142, "Sodium, Na"), nutrient(1253, "mg", 372, "Cholesterol"), nutrient(1089, "mg", 1.75, "Iron, Fe")],
+    portions: [{ label: "1 large", grams: 50 }, { label: "1 medium", grams: 44 }],
+  },
+  "Milk, whole": {
+    nutrients: [nutrient(1093, "mg", 43, "Sodium, Na"), nutrient(1087, "mg", 113, "Calcium, Ca")],
+    portions: [{ label: "1 cup", grams: 244 }],
+  },
+};
 
 export const FOOD_FIXTURES: FoodDetails[] = [
   ...ROWS.map(([description, dataType, kcal, protein, fat, carbs, fiber], index) => ({
@@ -56,6 +72,25 @@ export const FOOD_FIXTURES: FoodDetails[] = [
       nutrient(1004, "g", fat),
       nutrient(1005, "g", carbs),
       nutrient(1079, "g", fiber),
+      ...(EXTRAS[description]?.nutrients ?? []),
     ],
+    portions: EXTRAS[description]?.portions ?? [],
   })),
+  // A packaged food with a made-up name and a valid barcode number, for the scanner.
+  {
+    fdcId: 990001,
+    description: "Example oat bar",
+    dataType: "Branded",
+    gtinUpc: "036000291452",
+    brand: "Sample Foods",
+    nutrients: [
+      nutrient(1008, "kcal", 400),
+      nutrient(1003, "g", 10),
+      nutrient(1004, "g", 15),
+      nutrient(1005, "g", 60),
+      nutrient(1079, "g", 7.5),
+      nutrient(1093, "mg", 250, "Sodium, Na"),
+    ],
+    portions: [{ label: "1 bar", grams: 40 }],
+  },
 ];
