@@ -32,8 +32,8 @@ function CopyButton({ label, text }: { label: string; text: string }) {
       <button type="button" className={buttonClass.secondary} onClick={() => void copy()}>
         {label}
       </button>
-      {state === "copied" && <p role="status" className="text-sm text-leaf-800">Copied.</p>}
-      {state === "failed" && <p role="status" className="text-sm text-ochre-900">Couldn&apos;t copy it for you. Copy the selected text below.</p>}
+      {state === "copied" && <p role="status" className="text-sm text-emerald-800">Copied.</p>}
+      {state === "failed" && <p role="status" className="text-sm text-amber-900">Couldn&apos;t copy it for you. Copy the selected text below.</p>}
       <details>
         <summary className="flex min-h-11 items-center text-sm text-stone-600">Show the script</summary>
         <textarea
@@ -70,7 +70,7 @@ function DragButton({ href }: { href: string }) {
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="flex flex-col gap-3 card p-4">
+    <section className="flex flex-col gap-3 rounded-lg border border-stone-300 bg-white p-4">
       <h2 className="text-lg font-semibold">{title}</h2>
       {children}
     </section>
@@ -103,7 +103,7 @@ export function SaveButtonSetup({ initialKey }: { initialKey: string }) {
   return (
     <div className="flex flex-col gap-4 pb-32">
       <div className="flex flex-col gap-2">
-        <Link href="/library" className="inline-flex min-h-11 items-center self-start font-medium text-leaf-800 underline decoration-leaf-300 decoration-2 underline-offset-4 hover:decoration-leaf-600">
+        <Link href="/library" className="inline-flex min-h-11 items-center self-start font-medium text-emerald-800 underline">
           Back to Library
         </Link>
         <h1 className="text-2xl font-semibold">Set up the save button</h1>
@@ -164,8 +164,8 @@ export function SaveButtonSetup({ initialKey }: { initialKey: string }) {
         <div>
           <ConfirmButton label="New save key" confirm="Tap again for a new key" onConfirm={() => void replace()} />
         </div>
-        {replaced && <p role="status" className="text-leaf-800">New key made. Install the button again on each device.</p>}
-        {problem && <p role="alert" className="text-madder-700">{problem}</p>}
+        {replaced && <p role="status" className="text-emerald-800">New key made. Install the button again on each device.</p>}
+        {problem && <p role="alert" className="text-red-700">{problem}</p>}
       </Section>
     </div>
   );

@@ -46,7 +46,7 @@ function CountedAsUsed({ main, takes }: { main: MainTake; takes: Takes }) {
 
   return (
     text && (
-      <p role="status" className="wash-ochre p-3 text-ochre-900">
+      <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-900">
         {text}
       </p>
     )
@@ -58,7 +58,7 @@ function PartsCounted({ parts, takes }: { parts: PartTake[]; takes: Parameters<t
   const changed = parts.filter((part) => partUsed(part, takes) !== part.grams);
   if (!changed.length) return null;
   return (
-    <p role="status" className="wash-ochre p-3 text-ochre-900">
+    <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-900">
       The amount you take is the amount counted as used:{" "}
       {changed.map((part) => `${grams(partUsed(part, takes))} of ${part.name} (the recipe takes ${grams(part.grams)})`).join(", ")}.
       If you used more, change the amount to what you used.
@@ -159,7 +159,7 @@ export function MakePanel({ store, batch, onClose }: { store: PrepStore; batch: 
       </div>
       {takes.fields}
       {preview.warning && (
-        <p className="wash-ochre p-3 text-ochre-900">{preview.warning}</p>
+        <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-900">{preview.warning}</p>
       )}
       {preview.safety && <p className="text-sm text-stone-700">{preview.safety}</p>}
 
@@ -184,7 +184,7 @@ export function MakePanel({ store, batch, onClose }: { store: PrepStore; batch: 
       </Field>
 
       {problem && (
-        <p role="alert" className="text-madder-700">
+        <p role="alert" className="text-red-700">
           {problem}
         </p>
       )}

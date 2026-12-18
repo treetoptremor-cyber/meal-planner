@@ -68,7 +68,7 @@ function MatchEditor({ store, food, onClose }: { store: Store; food: IngredientF
               <li key={candidate.fdcId}>
                 <button
                   type="button"
-                  className="paper-button flex min-h-11 w-full flex-col items-start p-3 text-left disabled:opacity-60"
+                  className="flex min-h-11 w-full flex-col items-start rounded-lg border border-stone-300 bg-white p-3 text-left disabled:opacity-60"
                   disabled={store.disabled}
                   onClick={() => choose(candidate.fdcId, results.query)}
                 >
@@ -123,7 +123,7 @@ function FoodDetail({ food }: { food: IngredientFood }) {
 function FoodRow({ store, food }: { store: Store; food: IngredientFood }) {
   const [open, setOpen] = useState(false);
   return (
-    <li className="card p-3">
+    <li className="rounded-lg border border-stone-300 bg-white p-3">
       <button
         type="button"
         className="flex min-h-11 w-full flex-col items-start text-left"
@@ -138,9 +138,9 @@ function FoodRow({ store, food }: { store: Store; food: IngredientFood }) {
             <span className="text-sm text-stone-600">{describePer100g(food.per100g)}</span>
           </>
         ) : (
-          <span className="text-ochre-800">No match · left out of macros</span>
+          <span className="text-amber-800">No match · left out of macros</span>
         )}
-        {food.userConfirmed && <span className="text-sm text-leaf-800">Checked by you</span>}
+        {food.userConfirmed && <span className="text-sm text-emerald-800">Checked by you</span>}
       </button>
       {open && (
         <>
@@ -171,7 +171,7 @@ export function Foods({ initial }: { initial: FoodsState }) {
           The USDA food each ingredient counts as, with values per 100 g. Tap one to check or change it.
         </p>
         {mock && (
-          <p className="wash-ochre p-3 text-ochre-900">
+          <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-900">
             No FoodData Central key yet, so these are example values for about 30 common foods.
           </p>
         )}

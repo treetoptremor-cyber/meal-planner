@@ -145,7 +145,7 @@ export function Profile({ initial }: { initial: Household }) {
         <h2 className="text-xl font-semibold">People</h2>
         {people.length === 0 && <p className="text-stone-600">No one added yet. Add everyone you cook for.</p>}
         {people.map((person) => (
-          <div key={person.id} className="card">
+          <div key={person.id} className="rounded-lg border border-stone-300 bg-white">
             <button
               type="button"
               aria-expanded={open === person.id}
@@ -160,7 +160,7 @@ export function Profile({ initial }: { initial: Household }) {
                     .join(" · ")}
                 </span>
               </span>
-              <span className="shrink-0 text-leaf-800">{open === person.id ? "Close" : "Edit"}</span>
+              <span className="shrink-0 text-emerald-800">{open === person.id ? "Close" : "Edit"}</span>
             </button>
             {open === person.id && <PersonDetails store={store} person={person} />}
           </div>
@@ -178,7 +178,7 @@ export function Profile({ initial }: { initial: Household }) {
           </Link>
         </div>
       </section>
-      <Link href="/onboarding" className="inline-flex min-h-11 items-center text-leaf-800 underline decoration-leaf-300 decoration-2 underline-offset-4 hover:decoration-leaf-600">
+      <Link href="/onboarding" className="inline-flex min-h-11 items-center text-emerald-800 underline">
         Go through setup again
       </Link>
       <Status store={store} />

@@ -432,10 +432,10 @@ export function Editor({
         </button>
       </fieldset>
 
-      {warning && <p className="wash-ochre p-3 text-ochre-900">{warning}</p>}
+      {warning && <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-900">{warning}</p>}
       {safety && <p className="text-sm text-stone-700">{safety}</p>}
       {form.guess && (
-        <p className="wash-ochre p-3 text-ochre-900">
+        <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-900">
           The water, yield, time and keeping time here are guesses. Check them and change any that are off.
         </p>
       )}
@@ -491,7 +491,7 @@ export function Editor({
       {yieldGrams !== null && yieldGrams > 0 && (
         <p className="text-sm text-stone-600">Yield: about {formatWeight(yieldGrams, store.units)}.</p>
       )}
-      {limit && Number(form.fridgeDays) > limit.days && <p className="text-sm text-ochre-800">{limit.text}</p>}
+      {limit && Number(form.fridgeDays) > limit.days && <p className="text-sm text-amber-800">{limit.text}</p>}
       <fieldset className="flex min-w-0 flex-col gap-2">
         <legend className="mb-1 font-medium">Breakfast</legend>
         <Toggle pressed={form.breakfast} onClick={() => set({ breakfast: !form.breakfast })}>

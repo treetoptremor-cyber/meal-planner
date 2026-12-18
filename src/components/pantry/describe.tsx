@@ -13,7 +13,7 @@ export function describeAmount(item: ItemDraft, units: PantryState["units"]): st
 export function UseBy({ date, today }: { date: string | null; today?: string }) {
   if (!date) return <span className="text-stone-600">No use-by date</span>;
   const left = today ? daysBetween(today, date) : null;
-  const tone = left === null || left > 3 ? "text-stone-600" : left < 0 ? "text-madder-700" : "text-ochre-800";
+  const tone = left === null || left > 3 ? "text-stone-600" : left < 0 ? "text-red-700" : "text-amber-800";
   const note = left === null || left > 3 ? "" : left < 0 ? " · past" : left === 0 ? " · today" : " · soon";
   return (
     <span className={tone}>

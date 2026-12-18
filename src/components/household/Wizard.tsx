@@ -176,7 +176,7 @@ export function Wizard({ initial, initialStep }: { initial: Household; initialSt
             Add everyone you cook for. The primary person (usually you) is shown first in tracking.
           </p>
           {people.map((member) => (
-            <div key={member.id} className="card p-3">
+            <div key={member.id} className="rounded-lg border border-stone-300 bg-white p-3">
               <PersonBasics
                 store={store}
                 person={member}

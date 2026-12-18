@@ -18,22 +18,6 @@ function amount(item: MealView["ingredients"][number], units: PlanState["units"]
   return item.grams ? formatWeight(item.grams, units) : null;
 }
 
-// Each meal takes the light of its time of day: morning ochre, midday cerulean, dusk iris.
-// The wash is a soft painted edge down the card's left side.
-const SLOT_WASH: Record<MealView["slot"], string> = {
-  breakfast:
-    "before:absolute before:inset-y-0 before:left-0 before:w-1.5 before:bg-[linear-gradient(180deg,var(--color-ochre-300),var(--color-ochre-400)_60%,var(--color-ochre-200))] before:opacity-90",
-  lunch:
-    "before:absolute before:inset-y-0 before:left-0 before:w-1.5 before:bg-[linear-gradient(180deg,var(--color-sky-300),var(--color-sky-400)_60%,var(--color-sky-200))] before:opacity-90",
-  dinner:
-    "before:absolute before:inset-y-0 before:left-0 before:w-1.5 before:bg-[linear-gradient(180deg,var(--color-iris-300),var(--color-iris-500)_60%,var(--color-iris-200))] before:opacity-90",
-};
-const SLOT_INK: Record<MealView["slot"], string> = {
-  breakfast: "text-ochre-700",
-  lunch: "text-sky-700",
-  dinner: "text-iris-700",
-};
-
 const servings = (count: number) => `${count} ${count === 1 ? "serving" : "servings"}`;
 
 /** How a cooked meal went, in one tap. Tapping the answer again takes it back. */
@@ -98,9 +82,9 @@ function Details({ store, plan, meal }: { store: PlanStore; plan: PlanState; mea
             {macros.totals.kcal !== null && <UsdaNote />}
           </div>
           <p>{macros.totals.kcal === null ? "No nutrition values yet." : describeNutrients(macros.totals)}</p>
-          {uncounted.length > 0 && <p className="text-sm text-ochre-800">Not counted: {uncounted.join(", ")}.</p>}
+          {uncounted.length > 0 && <p className="text-sm text-amber-800">Not counted: {uncounted.join(", ")}.</p>}
           {macros.incomplete.length > 0 && (
-            <p className="text-sm text-ochre-800">Too low for {macros.incomplete.join(", ")}: some foods lack a value.</p>
+            <p className="text-sm text-amber-800">Too low for {macros.incomplete.join(", ")}: some foods lack a value.</p>
           )}
           {meal.needsLookup && (
             <button
@@ -310,7 +294,7 @@ export function MealCard({ store, plan, meal }: { store: PlanStore; plan: PlanSt
   return (
     <li
       aria-label={`${dayName(meal.date)} ${meal.slot}`}
-      className={`card relative min-w-0 overflow-hidden p-3 pl-4 [overflow-wrap:anywhere] ${SLOT_WASH[meal.slot]}`}
+      className="min-w-0 rounded-lg border border-stone-300 bg-white p-3 [overflow-wrap:anywhere]"
     >
       <button
         type="button"
@@ -319,15 +303,10 @@ export function MealCard({ store, plan, meal }: { store: PlanStore; plan: PlanSt
         disabled={store.disabled}
         onClick={() => setOpen(!open)}
       >
-        <span className={`text-xs font-semibold tracking-[0.12em] uppercase ${SLOT_INK[meal.slot]}`}>
-          {SLOT_LABELS[meal.slot]}
-        </span>
+        <span className="text-sm font-medium text-stone-600">{SLOT_LABELS[meal.slot]}</span>
         {meal.state === "ready" ? (
           <>
-            <span
-              className="font-display text-[1.15rem] leading-snug font-semibold text-stone-900 [font-variation-settings:'SOFT'_100]"
-              data-testid="meal-title"
-            >
+            <span className="font-semibold" data-testid="meal-title">
               {meal.title}
             </span>
             {meal.kind === "idea" && meal.summary && <span>{meal.summary}</span>}
@@ -335,29 +314,29 @@ export function MealCard({ store, plan, meal }: { store: PlanStore; plan: PlanSt
           </>
         ) : (
           <>
-            <span className="font-semibold text-ochre-900">Needs a pick</span>
-            <span className="text-ochre-900">{meal.problem}</span>
+            <span className="font-semibold text-amber-900">Needs a pick</span>
+            <span className="text-amber-900">{meal.problem}</span>
           </>
         )}
         {meal.preps.length > 0 && (
-          <span className="text-sm text-leaf-800">Uses prep: {meal.preps.join(", ")}</span>
+          <span className="text-sm text-emerald-800">Uses prep: {meal.preps.join(", ")}</span>
         )}
         <span className="text-sm text-stone-600">
           {facts.join(" · ")}
           {meal.source === "ai" && (
-            <span className="ml-2 rounded-full border border-iris-300 bg-iris-50 px-2 py-px text-xs font-semibold tracking-wide text-iris-800">
+            <span className="ml-2 rounded border border-violet-300 bg-violet-50 px-1.5 font-medium text-violet-900">
               AI
             </span>
           )}
         </span>
-        {meal.checkLabels && <span className="text-sm font-medium text-ochre-800">Always check labels</span>}
+        {meal.checkLabels && <span className="text-sm font-medium text-amber-800">Always check labels</span>}
       </button>
       {meal.sourceUrl && meal.kind === "idea" && (
         <a
           href={meal.sourceUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex min-h-11 items-center font-medium text-leaf-800 underline decoration-leaf-300 decoration-2 underline-offset-4 hover:decoration-leaf-600"
+          className="inline-flex min-h-11 items-center font-medium text-emerald-800 underline"
         >
           {meal.sourceType === "youtube" ? "Watch the video" : "Open the recipe"}
         </a>

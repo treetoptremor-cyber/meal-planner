@@ -30,7 +30,7 @@ export function ShoppingList({ store, plan }: { store: PlanStore; plan: PlanStat
         return (
           <section key={section} className="flex flex-col gap-1">
             <h3 className="text-lg font-semibold">{CATEGORY_LABELS[section]}</h3>
-            <ul aria-label={CATEGORY_LABELS[section]} className="card px-3">
+            <ul aria-label={CATEGORY_LABELS[section]} className="rounded-lg border border-stone-300 bg-white px-3">
               {items.map((item) => (
                 <li key={item.id} className="border-b border-stone-200 [overflow-wrap:anywhere] last:border-b-0">
                   <button
@@ -43,13 +43,13 @@ export function ShoppingList({ store, plan }: { store: PlanStore; plan: PlanStat
                   >
                     <span
                       aria-hidden="true"
-                      className={`flex size-6 shrink-0 items-center justify-center rounded-[6px_8px_5px_7px] border-[1.5px] ${
-                        item.checked ? "border-leaf-700 bg-leaf-700 text-white" : "border-stone-400 bg-stone-50"
+                      className={`flex size-6 shrink-0 items-center justify-center rounded border ${
+                        item.checked ? "border-emerald-700 bg-emerald-700 text-white" : "border-stone-400"
                       }`}
                     >
                       {item.checked && "✓"}
                     </span>
-                    <span className={`min-w-0 flex-1 first-letter:uppercase ${item.checked ? "text-stone-500 line-through decoration-ochre-500 decoration-2" : ""}`}>
+                    <span className={`min-w-0 flex-1 first-letter:uppercase ${item.checked ? "text-stone-500 line-through" : ""}`}>
                       {item.name}
                     </span>
                     <span className="shrink-0 text-stone-600">
