@@ -1,8 +1,10 @@
 import { Profile } from "@/components/household/Profile";
+import { aiAllowance } from "@/lib/adapters/ai/limit";
 import { connectedProviders } from "@/lib/auth/accounts";
 import { runAs } from "@/lib/auth/current-user";
 import { availableProviders } from "@/lib/auth/oauth";
 import { requireSession } from "@/lib/auth/server";
+import { getDb } from "@/lib/db";
 import { getHousehold } from "@/lib/household/store";
 
 export const dynamic = "force-dynamic";
@@ -12,9 +14,22 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
   const providers = availableProviders();
   const connected = providers.length ? await connectedProviders(user) : [];
   const taken = (await searchParams).login === "taken";
+  const allowance = await aiAllowance(await getDb(), user);
   return (
     <div className="flex flex-col gap-8">
       <Profile initial={await runAs(user, getHousehold)} />
+      {allowance && (
+        <section className="flex flex-col gap-1">
+          <h2 className="text-lg font-semibold">AI requests</h2>
+          <p>
+            {allowance.left} of {allowance.of} left. Resets {allowance.resets}.
+          </p>
+          <p className="text-sm text-stone-600">
+            Planning a week, reading a recipe or a pantry photo, and logging food in your own words use these. Everything
+            else works without them.
+          </p>
+        </section>
+      )}
       {providers.length > 0 && (
         <section className="flex flex-col gap-3">
           <h2 className="text-lg font-semibold">Ways to sign in</h2>

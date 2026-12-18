@@ -1,10 +1,11 @@
+import { RULE_TERMS_PURPOSE } from "./expand-purpose";
+export { RULE_TERMS_PURPOSE };
 import { z } from "zod";
 import { getAi } from "@/lib/adapters/ai";
 import { TTL } from "@/lib/cache";
 import { mergeSuggestions, needsSuggestions, normalizeTerm } from "./rules";
 import { changeRules, HouseholdError, listPeople } from "./store";
 
-export const RULE_TERMS_PURPOSE = "rule-terms";
 const PROMPT_VERSION = "1";
 
 const INSTRUCTIONS = `You help a meal planner enforce strict food rules (allergies, never-eat foods and strict diets).

@@ -3,7 +3,7 @@
 // shortlist can't fill and for preps no card uses (plus one batched retry). Code checks every
 // choice and puts its own next-best card where one doesn't stand up. A single lunch takes a
 // stored pick, a prep bowl or a quick card, and only then asks the AI for a meal.
-import { AiError } from "@/lib/adapters/ai";
+import { AiAllowanceError, AiError } from "@/lib/adapters/ai";
 import { getNutrition } from "@/lib/adapters/nutrition";
 import { normalizeIngredientName, normalizeText } from "@/lib/cache/normalize";
 import { TTL } from "@/lib/cache";
@@ -495,7 +495,7 @@ export async function fillWeek(
       const wanted = [...dinners, ...own];
       // With nothing saved or prepped to put on the week, there is no week to show.
       if (wanted.length ? wanted.every((row) => write.has(row)) : !breakfasts.titles.length) throw error;
-      note = NOTE_NO_ANSWER;
+      note = error instanceof AiAllowanceError ? error.message : NOTE_NO_ANSWER;
     }
   }
 

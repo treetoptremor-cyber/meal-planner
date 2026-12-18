@@ -6,7 +6,7 @@ import { mine } from "@/lib/auth/current-user";
 import { createHash } from "node:crypto";
 import { and, desc, eq, inArray, isNull, lt, or } from "drizzle-orm";
 import { z } from "zod";
-import { AiError, AiRateLimitError, getAi, type AiAdapter } from "@/lib/adapters/ai";
+import { AiAllowanceError, AiError, AiRateLimitError, getAi, type AiAdapter } from "@/lib/adapters/ai";
 import { FetchError } from "@/lib/adapters/fetcher";
 import { getDb } from "@/lib/db";
 import { deletedLinks, imports, libraryCards } from "@/lib/db/schema";
@@ -515,7 +515,8 @@ async function runCalls(row: ImportRow, max: number, ai: AiAdapter): Promise<Imp
         }
         changes.set(index, { status: "done" });
       } catch (error) {
-        if (error instanceof AiRateLimitError) {
+        // A minute's limit is waited out. A day's isn't: the request says why and can be read again later.
+        if (error instanceof AiRateLimitError && !(error instanceof AiAllowanceError)) {
           retryAfter = Math.max(retryAfter, error.retryAfterSeconds);
           changes.set(index, { status: "pending" });
         } else if (error instanceof AiError) {

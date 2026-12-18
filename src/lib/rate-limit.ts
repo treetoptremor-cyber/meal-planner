@@ -11,16 +11,18 @@ export interface Limit {
   bucket: string;
   max: number;
   windowMs: number;
+  /** For a single window that begins at a moment of its own, rather than on the clock. */
+  start?: Date;
 }
 
-const windowStart = ({ windowMs }: Limit, now: number) => new Date(Math.floor(now / windowMs) * windowMs);
+export const windowStartOf = ({ windowMs, start }: Limit, now: number) => start ?? new Date(Math.floor(now / windowMs) * windowMs);
 
 /**
  * Counts one use, in one statement so that requests arriving together can't all slip under.
  * `retryAfterSeconds` is 0 when the use is allowed.
  */
 export async function takeSlot(db: Db, limit: Limit, now = Date.now()): Promise<{ ok: boolean; retryAfterSeconds: number }> {
-  const start = windowStart(limit, now);
+  const start = windowStartOf(limit, now);
   const [row] = await db
     .insert(rateLimits)
     .values({ bucket: limit.bucket, windowStart: start, count: 1 })
@@ -50,7 +52,7 @@ export async function releaseSlot(db: Db, limit: Limit, now = Date.now()): Promi
   await db
     .update(rateLimits)
     .set({ count: sql`greatest(${rateLimits.count} - 1, 0)` })
-    .where(and(eq(rateLimits.bucket, limit.bucket), eq(rateLimits.windowStart, windowStart(limit, now))));
+    .where(and(eq(rateLimits.bucket, limit.bucket), eq(rateLimits.windowStart, windowStartOf(limit, now))));
 }
 
 export async function clearBucket(db: Db, bucket: string): Promise<void> {

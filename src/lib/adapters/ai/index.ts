@@ -1,4 +1,5 @@
 import type { z } from "zod";
+import { currentUserIdOrNull, OWNER_ID } from "@/lib/auth/current-user";
 import { getCache, TTL, type Cache } from "@/lib/cache";
 import { getDb, type Db } from "@/lib/db";
 import { aiCalls } from "@/lib/db/schema";
@@ -6,7 +7,7 @@ import { readEnv } from "@/lib/env";
 import { storable } from "@/lib/storable";
 import { callCounters } from "../counter";
 import { adapterMode } from "../mode";
-import { takeAiSlot } from "./limit";
+import { takeAiSlot, type Refusal } from "./limit";
 import { mockAi, mockAiBatchTransport, mockAiTransport } from "./mock";
 import { liveAi, type LiveAi } from "./providers";
 import type { AiBatchTransport, AiPrompt } from "./types";
@@ -79,6 +80,17 @@ export class AiRateLimitError extends AiError {
   }
 }
 
+/** Someone other than the owner has no AI requests left for the day. */
+export class AiAllowanceError extends AiRateLimitError {
+  constructor(message: string, retryAfterSeconds: number) {
+    super(message, retryAfterSeconds);
+    this.name = "AiAllowanceError";
+  }
+}
+
+const refusal = ({ message, retryAfterSeconds, allowance }: Refusal) =>
+  new (allowance ? AiAllowanceError : AiRateLimitError)(message, retryAfterSeconds);
+
 export interface AiAdapter {
   mode: "live" | "mock";
   model: string;
@@ -120,8 +132,8 @@ export function getAi(deps: { cache?: Cache; db?: () => Promise<Db> } = {}): AiA
    */
   async function callValidated<S extends z.ZodType>(request: AiRequest<S>): Promise<z.infer<S>> {
     if (problem) throw new AiError(problem);
-    const refused = await takeAiSlot(await db());
-    if (refused) throw new AiRateLimitError(refused.message, refused.retryAfterSeconds);
+    const refused = await takeAiSlot(await db(), request.purpose);
+    if (refused) throw refusal(refused);
     for (let attempt = 1; attempt <= 2; attempt++) {
       const started = Date.now();
       calls.record(request.purpose);
@@ -150,8 +162,8 @@ export function getAi(deps: { cache?: Cache; db?: () => Promise<Db> } = {}): AiA
     return {
       async submit(purpose, requests) {
         if (problem) throw new AiError(problem);
-        const refused = await takeAiSlot(await db());
-        if (refused) throw new AiRateLimitError(refused.message, refused.retryAfterSeconds);
+        const refused = await takeAiSlot(await db(), purpose);
+        if (refused) throw refusal(refused);
         const started = Date.now();
         // One job is one call, however many requests it holds.
         calls.record("batch");
@@ -199,7 +211,9 @@ export function getAi(deps: { cache?: Cache; db?: () => Promise<Db> } = {}): AiA
     mode,
     model,
     calls,
-    batch: batchTransport && !problem ? batchOf(batchTransport) : null,
+    // A batch job is one request however much is in it, so it is the owner's alone. Other
+    // people's imports are read call by call, and each call counts.
+    batch: batchTransport && !problem && currentUserIdOrNull() === OWNER_ID ? batchOf(batchTransport) : null,
     stored: (purpose, promptVersion, inputs) => cache.peek({ service: "ai", purpose, model, promptVersion, ttlMs: TTL.ai }, inputs),
     store: (purpose, promptVersion, input, value) => cache.put({ service: "ai", purpose, model, promptVersion, ttlMs: TTL.ai }, input, value),
     async generatePerItem<I, S extends z.ZodType, O>(request: AiPerItemRequest<I, S, O>) {
