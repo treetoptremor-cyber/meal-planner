@@ -671,3 +671,96 @@ test("Recipe library", async ({ page }) => {
   await shot(page, "libEmpty.png");
   await page.unrouteAll();
 });
+
+test("Import, save button setup, saving a recipe", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await logIn(page);
+  await page.goto("/library/import");
+  await expect(page.getByRole("heading", { name: "Import a file" })).toBeVisible();
+  await shot(page, "importFile.png");
+  const lines = Array.from({ length: 6 }, (_, index) =>
+    JSON.stringify({
+      url: `https://recipes.example.com/shots-import-${index}-${Date.now()}`,
+      title: `Shots import ${index + 1}`,
+      ingredients: ["2 carrots", "1 onion", "1 cup rice"],
+      category: "Dinner",
+    }),
+  ).join("\n");
+  await page.getByLabel("Recipe file").setInputFiles({ name: "recipes.jsonl", mimeType: "application/jsonl", buffer: Buffer.from(`${lines}\nnot a recipe\n`) });
+  await button(page, "Import").click();
+  const summary = page.getByRole("region", { name: "This import" });
+  await expect(summary).toBeVisible({ timeout: 30_000 });
+  await scrollToTop(summary, 40);
+  await shot(page, "reading.png");
+  await expect(summary.getByText(/The AI has read all/)).toBeVisible({ timeout: 60_000 });
+  await scrollToTop(summary, 40);
+  await shot(page, "importDone.png");
+  const earlier = page.getByRole("list", { name: "Earlier imports" });
+  if (await earlier.count()) {
+    await scrollToTop(earlier, 100);
+    await shot(page, "earlier.png");
+  }
+  await page.route("**/api/import", (route) => (route.request().method() === "POST" ? route.fulfill({ status: 500, json: { error: "Something went wrong. Please try again." } }) : route.continue()));
+  await page.getByLabel("Recipe file").setInputFiles({ name: "again.jsonl", mimeType: "application/jsonl", buffer: Buffer.from(lines) });
+  await button(page, "Import").click();
+  await expect(page.getByRole("alert")).toBeVisible({ timeout: 15_000 });
+  await shot(page, "importError.png");
+  await page.unrouteAll();
+
+  // The save button.
+  await page.goto("/library/save-button");
+  await expect(page.getByRole("heading", { name: "Set up the save button" })).toBeVisible();
+  await shot(page, "saveSetup.png");
+  await scrollToTop(page.getByRole("heading", { name: "iPhone and iPad" }), 8);
+  await shot(page, "ios.png");
+  await scrollToTop(page.getByRole("heading", { name: "Mac or PC" }), 8);
+  await shot(page, "desktop.png");
+  await button(page, "Copy the bookmark for a computer").click();
+  await expect(page.getByText("Copied.").first()).toBeVisible();
+  await shot(page, "copied.png");
+  await scrollToTop(page.getByRole("heading", { name: "Android Chrome" }), 8);
+  await shot(page, "android.png");
+  await scrollToTop(page.getByRole("heading", { name: "Save key" }), 8);
+  await shot(page, "saveKey.png");
+  await button(page, "New save key").click();
+  await shot(page, "keyConfirm.png");
+  await button(page, "Tap again for a new key").click();
+  await expect(page.getByText(/New key made/)).toBeVisible();
+  await shot(page, "keyDone.png");
+
+  // Saving a recipe, from the button: the key is the one the page was set up with.
+  const key = await page.evaluate(async () => (await fetch("/api/save-key", { method: "POST" }).then((r) => r.json())).key as string);
+  const recipe = { url: `https://recipes.example.com/shots-save-${Date.now()}`, title: "Radish & herb salad", ingredients: ["2 carrots", "1 onion"], keywords: ["Lunch"] };
+  const fragment = (value: unknown) => `#${encodeURIComponent(JSON.stringify(value))}`;
+  await page.goto(`/save${fragment({ k: "not-the-key", d: recipe })}`);
+  await expect(page.getByRole("heading", { name: "Save this recipe?" })).toBeVisible();
+  await shot(page, "saveAsk.png");
+  await button(page, "Cancel").click();
+  await expect(page.getByRole("heading", { name: "Not saved" })).toBeVisible();
+  await shot(page, "cancelSave.png");
+  await page.goto(`/save${fragment({ k: key, d: { ...recipe, title: "Radish & herb salad (saved)" } })}`);
+  await expect(page.getByRole("heading", { name: /^Saved: / })).toBeVisible();
+  await shot(page, "savedRecipe.png");
+  await button(page, "Undo").click();
+  await expect(page.getByRole("heading", { name: "Save undone" })).toBeVisible();
+  await shot(page, "undone.png");
+  await page.goto(`/save${fragment({ k: key, d: { ...recipe, title: "Radish & herb salad (saved)" } })}`);
+  await expect(page.getByRole("heading", { name: /^Saved: / })).toBeVisible();
+  await page.goto(`/save${fragment({ k: key, d: { ...recipe, title: "Radish & herb salad (saved)" } })}`);
+  await expect(page.getByRole("heading", { name: "Already saved" })).toBeVisible();
+  await shot(page, "already.png");
+  await page.goto(`/save${fragment({ k: key, d: { url: "javascript:alert(1)", title: "x", ingredients: [] } })}`);
+  await expect(page.getByRole("heading", { name: "Not saved" })).toBeVisible();
+  await shot(page, "notSaved.png");
+  await page.goto(`/save${fragment({ k: key, d: { url: recipe.url + "-empty", title: "Empty", ingredients: [] } })}`);
+  await shot(page, "noLines.png");
+  await page.goto("/save");
+  await shot(page, "nothing.png");
+  await page.route("**/api/save", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+    await route.continue();
+  });
+  await page.goto(`/save${fragment({ k: key, d: { ...recipe, url: recipe.url + "-slow", title: "Slow soup" } })}`);
+  await shot(page, "savingRecipe.png");
+  await page.unrouteAll();
+});
