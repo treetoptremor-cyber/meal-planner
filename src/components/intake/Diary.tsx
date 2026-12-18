@@ -3,6 +3,10 @@
 import Link from "next/link";
 import { Fragment, useState } from "react";
 import { useNotebook } from "@/components/shell/context";
+import { Dish } from "@/components/Painting";
+import { ActionBar } from "@/components/shell/ActionBar";
+import { RecordRow } from "@/components/shell/RecordRow";
+import { Icon } from "@/components/shell/Icons";
 import { RecordView } from "@/components/shell/Record";
 import { Status } from "@/components/Status";
 import { buttonClass, ConfirmButton, Field, inputClass, LoadFailed, Toggle, PageHead } from "@/components/ui";
@@ -71,7 +75,7 @@ function DayTotals({ diary }: { diary: DiaryState }) {
   return (
     <section aria-labelledby="totals-heading" className="rounded-lg border border-stone-300 bg-white p-3">
       <div className="flex items-center">
-        <h2 id="totals-heading" className="flex flex-wrap items-center gap-2 text-lg font-semibold">
+        <h2 id="totals-heading" className="sr-only">
           Totals {day.isEstimate && <EstimateBadge />}
         </h2>
         {diary.entries.some(usesUsda) && <UsdaNote />}
@@ -102,9 +106,14 @@ function DayTotals({ diary }: { diary: DiaryState }) {
       </dl>
       {day.isEstimate && <p className="mt-2 text-sm text-amber-900">Includes AI estimates.</p>}
       {day.partial && <p className="mt-2 text-sm text-amber-900">Some food isn&apos;t counted, so these are too low.</p>}
-      {diary.micros.length > 0 && (
-        <details className="mt-2">
-          <summary className="flex min-h-11 cursor-pointer items-center font-medium">Micronutrients</summary>
+    </section>
+  );
+}
+
+function Micros({ diary }: { diary: DiaryState }) {
+  return (
+    <>
+      {!diary.micros.length && <p>No micronutrients counted for this day.</p>}
           <dl className="flex flex-col gap-1 text-sm" aria-label="Micronutrients">
             {diary.micros.map((micro) => (
               <div key={micro.label} className="flex justify-between gap-3">
@@ -119,32 +128,27 @@ function DayTotals({ diary }: { diary: DiaryState }) {
           {diary.micros.some((micro) => micro.partial) && (
             <p className="mt-2 text-sm text-stone-600">“At least” means some of what was eaten has no USDA value for it.</p>
           )}
-        </details>
-      )}
-    </section>
+    </>
   );
+}
+
+function entryKind(entry: EntryView) {
+  if (entry.source === "quick") return "Quick log";
+  if (entry.source === "scan") return "Scanned";
+  if (entry.extra) return "Extra";
+  return entry.slot ? `Planned ${SLOT_LABELS[entry.slot].toLowerCase()}` : "Planned meal";
 }
 
 function Entry({ store, entry }: { store: DiaryStore; entry: EntryView }) {
   const url = `/api/intake/${entry.id}`;
-  const kind =
-    entry.source === "quick"
-      ? "Quick log"
-      : entry.source === "scan"
-        ? "Scanned"
-        : entry.extra
-        ? "Extra"
-        : entry.slot
-          ? `Planned ${SLOT_LABELS[entry.slot].toLowerCase()}`
-          : "Planned meal";
+  const kind = entryKind(entry);
   return (
-    <li aria-label={entry.title} className="flex min-w-0 flex-col gap-2 rounded-lg border border-stone-300 bg-white p-3 [overflow-wrap:anywhere]">
+    <section aria-label={entry.title} className="flex min-w-0 flex-col gap-3 [overflow-wrap:anywhere]">
       <div>
-        <p className="flex flex-wrap items-center gap-2">
-          <span className="font-semibold first-letter:uppercase">{entry.title}</span>
+        <div className="flex flex-wrap items-center gap-2">
           {entry.isEstimate && <EstimateBadge />}
           {usesUsda(entry) && <UsdaNote kind={entry.source === "scan" ? "label" : "counted"} />}
-        </p>
+        </div>
         <p className="text-sm text-stone-600">
           {kind}
           {sourceOf(entry) && ` · ${sourceOf(entry)}`}
@@ -152,14 +156,17 @@ function Entry({ store, entry }: { store: DiaryStore; entry: EntryView }) {
         <p data-testid="entry-totals">{line(entry.totals)}</p>
       </div>
       {entry.parts.length > 0 && (
+        <>
+        <h2 className="section-head">Breakdown</h2>
         <ul aria-label="Breakdown" className="text-sm text-stone-600">
           {entry.parts.map((part, index) => (
-            <li key={index}>
+            <li key={index} className="border-b rule py-3">
               {part.name}: {part.foods.map((food) => `${food.name} ${number(food.grams)} g`).join(", ") || "no breakdown"}
               {part.estimate && <span className="font-medium text-amber-900"> (estimate)</span>}
             </li>
           ))}
         </ul>
+        </>
       )}
       {entry.note && <p className="text-sm text-amber-900">{entry.note}</p>}
       {entry.uncounted.length > 0 && <p className="text-sm text-amber-900">Not counted: {entry.uncounted.join(", ")}.</p>}
@@ -179,23 +186,23 @@ function Entry({ store, entry }: { store: DiaryStore; entry: EntryView }) {
         </div>
         <ConfirmButton label="Remove" confirm="Tap to remove" onConfirm={() => void store.send("DELETE", url, undefined, "Removing…")} />
       </div>
-    </li>
+    </section>
   );
 }
 
-function QuickLog({ store, person, date }: { store: DiaryStore; person: number; date: string }) {
+function QuickLog({ store, person, date, close }: { store: DiaryStore; person: number; date: string; close: () => void }) {
   const [text, setText] = useState("");
   return (
-    <form
+    <form id="quick-log"
       className="flex flex-col gap-2"
       onSubmit={(event) => {
         event.preventDefault();
         if (!text.trim()) return;
-        void store.send("POST", "/api/intake", { person, date, text }, "Working out what you ate…", () => setText(""));
+        void store.send("POST", "/api/intake", { person, date, text }, "Working out what you ate…", close);
       }}
     >
       <Field label="Quick log" hint="Something else you ate, such as “2 eggs and toast”.">
-        <input
+        <textarea rows={3}
           className={inputClass}
           value={text}
           maxLength={INTAKE_LIMITS.text}
@@ -203,9 +210,12 @@ function QuickLog({ store, person, date }: { store: DiaryStore; person: number; 
           onChange={(event) => setText(event.target.value)}
         />
       </Field>
-      <button type="submit" className={buttonClass.primary} disabled={store.disabled || !text.trim()}>
+      <ActionBar>
+        <button type="button" className="link" disabled={store.disabled} onClick={close}>Cancel</button>
+      <button type="submit" form="quick-log" className={buttonClass.primary} disabled={store.disabled || !text.trim()}>
         Add
       </button>
+      </ActionBar>
     </form>
   );
 }
@@ -230,7 +240,7 @@ function WeekSummary({ diary, week, onPick, disabled }: { diary: DiaryState; wee
   return (
     <section aria-labelledby="week-heading" className="flex flex-col gap-2">
       <div className="flex items-center">
-        <h2 id="week-heading" className="section-head">
+        <h2 id="week-heading" className="sr-only">
           Last 7 days
         </h2>
         {week.some((day) => day.entries > 0 && day.totals.kcal !== null) && <UsdaNote />}
@@ -263,107 +273,122 @@ function useListedDays(diary: DiaryState | null): DaySummary[] {
   return days;
 }
 
-/** The phone's own date to start with, and the primary person. */
+type Detail = "quick" | "scan" | "totals" | "micro" | "week" | number;
+
 export function Diary() {
   const [today] = useState(() => localToday());
   const store = useDiary(today);
   const { diary } = store;
   const listed = useListedDays(diary);
-  const spread = Boolean(useNotebook()?.spread);
-
+  const notebook = useNotebook();
+  const spread = notebook?.spread;
+  const [selected, setSelected] = useState<Detail>();
   const show = (date: string, person: number | null) =>
-    void store.send("GET", `/api/intake?date=${date}${person === null ? "" : `&person=${person}`}`, undefined, "Loading…");
-
-  return (
-    <div className="flex flex-col gap-4 pb-4">
-      <PageHead kicker="What you ate" title="Notes" dish={8} />
-      {!diary ? (
-        store.ready ? (
+    void store.send("GET", `/api/intake?date=${date}${person === null ? "" : `&person=${person}`}`, undefined, "Loading…", () => setSelected(undefined));
+  const head = <PageHead kicker={new Date(`${diary?.date ?? today}T12:00:00`).toLocaleString("en-US", {month: "long"})} title="Notes" dish={9} />;
+  if (!diary || diary.person === null) {
+    return (
+      <div className="record-view">
+        {head}
+        {!diary ? store.ready ? (
           <LoadFailed what="Your notes" disabled={store.disabled} onRetry={() => show(today, null)} />
-        ) : (
-          <p className="text-stone-600">Loading your notes…</p>
-        )
-      ) : diary.person === null ? (
-        <>
-          <p className="text-stone-600">Add the people you cook for to keep notes.</p>
-          {/* With two pages the way forward is on the right, as an open record would be. */}
-          <RecordView open title="Notes" heading={false}>
-            <div className="flex flex-col items-start gap-3">
-              {spread && <h2 className="text-[22px]">Set up your household</h2>}
-              <Link href="/onboarding" className={`${buttonClass.primary} inline-flex items-center`}>
-                Set up your household
-              </Link>
-            </div>
-          </RecordView>
-        </>
-      ) : (
-        <>
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Whose notes">
-            {diary.people.map((person) => (
-              <Toggle key={person.id} pressed={person.id === diary.person} disabled={store.disabled} onClick={() => show(diary.date, person.id)}>
-                {person.name}
-              </Toggle>
-            ))}
-          </div>
-          {/* The day is the record: with two pages the days are the list on the left and the day opens on the right. */}
-          <RecordView open title="Notes" heading={false}>
-            <div className="flex flex-col gap-4">
-              <div className="flex items-center justify-between gap-2">
-                <button type="button" aria-label="Previous day" className={buttonClass.secondary} disabled={store.disabled} onClick={() => show(addDays(diary.date, -1), diary.person)}>
-                  ‹
-                </button>
-                <p className="text-center text-lg font-semibold" data-testid="diary-date">
-                  {diary.date === today ? "Today" : shortDay(diary.date)}
-                </p>
-                <button type="button" aria-label="Next day" className={buttonClass.secondary} disabled={store.disabled} onClick={() => show(addDays(diary.date, 1), diary.person)}>
-                  ›
-                </button>
-              </div>
-
-              <DayTotals diary={diary} />
-
-              {diary.needsLookup && (
-                <button
-                  type="button"
-                  className={`${buttonClass.secondary} self-start`}
-                  disabled={store.disabled}
-                  onClick={() => void store.send("POST", "/api/intake/nutrition", { date: diary.date, person: diary.person }, "Looking up foods…")}
-                >
-                  Look up nutrition
-                </button>
-              )}
-
-              <section aria-labelledby="eaten-heading" className="flex flex-col gap-2">
-                <h2 id="eaten-heading" className="section-head">
-                  Eaten
-                </h2>
-                {diary.entries.length ? (
-                  <ul aria-label="Eaten" className="flex flex-col gap-2">
-                    {diary.entries.map((entry) => (
-                      <Entry key={entry.id} store={store} entry={entry} />
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="text-stone-600">Nothing logged. Mark a meal cooked or eaten, or use the quick log.</p>
-                )}
-              </section>
-
-              <QuickLog store={store} person={diary.person} date={diary.date} />
-              {/* A new day or person starts it over, so nothing lands in the wrong diary. */}
-              <Scanner key={`${diary.person}-${diary.date}`} store={store} person={diary.person} date={diary.date} />
-              {(diary.aiMock || diary.nutritionMock) && (
-                <p className="text-sm text-amber-800">
-                  {diary.aiMock && "No AI key is set, so the quick log is a placeholder. "}
-                  {diary.nutritionMock && "No FoodData Central key is set, so nutrition values are examples."}
-                </p>
-              )}
-            </div>
-          </RecordView>
-
-          <WeekSummary diary={diary} week={listed} disabled={store.disabled} onPick={(date) => show(date, diary.person)} />
-        </>
-      )}
-      <Status store={store} />
+        ) : <p>Loading your notes…</p> : (
+          <>
+            <p>Add the people you cook for to keep notes.</p>
+            <RecordView open title="Notes" heading={false}>
+              <Link href="/onboarding" className={buttonClass.primary}>Set up your household</Link>
+            </RecordView>
+          </>
+        )}
+        <Status store={store} />
+      </div>
+    );
+  }
+  const { person, date, entries, day } = diary;
+  const current = typeof selected === "number" && !entries.some((entry) => entry.id === selected) ? undefined : selected;
+  const view = current ?? (spread ? entries[0]?.id ?? "quick" : undefined);
+  const entry = entries.find((item) => item.id === view);
+  const kicker = `${diary.people.find((member) => member.id === person)?.name} · ${formatDate(date).replace(/, \d{4}$/, "")}`;
+  function open(next?: Detail) {
+    setSelected(next);
+    store.setFailure(null);
+    notebook?.[spread ? "right" : "left"].body?.scrollTo({top: 0});
+  }
+  const close = () => open();
+  const summaries = (inTotals = false) => (
+    <div className="record-index">
+      {!inTotals && <RecordRow title="Totals" detail={`${amount("kcal", day.totals.kcal)}${day.isEstimate ? " · Includes AI estimates." : ""}`} onOpen={() => open("totals")} />}
+      <RecordRow title="Last 7 days" onOpen={() => open("week")} selected={view === "week"} />
+      <RecordRow title="Micronutrients" onOpen={() => open("micro")} selected={view === "micro"} />
     </div>
+  );
+  const lookup = diary.needsLookup && (
+    <button type="button" className="link" disabled={store.disabled}
+      onClick={() => void store.send("POST", "/api/intake/nutrition", { date, person }, "Looking up foods…")}>Look up nutrition</button>
+  );
+  return (
+    <>
+      {(spread || view === undefined) && (
+        <div className="record-view">
+          {head}
+          <fieldset disabled={store.disabled} className="min-w-0">
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Whose notes">
+              {diary.people.map((member) => (
+                <Toggle key={member.id} pressed={member.id === person} onClick={() => show(date, member.id)}>{member.name}</Toggle>
+              ))}
+            </div>
+            <div className="flex items-center justify-between gap-2 border-y rule mt-3 py-0.5">
+              <button type="button" aria-label="Previous day" className="grid size-11 place-items-center" onClick={() => show(addDays(date, -1), person)}><Icon name="prev" size={16} /></button>
+              <h2 className="text-center text-[20px]" data-testid="diary-date" aria-current={date === today ? "date" : undefined}>{shortDay(date)}</h2>
+              <button type="button" aria-label="Next day" className="grid size-11 place-items-center" onClick={() => show(addDays(date, 1), person)}><Icon name="next" size={16} /></button>
+            </div>
+            <h2 className="section-head">Eaten</h2>
+            {entries.length ? (
+              <ul aria-label="Eaten">
+                {entries.map((item) => (
+                  <li key={item.id} aria-label={item.title} className="record-index">
+                    <RecordRow title={item.title} selected={view === item.id} onOpen={() => open(item.id)}
+                      painting={<Dish kind={item.extra ? "extra" : item.slot ?? "breakfast"} size={62} />}
+                      detail={<>{entryKind(item)}{item.isEstimate && " · Estimate"} · <span data-testid="entry-totals">{amount("kcal", item.totals.kcal)}</span></>} />
+                  </li>
+                ))}
+              </ul>
+            ) : <p>Nothing logged. Mark a meal cooked or eaten, or use the quick log.</p>}
+            {summaries()}
+            {lookup}
+          </fieldset>
+          <ActionBar>
+            <button type="button" className="link" disabled={store.disabled} onClick={() => open("scan")}>Scan a barcode</button>
+            <button type="button" className={buttonClass.primary} disabled={store.disabled} onClick={() => open("quick")}>Quick log</button>
+          </ActionBar>
+        </div>
+      )}
+      <RecordView open={view !== undefined} title="Notes" heading={false}>
+        <div key={`${person}-${date}-${view}`} className="record-view">
+          {view === "scan" ? (
+            <Scanner store={store} person={person} date={date} kicker={kicker} onClose={close} />
+          ) : (
+            <>
+              <PageHead kicker={kicker} title={entry?.title ?? (view === "week" ? "Last 7 days" : view === "micro" ? "Micronutrients" : view === "totals" ? "Totals" : "Quick log")} dish={entry?.slot === "lunch" ? 3 : 4} />
+              {entry && <><Entry entry={entry} store={store} />{lookup}</>}
+              {view === "quick" && (
+                <>
+                  <QuickLog store={store} person={person} date={date} close={close} />
+                  <RecordRow title="Scan a barcode" onOpen={() => open("scan")} />
+                  {diary.aiMock && <p className="field-help">No AI key is set, so the quick log is a placeholder.</p>}
+                </>
+              )}
+              {view === "totals" && <><DayTotals diary={diary} />{!spread && summaries(true)}</>}
+              {view === "micro" && <Micros diary={diary} />}
+              {view === "week" && <WeekSummary diary={diary} week={listed} disabled={store.disabled} onPick={(day) => show(day, person)} />}
+              {diary.nutritionMock && <p className="field-help mt-3">No FoodData Central key is set, so nutrition values are examples.</p>}
+              {view !== "quick" && <ActionBar><button type="button" className="link" disabled={store.disabled} onClick={close}>Notes</button></ActionBar>}
+            </>
+          )}
+        </div>
+        <Status store={store} />
+      </RecordView>
+      {view === undefined && <Status store={store} />}
+    </>
   );
 }

@@ -319,7 +319,7 @@ test("the library sheet opens a card, and Open library goes to the full page", a
   if (await cardLink.count()) {
     await cardLink.click();
     await expect(page).toHaveURL(/\/library\?card=\d+/);
-    await expect(page.getByRole("list", { name: "Recipes" }).locator('[aria-expanded="true"]').first()).toBeVisible();
+    await expect(page.locator(".record-view .page-head").getByRole("heading").first()).toBeVisible();
   } else {
     // Cards still blank are not listed in the sheet, so open the full page the other way.
     await expect(sheet).toContainText(/Check these|Nothing in the library/);

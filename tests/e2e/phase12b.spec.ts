@@ -75,7 +75,7 @@ test("amounts accept a decimal comma and refuse mixed separators, negatives and 
   await page.goto("/pantry");
   const row = page.getByRole("listitem").filter({ hasText: "Validation beans" });
   await row.getByRole("button", { expanded: false }).first().click();
-  const amount = row.getByLabel("Amount");
+  const amount = page.getByLabel("Amount");
   for (const [typed, message] of [
     ["1,234.5", /one decimal point or one comma/],
     ["-2", /can't be negative/],
@@ -84,7 +84,7 @@ test("amounts accept a decimal comma and refuse mixed separators, negatives and 
   ] as const) {
     await amount.fill(typed);
     await button(row.page(), "Save changes").click();
-    await expect(row.getByRole("alert").filter({ hasText: message })).toBeVisible();
+    await expect(page.getByRole("alert").filter({ hasText: message })).toBeVisible();
     // Announced, under the field, with focus there and what was typed left alone.
     await expect(amount).toHaveAttribute("aria-invalid", "true");
     await expect(amount).toBeFocused();
@@ -94,8 +94,8 @@ test("amounts accept a decimal comma and refuse mixed separators, negatives and 
   await button(page, "Save changes").click();
   await expect(row.getByText(/1\.5/).first()).toBeVisible();
   await row.getByRole("button", { expanded: false }).first().click();
-  await row.getByRole("button", { name: "Delete" }).click();
-  await row.getByRole("button", { name: "Tap again to delete" }).click();
+  await page.getByRole("button", { name: "Delete" }).click();
+  await page.getByRole("button", { name: "Tap again to delete" }).click();
 });
 
 test("a slow save shows how long it has been, and a second tap does nothing", async ({ page }) => {
@@ -113,6 +113,7 @@ test("a slow save shows how long it has been, and a second tap does nothing", as
     await new Promise((resolve) => setTimeout(resolve, 9500));
     return route.continue();
   });
+  await page.getByRole("button", { name: /^Staples/ }).click();
   const stock = page.getByRole("group", { name: "Stock of Slow salt" });
   await stock.getByRole("button", { name: "Low" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Saving…" })).toBeVisible();
@@ -154,8 +155,9 @@ test("Notes: switching person keeps the day, and changing the day keeps the pers
   await page.goto("/notes");
   const who = page.getByRole("group", { name: "Whose notes" });
   await expect(who).toBeVisible();
+  const today = await page.getByTestId("diary-date").innerText();
   await button(page, "Previous day").click();
-  await expect(page.getByTestId("diary-date")).not.toHaveText("Today");
+  await expect(page.getByTestId("diary-date")).not.toHaveText(today);
   const date = await page.getByTestId("diary-date").textContent();
   const second = who.getByRole("button").nth(1);
   await second.click();

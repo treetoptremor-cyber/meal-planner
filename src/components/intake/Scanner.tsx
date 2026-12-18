@@ -2,7 +2,8 @@
 
 import { readNumber } from "@/lib/number-input";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { buttonClass, Field, inputClass } from "@/components/ui";
+import { ActionBar } from "@/components/shell/ActionBar";
+import { buttonClass, Field, inputClass, focusFirstInvalid, Notice, PageHead, Toggle } from "@/components/ui";
 import type { useServerState } from "@/components/useServerState";
 import { expandUpcE, readGtin } from "@/lib/intake/gtin";
 import type { DiaryState, ProductView } from "@/lib/intake/types";
@@ -74,9 +75,7 @@ function Camera({ onCode }: { onCode: (code: string) => void }) {
   }, []);
 
   return problem ? (
-    <p role="status" className="text-sm text-amber-900">
-      {problem}
-    </p>
+    <Notice tone="bad">{problem}</Notice>
   ) : (
     <div className="flex flex-col gap-1">
       <video ref={video} className="aspect-[4/3] w-full rounded-lg bg-stone-900 object-cover" muted playsInline aria-label="Camera" />
@@ -92,18 +91,23 @@ function Amount({ store, product, person, date, onDone }: { store: Store; produc
   const [measure, setMeasure] = useState(product.portions.length ? "0" : BY_WEIGHT);
   const [count, setCount] = useState(product.portions.length ? "1" : "100");
   const portion = measure === BY_WEIGHT ? null : product.portions[Number(measure)];
+  const [error, setError] = useState<string>();
   const counted = readNumber(count, { what: "how much you had" });
   const grams = "value" in counted ? Math.round(counted.value * (portion?.grams ?? 1) * 10) / 10 : NaN;
   const valid = grams > 0 && grams <= 5000;
 
   function add(event: FormEvent) {
     event.preventDefault();
-    if (!valid) return store.setFailure({ message: "Enter how much you had, up to 5,000 g." });
+    if (!valid) {
+      setError("error" in counted ? counted.error : "Enter an amount from 0.1 to 5,000 g.");
+      requestAnimationFrame(() => focusFirstInvalid(document));
+      return;
+    }
     void store.send("POST", "/api/intake/barcode", { person, date, code: product.code, grams }, "Adding…", onDone);
   }
 
   return (
-    <form className="flex flex-col gap-3" onSubmit={add} noValidate>
+    <form id="barcode-amount" className="flex flex-col gap-3" onSubmit={add} noValidate>
       <div>
         <p className="font-semibold [overflow-wrap:anywhere]">{product.title}</p>
         <div className="flex items-center">
@@ -112,26 +116,27 @@ function Amount({ store, product, person, date, onDone }: { store: Store; produc
         </div>
       </div>
       {product.portions.length > 0 && (
-        <Field label="Measure">
-          <select
-            className={inputClass}
-            value={measure}
-            onChange={(event) => {
-              setMeasure(event.target.value);
-              setCount(event.target.value === BY_WEIGHT ? String(grams || 100) : "1");
-            }}
-          >
+        <fieldset disabled={store.disabled}>
+          <legend className="section-head">Measure</legend>
+          <div className="flex flex-wrap gap-2">
             {product.portions.map((option, index) => (
-              <option key={index} value={index}>
-                {option.label} ({Math.round(option.grams * 10) / 10} g)
-              </option>
+              <Toggle key={index} pressed={measure === String(index)} onClick={() => {
+                setMeasure(String(index));
+                setCount("1");
+                setError(undefined);
+              }}>{option.label} ({Math.round(option.grams * 10) / 10} g)</Toggle>
             ))}
-            <option value={BY_WEIGHT}>Grams</option>
-          </select>
-        </Field>
+            <Toggle pressed={!portion} onClick={() => {
+              setMeasure(BY_WEIGHT);
+              if (valid) setCount(String(grams));
+              setError(undefined);
+            }}>Grams</Toggle>
+          </div>
+        </fieldset>
       )}
-      <Field label={portion ? "How many" : "Grams"}>
-        <input className={inputClass} inputMode="decimal" value={count} onChange={(event) => setCount(event.target.value)} />
+      <Field label={portion ? "How many" : "Grams"} error={error}>
+        <input className={inputClass} inputMode="decimal" value={count} disabled={store.disabled}
+          onChange={(event) => { setCount(event.target.value); setError(undefined); }} />
       </Field>
       {valid && (
         <p className="text-sm text-stone-600" data-testid="scan-amount">
@@ -139,20 +144,30 @@ function Amount({ store, product, person, date, onDone }: { store: Store; produc
           {product.per100g.kcal !== null && ` · ${Math.round((product.per100g.kcal * grams) / 100)} kcal`}
         </p>
       )}
-      <button type="submit" className={buttonClass.primary} disabled={store.disabled}>
-        Add to notes
-      </button>
+      <ActionBar>
+        <button type="button" className="link" onClick={onDone} disabled={store.disabled}>Cancel</button>
+        <button type="submit" form="barcode-amount" className={buttonClass.primary} disabled={store.disabled}>
+          Add to notes
+        </button>
+      </ActionBar>
     </form>
   );
 }
 
-export function Scanner({ store, person, date }: { store: Store; person: number; date: string }) {
-  const [open, setOpen] = useState(false);
+export function Scanner({ store, person, date, kicker, onClose }: {
+  store: Store; person: number; date: string; kicker: string; onClose: () => void;
+}) {
+  const [error, setError] = useState<string>();
   const [camera, setCamera] = useState(false);
   const [typed, setTyped] = useState("");
   const [product, setProduct] = useState<ProductView | null>(null);
 
   function lookUp(code: string) {
+    if (!readGtin(code)) {
+      setError("Check the digits under the barcode and enter the whole number.");
+      requestAnimationFrame(() => focusFirstInvalid(document));
+      return;
+    }
     setCamera(false);
     setTyped(code);
     void store.run("Looking up the barcode…", async () => {
@@ -162,38 +177,13 @@ export function Scanner({ store, person, date }: { store: Store; person: number;
   }
 
   function close() {
-    setOpen(false);
-    setCamera(false);
-    setTyped("");
-    setProduct(null);
     store.setFailure(null);
+    onClose();
   }
 
-  if (!open) {
-    return (
-      <button
-        type="button"
-        className={buttonClass.secondary}
-        disabled={store.disabled}
-        onClick={() => {
-          setOpen(true);
-          setCamera(true);
-        }}
-      >
-        Scan a barcode
-      </button>
-    );
-  }
   return (
-    <section aria-labelledby="scan-heading" className="flex flex-col gap-3 rounded-lg border border-stone-300 bg-white p-3">
-      <div className="flex items-center justify-between gap-2">
-        <h2 id="scan-heading" className="text-lg font-semibold">
-          Scan a barcode
-        </h2>
-        <button type="button" className={buttonClass.secondary} onClick={close}>
-          Cancel
-        </button>
-      </div>
+    <section className="flex flex-col gap-3">
+      <PageHead kicker={kicker} title={product ? "Scan · Amount" : camera ? "Barcode camera" : "Scan a barcode"} dish={4} />
       {product ? (
         <>
           <Amount store={store} product={product} person={person} date={date} onDone={close} />
@@ -203,6 +193,7 @@ export function Scanner({ store, person, date }: { store: Store; person: number;
         </>
       ) : (
         <>
+          {store.failure && <Notice tone="bad">{store.failure.message}</Notice>}
           {camera ? (
             <Camera onCode={lookUp} />
           ) : (
@@ -214,16 +205,18 @@ export function Scanner({ store, person, date }: { store: Store; person: number;
             className="flex flex-col gap-2"
             onSubmit={(event) => {
               event.preventDefault();
-              if (typed.trim()) lookUp(typed);
+              lookUp(typed);
             }}
           >
-            <Field label="Or type the number under it">
-              <input className={inputClass} inputMode="numeric" value={typed} maxLength={32} onChange={(event) => setTyped(event.target.value)} />
+            <Field label="Or type the number under it" error={error}>
+              <input className={inputClass} inputMode="numeric" value={typed} maxLength={32} onChange={(event) => { setTyped(event.target.value); setError(undefined); }} />
             </Field>
-            <button type="submit" className={buttonClass.secondary} disabled={store.disabled || !typed.trim()}>
+            <button type="submit" className={buttonClass.secondary} disabled={store.disabled}>
               Look up
             </button>
           </form>
+          <button type="button" className="link self-start" disabled={store.disabled} onClick={close}>Cancel</button>
+          <ActionBar><button type="button" className="link" disabled={store.disabled} onClick={close}>Notes</button></ActionBar>
         </>
       )}
     </section>
