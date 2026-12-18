@@ -194,7 +194,7 @@ function QuickLog({ store, person, date }: { store: DiaryStore; person: number; 
   );
 }
 
-function WeekSummary({ diary, onPick, disabled }: { diary: DiaryState; onPick: (date: string) => void; disabled: boolean }) {
+function WeekSummary({ diary, week, onPick, disabled }: { diary: DiaryState; week: DaySummary[]; onPick: (date: string) => void; disabled: boolean }) {
   const row = (day: DaySummary) => (
     <li key={day.date}>
       <button
@@ -217,7 +217,7 @@ function WeekSummary({ diary, onPick, disabled }: { diary: DiaryState; onPick: (
         <h2 id="week-heading" className="text-lg font-semibold">
           Last 7 days
         </h2>
-        {diary.week.some((day) => day.entries > 0 && day.totals.kcal !== null) && <UsdaNote />}
+        {week.some((day) => day.entries > 0 && day.totals.kcal !== null) && <UsdaNote />}
       </div>
       {diary.average && (
         <p data-testid="average">
@@ -226,10 +226,25 @@ function WeekSummary({ diary, onPick, disabled }: { diary: DiaryState; onPick: (
         </p>
       )}
       <ul aria-label="Last 7 days" className="flex flex-col gap-2">
-        {diary.week.map(row)}
+        {week.map(row)}
       </ul>
     </section>
   );
+}
+
+/**
+ * The days listed stay put while one of them is opened: picking a day inside the list changes which
+ * day is open, not which days are listed, so the list doesn't move under a finger. Going past
+ * either end of it, or to someone else, lists the days that end on the new one.
+ */
+function useListedDays(diary: DiaryState | null): DaySummary[] {
+  const [kept, setKept] = useState<{ person: number | null; days: DaySummary[] } | null>(null);
+  if (!diary) return kept?.days ?? [];
+  const inList = kept && kept.person === diary.person && kept.days.some((day) => day.date === diary.date);
+  const next = inList ? kept.days.map((day) => diary.week.find((fresh) => fresh.date === day.date) ?? day) : diary.week;
+  const days = kept && JSON.stringify(kept.days) === JSON.stringify(next) ? kept.days : next;
+  if (days !== kept?.days || kept?.person !== diary.person) setKept({ person: diary.person, days });
+  return days;
 }
 
 /** The phone's own date to start with, and the primary person. */
@@ -237,6 +252,7 @@ export function Diary() {
   const [today] = useState(() => localToday());
   const store = useDiary(today);
   const { diary } = store;
+  const listed = useListedDays(diary);
 
   const show = (date: string, person: number | null) =>
     void store.send("GET", `/api/intake?date=${date}${person === null ? "" : `&person=${person}`}`, undefined, "Loading…");
@@ -266,59 +282,62 @@ export function Diary() {
               </Toggle>
             ))}
           </div>
-          <div className="flex items-center justify-between gap-2">
-            <button type="button" aria-label="Previous day" className={buttonClass.secondary} disabled={store.disabled} onClick={() => show(addDays(diary.date, -1), diary.person)}>
-              ‹
-            </button>
-            <p className="text-center text-lg font-semibold" data-testid="diary-date">
-              {diary.date === today ? "Today" : shortDay(diary.date)}
-            </p>
-            <button type="button" aria-label="Next day" className={buttonClass.secondary} disabled={store.disabled} onClick={() => show(addDays(diary.date, 1), diary.person)}>
-              ›
-            </button>
-          </div>
-
+          {/* The day is the record: with two pages the days are the list on the left and the day opens on the right. */}
           <RecordView open title="Notes" heading={false}>
-            <DayTotals diary={diary} />
+            <div className="flex flex-col gap-4">
+              <div className="flex items-center justify-between gap-2">
+                <button type="button" aria-label="Previous day" className={buttonClass.secondary} disabled={store.disabled} onClick={() => show(addDays(diary.date, -1), diary.person)}>
+                  ‹
+                </button>
+                <p className="text-center text-lg font-semibold" data-testid="diary-date">
+                  {diary.date === today ? "Today" : shortDay(diary.date)}
+                </p>
+                <button type="button" aria-label="Next day" className={buttonClass.secondary} disabled={store.disabled} onClick={() => show(addDays(diary.date, 1), diary.person)}>
+                  ›
+                </button>
+              </div>
+
+              <DayTotals diary={diary} />
+
+              {diary.needsLookup && (
+                <button
+                  type="button"
+                  className={`${buttonClass.secondary} self-start`}
+                  disabled={store.disabled}
+                  onClick={() => void store.send("POST", "/api/intake/nutrition", { date: diary.date, person: diary.person }, "Looking up foods…")}
+                >
+                  Look up nutrition
+                </button>
+              )}
+
+              <section aria-labelledby="eaten-heading" className="flex flex-col gap-2">
+                <h2 id="eaten-heading" className="text-lg font-semibold">
+                  Eaten
+                </h2>
+                {diary.entries.length ? (
+                  <ul aria-label="Eaten" className="flex flex-col gap-2">
+                    {diary.entries.map((entry) => (
+                      <Entry key={entry.id} store={store} entry={entry} />
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-stone-600">Nothing logged. Mark a meal cooked or eaten, or use the quick log.</p>
+                )}
+              </section>
+
+              <QuickLog store={store} person={diary.person} date={diary.date} />
+              {/* A new day or person starts it over, so nothing lands in the wrong diary. */}
+              <Scanner key={`${diary.person}-${diary.date}`} store={store} person={diary.person} date={diary.date} />
+              {(diary.aiMock || diary.nutritionMock) && (
+                <p className="text-sm text-amber-800">
+                  {diary.aiMock && "No AI key is set, so the quick log is a placeholder. "}
+                  {diary.nutritionMock && "No FoodData Central key is set, so nutrition values are examples."}
+                </p>
+              )}
+            </div>
           </RecordView>
 
-          {diary.needsLookup && (
-            <button
-              type="button"
-              className={`${buttonClass.secondary} self-start`}
-              disabled={store.disabled}
-              onClick={() => void store.send("POST", "/api/intake/nutrition", { date: diary.date, person: diary.person }, "Looking up foods…")}
-            >
-              Look up nutrition
-            </button>
-          )}
-
-          <section aria-labelledby="eaten-heading" className="flex flex-col gap-2">
-            <h2 id="eaten-heading" className="text-lg font-semibold">
-              Eaten
-            </h2>
-            {diary.entries.length ? (
-              <ul aria-label="Eaten" className="flex flex-col gap-2">
-                {diary.entries.map((entry) => (
-                  <Entry key={entry.id} store={store} entry={entry} />
-                ))}
-              </ul>
-            ) : (
-              <p className="text-stone-600">Nothing logged. Mark a meal cooked or eaten, or use the quick log.</p>
-            )}
-          </section>
-
-          <QuickLog store={store} person={diary.person} date={diary.date} />
-          {/* A new day or person starts it over, so nothing lands in the wrong diary. */}
-          <Scanner key={`${diary.person}-${diary.date}`} store={store} person={diary.person} date={diary.date} />
-          {(diary.aiMock || diary.nutritionMock) && (
-            <p className="text-sm text-amber-800">
-              {diary.aiMock && "No AI key is set, so the quick log is a placeholder. "}
-              {diary.nutritionMock && "No FoodData Central key is set, so nutrition values are examples."}
-            </p>
-          )}
-
-          <WeekSummary diary={diary} disabled={store.disabled} onPick={(date) => show(date, diary.person)} />
+          <WeekSummary diary={diary} week={listed} disabled={store.disabled} onPick={(date) => show(date, diary.person)} />
         </>
       )}
       <Status store={store} />

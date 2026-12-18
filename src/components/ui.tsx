@@ -155,12 +155,15 @@ export function Sheet({
   onClose,
   title,
   kicker,
+  focusKey,
   children,
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
   kicker?: string;
+  /** Changes when the sheet swaps its contents, which takes focus back to the sheet. */
+  focusKey?: string;
   children: ReactNode;
 }) {
   const notebook = useNotebook();
@@ -179,9 +182,13 @@ export function Sheet({
     opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   }, [open]);
 
+  // Focus moves in on open, and again when the sheet swaps what it shows (what had focus is gone).
+  useEffect(() => {
+    if (open) dialog.current?.focus({ preventScroll: true });
+  }, [open, focusKey]);
+
   useEffect(() => {
     if (!open) return;
-    dialog.current?.focus({ preventScroll: true });
     // Everything behind the sheet stops taking focus, clicks and screen-reader attention.
     const covered = book ? [...book.querySelectorAll<HTMLElement>(":scope > .leaf")] : [];
     covered.forEach((leaf) => leaf.setAttribute("inert", ""));

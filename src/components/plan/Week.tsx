@@ -4,6 +4,7 @@ import Link from "next/link";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { Intake } from "@/components/pantry/Intake";
 import { usePantry } from "@/components/pantry/usePantry";
+import { useRefreshWhenSaved } from "@/components/shell/sync";
 import { Status } from "@/components/Status";
 import { buttonClass, LoadFailed, Toggle } from "@/components/ui";
 import { useServerState } from "@/components/useServerState";
@@ -35,6 +36,11 @@ export function PlanStoreProvider({ children }: { children: ReactNode }) {
   // The week of the phone's own date.
   const [firstWeek] = useState(() => mondayOf(localToday()));
   const store = usePlan(firstWeek);
+  // Food added to the pantry beside the shopping list leaves the list.
+  useRefreshWhenSaved("/api/pantry", () => {
+    const week = store.latest.current?.week;
+    if (week) void store.send("GET", `/api/plan?week=${week}`, undefined, "");
+  });
   return <PlanContext.Provider value={{ store, firstWeek }}>{children}</PlanContext.Provider>;
 }
 
@@ -45,7 +51,7 @@ export function usePlanStore() {
 }
 
 /** "Anything new?": the pantry's own typed, photo and by-hand input, the week's preps, then the plan. */
-function AnythingNew({
+export function AnythingNew({
   week,
   initial,
   disabled,
@@ -56,7 +62,8 @@ function AnythingNew({
   initial: PantryState;
   disabled: boolean;
   onPlan: (preps: PrepSelection | undefined) => void;
-  onCancel: () => void;
+  /** Without this there is no Cancel: planning is all this page is for. */
+  onCancel?: () => void;
 }) {
   const store = usePantry(initial);
   const picker = usePrepPicker(week);
@@ -87,9 +94,11 @@ function AnythingNew({
           >
             Make the plan
           </button>
-          <button type="button" className={buttonClass.secondary} onClick={onCancel}>
-            Cancel
-          </button>
+          {onCancel && (
+            <button type="button" className={buttonClass.secondary} onClick={onCancel}>
+              Cancel
+            </button>
+          )}
         </div>
       )}
       <Status store={store} />
@@ -99,9 +108,10 @@ function AnythingNew({
 
 /**
  * The week of the phone's own date, with the weeks either side a tap away. `plan` opens on
- * "Anything new?" while nothing is planned, and `shopping` shows only the shopping list.
+ * "Anything new?" while nothing is planned, `shopping` shows only the shopping list, and `review` is
+ * the meals alone: planning and the week's preps are on the page beside it.
  */
-export function Week({ pantry, mode = "week" }: { pantry: PantryState; mode?: "week" | "plan" | "shopping" }) {
+export function Week({ pantry, mode = "week" }: { pantry: PantryState; mode?: "week" | "plan" | "shopping" | "review" }) {
   const { store, firstWeek } = usePlanStore();
   const [asking, setAsking] = useState(mode === "plan");
   const [view, setView] = useState<"meals" | "shopping">(mode === "shopping" ? "shopping" : "meals");
@@ -166,7 +176,9 @@ export function Week({ pantry, mode = "week" }: { pantry: PantryState; mode?: "w
           {!plan.planned && !asking && (
             <>
               <p className="text-stone-600">Nothing planned for this week yet.</p>
-              {mode === "shopping" ? (
+              {mode === "review" ? (
+                <p className="text-stone-600">Choose its batch preps and make the plan on the facing page.</p>
+              ) : mode === "shopping" ? (
                 <Link href="/plan" className={buttonClass.primary}>
                   Plan my week
                 </Link>
@@ -258,7 +270,7 @@ export function Week({ pantry, mode = "week" }: { pantry: PantryState; mode?: "w
                       onChanged={() => void store.send("GET", `/api/plan?week=${plan.week}`, undefined, "")}
                     />
                   )}
-                  <WeekPreps store={store} plan={plan} />
+                  {mode !== "review" && <WeekPreps store={store} plan={plan} />}
                   {plan.days.map((day) => (
                     <section key={day.date} className="flex flex-col gap-2">
                       <h3 className="text-lg font-semibold">

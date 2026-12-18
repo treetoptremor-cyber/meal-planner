@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRefreshWhenSaved } from "@/components/shell/sync";
 import { Status } from "@/components/Status";
 import { buttonClass, ConfirmButton, Toggle } from "@/components/ui";
 import { formatDate, localToday } from "@/lib/pantry/amounts";
@@ -89,6 +90,8 @@ export function Pantry({ initial, initialMode }: { initial: PantryState; initial
   const store = usePantry(initial);
   const [reviewing, setReviewing] = useState(false);
   const { items } = store.pantry;
+  // Ticking food off the shopping list beside this page puts it in the pantry.
+  useRefreshWhenSaved("/api/plan", () => void store.send("GET", "/api/pantry", undefined, ""));
   // Only once the page is live, so it is the phone's date and not the server's.
   const today = store.ready ? localToday() : undefined;
 

@@ -7,7 +7,7 @@ import { ScenePage } from "@/components/Painting";
 import { LeafContext, NotebookContext, useSpreadQuery, type NotebookValue } from "./context";
 import { Icon } from "./Icons";
 import { LibrarySheet, MenuSheet } from "./Menus";
-import { pageTitle } from "./nav";
+import { fillsRightPage, pageTitle } from "./nav";
 
 type Element_ = HTMLElement | null;
 
@@ -93,7 +93,7 @@ export function Notebook({ children }: { children: ReactNode }) {
             </div>
             <div className="relative min-h-0 flex-1">
               <div ref={setRightBody} className="leaf-scroll h-full" data-testid="right-page" />
-              {claims.length === 0 && (
+              {claims.length === 0 && !fillsRightPage(pathname) && (
                 <div className="absolute inset-0">
                   <ScenePage />
                 </div>

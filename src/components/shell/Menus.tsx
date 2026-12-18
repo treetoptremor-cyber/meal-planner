@@ -93,7 +93,7 @@ export function MenuSheet({ open, onClose }: { open: boolean; onClose: () => voi
   };
   const sceneName = mode === "random" ? "Random" : (SCENES.find((entry) => entry.id === scene)?.name ?? "");
   return (
-    <Sheet open={open} onClose={close} kicker="Déjeuner" title={view === "menu" ? "Kitchen notebook" : "Table scene"}>
+    <Sheet open={open} onClose={close} kicker="Déjeuner" title={view === "menu" ? "Kitchen notebook" : "Table scene"} focusKey={view}>
       {view === "scene" ? (
         <SceneChooser onDone={close} />
       ) : (

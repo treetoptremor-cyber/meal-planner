@@ -417,6 +417,10 @@
     scrollbar-width: none;
     outline: none;
   }
+  /* With two pages a sheet stays on the page that opened it, and the dim cover spans both. */
+  .book[data-spread="true"] .sheet {
+    max-width: min(440px, 50%);
+  }
   .sheet::-webkit-scrollbar {
     display: none;
   }

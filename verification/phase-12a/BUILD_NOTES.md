@@ -16,8 +16,7 @@ Built in the worktree `phase-12-dejeuner`. Screenshots at 390x844 (`<name>.png`,
 
 - **Scene art is 1024 px, not 1560 px.** The handoff's sources are 1024 px square; scaling up would add bytes and no detail.
 - **`/` stays the full week screen** (heading "Your week"), as the right page of Today | This Week, because dozens of existing tests and the journey start there. `/today` is a read-only Today for now (today's meals with their paintings, and Plan my week and Shopping List actions). Restyling the screens is 12b.
-- **Plan my week | Review meals** is the existing week screen in its two modes, sharing one plan store, not the 12b design.
-- **Pantry | Shopping List:** in two pages, ticking an item on the shopping list does not refresh the Pantry page until it is opened again.
+- **Plan my week | Review meals** (two pages) is now two different pages sharing one plan store: the left is the batch-preps step (what is new in the pantry, "This week's preps", Make the plan; for a planned week, its preps and a pointer to Re-plan unlocked), the right is the meals to review (week navigation, Re-plan unlocked, Meals and Shopping list, meal cards). No control or heading is on both. On a phone `/plan` is still the whole planning screen. It is not the 12b design.
 - **Fallback paintings** (no design-agent input yet): breakfast = dish 4, lunch = dish 3, dinner = dish 10, extras = dish 5 (`src/lib/art.ts`).
 - **The one-page layout** is a centred column of at most 440 px between 440 and 719 px wide.
 - The sheet dims both pages (the plan says both); the proof dims only the left.
@@ -30,7 +29,7 @@ Built in the worktree `phase-12-dejeuner`. Screenshots at 390x844 (`<name>.png`,
 - New: `tests/e2e/phase12a.spec.ts` (15 tests: every page at 375x812, 390x844 and 780x844 for sideways scroll, 44 px targets and axe serious/critical findings including contrast, with the menu and scene chooser open; login and wrong password; the name and no "Diary"; 719/720/1200 breakpoints; partner pairs and independent scrolling; list scroll kept when a record opens; the menu reaches all destinations and Log out; library sheet; sheet focus, Tab trap, Escape, Close, 93% height, scrolling inside, reduced motion; Cancel discards; field errors; scene choice, persistence, Random, no request carries the choice; only shown paintings load and every image has alt, width and height), `tests/unit/look.test.ts` (section colours and text contrast numerically, painting fallbacks, Random rotation over 200 seeds), `tests/e2e/nav.ts` (menu helpers). `@axe-core/playwright` added as a dev dependency.
 - My own tests now go through the menu (`goTo`, `logOut`), use the wordmark link "Déjeuner", and `tests/journey/final.journey.ts` likewise.
 
-### Out-of-date tests under `tests/verifier/` (not edited)
+### Out-of-date tests under `tests/verifier/` (the verifier has since updated them)
 
 These look for the old top navigation links or the old name. They test behaviour that still works, only reached differently now (menu, wordmark link "Déjeuner"):
 
@@ -40,3 +39,15 @@ These look for the old top navigation links or the old name. They test behaviour
 ## Mocked or deferred
 
 Nothing external is called by 12a. No new AI or API calls. The app icon, photo logging in Notes and the real-device check are in `USER_TODO.md` (three phase 12 items).
+
+## Fix round (verifier report on c39d337)
+
+1. **Paintings loaded but not shown (780).** The notebook drew its default right-hand painting before a page had said it fills that page. `fillsRightPage()` (in `shell/nav.ts`) now says so by address: the ten menu destinations show no default painting, so none is requested. Pages without a partner or record (onboarding, import, save button, controls) still show it. Where a menu page has nothing to put on the right (a failed load, no household), the page is blank paper.
+2. **Pantry and Shopping List disagree.** `shell/sync.ts`: every successful non-GET request announces its address (`useServerState`), the Pantry re-reads itself after anything under `/api/plan` (a ticked item), and the plan store re-reads the week after anything under `/api/pantry`. Both pages show the server's state without reopening.
+3. **`/plan` at 780** is two different pages (see Deviations). `Week` has a `review` mode (no planning button, no week preps) and `AnythingNew` can drop its Cancel.
+4. **Notes.** With two pages the days are the list on the left (people, "Last 7 days") and the open day is the record on the right (day navigation, Totals, Eaten, Quick log, scanner). The listed days stay put while one of them is opened (`useListedDays`), so the list does not move; going past either end of it, or to another person, lists the days ending on the new one. On a phone the order is as before.
+5. **Table scene sheet focus.** `Sheet` takes a `focusKey`; the menu passes its view, so focus returns to the sheet when its contents are swapped.
+6. **Error page.** `(app)/error.tsx` shows the table scene above the message on a phone, and on the facing page with two.
+7. **Sheets cross the seam.** With two pages a sheet is at most half the book wide (`min(440px, 50%)`), so it stays on the page that opened it. The cover still dims and blocks both pages.
+
+`tests/verifier/phase8-final.journey.ts` still fails as it did before 12a (14 meals expected, 21 planned since breakfasts came in); left as is.

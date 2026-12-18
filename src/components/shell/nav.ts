@@ -20,3 +20,11 @@ export function pageTitle(pathname: string): string {
   if (pathname.startsWith("/onboarding")) return "Household setup";
   return "Déjeuner";
 }
+
+/**
+ * Pages that fill the right-hand page themselves (a partner page, an open record, or a first action
+ * when there is none). They show no default painting there, so none is loaded before the page says so.
+ */
+export function fillsRightPage(pathname: string): boolean {
+  return DESTINATIONS.some((place) => place.href === pathname);
+}
