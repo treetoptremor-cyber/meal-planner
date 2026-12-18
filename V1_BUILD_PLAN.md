@@ -15,7 +15,7 @@ A personal web app built for phones first. You set up your household, dietary ru
 2. The verifier checks every **Done when** item plus the global invariants (§3). It writes `verification/phase-N/REPORT.md` with PASS/FAIL for each item, evidence (command output, screenshot paths), and a numbered fix list for any FAIL.
 3. On a FAIL, the builder fixes and the verifier checks again. After 3 failed rounds, log the problem in `verification/BLOCKERS.md` and move on to the next phase that doesn't depend on it.
 
-**Phase dependencies:** every phase needs Phase 0. Phase 4 needs 3. Phase 5 needs 1–4. Phase 6 needs 5. Phase 7 needs 3, 5 and 6. Phase 8 needs 0–7. Phase 9 (batch prep, added after 0–8 passed) needs all of them. Phase 10 (breakfast) needs 0–9. Phase 11 (saving recipes while browsing, importing a recipe file, planning from the library, lunches and extras) needs 0–10.
+**Phase dependencies:** every phase needs Phase 0. Phase 4 needs 3. Phase 5 needs 1–4. Phase 6 needs 5. Phase 7 needs 3, 5 and 6. Phase 8 needs 0–7. Phase 9 (batch prep, added after 0–8 passed) needs all of them. Phase 10 (breakfast) needs 0–9. Phase 11 (saving recipes while browsing, importing a recipe file, planning from the library, lunches and extras) needs 0–10. Phase 12 (the Déjeuner redesign) needs 0–11. Within it, 12a comes first and 12b needs it; 12c, 12d and 12e each need 12b, but not each other.
 
 **Never wait for the user**
 - No phase needs API keys, accounts or the user's source links to finish. Every external service sits behind an adapter with a mock (§2), and live mode turns on automatically when the env var is set.
@@ -115,7 +115,9 @@ A personal web app built for phones first. You set up your household, dietary ru
 | Expand hard rules (all people) | 1, only for rules not yet cached | none |
 | Add library links (up to 5 at once) | 1 | FDC only for uncached ingredients; details in batches of 20 or fewer |
 | Generate a plan | 1, plus 1 batched retry if needed | FDC only for new ingredients |
-| Swap a meal | 0 for a library meal or while alternates remain; 1 for an AI-written lunch or dinner (returns 1 meal) | none |
+| Swap a meal (from the Swap list or Choose for me, Phase 12) | 0 | none |
+| Something new on a slot | 1 (returns 1 meal) | none |
+| Set a portion size (Phase 12) | 0 | none |
 | Switch a lunch to its own meal | 0, or 1 when only an AI-written lunch fits | none |
 | Save a recipe from the browser | 1 | FDC only for uncached ingredients; no page fetch |
 | Import a recipe file (any size, any number of times) | 1 batch job for every recipe not already read with the same content and prompt version, up to 10 recipes per request inside it; none when nothing is new | no page fetch; FDC waits until a card is planned or opened |
@@ -485,6 +487,149 @@ Side dishes, sauces, dressings, breads, baked goods, snacks and desserts are kep
 
 ---
 
+### Phase 12: The Déjeuner redesign
+Added after phases 0–11 passed. The app is renamed **Déjeuner** and takes the design agent's "kitchen notebook" handoff of 2026-12-17. Where this phase differs from an earlier phase or from §1–§2a, this phase wins.
+
+**Why:** the screens grew one phase at a time, and it shows. The handoff gives every screen one look. It also sets out the states the app already has but shows unevenly: loading, saving, failure, empty and confirm. Most of this phase restyles what is built. Five parts are new behaviour: portion size, a swap list to choose from, units on Made it, the dry-weight explanation, and the two-page layout with its table scene. Each gets tests of its own.
+
+**The handoff** is outside the repo, in `~/.codex/visualizations/2026/12/18/01a286dd-b967-7920-8db7-7171bd35e182/Final/`:
+- `Design-review.html` shows every state from a screen selector, with a layout switch (Automatic, Phone, Two pages) and the **design guide**, ten chapters of build notes. The same guide text is in `guide.js` inside `Dejeuner-handoff.zip`.
+- `Proof-index.md` and `Screens/` hold 566 proofs: 390 × 844 for a phone, and 780 × 844 for two pages (the `Notebook-` files). They are the visual reference for each state.
+- `Dejeuner-handoff.zip` holds the prototype's source (`core.css`, `design.css`, `materials.css`, `notebook.css`, `extension.css` and the page scripts), `art/` (14 paintings, the brush swatch `paint.png`, and Fraunces and Figtree with their OFL licences) and `paper.svg`, `fleck.svg` and `lift.svg`.
+- Take values from the CSS: colours, type sizes, spacing and textures. Don't copy the prototype's markup or scripts; they are a static mock that fakes every AI call, upload, camera and account action. The app keeps its real ones.
+- Where a proof and the guide disagree, the guide wins. Where the guide and this plan disagree, this plan wins, and the builder notes it in BUILD_NOTES.
+- The fonts are the same files the first redesign used (commit 27aa4c5, reverted in 92515bb), so that commit's `src/app/fonts/` and its font setup can be brought back.
+
+**Still to come from the design agent** (the user passes it on; don't wait for it):
+- **Which painting a real recipe gets.** The prototype matched a painting to each sample dish by hand. Until a rule arrives, each meal uses the painting the handoff's Today page shows for its slot, and extras use the bread painting.
+- **Web-sized art** in `design/dejeuner/art/`. Until it arrives, the builder makes it from the PNGs, as WebP: dish paintings as 300 px squares and table scenes 1560 px wide, all images together under 3 MB.
+- **Where the brief method goes** (invariant 6), once it is built. Until then it's one line under the summary in an open meal and on the recipe page, plus a field in the card editor.
+- **The accounts screens.** The `accounts` branch (Google and Apple sign-in, a daily AI allowance per person) isn't merged. This phase restyles the password login the handoff shows. The sign-in and allowance screens follow the design agent's designs when that branch merges.
+- **The app icon:** one of the two in `design/dejeuner/`, once the user picks.
+
+**Not in this phase:** photo logging in Notes. The handoff marks it as proposed, and it adds an AI call, so it waits for the user's yes.
+
+**Parts.** Each part runs §0's loop as a phase of its own: commits as `phase-12a: …` and so on, notes and reports in `verification/phase-12a/` and so on. 12a comes first and 12b needs it. 12c, 12d and 12e each need 12b, but not each other.
+
+#### 12a: Look, menu and layout
+**Build:**
+- **The name.** "Déjeuner" in the masthead wordmark, each page's `<title>`, the login page, the web manifest if there is one, and the README's first line. The food log is called **Notes** everywhere; its address becomes `/notes`, and `/diary` redirects there.
+- **The look.** Colours, type (Fraunces for headings and the wordmark, Figtree for everything else), spacing, the paper texture, the brush swatch behind primary buttons and the hairline rules all come from the handoff's CSS, as CSS variables and Tailwind theme values in `globals.css`. Light only. The 12 shopping-section colours are keyed by section name, not position (the guide's "Shopping sections": Produce #336139 through Other #54544C). They match `CATEGORY_LABELS` one to one.
+- **Shared controls** in `ui.tsx` follow the guide's "Fields, feedback and sheets":
+  - A label above every field, 44 px targets, 16 px input text, 13 px help text and an iris focus outline. Chips show when they're pressed, visually and with `aria-pressed`.
+  - Field errors go under the field, are announced, and move focus to the first invalid field.
+  - **A saving strip** sits above the bottom actions. It announces progress politely, shows the time so far after 8 seconds, and ignores repeat taps until the answer comes. On failure it offers **Try again** (the same request) and **Dismiss** (keeps the last saved values). A first read that fails offers **Load again**.
+  - Notices: ochre for estimates, shortfalls and warnings; madder plus explicit words for failures and allergy risk. Color is never the only signal.
+  - Sheets dim and block the page (both pages in the two-page layout), are at most 93% of the screen tall and scroll inside. They take focus on open, keep Tab inside, and give focus back to what opened them on Close or Escape. Cancel discards an unsaved edit, and the page underneath keeps its scroll position. Reduced motion turns off their animation.
+- **The menu** holds Today, This Week, Plan my week, Pantry, Shopping List, Recipe library, Prep, Foods, Notes, Profile, Table scene and Log out. The book icon in the masthead opens a quick library sheet, and **Open library** goes to the full page.
+- **Two pages on wider screens.** Below 720 px there's one page, as now. From 720 px there are two equal pages with a hairline seam between them. From 780 px the open notebook stays 780 px wide, centred. Each page scrolls on its own, and the masthead and action bar stay in view. Pages pair as the guide's "Partner pages" says: Today with This Week, Batch preps with Review meals, and Pantry with Shopping List. In Recipe library, Prep, Foods, Notes and Profile the list stays on the left, keeping its scroll position, and the open record shows on the right. That's the first record by default, or the list's first useful action when it's empty.
+- **Table scene.** The four scenes (Candlelight, Blue china, Garden flowers, Striped linen) and **Random**, which goes through all four before repeating and never shows the same one twice running. The choice is kept in the browser (local storage, or session storage where local storage isn't available) and never sent to the server. The scene faces the login, save-result and error pages, and sits above the form on a phone.
+- **Images** are WebP at the sizes above, with width and height set so nothing shifts as they load, and lazy-loaded below the fold. Paintings are decoration, with empty alt text.
+
+**Done when:**
+- Every page has the new look at 375×812, 390×844 and 780×844, with no horizontal scrolling and 44 px targets. Screenshots at 390×844 and 780×844 sit beside the matching proofs in `verification/phase-12a/`.
+- At 719 px wide one page shows, at 720 px two, and at 1200 px the notebook is 780 px wide and centred. Each partner pair opens side by side. In the five list pages, opening a record keeps the list's scroll position.
+- The menu reaches all twelve destinations, and Log out logs out. The quick library sheet opens a card, and Open library goes to the full page.
+- In every sheet, focus moves in on open, Tab stays inside, and Escape and Close give focus back to the opener with the page's scroll unchanged. With reduced motion there's no animation.
+- Each table scene can be chosen and stays chosen after a reload. Random never shows the same scene twice running, and shows all four within four visits. No request carries the choice.
+- No text in the app says Diary, `/diary` redirects to `/notes`, and the title and wordmark say Déjeuner.
+- An automated accessibility check (axe, added as a dev dependency) finds no serious or critical problem on any page, and text contrast meets WCAG AA.
+- Images total under 3 MB, and no page loads a painting it doesn't show.
+- §5 passes.
+
+#### 12b: Every screen and state
+**Build:**
+- **Restyle every screen to its proofs,** going through the areas in `Proof-index.md`: Access & setup, Today & meal actions, Extras, This Week, Plan my week, Shopping List, Pantry, Batches & fermentation, Prep, Recipe library, File import, Save button setup, Saving a recipe, Foods, Notes, Profile, Navigation & shared states, and Page errors. Behaviour stays as built. Where the wording differs, use the handoff's, but keep any facts the app's message gives that the proof leaves out, such as how long to wait.
+- Most of what the guide describes is already built: the setup order and its limits (1–12 people, names up to 40 characters, 5–480 minutes per cooking limit), Who ate in half servings, 0–20 guests, the three ratings, Restock lines, shopping rounding, and ferment ready and use-by dates. Keep their behaviour and give them the new look.
+- **Small changes the guide asks for:**
+  - **Login:** a wrong password returns focus to Password. "Too many tries" keeps the existing retry window. "Login not set up" (no `APP_PASSWORD`) is told apart from "Login unavailable" (the server can't be reached). A save waiting on login still finishes in the same tab.
+  - **Today:** a date heading, Today and This Week tabs, and arrows for the previous and next day.
+  - **An open meal** shows servings or leftovers, ingredients, nutrition per serving, **Not counted**, **Too low for**, the source, the USDA information button, the AI label, and the actions.
+  - **Foods:** **This is right** marks a match "Checked by you"; **Nothing fits** marks it "No match · left out of macros".
+  - **Notes:** the person switch is separate from the date. Eaten, Totals, Last 7 days and micronutrients follow the chosen person. Values from USDA, a product label and an AI estimate are labelled apart, and an AI-only estimate never gets the USDA information button.
+  - **Page not found** goes back to the week. **Something went wrong** offers Try again, which reloads the page.
+  - **Shopping List:** each section heading is in its colour, with rules and the quantity aligned right. A checked row has a checkmark and its name struck through.
+  - **Pantry:** past, today and soon are said in words, and prepared food shows what it was made from and when it's ready.
+
+**Done when:**
+- Every selector entry in `Proof-index.md` that the app has (all but photo logging) has a screenshot at 390×844 in `verification/phase-12b/`, named after its proof. States that need a failure use the mock adapters' failure switches or route interception, as the Phase 8 tests do. Any visible difference from the proof that BUILD_NOTES doesn't explain is a FAIL item.
+- Every form follows the guide's "Validation". A decimal comma is accepted. Mixed separators, negative numbers and values that aren't numbers are refused with a message under the field that is announced, focus goes to the first invalid field, and a failed save keeps what was typed.
+- With a slow mock response, the saving strip shows the time so far after 8 seconds, and a second tap does nothing until the answer comes. After a failure, Try again repeats the same request and Dismiss keeps the last saved values.
+- A wrong password puts focus in Password. Repeated tries show "Too many tries", a missing `APP_PASSWORD` shows "Login not set up", and a network failure shows "Login unavailable".
+- No action makes a new external call (§2a is unchanged), and the existing e2e and verifier tests pass apart from text changes listed in BUILD_NOTES.
+- §5 passes.
+
+#### 12c: Portion size
+Follows the guide's "Portion size" chapter.
+
+**Build:**
+- **A portion** is set on one scheduled meal and is the amount each person eats. It starts from the previous portion, or empty, and shows the base serving in grams beside it.
+- **Units:** grams, ounces or cups. An ounce is 28.349523125 g. Switching units converts at full precision. Amounts show up to three decimals, and rounding for display never feeds into the next calculation.
+- **Cups need a weight per cup.** First choice: the recipe's measured yield divided by its measured cups. Next: a matching portion for the same food and preparation. A fallback is labelled **Estimated** and shows its grams per cup before saving. With no suitable weight, cups are refused, the draft is kept, and the app asks for grams or ounces.
+- **Limits:** a positive number equal to 1–5,000 g per person. Empty, zero, invalid and out-of-range amounts are refused under the field. If the base serving has no known weight, the app asks for the recipe's yield before it can scale.
+- **Saving** disables the action. A failed save keeps the old meal and the draft, and Try again sends the same edit. **Remove portion** goes back to the base serving. A swap clears the portion.
+- **On a planned meal,** every base ingredient and nutrient is multiplied, unrounded, by the portion's grams divided by the base serving's grams. Ingredients are then multiplied by the number of people eating and the servings kept for leftovers. The shopping list is worked out again after pantry cover, keeping what's already checked off. "Portion · amount and unit" shows under the meal's name on Today and in the week's detail.
+- **After eating,** a portion corrects the nutrition only. It scales what was logged for that meal and each person's totals. What was cooked, what left the pantry, any linked leftovers and the shopping history stay as they were. Undo puts the earlier numbers back.
+- The portion is stored on the scheduled meal; weeks from before this part open unchanged. Setting a portion makes 0 calls.
+
+**Done when:**
+- With a 250 g base serving, a 300 g portion gives a factor of exactly 1.2. Two servings of a lunch with 80 g of radishes per base serving need 192 g of radishes, and a 390 kcal base serving becomes 468 kcal each.
+- After eating, 200 g against a 250 g portion of that 390 kcal meal logs 312 kcal, and undo restores 390.
+- 10.5 oz is 297.670 g. Switching grams → ounces → grams gives back exactly what was typed.
+- Cups use the measured yield when there is one, then a matching portion, then a labelled estimate. With none of these, cups are refused and the draft is kept.
+- 0, −1, "1,2.5", 6,000 g and an empty field are each refused with a message under the field. A failed save leaves the meal as it was, and Try again saves it.
+- Remove portion and a swap each restore the base serving and its shopping amounts. Checked shopping items stay checked through every portion change.
+- No hard-rule result changes, and no portion action makes an external call.
+- §5 passes.
+
+#### 12d: Swap from the library
+Follows the guide's "Swap from the library" chapter. It replaces Phase 11's one-tap swap.
+
+**Build:**
+- **Swap** on an unlocked planned meal opens a sheet: **Choose for me** first, then the eligible library recipes, then **Excluded**.
+- **Eligible** means the right course and meal type for the slot, safe for every eater's hard rules (prep contents and the next day's leftover lunch included, as in Phases 9 and 11), within that day's cooking limit, fit for a packed lunch where the day needs one, read, and not on Check these. The current recipe and duplicates are left out. Breakfasts draw on My breakfasts, prepped breakfasts and breakfast cards, as in Phase 10.
+- **Excluded** lists recipes that fail with the exact reason, such as "Contains peanuts · Household allergy" or "90 min · Weekday limit 30 min". There's no way to choose one anyway. Show the 10 that would rank highest and a count of the rest. Show up to 20 eligible recipes, then **Show more**.
+- **Order:** the slot's stored AI picks first (subject to the design agent's answer), then by prep use before use-by, pantry cover, household preferences (including what `taste.ts` has learned from ratings), then variety. Ties go to the shorter time, then the title, then the card ID. Each row shows one useful reason and its time.
+- **Choose for me** takes the first eligible recipe. **Something new** stays a separate action: 1 AI call for 1 AI-written meal. An AI-written meal now swaps from the library too, with 0 calls. A leftover lunch offers to change the dinner or give the lunch its own meal.
+- **States:** "Loading recipes…" while the list loads. With no eligible recipe, Choose for me is left out, and Excluded, a link to the library and Something new stay. After a choice, "Finding another meal…" shows and repeat taps do nothing. Eligibility is checked again on saving; if it changed, the list refreshes with reasons. A failure keeps the original meal, its portion and the shopping list, and offers Try again.
+- **On success** only that meal changes, keeping its date and eaters. Its uneaten leftovers follow it, and pantry cover, nutrition and the shopping list are worked out again. A dinner whose leftovers were eaten can't be swapped. The sheet closes back to the open meal.
+
+**Done when:**
+- With a household peanut allergy, a peanut recipe is under Excluded with "Contains peanuts · Household allergy". It is never in the list and can't be chosen through the API either. A 90-minute recipe is excluded on a weekday with a 30-minute limit, with that reason.
+- On a fixture with known preps, pantry and ratings, the order follows the rule, ties break by time, title and ID, and the same input always gives the same order.
+- Choose for me picks the first eligible recipe. Every swap makes 0 AI calls; Something new makes 1 and returns 1 meal.
+- A recipe that becomes unsafe between opening the sheet and choosing it (a person with a rule it breaks is added) is refused on saving, and the list refreshes with the reason.
+- A failed swap leaves the meal, its portion and the shopping list exactly as they were.
+- Swapping a dinner updates its uneaten leftover lunch, and a dinner whose leftovers were eaten can't be swapped.
+- 50 randomized swaps with peanut, sesame, shellfish and vegetarian rules give zero violations, including a prep renamed to hide its contents.
+- §5 passes.
+
+#### 12e: Made it units, ferments and the dry-weight explanation
+Follows the guide's "Made it and Started it" and "Pantry and shopping" chapters.
+
+**Build:**
+- **Takes and measured yield** each accept grams, ounces or cups, chosen separately. Any cup entry shows its conversion beside it, and grams are what's kept. A yield is a positive number up to 100,000 g. The yield starts at the app's expected yield for what was actually taken, and follows changes to the takes until the user edits it.
+- **Cup weights** come from the prep table. The guide's sample figures (dry farro 180 g, dry brown rice 190 g, dry green lentils 190 g and cabbage 90 g per cup; cooked farro 190 g, rice 195 g and lentils 198 g) are added where the table lacks them. A measured batch's own figure wins. Raw and cooked figures are kept apart. Without a suitable weight, cups are refused with a warning, and grams or ounces are asked for.
+- **States:** "Checking your pantry…" shows before the form. If that check fails, the form doesn't show editable amounts until a **Load again** succeeds. "Adding it to your pantry…" shows once. A failed save keeps the draft and offers Try again, which never adds the stock twice. Cancel changes nothing. Freezer is disabled where the template has no freezer time.
+- **Started it** is the button for a ferment. The ready date is the local start day plus the template's ready days, and the use-by date is the ready day plus its keeping days. The batch shows as started until it's ready, and no earlier meal uses it. A short note says the dates don't certify that a batch is safe.
+- **The dry-weight explanation.** On the shopping list, a chevron beside a converted quantity shows the steps: cooked weight needed, the ratio, prepared food that counts toward it, and the dry shortfall. A measured batch uses its own cooked yield divided by its dry input; cooked food entered by hand uses the usual ratio for that food. Cover follows the existing rules: only prepared food that is ready and in date on the meal's day, earliest use-by first, never counted twice, and never cooked food standing in for a dry batch input. Rounding is as built: grams and ml up to the next 5, counted items up to whole ones, everything else to hundredths.
+- **When the ratio or amount is unknown,** the row keeps its original unit and offers Edit. It never divides by zero or shows a weight it can't know. While working it out, the row stays with a progress note. If loading fails, the last known row stays and offers Load again. An empty list says the pantry covers the week.
+- No action here makes an AI call.
+
+**Done when:**
+- Meals needing 480 g of cooked farro, at the usual ratio of 2.4, with 160 g of dry farro in the pantry, put 40 g of dry farro on the list, and the explanation shows each step. After a measured batch that made 500 g from 200 g dry, the explanation uses a ratio of 2.5.
+- A ferment started on Dec 17 with 21 ready days and 60 fridge days shows ready Jan 7 and use by Mar 8, and no meal before Jan 7 uses it.
+- Takes and yields entered in ounces and cups save the expected grams. Cups with no known weight are refused with the warning, and the draft is kept.
+- A failed Add to pantry followed by Try again adds the stock exactly once.
+- A row with an unknown ratio never shows a made-up weight.
+- Phase 9's checks still pass, and §5 passes.
+
+**Earlier checks this phase changes:** Phase 11's "Swapping an AI-written meal makes 1 call and returns 1 meal" becomes "Swapping any meal makes 0 calls; Something new makes 1 call and returns 1 meal". Tests that look for old wording, such as Diary or old headings, change with the copy. The builder lists any test under `tests/verifier/` that this makes out of date in BUILD_NOTES and doesn't edit it. The verifier updates those tests, changing only what this phase changes.
+
+Add to `USER_TODO.md`: pick the app icon in `design/dejeuner/`; decide whether to add photo logging to Notes; try the app on a phone and on a tablet or laptop in both layouts.
+
+---
+
 ## 5. Final acceptance test (verifier: mocked now, live once keys exist)
 
 From a fresh database at phone size, run this journey:
@@ -501,6 +646,7 @@ From a fresh database at phone size, run this journey:
 11. (From Phase 9) Switch a grain template to another grain, plan the batch, make it, and confirm the pantry shows the result.
 12. (From Phase 11) Save a recipe from a fixture page with the save button, undo it, and save it again. Generate a week, switch one day's lunch to its own meal, and confirm it is a prep bowl made from the batch in step 11.
 13. (From Phase 11) Import a fixture file of 20 recipes that includes a dressing and a line with no ingredients, let its AI read finish, and confirm the dressing is an extra and the line is a blank card. Import the file again and confirm nothing changes. Add the dressing to one dinner and confirm it's on the shopping list.
+14. (From Phase 12) Set a 300 g portion on one lunch and confirm its ingredients and the shopping list change. Open Swap on one dinner, confirm a recipe that breaks the sesame allergy is under Excluded with its reason, and choose another recipe. Open the dry-weight explanation for the batch's grain on the shopping list. Then, at 780×844, confirm Today and This Week open side by side, and Pantry and Shopping List too.
 
 Save a screenshot for each step in `verification/final/`, along with a PASS/FAIL table. When keys exist, run the journey again with `smoke:live` and real photos.
 
