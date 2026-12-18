@@ -101,7 +101,7 @@ export function SaveButtonSetup({ initialKey }: { initialKey: string }) {
   }
 
   return (
-    <div className="flex flex-col gap-4 pb-32">
+    <div className="flex flex-col gap-4 pb-4">
       <div className="flex flex-col gap-2">
         <Link href="/library" className="inline-flex min-h-11 items-center self-start font-medium text-emerald-800 underline">
           Back to Library

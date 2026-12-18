@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Fragment, useState } from "react";
+import { RecordView } from "@/components/shell/Record";
 import { Status } from "@/components/Status";
 import { buttonClass, ConfirmButton, Field, inputClass, LoadFailed, Toggle } from "@/components/ui";
 import { useServerState } from "@/components/useServerState";
@@ -67,20 +68,20 @@ function DayTotals({ diary }: { diary: DiaryState }) {
           const total = day.totals[key];
           const target = targets?.[key];
           return (
-            <div key={key}>
-              <div className="flex justify-between gap-3">
-                <dt>{NAMES[key]}</dt>
-                <dd className="text-right" data-testid={`total-${key}`}>
-                  {target === undefined ? amount(key, total) : `${total === null ? "unknown" : number(total)} of ${number(target)} ${unit(key)}`}
-                </dd>
-              </div>
+            <div key={key} className="flex flex-wrap justify-between gap-x-3">
+              <dt>{NAMES[key]}</dt>
+              <dd className="text-right" data-testid={`total-${key}`}>
+                {target === undefined ? amount(key, total) : `${total === null ? "unknown" : number(total)} of ${number(target)} ${unit(key)}`}
+              </dd>
               {!!target && (
-                <progress
-                  className="h-2 w-full accent-emerald-700"
-                  aria-label={`${NAMES[key]} against target`}
-                  value={Math.min(total ?? 0, target)}
-                  max={target}
-                />
+                <dd className="basis-full">
+                  <progress
+                    className="h-2 w-full accent-emerald-700"
+                    aria-label={`${NAMES[key]} against target`}
+                    value={Math.min(total ?? 0, target)}
+                    max={target}
+                  />
+                </dd>
               )}
             </div>
           );
@@ -241,7 +242,7 @@ export function Diary() {
     void store.send("GET", `/api/intake?date=${date}${person === null ? "" : `&person=${person}`}`, undefined, "Loading…");
 
   return (
-    <div className="flex flex-col gap-4 pb-32">
+    <div className="flex flex-col gap-4 pb-4">
       <h1 className="text-2xl font-semibold">Notes</h1>
       {!diary ? (
         store.ready ? (
@@ -277,7 +278,9 @@ export function Diary() {
             </button>
           </div>
 
-          <DayTotals diary={diary} />
+          <RecordView open title="Notes" heading={false}>
+            <DayTotals diary={diary} />
+          </RecordView>
 
           {diary.needsLookup && (
             <button

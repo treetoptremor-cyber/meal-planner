@@ -66,3 +66,6 @@ The app builds and tests without any of these. Add values to `.env.local` (see `
 - [ ] (phase 11) Choose your packed lunch days, if you have any, in **Profile > Packed lunches**
 - [ ] (phase 11) With your key set and the library filled, time a real week's **Plan my week**. It is one AI call that picks from your recipes, so it should take seconds, not minutes; an empty library still has every meal written and takes much longer
 - [ ] (phase 11) How much of each prep goes in a lunch bowl (**Prep > a template > Edit > In a lunch bowl**) is a rough figure from the build agent. Change what is off
+- [ ] (phase 12) Pick the app icon: one of the two in `design/dejeuner/`. Until you do, the app has no icon of its own
+- [ ] (phase 12) Decide whether to add photo logging to **Notes**. The handoff marks it as proposed, and it adds an AI call, so it waits for your yes
+- [ ] (phase 12) Try the app on your phone and on a tablet or laptop, in both layouts (one page under 720 px wide, two pages from 720 px), and note anything that feels off. The table scene (menu > Table scene) is kept in that browser only, so choose it on each device

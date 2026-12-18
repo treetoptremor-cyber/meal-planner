@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { useLeafSide, useNotebook } from "@/components/shell/context";
 import { buttonClass } from "@/components/ui";
 import type { Failure } from "@/components/useServerState";
 import type { Progress } from "@/lib/progress";
@@ -12,7 +14,7 @@ interface StatusStore {
   setFailure: (failure: Failure | null) => void;
 }
 
-/** Reassurance once a wait gets long. */
+/** After eight seconds, how long it has been. */
 function StillWorking() {
   const [seconds, setSeconds] = useState(0);
   useEffect(() => {
@@ -20,7 +22,7 @@ function StillWorking() {
     return () => clearInterval(timer);
   }, []);
   if (seconds < 8) return null;
-  return <p className="text-sm text-stone-600">Still working ({seconds} s). A long AI answer can take a few minutes.</p>;
+  return <p className="text-[13px] text-stone-600">Still working ({seconds} s). A long AI answer can take a few minutes.</p>;
 }
 
 function Working({ busy, progress }: { busy: string; progress: Progress | null }) {
@@ -32,18 +34,20 @@ function Working({ busy, progress }: { busy: string; progress: Progress | null }
           data-testid="spinner"
           className="size-5 shrink-0 animate-spin rounded-full border-2 border-stone-300 border-t-emerald-700 motion-reduce:animate-none"
         />
-        <p role="status">{busy}</p>
+        <p role="status" aria-live="polite">
+          {busy}
+        </p>
       </div>
       {progress && (
         <>
           <progress
-            className="h-2 w-full accent-emerald-700"
+            className="h-2 w-full"
             aria-label="Progress"
             // Half a step short, so the bar isn't full while the last step runs.
             value={progress.step - 0.5}
             max={progress.steps}
           />
-          <p className="text-sm" aria-live="polite">
+          <p aria-live="polite">
             Step {progress.step} of {progress.steps}: {progress.label}
           </p>
         </>
@@ -53,33 +57,41 @@ function Working({ busy, progress }: { busy: string; progress: Progress | null }
   );
 }
 
-/** Progress and errors, pinned to the bottom of the phone screen. */
+/**
+ * Progress and failures. The strip sits in normal layout directly above the leaf's bottom actions,
+ * and the page above it shrinks to fit. On failure it keeps the actions in view: Try again repeats
+ * the same request, Dismiss closes the message and leaves the last saved values as they were.
+ */
 export function Status({ store }: { store: StatusStore }) {
   const { busy, progress, failure, setFailure } = store;
+  const notebook = useNotebook();
+  const side = useLeafSide();
   if (!busy && !failure) return null;
-  return (
-    <div className="fixed inset-x-0 bottom-0 z-10 border-t border-stone-300 bg-white p-4">
-      <div className="mx-auto max-w-xl">
-        {busy ? (
-          <Working busy={busy} progress={progress} />
-        ) : (
-          <div className="flex flex-col gap-3">
-            <p role="alert" className="text-red-700">
-              {failure!.message}
-            </p>
-            <div className="flex gap-3">
-              {failure!.retry && (
-                <button type="button" className={buttonClass.secondary} onClick={failure!.retry}>
-                  Try again
-                </button>
-              )}
-              <button type="button" className={buttonClass.secondary} onClick={() => setFailure(null)}>
-                Dismiss
-              </button>
-            </div>
-          </div>
+
+  const content: ReactNode = busy ? (
+    <Working busy={busy} progress={progress} />
+  ) : (
+    <div className="flex flex-col gap-3">
+      <p role="alert" className="text-red-700 font-semibold">
+        {failure!.message}
+      </p>
+      <div className="flex gap-3">
+        {failure!.retry && (
+          <button type="button" className={buttonClass.secondary} onClick={failure!.retry}>
+            Try again
+          </button>
         )}
+        <button type="button" className={buttonClass.secondary} onClick={() => setFailure(null)}>
+          Dismiss
+        </button>
       </div>
     </div>
   );
+
+  if (!notebook) {
+    return <div className="fixed inset-x-0 bottom-0 z-10 border-t border-stone-200 bg-stone-100 p-4">{content}</div>;
+  }
+  const slot = notebook[side].strip;
+  if (!slot) return null;
+  return createPortal(<div className="strip">{content}</div>, slot);
 }

@@ -3,6 +3,7 @@
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_PASSWORD } from "./env";
+import { goTo } from "./nav";
 
 /** A Monday far from the weeks other tests plan. */
 const WEEK = "2027-05-03";
@@ -116,7 +117,7 @@ test("cooked and eaten meals and the quick log fill the diary", async ({ page })
     await expect(dinner).toContainText("Undo cooking");
     await checkPhoneLayout(page, "diary-2-ate-it");
 
-    await page.getByRole("link", { name: "Notes", exact: true }).click();
+    await goTo(page, "Notes");
     await expect(page.getByRole("heading", { name: "Notes" })).toBeVisible();
     await page.getByRole("button", { name: "Diary Dee" }).click();
     await expect(page.getByRole("button", { name: "Diary Dee" })).toHaveAttribute("aria-pressed", "true");

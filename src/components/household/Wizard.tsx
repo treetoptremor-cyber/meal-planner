@@ -16,6 +16,7 @@ import {
 } from "./fields";
 import { AddPerson, PersonBasics } from "./PersonBasics";
 import { AddRules, EMPTY_RULE_DRAFT, LabelNote, PendingSuggestions, RuleList, type RuleDraft } from "./Rules";
+import { pageToTop } from "@/components/shell/scroll";
 import { Status } from "@/components/Status";
 import { useHousehold } from "./useHousehold";
 
@@ -68,7 +69,7 @@ export function Wizard({ initial, initialStep }: { initial: Household; initialSt
     setStep(next);
     setSelected(latest.current.people[0]?.id ?? 0);
     window.history.replaceState(null, "", `?step=${next}`);
-    window.scrollTo(0, 0);
+    pageToTop();
   }
 
   // A step can take several requests, so its "Try again" presses Next again. That finishes
@@ -162,7 +163,7 @@ export function Wizard({ initial, initialStep }: { initial: Household; initialSt
   };
 
   return (
-    <fieldset disabled={store.disabled || working} className="flex min-w-0 flex-col gap-5 pb-40">
+    <fieldset disabled={store.disabled || working} className="flex min-w-0 flex-col gap-5 pb-4">
       <div>
         <p className="text-sm text-stone-600">
           Step {step} of {STEPS.length}

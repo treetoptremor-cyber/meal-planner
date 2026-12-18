@@ -1,6 +1,7 @@
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_PASSWORD } from "./env";
+import { goTo } from "./nav";
 
 async function logIn(page: Page) {
   await page.goto("/login");
@@ -63,7 +64,7 @@ test("look up pantry foods, see each match and correct it", async ({ page }) => 
   });
   expect(added.ok()).toBe(true);
 
-  await page.getByRole("link", { name: "Foods", exact: true }).click();
+  await goTo(page, "Foods");
   await expect(page.getByRole("heading", { name: "Foods", exact: true })).toBeVisible();
   await expect(page.getByText("example values")).toBeVisible();
   await button(page, "Look up 4 pantry foods").click();

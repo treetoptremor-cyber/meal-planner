@@ -1,6 +1,7 @@
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_PASSWORD } from "./env";
+import { goTo } from "./nav";
 
 async function logIn(page: Page) {
   await page.goto("/login");
@@ -60,7 +61,7 @@ test("the library page and API routes need a session", async ({ request }) => {
 test("add links, read the cards, search, edit and delete", async ({ page }) => {
   await logIn(page);
   await emptyLibrary(page);
-  await page.getByRole("link", { name: "Library", exact: true }).click();
+  await goTo(page, "Library");
   await expect(page.getByRole("heading", { name: "Library", exact: true })).toBeVisible();
   await expect(page.getByText("Your library is empty")).toBeVisible();
   await checkPhoneLayout(page, "library-1-empty");

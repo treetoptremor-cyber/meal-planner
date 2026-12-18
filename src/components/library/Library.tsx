@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { RecordList, RecordView, useRecord } from "@/components/shell/Record";
 import { Status } from "@/components/Status";
 import { buttonClass, ConfirmButton, Field, inputClass, Toggle } from "@/components/ui";
 import { useServerState } from "@/components/useServerState";
@@ -140,7 +141,7 @@ function CardRow({
   /** The page was opened on this card. */
   focus?: "open" | "edit";
 }) {
-  const [open, setOpen] = useState(Boolean(focus));
+  const [open, setOpen] = useRecord(String(listed.id), Boolean(focus));
   const [editing, setEditing] = useState(focus === "edit");
   const row = useRef<HTMLLIElement>(null);
   const full = useFullCard(store, listed, open);
@@ -203,8 +204,9 @@ function CardRow({
         </a>
       )}
 
-      {open && !full && <p className="border-t border-stone-200 pt-3 text-stone-600">Opening…</p>}
-      {open && full && !editing && (
+      <RecordView open={open} title={card.title}>
+      {!full && <p className="border-t border-stone-200 pt-3 text-stone-600">Opening…</p>}
+      {full && !editing && (
         <div className="flex flex-col gap-3 border-t border-stone-200 pt-3">
           {blank &&
             (card.sourceType === "import" ? (
@@ -304,7 +306,8 @@ function CardRow({
           </div>
         </div>
       )}
-      {open && full && editing && <CardEditor store={store} card={full} onClose={() => setEditing(false)} />}
+      {full && editing && <CardEditor store={store} card={full} onClose={() => setEditing(false)} />}
+      </RecordView>
     </li>
   );
 }
@@ -489,7 +492,7 @@ export function Library({ initial, focus }: { initial: LibraryState; focus?: { i
   const shown = matching.filter((card, index) => index < limit || card.id === focus?.id);
 
   return (
-    <div className="flex flex-col gap-6 pb-32">
+    <div className="flex flex-col gap-6 pb-4">
       <div className="flex flex-col gap-2">
         <h1 className="text-2xl font-semibold">Library</h1>
         <p className="text-stone-600">Recipe ideas you&apos;ve saved. Cooking steps stay on the original page.</p>
@@ -513,7 +516,25 @@ export function Library({ initial, focus }: { initial: LibraryState; focus?: { i
       </div>
       <AddLinks store={store} />
       {cards.length === 0 ? (
-        <p className="text-stone-600">Your library is empty. Paste a link above.</p>
+        <RecordList
+          title="Recipe library"
+          firstId={null}
+          empty={
+            <div className="flex flex-col items-start gap-3">
+              <h2 className="text-[22px]">Start your library</h2>
+              <p className="text-stone-600">Paste a link to a recipe, and it becomes a card you can open here.</p>
+              <button
+                type="button"
+                className={buttonClass.primary}
+                onClick={() => document.querySelector<HTMLElement>("textarea")?.focus()}
+              >
+                Add recipes by link
+              </button>
+            </div>
+          }
+        >
+          <p className="text-stone-600">Your library is empty. Paste a link above.</p>
+        </RecordList>
       ) : (
         <>
           <Filters
@@ -535,16 +556,22 @@ export function Library({ initial, focus }: { initial: LibraryState; focus?: { i
               </button>
             </div>
           )}
-          <ul className="flex flex-col gap-2" aria-label="Recipes">
-            {shown.map((card) => (
-              <CardRow
-                key={card.id}
-                store={store}
-                card={card}
-                focus={card.id === focus?.id ? (focus.edit ? "edit" : "open") : undefined}
-              />
-            ))}
-          </ul>
+          <RecordList
+            title="Recipe library"
+            firstId={shown[0] ? String(shown[0].id) : null}
+            initialId={focus ? String(focus.id) : undefined}
+          >
+            <ul className="flex flex-col gap-2" aria-label="Recipes">
+              {shown.map((card) => (
+                <CardRow
+                  key={card.id}
+                  store={store}
+                  card={card}
+                  focus={card.id === focus?.id ? (focus.edit ? "edit" : "open") : undefined}
+                />
+              ))}
+            </ul>
+          </RecordList>
           {matching.length > shown.length && (
             <button type="button" className={buttonClass.secondary} onClick={() => setLimit(limit + PAGE)}>
               Show more

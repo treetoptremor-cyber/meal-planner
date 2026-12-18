@@ -93,7 +93,7 @@ export function Pantry({ initial, initialMode }: { initial: PantryState; initial
   const today = store.ready ? localToday() : undefined;
 
   return (
-    <div className="flex flex-col gap-6 pb-32">
+    <div className="flex flex-col gap-6 pb-4">
       <h1 className="text-2xl font-semibold">Pantry</h1>
       <Intake store={store} initialMode={initialMode} onReviewing={setReviewing} />
       {!reviewing &&

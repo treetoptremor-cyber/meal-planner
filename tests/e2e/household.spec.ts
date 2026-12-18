@@ -1,6 +1,7 @@
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_PASSWORD } from "./env";
+import { goTo } from "./nav";
 
 // One household, set up through the wizard and then edited. The tests run in order.
 test.describe.configure({ mode: "serial" });
@@ -132,7 +133,7 @@ test("completes the setup wizard on a phone", async ({ page }) => {
 
 test("every value survives a reload and can be edited", async ({ page }) => {
   await logIn(page);
-  await page.getByRole("link", { name: "Profile" }).click();
+  await goTo(page, "Profile");
   await expect(heading(page, "Profile")).toBeVisible();
   await page.reload();
   await expect(page.getByLabel("Add a person")).toBeEnabled();
@@ -214,7 +215,7 @@ test("adds, makes primary and removes people", async ({ page }) => {
 
 test("shows current values after going Back", async ({ page }) => {
   await logIn(page);
-  await page.getByRole("link", { name: "Profile" }).click();
+  await goTo(page, "Profile");
   await page.getByLabel("Add a person").fill("Robin");
   await button(page, "Add").click();
   await expect(page.getByRole("button", { name: /^Robin/ })).toBeVisible();
@@ -222,16 +223,16 @@ test("shows current values after going Back", async ({ page }) => {
   await button(page, "Save kitchen settings").click();
   await expect(page.getByText("Saved.")).toBeVisible();
 
-  await page.getByRole("link", { name: "Meal Planner" }).click();
+  await page.getByRole("link", { name: "Déjeuner", exact: true }).click();
   await expect(heading(page, "Your week")).toBeVisible();
   await page.goBack();
   await expect(page.getByRole("button", { name: /^Robin/ })).toBeVisible();
   await expect(page.getByLabel("Weekend cooking limit")).toHaveValue("75");
 
   // And the other way round: Back to a home page that was shown before a change.
-  await page.getByRole("link", { name: "Meal Planner" }).click();
+  await page.getByRole("link", { name: "Déjeuner", exact: true }).click();
   await expect(page.getByText(/Cooking for .*Robin\./)).toBeVisible();
-  await page.getByRole("link", { name: "Profile" }).click();
+  await goTo(page, "Profile");
   await page.getByRole("button", { name: /^Robin/ }).click();
   await page.getByLabel("Name of Robin").fill("Robyn");
   await button(page, "Save").click();

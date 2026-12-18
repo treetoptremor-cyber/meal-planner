@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { EntryPage } from "@/components/shell/EntryPage";
 import { buttonClass } from "@/components/ui";
 import { COURSE_LABELS, isExtraCourse, MEAL_TYPE_LABELS, type SavedCard, type SaveResult } from "@/lib/library/types";
 
@@ -299,5 +300,5 @@ export function SavePage() {
     }
   }
 
-  return <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center gap-4 px-5 py-8">{content()}</main>;
+  return <EntryPage>{content()}</EntryPage>;
 }

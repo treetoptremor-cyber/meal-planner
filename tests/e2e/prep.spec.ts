@@ -3,6 +3,7 @@
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_PASSWORD } from "./env";
+import { goTo } from "./nav";
 
 test.describe.configure({ mode: "serial" });
 
@@ -11,7 +12,7 @@ async function openPrep(page: Page) {
   await page.getByLabel("Password").fill(E2E_PASSWORD);
   await page.getByRole("button", { name: "Log in" }).click();
   await expect(page.getByRole("heading", { name: "Your week" })).toBeVisible();
-  await page.getByRole("link", { name: "Prep", exact: true }).click();
+  await goTo(page, "Prep");
   await expect(page.getByRole("heading", { name: "Templates" })).toBeVisible();
 }
 
@@ -124,14 +125,14 @@ test("a typed-in grain can be saved, planned, made and undone", async ({ page })
   await expect(planned).toContainText("Still to buy: freekeh.");
   await checkPhoneLayout(page, "prep-5-planned");
 
-  await page.getByRole("link", { name: "Meal Planner" }).click();
+  await page.getByRole("link", { name: "Déjeuner", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Your week" })).toBeVisible();
   const toggle = page.getByRole("button", { name: /^Shopping list/ });
   await expect(toggle.or(page.getByRole("heading", { name: "Shopping for batch prep" }))).toBeVisible();
   if (await toggle.isVisible()) await toggle.click();
   await expect(page.getByRole("checkbox", { name: /freekeh/ })).toBeVisible();
   await checkPhoneLayout(page, "prep-5b-shopping");
-  await page.getByRole("link", { name: "Prep", exact: true }).click();
+  await goTo(page, "Prep");
 
   await planned.getByRole("button", { name: "Made it" }).click();
   await expect(planned.getByRole("button", { name: "Add to pantry" })).toBeVisible();
@@ -139,13 +140,13 @@ test("a typed-in grain can be saved, planned, made and undone", async ({ page })
   await planned.getByRole("button", { name: "Add to pantry" }).click();
   await expect(group(page, "Made batches")).toContainText("Freekeh");
 
-  await page.getByRole("link", { name: "Pantry", exact: true }).click();
+  await goTo(page, "Pantry");
   const entry = page.getByRole("listitem").filter({ hasText: "cooked freekeh" });
   await expect(entry).toContainText("Made from freekeh, water");
   await expect(entry).toContainText("Use by");
   await checkPhoneLayout(page, "prep-7-pantry");
 
-  await page.getByRole("link", { name: "Prep", exact: true }).click();
+  await goTo(page, "Prep");
   await button(page, "Undo making Freekeh").click();
   await group(page, "Planned batches").getByRole("button", { name: "Remove batch" }).click();
   await expect(group(page, "Planned batches")).toHaveCount(0);
@@ -349,7 +350,7 @@ test("a week is planned around the preps chosen for it", async ({ page }) => {
   const leave = await withHousehold(page);
   await empty(page, "/api/library", "cards");
   await empty(page, "/api/pantry", "items");
-  await page.getByRole("link", { name: "Meal Planner" }).click();
+  await page.getByRole("link", { name: "Déjeuner", exact: true }).click();
   const heading = page.getByRole("heading", { name: /^Week of / });
   // Far enough ahead that no other test plans or looks at this week.
   for (let step = 0; step < 9; step++) {
@@ -382,7 +383,7 @@ test("a week is planned around the preps chosen for it", async ({ page }) => {
   await button(page, "Re-plan unlocked").click();
   await expect(rows.filter({ hasText: "cooked white rice" })).toContainText(/Used in/);
 
-  await page.getByRole("link", { name: "Prep", exact: true }).click();
+  await goTo(page, "Prep");
   const planned = group(page, "Planned batches");
   await expect(planned.getByRole("button", { name: "Remove batch" })).toHaveCount(3);
   for (let left = 3; left > 0; left--) {
@@ -442,11 +443,11 @@ test("cooking methods, vegetable swaps, the salt warning and a ferment", async (
   await checkPhoneLayout(page, "prep-14-started-it");
   await planned.getByRole("button", { name: "Add to pantry" }).click();
   await expect(group(page, "Made batches")).toContainText("Ready on");
-  await page.getByRole("link", { name: "Pantry", exact: true }).click();
+  await goTo(page, "Pantry");
   await expect(page.getByRole("heading", { name: "Pantry", exact: true })).toBeVisible();
   await expect(page.getByRole("listitem").filter({ hasText: "sauerkraut" })).toContainText("Ready on");
 
-  await page.getByRole("link", { name: "Prep", exact: true }).click();
+  await goTo(page, "Prep");
   await button(page, "Undo making Sauerkraut").click();
   await group(page, "Planned batches").getByRole("button", { name: "Remove batch" }).click();
   await expect(group(page, "Planned batches")).toHaveCount(0);

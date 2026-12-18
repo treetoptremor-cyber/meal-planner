@@ -7,6 +7,12 @@ const PUBLIC_PATHS = new Set(["/login", "/api/auth/login", "/save"]);
 
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+  // The food log was called the diary. It is Notes now. Someone who isn't logged in still goes to login.
+  if (pathname === "/diary" && verifySessionToken(request.cookies.get(SESSION_COOKIE)?.value)) {
+    const notes = request.nextUrl.clone();
+    notes.pathname = "/notes";
+    return NextResponse.redirect(notes, 308);
+  }
   if (PUBLIC_PATHS.has(pathname) || verifySessionToken(request.cookies.get(SESSION_COOKIE)?.value)) {
     return NextResponse.next();
   }

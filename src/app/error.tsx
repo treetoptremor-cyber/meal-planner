@@ -1,11 +1,12 @@
 "use client";
 
 import { Problem } from "@/components/Problem";
+import { EntryPage } from "@/components/shell/EntryPage";
 
 export default function AppError({ retry }: { retry: () => void }) {
   return (
-    <main className="mx-auto max-w-xl px-5 py-8">
+    <EntryPage>
       <Problem retry={retry} />
-    </main>
+    </EntryPage>
   );
 }

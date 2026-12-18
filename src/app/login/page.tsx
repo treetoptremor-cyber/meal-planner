@@ -1,8 +1,13 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { EntryPage } from "@/components/shell/EntryPage";
+import { buttonClass, inputClass } from "@/components/classes";
+import { Field, Notice } from "@/components/ui";
 import { hasSession } from "@/lib/auth/server";
 import { authConfig, MIN_SECRET_LENGTH } from "@/lib/auth/session";
 
 export const dynamic = "force-dynamic";
+export const metadata: Metadata = { title: "Log in" };
 
 const PROBLEMS: Record<string, string> = {
   password: "That password isn't right. Try again.",
@@ -18,13 +23,16 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const configured = authConfig() !== null;
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center gap-6 px-5 py-8">
-      <h1 className="text-2xl font-semibold">Weekly Meal Planner</h1>
+    <EntryPage>
+      <div>
+        <h1 className="wordmark !min-h-0 !text-[36px] !text-left justify-start">Déjeuner</h1>
+        <h2 className="mt-3 text-[22px]">Weekly Meal Planner</h2>
+      </div>
       {!configured ? (
-        <p role="alert" className="rounded-lg bg-amber-100 p-4 text-amber-950">
-          Login isn&apos;t set up yet. Set APP_PASSWORD and a SESSION_SECRET of at least {MIN_SECRET_LENGTH} characters,
-          then restart the app.
-        </p>
+        <Notice tone="warning" role="alert">
+          Login isn&apos;t set up yet. Set APP_PASSWORD and a SESSION_SECRET of at least {MIN_SECRET_LENGTH} characters, then
+          restart the app.
+        </Notice>
       ) : (
         <form method="post" action="/api/auth/login" className="flex flex-col gap-4">
           {saving && (
@@ -33,26 +41,17 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
               <input type="hidden" name="next" value="/save" />
             </>
           )}
-          <label className="flex flex-col gap-2 font-medium">
-            Password
-            <input
-              type="password"
-              name="password"
-              required
-              autoComplete="current-password"
-              className="min-h-12 w-full rounded-lg border border-stone-300 bg-white px-3 text-base"
-            />
-          </label>
-          {error && Object.hasOwn(PROBLEMS, error) && (
-            <p role="alert" className="text-red-700">
-              {PROBLEMS[error]}
-            </p>
-          )}
-          <button type="submit" className="min-h-12 rounded-lg bg-emerald-700 px-4 font-semibold text-white">
-            Log in
-          </button>
+          <Field label="Password">
+            <input type="password" name="password" required autoComplete="current-password" className={inputClass} />
+          </Field>
+          {error && Object.hasOwn(PROBLEMS, error) && <Notice tone="bad" role="alert">{PROBLEMS[error]}</Notice>}
+          <div className="flex justify-center">
+            <button type="submit" className={buttonClass.primary}>
+              Log in
+            </button>
+          </div>
         </form>
       )}
-    </main>
+    </EntryPage>
   );
 }

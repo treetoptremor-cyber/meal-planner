@@ -1,0 +1,144 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { Status } from "@/components/Status";
+import { buttonClass, ConfirmButton, Field, focusFirstInvalid, inputClass, LoadFailed, Notice, Sheet, Toggle } from "@/components/ui";
+import type { Failure } from "@/components/useServerState";
+
+/**
+ * The shared controls: fields with a label above and an error below, chips, notices, the saving
+ * strip in each of its states, a failed first read, and a sheet whose edit Cancel throws away.
+ */
+export function Controls() {
+  const form = useRef<HTMLFormElement>(null);
+  const [name, setName] = useState("Alex");
+  const [guests, setGuests] = useState("");
+  const [errors, setErrors] = useState<{ name?: string; guests?: string }>({});
+  const [day, setDay] = useState(1);
+  const [strip, setStrip] = useState<"idle" | "busy" | "failed">("idle");
+  const [failure, setFailure] = useState<Failure | null>(null);
+  const [sheet, setSheet] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [note, setNote] = useState("Pack the dressing separately.");
+
+  const submit = () => {
+    const next: typeof errors = {};
+    if (!name.trim()) next.name = "Enter a name.";
+    if (!/^\d+([.,]\d+)?$/.test(guests.trim())) next.guests = "Enter a number of guests, such as 2.";
+    setErrors(next);
+    // Focus moves once the errors have drawn.
+    if (Object.keys(next).length) setTimeout(() => focusFirstInvalid(form.current), 0);
+  };
+
+  return (
+    <div className="flex flex-col gap-4 pb-4">
+      <div>
+        <span className="kicker">This Week</span>
+        <h1 className="text-2xl">Fields and controls</h1>
+      </div>
+      <form
+        ref={form}
+        noValidate
+        className="flex flex-col gap-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          submit();
+        }}
+      >
+        <Field label="Name" error={errors.name}>
+          <input className={inputClass} value={name} onChange={(event) => setName(event.target.value)} />
+        </Field>
+        <Field label="Guests" hint="A whole number, from 0 to 20." error={errors.guests}>
+          <input className={inputClass} inputMode="decimal" value={guests} onChange={(event) => setGuests(event.target.value)} />
+        </Field>
+        <Field label="Your note">
+          <textarea className={inputClass} rows={3} value={note} onChange={(event) => setNote(event.target.value)} />
+        </Field>
+        <div role="group" aria-label="Day" className="flex flex-wrap gap-2">
+          {["Monday", "Tuesday", "Wednesday"].map((label, index) => (
+            <Toggle key={label} pressed={day === index} onClick={() => setDay(index)}>
+              {label}
+            </Toggle>
+          ))}
+        </div>
+        <div className="flex justify-center">
+          <button type="submit" className={buttonClass.primary}>
+            Save changes
+          </button>
+        </div>
+      </form>
+
+      <Notice tone="warning">Not counted: lemon dressing.</Notice>
+      <Notice tone="bad">Something went wrong. Please try again.</Notice>
+      <Notice tone="bad">
+        <b>Always check labels</b>
+      </Notice>
+      <Notice tone="good">Saved.</Notice>
+
+      <LoadFailed what="The plan" disabled={false} onRetry={() => {}} />
+
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className={buttonClass.secondary} onClick={() => setStrip("busy")}>
+          Show saving
+        </button>
+        <button
+          type="button"
+          className={buttonClass.secondary}
+          onClick={() => {
+            setStrip("failed");
+            setFailure({ message: "Couldn't save the portion. Try again.", retry: () => setStrip("busy") });
+          }}
+        >
+          Show a failure
+        </button>
+        <button type="button" className={buttonClass.secondary} onClick={() => setStrip("idle")}>
+          Clear
+        </button>
+        <ConfirmButton label="Delete" confirm="Tap again to delete" onConfirm={() => {}} />
+        <button type="button" className={buttonClass.secondary} onClick={() => setSheet(true)}>
+          Edit in a sheet
+        </button>
+      </div>
+
+      <Sheet
+        open={sheet}
+        onClose={() => {
+          // Cancel and Close throw an unsaved edit away.
+          setSheet(false);
+          setDraft("");
+        }}
+        kicker="This Week"
+        title="Edit the note"
+      >
+        <Field label="Note">
+          <input className={inputClass} value={draft || note} onChange={(event) => setDraft(event.target.value)} />
+        </Field>
+        <div className="mt-4 flex justify-center gap-3">
+          <button type="button" className={buttonClass.secondary} onClick={() => { setSheet(false); setDraft(""); }}>
+            Cancel
+          </button>
+          <button
+            type="button"
+            className={buttonClass.primary}
+            onClick={() => {
+              setNote(draft || note);
+              setDraft("");
+              setSheet(false);
+            }}
+          >
+            Save note
+          </button>
+        </div>
+      </Sheet>
+
+      <Status
+        store={{
+          busy: strip === "busy" ? "Saving…" : null,
+          progress: null,
+          failure: strip === "failed" ? failure : null,
+          setFailure: () => setStrip("idle"),
+        }}
+      />
+    </div>
+  );
+}

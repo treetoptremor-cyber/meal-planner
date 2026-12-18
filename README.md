@@ -1,4 +1,4 @@
-# Meal Planner
+# Déjeuner
 
 A phone-first web app for one household: who eats and what they can't have, what is in the
 pantry, batch prep, a library of recipe ideas, a weekly plan with a shopping list, and a

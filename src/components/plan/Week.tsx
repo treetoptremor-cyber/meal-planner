@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
 import { Intake } from "@/components/pantry/Intake";
 import { usePantry } from "@/components/pantry/usePantry";
 import { Status } from "@/components/Status";
@@ -24,6 +24,25 @@ function usePlan(firstWeek: string) {
 }
 
 export type PlanStore = ReturnType<typeof usePlan>;
+
+const PlanContext = createContext<{ store: PlanStore; firstWeek: string } | null>(null);
+
+/**
+ * One plan for everything shown at once. With two pages, Today and This Week (or Pantry and the
+ * Shopping List) read and change the same saved week, so they never disagree.
+ */
+export function PlanStoreProvider({ children }: { children: ReactNode }) {
+  // The week of the phone's own date.
+  const [firstWeek] = useState(() => mondayOf(localToday()));
+  const store = usePlan(firstWeek);
+  return <PlanContext.Provider value={{ store, firstWeek }}>{children}</PlanContext.Provider>;
+}
+
+export function usePlanStore() {
+  const context = useContext(PlanContext);
+  if (!context) throw new Error("usePlanStore needs a PlanStoreProvider");
+  return context;
+}
 
 /** "Anything new?": the pantry's own typed, photo and by-hand input, the week's preps, then the plan. */
 function AnythingNew({
@@ -78,12 +97,14 @@ function AnythingNew({
   );
 }
 
-/** The week of the phone's own date, with the weeks either side a tap away. */
-export function Week({ pantry }: { pantry: PantryState }) {
-  const [firstWeek] = useState(() => mondayOf(localToday()));
-  const store = usePlan(firstWeek);
-  const [asking, setAsking] = useState(false);
-  const [view, setView] = useState<"meals" | "shopping">("meals");
+/**
+ * The week of the phone's own date, with the weeks either side a tap away. `plan` opens on
+ * "Anything new?" while nothing is planned, and `shopping` shows only the shopping list.
+ */
+export function Week({ pantry, mode = "week" }: { pantry: PantryState; mode?: "week" | "plan" | "shopping" }) {
+  const { store, firstWeek } = usePlanStore();
+  const [asking, setAsking] = useState(mode === "plan");
+  const [view, setView] = useState<"meals" | "shopping">(mode === "shopping" ? "shopping" : "meals");
   const [breakfasts, setBreakfasts] = useState(false);
   const { plan } = store;
 
@@ -96,12 +117,12 @@ export function Week({ pantry }: { pantry: PantryState }) {
     const body = { week, preps, today: localToday() };
     void store.sendWithProgress("POST", "/api/plan", body, "Planning your meals…", () => {
       setAsking(false);
-      setView("meals");
+      setView(mode === "shopping" ? "shopping" : "meals");
     });
   };
 
   return (
-    <div className="flex flex-col gap-4 pb-32">
+    <div className="flex flex-col gap-4 pb-4">
       {!plan ? (
         store.ready ? (
           <LoadFailed
@@ -145,9 +166,15 @@ export function Week({ pantry }: { pantry: PantryState }) {
           {!plan.planned && !asking && (
             <>
               <p className="text-stone-600">Nothing planned for this week yet.</p>
-              <button type="button" className={buttonClass.primary} disabled={store.disabled} onClick={() => setAsking(true)}>
-                Plan my week
-              </button>
+              {mode === "shopping" ? (
+                <Link href="/plan" className={buttonClass.primary}>
+                  Plan my week
+                </Link>
+              ) : (
+                <button type="button" className={buttonClass.primary} disabled={store.disabled} onClick={() => setAsking(true)}>
+                  Plan my week
+                </button>
+              )}
               {pantry.items.length === 0 && (
                 <Link
                   href="/pantry"
@@ -179,14 +206,16 @@ export function Week({ pantry }: { pantry: PantryState }) {
 
           {plan.planned && (
             <>
-              <div className="grid grid-cols-2 gap-2">
-                <Toggle pressed={view === "meals"} onClick={() => setView("meals")}>
-                  Meals
-                </Toggle>
-                <Toggle pressed={view === "shopping"} onClick={() => setView("shopping")}>
-                  Shopping list ({plan.shopping.filter((item) => !item.checked).length})
-                </Toggle>
-              </div>
+              {mode !== "shopping" && (
+                <div className="grid grid-cols-2 gap-2">
+                  <Toggle pressed={view === "meals"} onClick={() => setView("meals")}>
+                    Meals
+                  </Toggle>
+                  <Toggle pressed={view === "shopping"} onClick={() => setView("shopping")}>
+                    Shopping list ({plan.shopping.filter((item) => !item.checked).length})
+                  </Toggle>
+                </div>
+              )}
               {view === "shopping" ? (
                 <ShoppingList store={store} plan={plan} />
               ) : (

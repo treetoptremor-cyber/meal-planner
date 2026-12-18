@@ -1,13 +1,20 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+import { EntryPage } from "@/components/shell/EntryPage";
+import { buttonClass } from "@/components/classes";
+
+export const metadata: Metadata = { title: "Page not found" };
 
 export default function NotFound() {
   return (
-    <main className="mx-auto flex max-w-xl flex-col items-start gap-3 px-5 py-8">
-      <h1 className="text-2xl font-semibold">Page not found</h1>
+    <EntryPage>
+      <h1 className="text-[28px]">Page not found</h1>
       <p>There&apos;s nothing at this address.</p>
-      <Link href="/" className="flex min-h-12 items-center rounded-lg bg-emerald-700 px-4 font-semibold text-white">
-        Go to your week
-      </Link>
-    </main>
+      <div>
+        <Link href="/" className={buttonClass.primary}>
+          Go to your week
+        </Link>
+      </div>
+    </EntryPage>
   );
 }

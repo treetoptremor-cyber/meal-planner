@@ -1,4 +1,5 @@
 import { formatAmount, localToday } from "@/lib/pantry/amounts";
+import { sectionColor } from "@/lib/pantry/section-colors";
 import { CATEGORIES, CATEGORY_LABELS } from "@/lib/pantry/types";
 import type { PlanState, ShoppingView } from "@/lib/plan/types";
 import type { PlanStore } from "./Week";
@@ -29,7 +30,9 @@ export function ShoppingList({ store, plan }: { store: PlanStore; plan: PlanStat
         if (!items.length) return null;
         return (
           <section key={section} className="flex flex-col gap-1">
-            <h3 className="text-lg font-semibold">{CATEGORY_LABELS[section]}</h3>
+            <h3 className="text-lg" style={{ color: sectionColor(section) }}>
+              {CATEGORY_LABELS[section]}
+            </h3>
             <ul aria-label={CATEGORY_LABELS[section]} className="rounded-lg border border-stone-300 bg-white px-3">
               {items.map((item) => (
                 <li key={item.id} className="border-b border-stone-200 [overflow-wrap:anywhere] last:border-b-0">

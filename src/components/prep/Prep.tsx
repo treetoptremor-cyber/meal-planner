@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { RecordList, RecordView, useRecord } from "@/components/shell/Record";
+import { pageToTop } from "@/components/shell/scroll";
 import { Status } from "@/components/Status";
 import { buttonClass, ConfirmButton, Field, inputClass, LoadFailed } from "@/components/ui";
 import { useServerState } from "@/components/useServerState";
@@ -196,7 +198,7 @@ function Template({
   template: TemplateView;
   onPlanned: () => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useRecord(String(template.id));
   const [editing, setEditing] = useState(false);
   const [size, setSize] = useState<string | null>(null);
   const { needed } = template;
@@ -237,8 +239,9 @@ function Template({
         <Warnings breaks={template.breaks} warning={template.warning} safety={template.safety} />
       </button>
 
-      {open && editing && <Editor store={store} template={template} onClose={() => setEditing(false)} />}
-      {open && !editing && (
+      <RecordView open={open} title={template.name}>
+      {editing && <Editor store={store} template={template} onClose={() => setEditing(false)} />}
+      {!editing && (
         <div className="mt-3 flex flex-col gap-3 border-t border-stone-200 pt-3">
           {template.note && <p className="text-sm [overflow-wrap:anywhere]">{template.note}</p>}
           {template.readyDays > 0 && (
@@ -285,6 +288,7 @@ function Template({
           </div>
         </div>
       )}
+      </RecordView>
     </li>
   );
 }
@@ -295,9 +299,11 @@ export function Prep() {
   const { prep } = store;
   const planned = prep?.batches.filter((batch) => batch.status === "planned") ?? [];
   const made = prep?.batches.filter((batch) => batch.status === "made") ?? [];
+  // The list reads by kind, so the first record is the first of the first kind that has any.
+  const firstTemplate = PREP_KINDS.flatMap((kind) => prep?.templates.filter((template) => template.kind === kind) ?? [])[0];
 
   return (
-    <div className="flex flex-col gap-6 pb-32">
+    <div className="flex flex-col gap-6 pb-4">
       <div>
         <h1 className="text-2xl font-semibold">Prep</h1>
         <p className="text-stone-600">Cook, roast, pickle and ferment ahead, and your week is planned around it.</p>
@@ -361,6 +367,7 @@ export function Prep() {
                 New template
               </button>
             )}
+            <RecordList title="Prep" firstId={firstTemplate ? String(firstTemplate.id) : null}>
             {PREP_KINDS.map((kind) => {
               const group = prep.templates.filter((template) => template.kind === kind);
               if (!group.length) return null;
@@ -374,13 +381,14 @@ export function Prep() {
                         store={store}
                         template={template}
                         // The new batch is at the top of the screen.
-                        onPlanned={() => window.scrollTo({ top: 0 })}
+                        onPlanned={pageToTop}
                       />
                     ))}
                   </ul>
                 </div>
               );
             })}
+            </RecordList>
           </section>
         </>
       )}

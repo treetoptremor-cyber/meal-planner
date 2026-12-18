@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import Link from "next/link";
+import { RecordList, RecordView, useRecord } from "@/components/shell/Record";
 import { Status } from "@/components/Status";
 import { buttonClass, Field, inputClass } from "@/components/ui";
 import { useServerState } from "@/components/useServerState";
@@ -121,7 +123,7 @@ function FoodDetail({ food }: { food: IngredientFood }) {
 }
 
 function FoodRow({ store, food }: { store: Store; food: IngredientFood }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useRecord(String(food.id));
   return (
     <li className="rounded-lg border border-stone-300 bg-white p-3">
       <button
@@ -142,12 +144,10 @@ function FoodRow({ store, food }: { store: Store; food: IngredientFood }) {
         )}
         {food.userConfirmed && <span className="text-sm text-emerald-800">Checked by you</span>}
       </button>
-      {open && (
-        <>
-          <FoodDetail food={food} />
-          <MatchEditor store={store} food={food} onClose={() => setOpen(false)} />
-        </>
-      )}
+      <RecordView open={open} title={food.name}>
+        <FoodDetail food={food} />
+        <MatchEditor store={store} food={food} onClose={() => setOpen(false)} />
+      </RecordView>
     </li>
   );
 }
@@ -159,9 +159,10 @@ export function Foods({ initial }: { initial: FoodsState }) {
     ["Needs a match", foods.filter((food) => food.fdcId === null)],
     ["Matched", foods.filter((food) => food.fdcId !== null)],
   ];
+  const first = groups.flatMap(([, group]) => group)[0];
 
   return (
-    <div className="flex flex-col gap-6 pb-32">
+    <div className="flex flex-col gap-6 pb-4">
       <div className="flex flex-col gap-2">
         <div className="flex items-center">
           <h1 className="text-2xl font-semibold">Foods</h1>
@@ -199,6 +200,19 @@ export function Foods({ initial }: { initial: FoodsState }) {
       {foods.length === 0 && pantryToMatch === 0 && (
         <p className="text-stone-600">Nothing to match yet. Add food to your pantry first.</p>
       )}
+      <RecordList
+        title="Foods"
+        firstId={first ? String(first.id) : null}
+        empty={
+          <div className="flex flex-col items-start gap-3">
+            <h2 className="text-[22px]">No foods yet</h2>
+            <p className="text-stone-600">Foods appear here once your pantry or recipes have ingredients to match.</p>
+            <Link href="/pantry" className={`${buttonClass.primary} inline-flex items-center`}>
+              Add food to your pantry
+            </Link>
+          </div>
+        }
+      >
       {groups.map(
         ([title, group]) =>
           group.length > 0 && (
@@ -212,6 +226,7 @@ export function Foods({ initial }: { initial: FoodsState }) {
             </section>
           ),
       )}
+      </RecordList>
       <Status store={store} />
     </div>
   );

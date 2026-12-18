@@ -2,6 +2,7 @@
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_PASSWORD, E2E_PORT } from "../e2e/env";
+import { goTo } from "../e2e/nav";
 import { shelfPhoto } from "../fixtures/photos";
 
 /** A recipe page of our own, served on a made-up address for the save button to read. */
@@ -66,9 +67,10 @@ const button = (page: Page, name: string | RegExp) => page.getByRole("button", {
 const heading = (page: Page, name: string) => page.getByRole("heading", { name, exact: true });
 const meal = (page: Page, name: string) => page.getByRole("listitem", { name, exact: true });
 const summary = (page: Page, name: string) => meal(page, name).locator("button[aria-expanded]");
-const nav = (page: Page, name: string) => page.getByRole("navigation").getByRole("link", { name, exact: true });
+// The pages are in the menu now.
+const nav = (page: Page, name: string) => ({ click: () => goTo(page, name) });
 /** The week is the home page, reached by the app's name. */
-const home = (page: Page) => page.getByRole("link", { name: "Meal Planner", exact: true }).click();
+const home = (page: Page) => page.getByRole("link", { name: "Déjeuner", exact: true }).click();
 
 const pantry = async (page: Page) => ((await (await page.request.get("/api/pantry")).json()).items as Item[]);
 const meals = async (page: Page) =>

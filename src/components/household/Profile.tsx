@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { RecordList, RecordView, useRecord } from "@/components/shell/Record";
 import { buttonClass, Toggle } from "@/components/ui";
 import type { Household, Person } from "@/lib/household/types";
 import { DAY_NAMES } from "@/lib/plan/week";
@@ -131,40 +132,61 @@ function PackedLunches({ store }: { store: HouseholdStore }) {
   );
 }
 
+function PersonRow({ store, person }: { store: HouseholdStore; person: Person }) {
+  const [open, setOpen] = useRecord(String(person.id));
+  return (
+    <div className="rounded-lg border border-stone-300 bg-white">
+      <button
+        type="button"
+        aria-expanded={open}
+        className="flex min-h-14 w-full items-center justify-between gap-3 p-3 text-left"
+        onClick={() => setOpen(!open)}
+      >
+        <span className="min-w-0">
+          <span className="block font-semibold">{person.name}</span>
+          <span className="block text-sm text-stone-600">
+            {[person.isPrimary && "Primary", person.hardRules.map((rule) => rule.label).join(", ") || "No hard rules"]
+              .filter(Boolean)
+              .join(" · ")}
+          </span>
+        </span>
+        <span className="shrink-0 text-emerald-800">{open ? "Close" : "Edit"}</span>
+      </button>
+      <RecordView open={open} title={person.name}>
+        <fieldset disabled={store.disabled} className="min-w-0">
+          <PersonDetails store={store} person={person} />
+        </fieldset>
+      </RecordView>
+    </div>
+  );
+}
+
 export function Profile({ initial }: { initial: Household }) {
   const store = useHousehold(initial);
   const { people } = store.household;
-  const [open, setOpen] = useState<number | null>(null);
   const [newName, setNewName] = useState("");
 
   return (
-    <fieldset disabled={store.disabled} className="flex min-w-0 flex-col gap-6 pb-40">
+    <fieldset disabled={store.disabled} className="flex min-w-0 flex-col gap-6 pb-4">
       <h1 className="text-2xl font-semibold">Profile</h1>
       <PendingSuggestions store={store} />
       <section className="flex flex-col gap-3">
         <h2 className="text-xl font-semibold">People</h2>
         {people.length === 0 && <p className="text-stone-600">No one added yet. Add everyone you cook for.</p>}
-        {people.map((person) => (
-          <div key={person.id} className="rounded-lg border border-stone-300 bg-white">
-            <button
-              type="button"
-              aria-expanded={open === person.id}
-              className="flex min-h-14 w-full items-center justify-between gap-3 p-3 text-left"
-              onClick={() => setOpen(open === person.id ? null : person.id)}
-            >
-              <span className="min-w-0">
-                <span className="block font-semibold">{person.name}</span>
-                <span className="block text-sm text-stone-600">
-                  {[person.isPrimary && "Primary", person.hardRules.map((rule) => rule.label).join(", ") || "No hard rules"]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </span>
-              </span>
-              <span className="shrink-0 text-emerald-800">{open === person.id ? "Close" : "Edit"}</span>
-            </button>
-            {open === person.id && <PersonDetails store={store} person={person} />}
-          </div>
-        ))}
+        <RecordList
+          title="Profile"
+          firstId={people[0] ? String(people[0].id) : null}
+          empty={
+            <div className="flex flex-col items-start gap-3">
+              <h2 className="text-[22px]">Who do you cook for?</h2>
+              <p className="text-stone-600">Add each person on the left. Their rules and tastes open here.</p>
+            </div>
+          }
+        >
+          {people.map((person) => (
+            <PersonRow key={person.id} store={store} person={person} />
+          ))}
+        </RecordList>
         <AddPerson store={store} value={newName} onChange={setNewName} />
       </section>
       <Kitchen store={store} />

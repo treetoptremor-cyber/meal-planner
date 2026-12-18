@@ -2,6 +2,7 @@ import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { shelfPhoto } from "../fixtures/photos";
 import { E2E_PASSWORD } from "./env";
+import { goTo } from "./nav";
 
 // One pantry, filled and then edited. The tests run in order and empty it at the end.
 test.describe.configure({ mode: "serial" });
@@ -13,7 +14,7 @@ async function openPantry(page: Page) {
   await page.getByLabel("Password").fill(E2E_PASSWORD);
   await page.getByRole("button", { name: "Log in" }).click();
   await expect(page.getByRole("heading", { name: "Your week" })).toBeVisible();
-  await page.getByRole("link", { name: "Pantry", exact: true }).click();
+  await goTo(page, "Pantry");
   await expect(page.getByRole("heading", { name: "Pantry", exact: true })).toBeVisible();
 }
 
@@ -109,7 +110,7 @@ test("typed list: review, cancel saves nothing, then save", async ({ page }) => 
   await expect(group(page, "Produce")).toHaveCount(2);
   expect((await saved(page)).find((item) => item.name === "cumin")).toMatchObject({ kind: "staple", source: "typed" });
 
-  await page.getByRole("link", { name: "Meal Planner" }).click();
+  await page.getByRole("link", { name: "Déjeuner", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Your week" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Fill your pantry" })).toHaveCount(0);
 });
