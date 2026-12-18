@@ -13,7 +13,7 @@ const PATHS = {
 export type IconName = keyof typeof PATHS;
 
 /** Hand-drawn strokes from the handoff. Decorative: the button or link around one carries the name. */
-export function Icon({ name, size = 19 }: { name: IconName; size?: number }) {
+export function Icon({ name, size = 19, className = "" }: { name: IconName; size?: number; className?: string }) {
   return (
     <svg
       aria-hidden="true"
@@ -26,7 +26,7 @@ export function Icon({ name, size = 19 }: { name: IconName; size?: number }) {
       strokeWidth="1.6"
       strokeLinecap="round"
       strokeLinejoin="round"
-      className="shrink-0"
+      className={`shrink-0 ${className}`}
     >
       <path d={PATHS[name]} />
     </svg>

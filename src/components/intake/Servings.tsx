@@ -1,4 +1,3 @@
-import { buttonClass } from "@/components/ui";
 import { INTAKE_LIMITS } from "@/lib/intake/types";
 
 const STEP = 0.5;
@@ -22,11 +21,10 @@ export function Servings({
   const fewer = Math.max(0, Math.round((value - STEP) * 100) / 100);
   const more = value ? Math.min(INTAKE_LIMITS.maxServings, Math.round((value + STEP) * 100) / 100) : 1;
   return (
-    <div className="flex shrink-0 items-center gap-2">
+    <div className="counter shrink-0">
       <button
         type="button"
         aria-label={`Fewer servings for ${whose}`}
-        className={buttonClass.secondary}
         disabled={disabled || value === 0 || (!allowNone && fewer < INTAKE_LIMITS.minServings)}
         onClick={() => onChange(fewer)}
       >
@@ -38,7 +36,6 @@ export function Servings({
       <button
         type="button"
         aria-label={`More servings for ${whose}`}
-        className={buttonClass.secondary}
         disabled={disabled || value >= INTAKE_LIMITS.maxServings}
         onClick={() => onChange(more)}
       >

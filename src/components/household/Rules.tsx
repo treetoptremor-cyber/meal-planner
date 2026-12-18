@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { buttonClass, ConfirmButton, Field, inputClass, Toggle } from "@/components/ui";
+import { ConfirmButton, Field, inputClass, Notice, Toggle } from "@/components/ui";
 import {
   ALLERGEN_PICKS,
   DIET_PICKS,
@@ -48,8 +48,8 @@ export function AddRules({
 
   const picks = (title: string, options: QuickPick[]) => (
     <fieldset className="flex min-w-0 flex-col gap-2">
-      <legend className="mb-2 font-medium">{title}</legend>
-      <div className="grid grid-cols-2 gap-2">
+      <legend className="section-head !mt-0 mb-2">{title}</legend>
+      <div className="flex flex-wrap gap-2">
         {options.map((pick) => (
           <Toggle
             key={pick.key}
@@ -96,7 +96,7 @@ export function AddRules({
             <option value="allergy">{RULE_KIND_LABELS.allergy}</option>
             <option value="diet">{RULE_KIND_LABELS.diet}</option>
           </select>
-          <button type="submit" className={`${buttonClass.secondary} shrink-0`}>
+          <button type="submit" className="link shrink-0">
             Add rule
           </button>
         </div>
@@ -131,7 +131,7 @@ function TermList({ store, person, rule }: { store: HouseholdStore; person: Pers
           placeholder="Add a food"
           onChange={(event) => setText(event.target.value)}
         />
-        <button type="submit" className={`${buttonClass.secondary} shrink-0`}>
+        <button type="submit" className="link shrink-0">
           Add food
         </button>
       </form>
@@ -140,16 +140,17 @@ function TermList({ store, person, rule }: { store: HouseholdStore; person: Pers
         {terms.map((term) => (
           <li key={term}>
             {term === locked ? (
-              <span className="flex min-h-11 items-center rounded-lg bg-stone-200 px-3">{term}</span>
+              <span className="chip" aria-label={`${term} (always blocked)`}>{term}</span>
             ) : (
               <button
                 type="button"
                 aria-label={`Remove ${term}`}
-                className="min-h-11 min-w-11 rounded-lg border border-stone-300 bg-white px-3"
+                className="chip"
+                aria-pressed="true"
                 onClick={() => void change({ remove: [term] })}
               >
                 {term}
-                {fromAi.has(term) && <span className="ml-1 rounded bg-sky-100 px-1 text-xs text-sky-900">AI</span>}
+                {fromAi.has(term) && <span className="ml-1 text-xs">· AI</span>}
                 <span aria-hidden="true" className="ml-2 text-stone-400">
                   ✕
                 </span>
@@ -159,7 +160,7 @@ function TermList({ store, person, rule }: { store: HouseholdStore; person: Pers
         ))}
       </ul>
       {isBuiltInRule(rule.key) && (
-        <button type="button" className={buttonClass.secondary} onClick={() => void change({ restore: true })}>
+        <button type="button" className="link self-start" onClick={() => void change({ restore: true })}>
           Restore built-in list
         </button>
       )}
@@ -182,12 +183,12 @@ export function RuleList({
   const [open, setOpen] = useState<string | null>(null);
   if (!person.hardRules.length) return <p className="text-stone-600">No hard rules for {person.name}.</p>;
   return (
-    <ul className="flex flex-col gap-2">
+    <ul className="flex flex-col">
       {person.hardRules.map((rule) => (
-        <li key={rule.key} className="flex flex-col gap-3 rounded-lg border border-stone-300 bg-white p-3">
+        <li key={rule.key} className="flex flex-col gap-2 border-b border-stone-200 pb-2">
           <div className="flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <p className="font-semibold">{rule.label}</p>
+            <div className="min-w-0 py-2">
+              <h3 className="text-[21px]">{rule.label}</h3>
               <p className="text-sm text-stone-600">
                 {RULE_KIND_LABELS[rule.kind]} · {rule.terms.length} {rule.terms.length === 1 ? "food" : "foods"} blocked
                 {rule.aiTerms.length > 0 && ` · ${rule.aiTerms.length} added by AI`}
@@ -202,20 +203,15 @@ export function RuleList({
             )}
           </div>
           {rule.terms.length === 0 && (
-            <p className="rounded-lg bg-amber-100 p-3 text-amber-950">
-              No foods are listed, so this rule blocks nothing yet. Add the foods it excludes.
-            </p>
+            <Notice tone="warning">No foods are listed, so this rule blocks nothing yet. Add the foods it excludes.</Notice>
           )}
           {review && (
             <>
-              <button
-                type="button"
-                aria-expanded={open === rule.key}
-                className={buttonClass.secondary}
-                onClick={() => setOpen(open === rule.key ? null : rule.key)}
-              >
-                {open === rule.key ? "Hide" : "Review"} {rule.label} list
-              </button>
+              <div className="tools">
+                <button type="button" aria-expanded={open === rule.key} className="link" onClick={() => setOpen(open === rule.key ? null : rule.key)}>
+                  {open === rule.key ? "Hide" : "Review"} {rule.label} list
+                </button>
+              </div>
               {open === rule.key && <TermList store={store} person={person} rule={rule} />}
             </>
           )}
@@ -229,18 +225,22 @@ export function PendingSuggestions({ store }: { store: HouseholdStore }) {
   const count = store.household.pendingSuggestions;
   if (!count) return null;
   return (
-    <div className="flex flex-col gap-2 rounded-lg bg-sky-100 p-3 text-sky-950">
+    <div className="flex flex-col gap-1">
       <p>
         {count === 1 ? "1 rule hasn't" : `${count} rules haven't`} had AI suggestions yet. The built-in lists already
         apply.
       </p>
-      <button type="button" className={buttonClass.secondary} onClick={() => void store.suggest()}>
-        Get AI suggestions
-      </button>
+      <div className="tools">
+        <button type="button" className="link" onClick={() => void store.suggest()}>
+          Get AI suggestions
+        </button>
+      </div>
     </div>
   );
 }
 
 export const LabelNote = () => (
-  <p className="text-sm text-stone-600">Foods are matched by ingredient name. For allergies, always check labels.</p>
+  <Notice tone="bad" role="note">
+    Foods are matched by ingredient name. For allergies, always check labels.
+  </Notice>
 );

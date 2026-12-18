@@ -1,6 +1,6 @@
 "use client";
 
-import { buttonClass, ConfirmButton, inputClass, Toggle } from "@/components/ui";
+import { ConfirmButton, Field, inputClass, Toggle } from "@/components/ui";
 import { LIMITS, type Person } from "@/lib/household/types";
 import type { HouseholdStore } from "./useHousehold";
 
@@ -36,7 +36,7 @@ export function PersonBasics({
           onChange={(event) => onDraft(event.target.value)}
         />
         {name !== person.name && (
-          <button type="submit" className={`${buttonClass.secondary} shrink-0`}>
+          <button type="submit" className="link shrink-0">
             Save
           </button>
         )}
@@ -68,25 +68,21 @@ export function AddPerson({
 }) {
   return (
     <form
-      className="flex items-end gap-2"
+      className="flex flex-col"
       onSubmit={(event) => {
         event.preventDefault();
         if (value.trim()) void store.send("POST", "/api/people", { name: value }, "Saving…", () => onChange(""));
       }}
     >
-      <label className="flex min-w-0 flex-1 flex-col gap-1 font-medium">
-        Add a person
-        <input
-          className={inputClass}
-          value={value}
-          placeholder="Name"
-          maxLength={LIMITS.nameLength}
-          onChange={(event) => onChange(event.target.value)}
-        />
-      </label>
-      <button type="submit" className={buttonClass.secondary}>
-        Add
-      </button>
+      <h2 className="section-head">Add a person</h2>
+      <Field label="Name">
+        <input className={inputClass} value={value} maxLength={LIMITS.nameLength} onChange={(event) => onChange(event.target.value)} />
+      </Field>
+      <div className="tools mt-2">
+        <button type="submit" className="link">
+          Add
+        </button>
+      </div>
     </form>
   );
 }

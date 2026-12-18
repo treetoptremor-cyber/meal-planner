@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { buttonClass, ConfirmButton, inputClass } from "@/components/ui";
+import { Dish } from "@/components/Painting";
+import { Icon } from "@/components/shell/Icons";
+import { buttonClass, ConfirmButton, inputClass, Notice } from "@/components/ui";
 import { COURSE_LABELS, isExtraCourse, type LibraryCard, type LibraryState } from "@/lib/library/types";
 import { UsdaNote } from "@/components/nutrition/UsdaNote";
 import { describePer100g as describeNutrients } from "@/lib/nutrition/macros";
@@ -21,28 +23,27 @@ function amount(item: ExtraView["ingredients"][number], units: PlanState["units"
 function Servings({ store, extra }: { store: PlanStore; extra: ExtraView }) {
   const change = (servings: number) => void store.send("PATCH", `/api/plan/extras/${extra.id}`, { servings });
   return (
-    <div className="flex items-center gap-3">
-      <button
-        type="button"
-        aria-label={`Fewer servings of ${extra.title}`}
-        className={buttonClass.secondary}
-        disabled={store.disabled || extra.servings <= 1}
-        onClick={() => change(Math.ceil(extra.servings) - 1)}
-      >
-        −
-      </button>
-      <span>
-        Servings: <span data-testid="extra-servings">{extra.servings}</span>
+    <div className="row">
+      <span className="main">Servings</span>
+      <span className="counter">
+        <button
+          type="button"
+          aria-label={`Fewer servings of ${extra.title}`}
+          disabled={store.disabled || extra.servings <= 1}
+          onClick={() => change(Math.ceil(extra.servings) - 1)}
+        >
+          −
+        </button>
+        <span data-testid="extra-servings">{extra.servings}</span>
+        <button
+          type="button"
+          aria-label={`More servings of ${extra.title}`}
+          disabled={store.disabled || extra.servings >= 500}
+          onClick={() => change(Math.floor(extra.servings) + 1)}
+        >
+          +
+        </button>
       </span>
-      <button
-        type="button"
-        aria-label={`More servings of ${extra.title}`}
-        className={buttonClass.secondary}
-        disabled={store.disabled || extra.servings >= 500}
-        onClick={() => change(Math.floor(extra.servings) + 1)}
-      >
-        +
-      </button>
     </div>
   );
 }
@@ -54,91 +55,88 @@ function Details({ store, plan, extra }: { store: PlanStore; plan: PlanState; ex
   const uncounted = macros ? [...macros.unmatched, ...macros.unknownGrams] : [];
 
   return (
-    <div className="flex flex-col gap-3 border-t border-stone-200 py-3">
-      {extra.ingredients.length > 0 && (
-        <div>
-          <h5 className="font-semibold">For {servingsText(extra.servings)}</h5>
-          <ul aria-label="Ingredients">
-            {extra.ingredients.map((item, index) => (
-              <li key={index} className="flex justify-between gap-3">
-                <span className="min-w-0 first-letter:uppercase">{item.name}</span>
-                <span className="shrink-0 text-stone-600">{amount(item, plan.units)}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {macros && (
-        <div className="flex flex-col gap-1">
-          <div className="flex items-center">
-            <h5 className="font-semibold">Per serving</h5>
-            {macros.totals.kcal !== null && <UsdaNote />}
-          </div>
-          <p>{macros.totals.kcal === null ? "No nutrition values yet." : describeNutrients(macros.totals)}</p>
-          {uncounted.length > 0 && <p className="text-sm text-amber-800">Not counted: {uncounted.join(", ")}.</p>}
-        </div>
-      )}
-      {extra.sourceUrl && (
-        <a
-          href={extra.sourceUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex min-h-11 items-center self-start font-medium text-emerald-800 underline"
-        >
-          {extra.sourceType === "youtube" ? "Watch the video" : "Open the recipe"}
-        </a>
-      )}
+    <div className="more">
       {extra.slot === null ? (
         extra.status === "planned" && <Servings store={store} extra={extra} />
       ) : (
-        <p className="text-sm text-stone-600">
-          Made for as many servings as the meal, and counted with it when the meal is cooked or eaten.
-        </p>
+        <p className="quiet">Made for as many servings as the meal, and counted with it when the meal is cooked or eaten.</p>
+      )}
+      {extra.ingredients.length > 0 && (
+        <>
+          <h4>For {servingsText(extra.servings)}</h4>
+          <ul aria-label="Ingredients" className="rows">
+            {extra.ingredients.map((item, index) => (
+              <li key={index} className="row">
+                <span className="main first-letter:uppercase">{item.name}</span>
+                <span className="qty">{amount(item, plan.units)}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {macros && (
+        <div className="mt-2 flex flex-col">
+          <div className="flex items-center">
+            <b className="text-[14px] font-bold">Per serving</b>
+            {macros.totals.kcal !== null && <UsdaNote />}
+          </div>
+          <p className="macros">{macros.totals.kcal === null ? "No nutrition values yet." : describeNutrients(macros.totals)}</p>
+          {uncounted.length > 0 && <Notice tone="warning">Not counted: {uncounted.join(", ")}.</Notice>}
+        </div>
+      )}
+      {extra.checkLabels && (
+        <Notice tone="bad" role="note">
+          Always check labels
+        </Notice>
       )}
 
       {making && extra.status === "planned" ? (
         <CookPanel store={store} url={`${url}/made`} confirm="Confirm made" onClose={() => setMaking(false)} />
       ) : (
-        <div className="flex flex-wrap gap-2">
+        <>
+          <div className="tools">
+            {extra.sourceUrl && (
+              <a href={extra.sourceUrl} target="_blank" rel="noopener noreferrer" className="link">
+                {extra.sourceType === "youtube" ? "Watch the video" : "Open the recipe"}
+              </a>
+            )}
+            {extra.status === "planned" && (
+              <ConfirmButton label="Remove" confirm="Tap to remove" onConfirm={() => void store.send("DELETE", url, undefined, "Removing…")} />
+            )}
+            {extra.status === "made" && (
+              <button
+                type="button"
+                className="link"
+                disabled={store.disabled}
+                onClick={() => void store.send("DELETE", `${url}/made`, undefined, "Putting it back…")}
+              >
+                Undo made
+              </button>
+            )}
+            {extra.slot === null && extra.status !== "eaten" && (
+              <button
+                type="button"
+                className="link"
+                disabled={store.disabled}
+                onClick={() => void store.send("POST", `${url}/eaten`, { today: localToday() })}
+              >
+                Ate it
+              </button>
+            )}
+            {extra.status === "eaten" && (
+              <button type="button" className="link" disabled={store.disabled} onClick={() => void store.send("DELETE", `${url}/eaten`)}>
+                Not eaten after all
+              </button>
+            )}
+          </div>
           {extra.status === "planned" && (
-            <button type="button" className={buttonClass.primary} disabled={store.disabled} onClick={() => setMaking(true)}>
-              Made it
-            </button>
+            <div className="flex justify-center pt-1">
+              <button type="button" className={buttonClass.primary} disabled={store.disabled} onClick={() => setMaking(true)}>
+                Made it
+              </button>
+            </div>
           )}
-          {extra.slot === null && extra.status !== "eaten" && (
-            <button
-              type="button"
-              className={buttonClass.secondary}
-              disabled={store.disabled}
-              onClick={() => void store.send("POST", `${url}/eaten`, { today: localToday() })}
-            >
-              Ate it
-            </button>
-          )}
-          {extra.status === "made" && (
-            <button
-              type="button"
-              className={buttonClass.secondary}
-              disabled={store.disabled}
-              onClick={() => void store.send("DELETE", `${url}/made`, undefined, "Putting it back…")}
-            >
-              Undo made
-            </button>
-          )}
-          {extra.status === "eaten" && (
-            <button
-              type="button"
-              className={buttonClass.secondary}
-              disabled={store.disabled}
-              onClick={() => void store.send("DELETE", `${url}/eaten`)}
-            >
-              Not eaten after all
-            </button>
-          )}
-          {extra.status === "planned" && (
-            <ConfirmButton label="Remove" confirm="Tap to remove" onConfirm={() => void store.send("DELETE", url, undefined, "Removing…")} />
-          )}
-        </div>
+        </>
       )}
     </div>
   );
@@ -153,21 +151,16 @@ function Extra({ store, plan, extra }: { store: PlanStore; plan: PlanState; extr
     extra.status === "eaten" && (eaters.length ? `Eaten by ${eaters.join(" and ")}` : "Eaten"),
   ].filter(Boolean);
   return (
-    <li
-      aria-label={`Extra: ${extra.title}`}
-      className="min-w-0 rounded-lg border border-stone-200 bg-stone-50 px-3 [overflow-wrap:anywhere]"
-    >
-      <button
-        type="button"
-        className="flex min-h-11 w-full flex-col items-start justify-center gap-0.5 py-2 text-left"
-        aria-expanded={open}
-        disabled={store.disabled}
-        onClick={() => setOpen(!open)}
-      >
-        <span className="text-sm font-medium text-stone-600">Extra</span>
-        <span className="font-semibold">{extra.title}</span>
-        <span className="text-sm text-stone-600">{facts.join(" · ")}</span>
-        {extra.checkLabels && <span className="text-sm font-medium text-amber-800">Always check labels</span>}
+    <li aria-label={`Extra: ${extra.title}`} className="meal-row min-w-0 [overflow-wrap:anywhere]">
+      <button type="button" className="row !border-b-0" aria-expanded={open} disabled={store.disabled} onClick={() => setOpen(!open)}>
+        <Dish kind="extra" size={44} />
+        <span className="main">
+          <span className="kicker !text-[var(--muted)]">Extra</span>
+          <span className="block font-serif text-[18px] leading-[1.25]">{extra.title}</span>
+          <span className="block text-[13px] text-stone-600">{facts.join(" · ")}</span>
+          {extra.checkLabels && <span className="block text-[13px] font-semibold text-red-700">Always check labels</span>}
+        </span>
+        <Icon name="next" size={16} className="next" />
       </button>
       {open && <Details store={store} plan={plan} extra={extra} />}
     </li>
@@ -177,7 +170,7 @@ function Extra({ store, plan, extra }: { store: PlanStore; plan: PlanState; extr
 function List({ store, plan, extras }: { store: PlanStore; plan: PlanState; extras: ExtraView[] }) {
   if (!extras.length) return null;
   return (
-    <ul aria-label="Extras" className="flex flex-col gap-2">
+    <ul aria-label="Extras" className="flex flex-col">
       {extras.map((extra) => (
         <Extra key={extra.id} store={store} plan={plan} extra={extra} />
       ))}
@@ -222,9 +215,11 @@ function AddExtra({ store, plan, date, slot, label }: { store: PlanStore; plan: 
 
   if (!open) {
     return (
-      <button type="button" className={`${buttonClass.secondary} self-start`} disabled={store.disabled} onClick={show}>
-        {label}
-      </button>
+      <div className="tools">
+        <button type="button" className="link" disabled={store.disabled} onClick={show}>
+          {label}
+        </button>
+      </div>
     );
   }
 
@@ -232,8 +227,8 @@ function AddExtra({ store, plan, date, slot, label }: { store: PlanStore; plan: 
   const extras = (cards ?? []).filter((card) => isExtraCourse(card.course) && card.state !== "blank");
   const found = extras.filter((card) => !words || searchable(card).includes(words));
   return (
-    <section aria-label={label} className="flex min-w-0 flex-col gap-2 rounded-lg border border-stone-300 bg-white p-3 [overflow-wrap:anywhere]">
-      <h4 className="font-semibold">{label}</h4>
+    <section aria-label={label} className="flex min-w-0 flex-col gap-2 border-y border-stone-200 py-2 [overflow-wrap:anywhere]">
+      <h4 className="section-head !mt-1">{label}</h4>
       {cards === null ? (
         <p className="text-sm text-stone-600">Loading your extras…</p>
       ) : !extras.length ? (
@@ -251,11 +246,12 @@ function AddExtra({ store, plan, date, slot, label }: { store: PlanStore; plan: 
             onChange={(event) => setSearch(event.target.value)}
           />
           {found.length ? (
-            <ul aria-label="Extras to add" className="flex flex-col gap-2">
+            <ul aria-label="Extras to add" className="rows">
               {found.slice(0, SHOWN).map((card) => (
-                <li key={card.id} className="flex items-center justify-between gap-2">
-                  <span className="min-w-0">
-                    <span className="block font-medium">{card.title}</span>
+                <li key={card.id} className="row">
+                  <Dish kind="extra" size={44} />
+                  <span className="main">
+                    <span className="block font-serif text-[17px] leading-[1.25]">{card.title}</span>
                     <span className="block text-sm text-stone-600">
                       {COURSE_LABELS[card.course]}
                       {card.state === "unread" && " · read when you add it"}
@@ -263,7 +259,7 @@ function AddExtra({ store, plan, date, slot, label }: { store: PlanStore; plan: 
                   </span>
                   <button
                     type="button"
-                    className={`${buttonClass.secondary} shrink-0`}
+                    className="link shrink-0"
                     aria-label={`Add ${card.title}`}
                     disabled={store.disabled}
                     onClick={() => choose(card)}
@@ -279,14 +275,12 @@ function AddExtra({ store, plan, date, slot, label }: { store: PlanStore; plan: 
           {found.length > SHOWN && <p className="text-sm text-stone-600">And {found.length - SHOWN} more. Search to narrow them down.</p>}
         </>
       )}
-      {problem && (
-        <p role="alert" className="text-red-700">
-          {problem}
-        </p>
-      )}
-      <button type="button" className={`${buttonClass.secondary} self-start`} onClick={() => setOpen(false)}>
-        Cancel
-      </button>
+      {problem && <Notice tone="bad">{problem}</Notice>}
+      <div className="tools">
+        <button type="button" className="link" onClick={() => setOpen(false)}>
+          Cancel
+        </button>
+      </div>
     </section>
   );
 }
@@ -318,7 +312,7 @@ export function WeekExtras({ store, plan }: { store: PlanStore; plan: PlanState 
   const extras = plan.extras.filter((extra) => extra.date === null);
   return (
     <section className="flex flex-col gap-2" aria-labelledby="week-extras">
-      <h3 id="week-extras" className="text-lg font-semibold">
+      <h3 id="week-extras" className="section-head !mb-0">
         For the week
       </h3>
       <List store={store} plan={plan} extras={extras} />
@@ -335,11 +329,11 @@ export function ExtraNotes({ store, plan }: { store: PlanStore; plan: PlanState 
       {plan.extraNotes.map((note) => {
         const url = `/api/plan/extras/${note.id}`;
         return (
-          <li key={note.id} className="flex flex-col items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-900">
+          <li key={note.id} className="notice flex flex-col items-start gap-1">
             <span>{note.text}</span>
             <button
               type="button"
-              className={buttonClass.secondary}
+              className="link"
               disabled={store.disabled}
               onClick={() => void store.send("DELETE", note.undo ? `${url}/${note.undo}` : url)}
             >

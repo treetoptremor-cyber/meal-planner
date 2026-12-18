@@ -6,7 +6,8 @@ import { Intake } from "@/components/pantry/Intake";
 import { usePantry } from "@/components/pantry/usePantry";
 import { useRefreshWhenSaved } from "@/components/shell/sync";
 import { Status } from "@/components/Status";
-import { buttonClass, LoadFailed, Toggle } from "@/components/ui";
+import { Icon } from "@/components/shell/Icons";
+import { buttonClass, LoadFailed, Notice, Toggle } from "@/components/ui";
 import { useServerState } from "@/components/useServerState";
 import { addDays, formatDate, localToday } from "@/lib/pantry/amounts";
 import type { PantryState } from "@/lib/pantry/types";
@@ -145,32 +146,32 @@ export function Week({ pantry, mode = "week" }: { pantry: PantryState; mode?: "w
         )
       ) : (
         <>
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center justify-between gap-2 border-b border-stone-200">
             <button
               type="button"
               aria-label="Previous week"
-              className={buttonClass.secondary}
+              className="counter-button"
               disabled={store.disabled}
               onClick={() => go(addDays(plan.week, -7))}
             >
-              ‹
+              <Icon name="prev" size={16} />
             </button>
-            <h2 className="text-center text-lg font-semibold">Week of {formatDate(plan.week)}</h2>
+            <h2 className="text-center text-[21px]">Week of {formatDate(plan.week)}</h2>
             <button
               type="button"
               aria-label="Next week"
-              className={buttonClass.secondary}
+              className="counter-button"
               disabled={store.disabled}
               onClick={() => go(addDays(plan.week, 7))}
             >
-              ›
+              <Icon name="next" size={16} />
             </button>
           </div>
 
           {plan.warnings.map((warning) => (
-            <p key={warning} className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-900">
+            <Notice key={warning} tone="warning">
               {warning}
-            </p>
+            </Notice>
           ))}
 
           {!plan.planned && !asking && (
@@ -219,51 +220,37 @@ export function Week({ pantry, mode = "week" }: { pantry: PantryState; mode?: "w
           {plan.planned && (
             <>
               {mode !== "shopping" && (
-                <div className="grid grid-cols-2 gap-2">
-                  <Toggle pressed={view === "meals"} onClick={() => setView("meals")}>
+                <div role="group" aria-label="Show" className="segment">
+                  <button type="button" aria-pressed={view === "meals"} onClick={() => setView("meals")}>
                     Meals
-                  </Toggle>
-                  <Toggle pressed={view === "shopping"} onClick={() => setView("shopping")}>
+                  </button>
+                  <button type="button" aria-pressed={view === "shopping"} onClick={() => setView("shopping")}>
                     Shopping list ({plan.shopping.filter((item) => !item.checked).length})
-                  </Toggle>
+                  </button>
                 </div>
               )}
               {view === "shopping" ? (
                 <ShoppingList store={store} plan={plan} />
               ) : (
                 <>
-                  <div className="flex flex-col gap-1">
-                    <button
-                      type="button"
-                      className={buttonClass.secondary}
-                      disabled={store.disabled}
-                      onClick={() => {
-                        const body = { week: plan.week, today: localToday() };
-                        void store.sendWithProgress("POST", "/api/plan/replan", body, "Planning again…");
-                      }}
-                    >
-                      Re-plan unlocked
-                    </button>
-                    <p className="text-sm text-stone-600">Locked meals stay as they are.</p>
-                  </div>
-                  {plan.note && (
-                    <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-900">{plan.note}</p>
-                  )}
+                  {plan.note && <Notice tone="warning">{plan.note}</Notice>}
                   <ExtraNotes store={store} plan={plan} />
                   {plan.aiMock && plan.days.some((day) => day.meals.some((meal) => meal.source === "ai")) && (
-                    <p className="text-sm text-amber-800">
-                      No AI key is set, so meals marked AI are made-up examples.
-                    </p>
+                    <Notice tone="good" role="note">
+                      <b>AI</b> · No AI key is set, so meals marked AI are made-up examples.
+                    </Notice>
                   )}
                   {plan.noBreakfasts && (
-                    <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-900">
+                    <Notice tone="warning">
                       This week was planned before breakfasts. Tap Re-plan unlocked to add them: meals you have locked,
                       cooked, eaten or skipped stay as they are.
-                    </p>
+                    </Notice>
                   )}
-                  <Toggle pressed={breakfasts} onClick={() => setBreakfasts(!breakfasts)}>
-                    My breakfasts ({plan.myBreakfasts.length})
-                  </Toggle>
+                  <div>
+                    <Toggle pressed={breakfasts} onClick={() => setBreakfasts(!breakfasts)}>
+                      My breakfasts ({plan.myBreakfasts.length})
+                    </Toggle>
+                  </div>
                   {breakfasts && (
                     <MyBreakfasts
                       disabled={store.disabled}
@@ -272,11 +259,14 @@ export function Week({ pantry, mode = "week" }: { pantry: PantryState; mode?: "w
                   )}
                   {mode !== "review" && <WeekPreps store={store} plan={plan} />}
                   {plan.days.map((day) => (
-                    <section key={day.date} className="flex flex-col gap-2">
-                      <h3 className="text-lg font-semibold">
-                        {dayName(day.date)}, {formatDate(day.date).replace(/, \d{4}$/, "")}
-                      </h3>
-                      <ul className="flex flex-col gap-2">
+                    <section key={day.date} className="flex flex-col">
+                      <div className="day-head">
+                        <h3>
+                          {dayName(day.date)}, {formatDate(day.date).replace(/, \d{4}$/, "")}
+                        </h3>
+                        {day.date === localToday() && <span className="kicker !text-[var(--green)]">Today</span>}
+                      </div>
+                      <ul className="flex flex-col">
                         {day.meals.map((meal) => (
                           <MealCard key={meal.id} store={store} plan={plan} meal={meal} />
                         ))}
@@ -285,6 +275,22 @@ export function Week({ pantry, mode = "week" }: { pantry: PantryState; mode?: "w
                     </section>
                   ))}
                   <WeekExtras store={store} plan={plan} />
+                  <div className="flex flex-col border-t border-stone-200 pt-1">
+                    <div className="tools">
+                      <button
+                        type="button"
+                        className="link"
+                        disabled={store.disabled}
+                        onClick={() => {
+                          const body = { week: plan.week, today: localToday() };
+                          void store.sendWithProgress("POST", "/api/plan/replan", body, "Planning again…");
+                        }}
+                      >
+                        Re-plan unlocked
+                      </button>
+                    </div>
+                    <p className="quiet">Locked meals stay as they are.</p>
+                  </div>
                 </>
               )}
             </>

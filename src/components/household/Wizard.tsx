@@ -2,7 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { buttonClass, Toggle } from "@/components/ui";
+import { ActionBar } from "@/components/shell/ActionBar";
+import { buttonClass, PageHead, Toggle } from "@/components/ui";
 import type { Household, Person } from "@/lib/household/types";
 import {
   kitchenBody,
@@ -22,6 +23,9 @@ import { useHousehold } from "./useHousehold";
 
 const STEPS = ["Who eats?", "Hard rules", "Check the lists", "Tastes and targets", "Your kitchen"];
 const [PEOPLE, RULES, REVIEW, TASTES, KITCHEN] = [1, 2, 3, 4, 5];
+
+/** The painting beside each step's title. */
+const STEP_DISH = [9, 3, 10, 4, 7] as const;
 
 const hasRules = (household: Household) => household.people.some((person) => person.hardRules.length > 0);
 
@@ -164,12 +168,7 @@ export function Wizard({ initial, initialStep }: { initial: Household; initialSt
 
   return (
     <fieldset disabled={store.disabled || working} className="flex min-w-0 flex-col gap-5 pb-4">
-      <div>
-        <p className="text-sm text-stone-600">
-          Step {step} of {STEPS.length}
-        </p>
-        <h1 className="text-2xl font-semibold">{STEPS[step - 1]}</h1>
-      </div>
+      <PageHead kicker={`Step ${step} of ${STEPS.length}`} title={STEPS[step - 1]} dish={STEP_DISH[step - 1]} />
 
       {step === PEOPLE && (
         <>
@@ -177,7 +176,7 @@ export function Wizard({ initial, initialStep }: { initial: Household; initialSt
             Add everyone you cook for. The primary person (usually you) is shown first in tracking.
           </p>
           {people.map((member) => (
-            <div key={member.id} className="rounded-lg border border-stone-300 bg-white p-3">
+            <div key={member.id} className="border-b border-stone-200 pb-3">
               <PersonBasics
                 store={store}
                 person={member}
@@ -196,7 +195,7 @@ export function Wizard({ initial, initialStep }: { initial: Household; initialSt
             Allergies, never-eat foods and strict diets. Meals that break them are never shown. Skip if there are none.
           </p>
           <PersonSwitcher people={people} selected={person.id} onSelect={setSelected} />
-          <h2 className="text-lg font-semibold">{person.name}’s rules</h2>
+          <h2 className="section-head !mt-0">{person.name}’s rules</h2>
           <RuleList store={store} person={person} removable />
           <AddRules
             key={person.id}
@@ -216,7 +215,7 @@ export function Wizard({ initial, initialStep }: { initial: Household; initialSt
             .filter((member) => member.hardRules.length)
             .map((member) => (
               <section key={member.id} className="flex flex-col gap-2">
-                <h2 className="text-lg font-semibold">{member.name}</h2>
+                <h2 className="section-head !mt-0">{member.name}</h2>
                 <RuleList store={store} person={member} review />
               </section>
             ))}
@@ -228,7 +227,7 @@ export function Wizard({ initial, initialStep }: { initial: Household; initialSt
         <>
           <p className="text-stone-600">All optional. These guide suggestions but never block a meal.</p>
           <PersonSwitcher people={people} selected={person.id} onSelect={setSelected} />
-          <h2 className="text-lg font-semibold">{person.name}</h2>
+          <h2 className="section-head !mt-0">{person.name}</h2>
           <TasteFields
             key={person.id}
             draft={tastes[person.id] ?? tasteDraft(person)}
@@ -239,17 +238,19 @@ export function Wizard({ initial, initialStep }: { initial: Household; initialSt
 
       {step === KITCHEN && <KitchenFields draft={kitchen} onChange={setKitchen} />}
 
-      <div className="flex gap-3">
-        {step > PEOPLE && (
-          <button type="button" className={buttonClass.secondary} onClick={back}>
+      <Status store={store} />
+      <ActionBar>
+        {step > PEOPLE ? (
+          <button type="button" className="link" disabled={store.disabled || working} onClick={back}>
             Back
           </button>
+        ) : (
+          <span />
         )}
-        <button type="button" className={`${buttonClass.primary} flex-1`} onClick={() => void next()}>
+        <button type="button" className={buttonClass.primary} disabled={store.disabled || working} onClick={() => void next()}>
           {step === KITCHEN ? "Finish setup" : "Next"}
         </button>
-      </div>
-      <Status store={store} />
+      </ActionBar>
     </fieldset>
   );
 }

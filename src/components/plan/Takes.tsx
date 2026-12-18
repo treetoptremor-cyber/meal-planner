@@ -52,33 +52,27 @@ export function useTakes(
       {lines.length > 0 ? (
         <ul aria-label="From the pantry" className="flex flex-col gap-3">
           {lines.map((line) => (
-            <li key={line.itemId} className="flex flex-col gap-2">
-              <div className="flex items-center justify-between gap-3">
-                <span className="min-w-0 [overflow-wrap:anywhere]">
-                  <span className="block first-letter:uppercase">{line.name}</span>
-                  <span className="block text-sm text-stone-600">
-                    You have {inUnit(line.have, line.unit)}
-                    {line.useBy && `, use by ${formatDate(line.useBy)}`}
-                  </span>
-                  {line.warning && <span className="block text-sm text-red-700">{line.warning}</span>}
-                  {line.take === 0 && (
-                    <span className="block text-sm text-amber-800">Couldn&apos;t work out how much. Enter what you used.</span>
-                  )}
-                  {Number(amountOf(line)) > line.have && (
-                    <span className="block text-sm text-amber-800">That uses all of it.</span>
-                  )}
+            <li key={line.itemId} className="flex flex-col gap-2 border-b border-stone-200 pb-3">
+              <label className="field-label">
+                <span className="first-letter:uppercase">
+                  {line.name}
+                  {line.unit !== "item" && ` (${line.unit})`}
                 </span>
-                <span className="flex shrink-0 items-center gap-2">
-                  <input
-                    className={`${inputClass} !w-24`}
-                    inputMode="decimal"
-                    aria-label={`Amount of ${line.name} to take`}
-                    value={amountOf(line)}
-                    onChange={(event) => setTyped({ ...typed, [line.itemId]: event.target.value })}
-                  />
-                  <span className="w-12 text-sm text-stone-600">{line.unit === "item" ? "" : line.unit}</span>
+                <span className="field-help">
+                  You have {inUnit(line.have, line.unit)}
+                  {line.useBy && `, use by ${formatDate(line.useBy)}`}
                 </span>
-              </div>
+                <input
+                  className={inputClass}
+                  inputMode="decimal"
+                  aria-label={`Amount of ${line.name} to take`}
+                  value={amountOf(line)}
+                  onChange={(event) => setTyped({ ...typed, [line.itemId]: event.target.value })}
+                />
+              </label>
+              {line.warning && <p className="text-sm text-red-700">{line.warning}</p>}
+              {line.take === 0 && <p className="text-sm text-amber-800">Couldn&apos;t work out how much. Enter what you used.</p>}
+              {Number(amountOf(line)) > line.have && <p className="text-sm text-amber-800">That uses all of it.</p>}
               {extra?.(line)}
             </li>
           ))}
@@ -113,7 +107,7 @@ export function useTakes(
 
       {preview.staples.length > 0 && (
         <div className="flex flex-col gap-2">
-          <h4 className="font-semibold">Running low?</h4>
+          <h4 className="section-head !mt-1">Running low?</h4>
           {preview.staples.map((staple) => (
             <fieldset key={staple.itemId} className="flex flex-wrap items-center justify-between gap-2">
               <legend className="float-left first-letter:uppercase">{staple.name}</legend>

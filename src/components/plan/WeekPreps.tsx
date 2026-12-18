@@ -1,6 +1,5 @@
 "use client";
 
-import { buttonClass } from "@/components/ui";
 import { formatDate, formatWeight } from "@/lib/pantry/amounts";
 import { SLOT_LABELS, type PlanState, type WeekPrepView } from "@/lib/plan/types";
 import { dayName } from "@/lib/plan/week";
@@ -21,15 +20,15 @@ export function WeekPreps({ store, plan }: { store: PlanStore; plan: PlanState }
   if (!plan.preps.length) return null;
   return (
     <section className="flex flex-col gap-2" aria-labelledby="week-preps">
-      <h3 id="week-preps" className="text-lg font-semibold">
+      <h3 id="week-preps" className="section-head !mb-0">
         This week&apos;s preps
       </h3>
-      <ul className="flex flex-col gap-2" aria-label="This week's preps">
+      <ul className="flex flex-col" aria-label="This week's preps">
         {plan.preps.map((prep) => {
           const spare = leftover(prep, plan.units);
           return (
-            <li key={prep.id} className="flex flex-col gap-1 rounded-lg border border-stone-300 bg-white p-3 [overflow-wrap:anywhere]">
-              <span className="font-semibold first-letter:uppercase">{prep.name}</span>
+            <li key={prep.id} className="flex flex-col gap-1 border-b border-stone-200 py-3 [overflow-wrap:anywhere]">
+              <span className="font-serif text-[17px] first-letter:uppercase">{prep.name}</span>
               <span className="text-sm text-stone-600">
                 {[
                   prep.status === "made" ? "In your pantry" : "To make",
@@ -51,7 +50,7 @@ export function WeekPreps({ store, plan }: { store: PlanStore; plan: PlanState }
                   <span className="text-sm text-stone-600">Not planned around.</span>
                   <button
                     type="button"
-                    className={`${buttonClass.secondary} self-start`}
+                    className="link self-start"
                     disabled={store.disabled}
                     onClick={() =>
                       void store.send("PATCH", "/api/plan/preps", { week: plan.week, id: prep.id, use: true }, "Saving…")

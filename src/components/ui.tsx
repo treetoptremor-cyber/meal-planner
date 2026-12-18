@@ -13,7 +13,9 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
+import type { DishNumber } from "@/art";
 import { buttonClass, inputClass } from "@/components/classes";
+import { Dish } from "@/components/Painting";
 import { Icon } from "@/components/shell/Icons";
 import { useNotebook } from "@/components/shell/context";
 
@@ -118,7 +120,7 @@ export function ConfirmButton({ label, confirm, onConfirm }: { label: string; co
   return (
     <button
       type="button"
-      className={`${buttonClass.danger} ${armed ? "bg-red-50" : ""}`}
+      className={`link danger ${armed ? "font-bold" : ""}`}
       onClick={() => {
         if (!armed) return setArmed(true);
         setArmed(false);
@@ -266,5 +268,107 @@ export function Sheet({
       </div>
     </div>,
     book ?? document.body,
+  );
+}
+
+/**
+ * The title block at the top of a page: a kicker, a serif title and a small painting at the right,
+ * over a hairline. `level` 1 is for the page's own heading.
+ */
+export function PageHead({
+  kicker,
+  title,
+  dish,
+  children,
+  level = 1,
+}: {
+  kicker?: string;
+  title: string;
+  dish?: DishNumber;
+  children?: ReactNode;
+  level?: 1 | 2;
+}) {
+  const Heading = level === 1 ? "h1" : "h2";
+  return (
+    <header className={`page-head ${dish ? "" : "plain"}`}>
+      <div>
+        {kicker && <span className="kicker">{kicker}</span>}
+        <Heading>{title}</Heading>
+        {children}
+      </div>
+      {dish && <Dish n={dish} size={110} />}
+    </header>
+  );
+}
+
+/** A row of small text links, as the handoff's actions under an open record. */
+export function Tools({ children, label }: { children: ReactNode; label?: string }) {
+  return (
+    <div className="tools" role={label ? "group" : undefined} aria-label={label}>
+      {children}
+    </div>
+  );
+}
+
+/** A small text-link button. */
+export function ToolButton({
+  children,
+  onClick,
+  disabled,
+  danger,
+  type = "button",
+  "aria-label": label,
+  "aria-expanded": expanded,
+}: {
+  children: ReactNode;
+  onClick?: () => void;
+  disabled?: boolean;
+  danger?: boolean;
+  type?: "button" | "submit";
+  "aria-label"?: string;
+  "aria-expanded"?: boolean;
+}) {
+  return (
+    <button
+      type={type}
+      className={`link ${danger ? "danger" : ""} disabled:opacity-50 disabled:no-underline`}
+      disabled={disabled}
+      onClick={onClick}
+      aria-label={label}
+      aria-expanded={expanded}
+    >
+      {children}
+    </button>
+  );
+}
+
+/** One of a set of choices, shown as a segmented control. Only one can be pressed. */
+export function Segment({
+  value,
+  options,
+  onChange,
+  label,
+  disabled,
+}: {
+  value: string;
+  options: readonly { value: string; label: string }[];
+  onChange: (value: string) => void;
+  label: string;
+  disabled?: boolean;
+}) {
+  return (
+    <div role="group" aria-label={label} className="segment">
+      {options.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          aria-pressed={value === option.value}
+          disabled={disabled}
+          onClick={() => onChange(option.value)}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
   );
 }
