@@ -205,6 +205,7 @@ test("the whole week, from an empty app", async ({ page }) => {
 
   await summary(page, "Saturday dinner").click();
   const saturday = meal(page, "Saturday dinner");
+  await saturday.getByRole("button", { name: "Who's eating" }).click();
   await saturday.getByRole("button", { name: "Alex", exact: true }).click();
   await expect(saturday.getByRole("button", { name: "Alex", exact: true })).toHaveAttribute("aria-pressed", "false");
   await checkPhoneLayout(page, "journey-05-changes");

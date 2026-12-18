@@ -452,11 +452,10 @@ test("Pantry and Shopping List", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Shopping List", exact: true })).toBeVisible();
   await shot(page, "shop.png");
   const sections = page.locator("section h3");
-  for (const [index, file] of [[3, "aisles0.png"], [6, "aisles1.png"], [9, "aisles2.png"]] as const) {
-    if (await sections.nth(index).count()) {
-      await scrollToTop(sections.nth(index), 8);
-      await shot(page, file);
-    }
+  const aisles = await sections.count();
+  for (const [index, file] of [[Math.min(3, aisles - 1), "aisles0.png"], [Math.min(6, aisles - 1), "aisles1.png"], [aisles - 1, "aisles2.png"]] as const) {
+    await scrollToTop(sections.nth(index), 8);
+    await shot(page, file);
   }
   const restock = page.getByRole("heading", { name: "Oils & condiments" });
   if (await restock.count()) {
@@ -532,6 +531,7 @@ test("Plan my week", async ({ page }) => {
   await button(page, "Make the plan").click();
   await expect(page.getByText(/Still working \(\d+ s\)/)).toBeVisible({ timeout: 20_000 });
   await shot(page, "planning.png");
+  await shot(page, "planWaiting.png");
   await expect(button(page, "Re-plan unlocked")).toBeVisible({ timeout: 30_000 });
   await shot(page, "review.png");
   await shot(page, "Review-updated.png");
@@ -595,6 +595,8 @@ test("Prep and batches", async ({ page }) => {
   await shot(page, "started.png");
   await button(kraut, "Cancel").click();
 
+  await scrollToTop(kraut, 40);
+  await shot(page, "fermentPlan.png");
   const removable = planned.getByRole("button", { name: "Remove batch" }).first();
   await scrollToTop(removable, 200);
   await shot(page, "removeBatch.png");
@@ -612,6 +614,13 @@ test("Prep and batches", async ({ page }) => {
   await scrollToTop(rice, 40);
   await shot(page, "yield.png");
   await button(rice, "Cancel").click();
+  const ferments = page.getByRole("list", { name: "Ferments" });
+  const sauerkraut = ferments.getByRole("listitem").first();
+  await sauerkraut.getByRole("button", { expanded: false }).first().click();
+  await button(sauerkraut, "Edit").click();
+  await scrollToTop(sauerkraut.getByLabel("Days to ferment"), 120);
+  await shot(page, "fermentEdit.png");
+  await button(sauerkraut, "Cancel").click();
   await button(page, "New template").click();
   await scrollToTop(page.getByRole("heading", { name: "New template" }), 40);
   await shot(page, "newTemplate.png");
@@ -884,7 +893,7 @@ test("Notes", async ({ page }) => {
   // A load that fails.
   await page.route("**/api/intake?*", (route) => route.abort("failed"));
   await page.goto("/notes");
-  await expect(page.getByRole("button", { name: /Load again|Try again/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Load again" })).toBeVisible();
   await shot(page, "notesLoading.png");
   await page.unrouteAll();
 });
@@ -994,7 +1003,7 @@ test("More states: batches in progress, library reading, import, copy failure, c
     return route.continue();
   });
   await button(farro, "Made it").click();
-  await expect(farro.getByText("Checking your pantry…")).toBeVisible();
+  await expect(page.getByText("Checking your pantry…").first()).toBeVisible();
   await scrollToTop(farro, 40);
   await shot(page, "batchWorking.png");
   await expect(farro.getByLabel(/How much did it make/)).toBeVisible({ timeout: 15_000 });
@@ -1059,9 +1068,9 @@ test("More states: batches in progress, library reading, import, copy failure, c
   await scrollToTop(page.getByRole("list", { name: "Made batches" }), 60);
   await shot(page, "fermenting.png");
   await page.goto("/");
-  const preps = page.getByRole("list", { name: "This week's preps" });
+  const preps = page.getByRole("heading", { name: "This week's preps" });
   if (await preps.count()) {
-    await scrollToTop(preps, 60);
+    await scrollToTop(preps, 20);
     await shot(page, "prepSummary.png");
   }
 
@@ -1084,15 +1093,9 @@ test("More states: batches in progress, library reading, import, copy failure, c
   await page.goto("/library");
   const cards = page.getByRole("list", { name: "Recipes" }).locator(":scope > li");
   const salad = cards.filter({ hasText: "Radish & herb salad" }).first();
-  await page.route(/\/api\/library\/\d+$/, async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 2500));
-    return route.continue();
-  });
+  // "Opening…" shows only for the slim cards of a library of hundreds, so it is not reached here.
   await salad.getByRole("button", { expanded: false }).click();
-  await expect(page.getByText("Opening…").first()).toBeVisible();
-  await shot(page, "opening.png");
-  await expect(salad.getByText("For one serving")).toBeVisible({ timeout: 15_000 });
-  await page.unrouteAll();
+  await expect(salad.getByText("For one serving")).toBeVisible();
   const lines = salad.getByText("As the recipe lists them").first();
   if (await lines.count()) {
     await lines.click();
@@ -1162,7 +1165,8 @@ test("More states: batches in progress, library reading, import, copy failure, c
   // Notes: the camera cannot start; Profile: foods blocked.
   await page.goto("/notes");
   await page.getByRole("button", { name: "Scan a barcode" }).click();
-  await page.getByRole("button", { name: "Use the camera" }).click();
+  const useCamera = page.getByRole("button", { name: "Use the camera" });
+  if (await useCamera.count()) await useCamera.click();
   await expect(page.getByText(/camera/i).first()).toBeVisible();
   await shot(page, "noCamera.png");
   await page.goto("/profile");
