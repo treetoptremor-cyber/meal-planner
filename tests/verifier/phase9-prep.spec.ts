@@ -3,6 +3,8 @@
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_PASSWORD } from "../e2e/env";
+// Phase 12a: the pages are in the menu, and the app is called Déjeuner.
+import { goTo } from "../e2e/nav";
 
 test.describe.configure({ mode: "serial" });
 
@@ -61,7 +63,7 @@ test("every prep screen at phone size, with a sesame rule, methods, made it and 
   await page.request.post("/api/onboarding/complete");
 
   try {
-    await page.getByRole("link", { name: "Prep", exact: true }).click();
+    await goTo(page, "Prep");
     await expect(page.getByRole("heading", { name: "Templates" })).toBeVisible();
     await phoneLayout(page, "p9-01-templates");
 
@@ -111,12 +113,12 @@ test("every prep screen at phone size, with a sesame rule, methods, made it and 
     await planned.getByRole("button", { name: "Add to pantry" }).click();
     await expect(group(page, "Made batches")).toContainText("Barley");
     await phoneLayout(page, "p9-06-made");
-    await page.getByRole("link", { name: "Pantry", exact: true }).click();
+    await goTo(page, "Pantry");
     await expect(page.getByRole("listitem").filter({ hasText: "cooked barley" })).toContainText("Use by");
     await phoneLayout(page, "p9-07-pantry");
 
     // Plan my week with a tahini dressing that Sesa can't eat: named, never used.
-    await page.getByRole("link", { name: "Meal Planner" }).click();
+    await page.getByRole("link", { name: "Déjeuner", exact: true }).click();
     const heading = page.getByRole("heading", { name: /^Week of / });
     // Other tests share this server's database and plan weeks of their own: go to one that
     // nobody has planned, at least 20 weeks ahead.

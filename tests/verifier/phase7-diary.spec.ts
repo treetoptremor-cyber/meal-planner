@@ -3,6 +3,8 @@
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_PASSWORD } from "../e2e/env";
+// Phase 12a: the pages are in the menu, and the app is called Déjeuner.
+import { goTo } from "../e2e/nav";
 
 test.describe.configure({ mode: "serial" });
 
@@ -112,7 +114,7 @@ test("diary at phone size: who ate, ate it, totals = sum, estimates labeled, no-
     await phoneLayout(page, "ate-it");
 
     // Diary opens on the primary person.
-    await page.getByRole("link", { name: "Notes", exact: true }).click();
+    await goTo(page, "Notes");
     await expect(page.getByRole("heading", { name: "Notes" })).toBeVisible();
     await expect(page.getByRole("button", { name: primary.name, exact: true })).toHaveAttribute("aria-pressed", "true");
 

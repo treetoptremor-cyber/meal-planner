@@ -6,6 +6,7 @@
 import path from "node:path";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { E2E_PASSWORD, E2E_PORT } from "../e2e/env";
+import { goTo } from "../e2e/nav";
 import { shelfPhoto } from "../fixtures/photos";
 
 const NOW = "2027-06-08T12:00:00"; // a Tuesday
@@ -57,8 +58,9 @@ const button = (page: Page, name: string | RegExp) => page.getByRole("button", {
 const heading = (page: Page, name: string) => page.getByRole("heading", { name, exact: true });
 const meal = (page: Page, name: string) => page.getByRole("listitem", { name, exact: true });
 const summary = (page: Page, name: string) => meal(page, name).locator("button[aria-expanded]").first();
-const nav = (page: Page, name: string) => page.getByRole("navigation").getByRole("link", { name, exact: true });
-const home = (page: Page) => page.getByRole("link", { name: "Meal Planner", exact: true }).click();
+// Phase 12a: the pages are in the menu now, and the week is reached by the name Déjeuner.
+const nav = (page: Page, name: string) => ({ click: () => goTo(page, name) });
+const home = (page: Page) => page.getByRole("link", { name: "Déjeuner", exact: true }).click();
 
 const pantry = async (page: Page) => (await (await page.request.get("/api/pantry")).json()).items as Item[];
 const library = async (page: Page) => (await (await page.request.get("/api/library")).json()).cards as Card[];
@@ -379,8 +381,8 @@ test("§5 final acceptance journey, all 13 steps (mocked, phone size)", async ({
   await step(page, "07b-cooked");
 
   // 8. Day view (Tuesday) shows macros, Tuesday's breakfast included.
-  await nav(page, "Diary").click();
-  await expect(heading(page, "Diary")).toBeVisible();
+  await nav(page, "Notes").click();
+  await expect(heading(page, "Notes")).toBeVisible();
   await expect(page.getByTestId("total-kcal")).toContainText(/[1-9][\d,]* kcal/);
   const eaten = page.getByRole("list", { name: "Eaten" });
   await expect(eaten.locator(":scope > li")).toHaveCount(1);
