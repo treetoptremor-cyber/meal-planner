@@ -137,7 +137,7 @@ test("cook, undo, skip, and tick off the shopping list", async ({ page }) => {
     await dinner.getByRole("button", { name: "Cooked", exact: true }).click();
     await take.fill("lots");
     await dinner.getByRole("button", { name: "Confirm cooked" }).click();
-    await expect(dinner.getByRole("alert")).toContainText("Enter amounts as numbers");
+    await expect(dinner.getByRole("alert")).toContainText("as a number");
     await take.fill("5");
     await dinner.getByRole("button", { name: "Low" }).click();
     await dinner.getByRole("button", { name: "Confirm cooked" }).click();

@@ -1,5 +1,6 @@
 "use client";
 
+import { readNumber } from "@/lib/number-input";
 import { Field, inputClass, Toggle } from "@/components/ui";
 import {
   CUISINE_OPTIONS,
@@ -47,9 +48,9 @@ export function tastePatch(draft: TasteDraft) {
   for (const key of MACRO_KEYS) {
     const text = draft.targets[key].trim();
     if (!text) continue;
-    const value = Number(text);
-    if (!Number.isFinite(value)) return { error: `${MACRO_LABELS[key]} must be a number.` };
-    targets[key] = value;
+    const read = readNumber(text, { what: MACRO_LABELS[key], allowZero: true });
+    if ("error" in read) return { error: `${MACRO_LABELS[key]} must be a number, not negative, with one decimal point or comma.` };
+    targets[key] = read.value;
   }
   return {
     body: {

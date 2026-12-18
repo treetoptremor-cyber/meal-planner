@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { Status } from "@/components/Status";
 import { Icon } from "@/components/shell/Icons";
-import { buttonClass, Field, inputClass, Notice, Toggle } from "@/components/ui";
+import { buttonClass, Field, inputClass, Notice } from "@/components/ui";
 import { useServerState } from "@/components/useServerState";
 import { addDays, formatDate, formatWeight, localToday } from "@/lib/pantry/amounts";
 import { PREP_KIND_LABELS, PREP_KINDS, type PrepChoice, type PrepChoices } from "@/lib/prep/types";

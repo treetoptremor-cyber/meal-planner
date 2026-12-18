@@ -1,5 +1,6 @@
 "use client";
 
+import { readNumber } from "@/lib/number-input";
 import Link from "next/link";
 import { useState } from "react";
 import { RecordList, RecordView, useRecord } from "@/components/shell/Record";
@@ -74,8 +75,8 @@ function Warnings({ breaks, warning, safety }: { breaks: string[]; warning: stri
 
 /** "1", "1.5": how many batches, or null if the box holds something else. */
 function batches(value: string): number | null {
-  const number = Number(value.replace(",", "."));
-  return number >= PREP_LIMITS.minScale && number <= PREP_LIMITS.maxScale ? number : null;
+  const read = readNumber(value, { what: "how many batches" });
+  return "value" in read && read.value >= PREP_LIMITS.minScale && read.value <= PREP_LIMITS.maxScale ? read.value : null;
 }
 
 const SCALE_HELP = `Enter how many batches, from ${PREP_LIMITS.minScale} to ${PREP_LIMITS.maxScale}.`;

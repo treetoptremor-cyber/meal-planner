@@ -306,7 +306,7 @@ export function MealCard({
 }) {
   const [open, setOpen] = useState(false);
   const eating = meal.eaters.length + meal.guests;
-  const facts = [
+  const facts = meal.state === "needs_pick" ? [] : [
     meal.kind === "leftover" && meal.leftoverFrom && `Leftovers from ${dayName(meal.leftoverFrom)}`,
     meal.kind === "idea" && meal.status !== "skipped" && meal.servings > eating && "Makes leftovers",
     servings(meal.servings),

@@ -1,5 +1,6 @@
 "use client";
 
+import { readNumber } from "@/lib/number-input";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { buttonClass, Field, inputClass } from "@/components/ui";
 import type { useServerState } from "@/components/useServerState";
@@ -91,7 +92,8 @@ function Amount({ store, product, person, date, onDone }: { store: Store; produc
   const [measure, setMeasure] = useState(product.portions.length ? "0" : BY_WEIGHT);
   const [count, setCount] = useState(product.portions.length ? "1" : "100");
   const portion = measure === BY_WEIGHT ? null : product.portions[Number(measure)];
-  const grams = Math.round(Number(count) * (portion?.grams ?? 1) * 10) / 10;
+  const counted = readNumber(count, { what: "how much you had" });
+  const grams = "value" in counted ? Math.round(counted.value * (portion?.grams ?? 1) * 10) / 10 : NaN;
   const valid = grams > 0 && grams <= 5000;
 
   function add(event: FormEvent) {

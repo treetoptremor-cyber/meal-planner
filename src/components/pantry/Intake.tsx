@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
-import { buttonClass, Field, inputClass, Toggle } from "@/components/ui";
+import { useRef, useState } from "react";
+import { buttonClass, Field, focusFirstInvalid, inputClass, Toggle } from "@/components/ui";
 import { localToday } from "@/lib/pantry/amounts";
 import { PANTRY_LIMITS, type ParseResult } from "@/lib/pantry/types";
-import { EMPTY_ITEM, ItemFields, itemForm, readItemForm } from "./ItemFields";
+import { EMPTY_ITEM, ItemFields, itemForm, readItemForm, type ItemErrors } from "./ItemFields";
 import { shrinkPhoto } from "./photos";
 import { Review } from "./Review";
 import type { PantryStore } from "./usePantry";
@@ -26,6 +26,8 @@ export function Intake({
   onReviewing: (reviewing: boolean) => void;
 }) {
   const [mode, setMode] = useState(initialMode);
+  const [errors, setErrors] = useState<ItemErrors>({});
+  const handRoot = useRef<HTMLDivElement>(null);
   const [text, setText] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [result, setResult] = useState<ParseResult | null>(null);
@@ -58,7 +60,12 @@ export function Intake({
 
   async function addByHand() {
     const read = readItemForm(manual, EMPTY_ITEM);
-    if ("error" in read) return store.setFailure({ message: read.error });
+    if ("error" in read) {
+      setErrors({ [read.field]: read.error });
+      setTimeout(() => focusFirstInvalid(handRoot.current), 0);
+      return;
+    }
+    setErrors({});
     setAdded("");
     await store.send("POST", "/api/pantry", { source: "manual", items: [read.item] }, "Saving…", () => {
       setAdded(`Added ${read.item.name}.`);
@@ -169,7 +176,9 @@ export function Intake({
 
       {mode === "manual" && (
         <>
-          <ItemFields form={manual} base={EMPTY_ITEM} onChange={setManual} />
+          <div ref={handRoot}>
+            <ItemFields form={manual} base={EMPTY_ITEM} onChange={setManual} errors={errors} />
+          </div>
           <button type="button" className={buttonClass.primary} disabled={store.disabled} onClick={() => void addByHand()}>
             Add item
           </button>

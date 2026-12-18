@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTakes } from "@/components/plan/Takes";
-import { buttonClass, Field, inputClass, Toggle } from "@/components/ui";
+import { buttonClass, Field, focusFirstInvalid, inputClass, Toggle } from "@/components/ui";
+import { readNumber } from "@/lib/number-input";
 import { addDays, formatDate, localToday } from "@/lib/pantry/amounts";
 import type { BatchView, MadePreview, MainTake, PartTake, Storage } from "@/lib/prep/types";
 import { partUsed, takenOfMain, usualYield, type Takes } from "@/lib/prep/used";
@@ -90,6 +91,8 @@ export function MakePanel({ store, batch, onClose }: { store: PrepStore; batch: 
   const [storage, setStorage] = useState<Storage>("fridge");
   const [weight, setWeight] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [yieldError, setYieldError] = useState<string | null>(null);
+  const yieldField = useRef<HTMLDivElement>(null);
   // The switch, by pantry entry. Until it is touched, an entry shows the code's guess.
   const [choice, setChoice] = useState<Record<number, boolean>>({});
   const mainItems = preview?.main?.items ?? [];
@@ -143,11 +146,16 @@ export function MakePanel({ store, batch, onClose }: { store: PrepStore; batch: 
 
   function confirm() {
     const read = takes.read();
-    if ("error" in read) return setProblem(read.error);
-    const grams = Number(shown.replace(",", "."));
-    if (!(grams > 0)) return setProblem("Say how much it made, in grams.");
+    if ("error" in read) return takes.fail(read);
+    const grams = readNumber(shown, { what: "how much it made, in grams", max: 100_000 });
+    if ("error" in grams) {
+      setYieldError(grams.error);
+      setTimeout(() => focusFirstInvalid(yieldField.current), 0);
+      return;
+    }
+    setYieldError(null);
     setProblem(null);
-    const body = { ...read, takes: flagged(read.takes), storage, yieldGrams: grams, today: localToday() };
+    const body = { ...read, takes: flagged(read.takes), storage, yieldGrams: grams.value, today: localToday() };
     void store.send("POST", store.at(url), body, "Adding it to your pantry…", onClose);
   }
 
@@ -179,9 +187,19 @@ export function MakePanel({ store, batch, onClose }: { store: PrepStore; batch: 
           {preview.freezerDays === null && " This one isn't for the freezer."}
         </p>
       </fieldset>
-      <Field label={ferment ? "How much will it make? (grams)" : "How much did it make? (grams)"}>
-        <input className={inputClass} inputMode="decimal" value={shown} onChange={(event) => setWeight(event.target.value)} />
-      </Field>
+      <div ref={yieldField}>
+        <Field label={ferment ? "How much will it make? (grams)" : "How much did it make? (grams)"} error={yieldError}>
+          <input
+            className={inputClass}
+            inputMode="decimal"
+            value={shown}
+            onChange={(event) => {
+              setWeight(event.target.value);
+              setYieldError(null);
+            }}
+          />
+        </Field>
+      </div>
 
       {problem && (
         <p role="alert" className="text-red-700">

@@ -30,7 +30,7 @@ export const button = (page: Page | Locator, name: string | RegExp, exact = true
 export const link = (page: Page | Locator, name: string | RegExp, exact = true) => page.getByRole("link", { name, exact });
 
 /** A second copy of the built app, started without a password, for the "Login not set up" screen. */
-export async function withServerWithoutPassword<T>(port: number, use: (origin: string) => Promise<T>): Promise<T> {
+export async function withServerWithoutPassword<T>(port: number, run: (origin: string) => Promise<T>): Promise<T> {
   const child: ChildProcess = spawn("npx", ["next", "start", "--port", String(port)], {
     env: { ...process.env, ...E2E_ENV, APP_PASSWORD: "", NEXT_TELEMETRY_DISABLED: "1" },
     stdio: "ignore",
@@ -45,7 +45,7 @@ export async function withServerWithoutPassword<T>(port: number, use: (origin: s
       }
       await new Promise((resolve) => setTimeout(resolve, 500));
     }
-    return await use(origin);
+    return await run(origin);
   } finally {
     child.kill();
   }
@@ -55,9 +55,9 @@ export async function withServerWithoutPassword<T>(port: number, use: (origin: s
 export const SCENE_INIT = () => window.localStorage.setItem("dejeuner.table.v2", JSON.stringify({ mode: 11 }));
 
 export const test = base.extend({
-  page: async ({ page }, use) => {
+  page: async ({ page }, provide) => {
     await page.addInitScript(SCENE_INIT);
-    await use(page);
+    await provide(page);
   },
 });
 

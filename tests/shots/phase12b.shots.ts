@@ -92,8 +92,12 @@ async function clearRules(page: Page) {
   }
 }
 
+/** A server answer, as the page reads it. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Json = any;
+
 /** Changes the plan the page reads, to reach states the planner makes only rarely. */
-async function changePlan(page: Page, change: (plan: any) => void) {
+async function changePlan(page: Page, change: (plan: Json) => void) {
   await page.route("**/api/plan?week=*", async (route) => {
     const response = await route.fetch();
     const json = await response.json();
@@ -165,12 +169,6 @@ test("Today & meal actions", async ({ page }) => {
   await expect(button(lunch, "Confirm cooked")).toBeVisible();
   await scrollToTop(lunch);
   await shot(page, "cooking.png");
-  const substitute = lunch.getByRole("button", { name: "Used something else?" });
-  if (await substitute.count()) {
-    await substitute.click();
-    await scrollToTop(substitute, 100);
-    await shot(page, "substitute.png");
-  }
   await button(lunch, "Confirm cooked").click();
   await expect(button(lunch, "Undo cooking")).toBeVisible();
   await scrollToTop(lunch);
@@ -208,8 +206,8 @@ test("Today & meal actions", async ({ page }) => {
   // States the planner reaches only rarely: no meal fits, and a video with an allergy to watch for.
   await page.unrouteAll();
   await changePlan(page, (plan) => {
-    const today = plan.days.find((day: any) => day.date === todayDate());
-    const dinnerMeal = today.meals.find((entry: any) => entry.slot === "dinner");
+    const today = plan.days.find((day: Json) => day.date === todayDate());
+    const dinnerMeal = today.meals.find((entry: Json) => entry.slot === "dinner");
     Object.assign(dinnerMeal, { state: "needs_pick", title: null, problem: "No library meal fits the packed lunch and household rules.", ingredients: [], macros: null });
   });
   await page.goto("/today");
@@ -246,7 +244,7 @@ test("Extras", async ({ page }) => {
   await page.route("**/api/library", async (route) => {
     const response = await route.fetch();
     const json = await response.json();
-    json.cards = json.cards.filter((card: any) => !["side", "sauce", "dressing", "condiment", "bread", "baked", "snack", "dessert", "drink"].includes(card.course));
+    json.cards = json.cards.filter((card: Json) => !["side", "sauce", "dressing", "condiment", "bread", "baked", "snack", "dessert", "drink"].includes(card.course));
     await route.fulfill({ response, json });
   });
   await button(lunch, "Add an extra").click();
@@ -578,6 +576,11 @@ test("Prep and batches", async ({ page }) => {
   await button(farro, "Add to pantry").click();
   await shot(page, "badWeight.png");
   await farro.getByLabel(/How much did it make/).fill("430");
+  const something = farro.getByLabel("Add another pantry item");
+  if (await something.count()) {
+    await something.selectOption({ index: 1 });
+    await scrollToTop(farro.getByLabel("Add another pantry item"), 200);
+  }
   await shot(page, "batchSub.png");
   await page.route("**/api/prep/batches/*/make*", (route) => route.fulfill({ status: 500, json: { error: "Something went wrong. Please try again." } }));
   await button(farro, "Add to pantry").click();

@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
-import { inputClass, Toggle } from "@/components/ui";
+import { useRef, useState, type ReactNode } from "react";
+import { focusFirstInvalid, inputClass, Toggle } from "@/components/ui";
+import { readNumber } from "@/lib/number-input";
 import { formatDate } from "@/lib/pantry/amounts";
 import { STOCK_LABELS, STOCK_LEVELS, type StockLevel } from "@/lib/pantry/types";
 import type { CookEdits, CookItem, CookPreview } from "@/lib/plan/types";
@@ -31,13 +32,22 @@ export function useTakes(
   const others = preview?.others.filter((item) => !added.includes(item.itemId)) ?? [];
   const amountOf = (line: CookItem & { take?: number }) => typed[line.itemId] ?? String(line.take ?? "");
 
-  function read(): Required<CookEdits> | { error: string } {
-    const takes = lines.map((line) => {
-      const text = amountOf(line).trim().replace(",", ".");
-      return { itemId: line.itemId, qty: text ? Number(text) : 0 };
-    });
-    if (takes.some(({ qty }) => !Number.isFinite(qty) || qty < 0)) {
-      return { error: "Enter amounts as numbers, such as 2 or 0.5." };
+  /** A message for a line that was typed wrong, shown under it once something tries to save. */
+  const [errors, setErrors] = useState<Record<number, string>>({});
+  const list = useRef<HTMLUListElement>(null);
+
+  function read(): Required<CookEdits> | { error: string; itemId: number } {
+    // An empty box counts as nothing taken; anything typed must be a plain, non-negative number.
+    const takes: { itemId: number; qty: number }[] = [];
+    for (const line of lines) {
+      const text = amountOf(line);
+      if (!text.trim()) {
+        takes.push({ itemId: line.itemId, qty: 0 });
+        continue;
+      }
+      const number = readNumber(text, { what: `how much ${line.name} you took`, allowZero: true, max: 1_000_000 });
+      if ("error" in number) return { error: number.error, itemId: line.itemId };
+      takes.push({ itemId: line.itemId, qty: number.value });
     }
     // Only the answers given: a staple left alone keeps whatever the pantry says by then.
     const staples = (preview?.staples ?? []).flatMap(({ itemId, status }) =>
@@ -50,7 +60,7 @@ export function useTakes(
   const fields = preview && (
     <>
       {lines.length > 0 ? (
-        <ul aria-label="From the pantry" className="flex flex-col gap-3">
+        <ul ref={list} aria-label="From the pantry" className="flex flex-col gap-3">
           {lines.map((line) => (
             <li key={line.itemId} className="flex flex-col gap-2 border-b border-stone-200 pb-3">
               <label className="field-label">
@@ -66,13 +76,22 @@ export function useTakes(
                   className={inputClass}
                   inputMode="decimal"
                   aria-label={`Amount of ${line.name} to take`}
+                  aria-invalid={errors[line.itemId] ? true : undefined}
                   value={amountOf(line)}
-                  onChange={(event) => setTyped({ ...typed, [line.itemId]: event.target.value })}
+                  onChange={(event) => {
+                    setTyped({ ...typed, [line.itemId]: event.target.value });
+                    setErrors({});
+                  }}
                 />
               </label>
+              {errors[line.itemId] && (
+                <p role="alert" className="field-error">
+                  {errors[line.itemId]}
+                </p>
+              )}
               {line.warning && <p className="text-sm text-red-700">{line.warning}</p>}
               {line.take === 0 && <p className="text-sm text-amber-800">Couldn&apos;t work out how much. Enter what you used.</p>}
-              {Number(amountOf(line)) > line.have && <p className="text-sm text-amber-800">That uses all of it.</p>}
+              {Number(amountOf(line).replace(",", ".")) > line.have && <p className="text-sm text-amber-800">That uses all of it.</p>}
               {extra?.(line)}
             </li>
           ))}
@@ -129,5 +148,11 @@ export function useTakes(
     </>
   );
 
-  return { fields, read };
+  /** Puts a refusal under its field, announced, and moves focus there. What was typed stays. */
+  const fail = (refusal: { error: string; itemId: number }) => {
+    setErrors({ [refusal.itemId]: refusal.error });
+    setTimeout(() => focusFirstInvalid(list.current), 0);
+  };
+
+  return { fields, read, fail };
 }

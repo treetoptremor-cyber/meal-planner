@@ -1,10 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { buttonClass } from "@/components/ui";
+import { buttonClass, focusFirstInvalid } from "@/components/ui";
 import type { ItemDraft, ParseResult } from "@/lib/pantry/types";
 import { describeAmount, UseBy } from "./describe";
-import { ItemFields, itemForm, readItemForm, type ItemForm } from "./ItemFields";
+import { ItemFields, itemForm, readItemForm, type ItemErrors, type ItemForm } from "./ItemFields";
 import type { PantryStore } from "./usePantry";
 
 interface Row {
@@ -12,6 +12,7 @@ interface Row {
   base: ItemDraft;
   form: ItemForm;
   open: boolean;
+  errors?: ItemErrors;
 }
 
 /** What was read, to check and correct. Nothing is saved until "Save". */
@@ -35,8 +36,10 @@ export function Review({
     for (const row of rows) {
       const read = readItemForm(row.form, row.base);
       if ("error" in read) {
-        change(row.key, { open: true });
-        return store.setFailure({ message: read.error });
+        // Opened, with the message under its field and focus there; what was typed stays.
+        change(row.key, { open: true, errors: { [read.field]: read.error } });
+        setTimeout(() => focusFirstInvalid(document.querySelector(`[data-row="${row.key}"]`)), 0);
+        return;
       }
       items.push(read.item);
     }
@@ -59,7 +62,7 @@ export function Review({
           const item = "item" in read ? read.item : row.base;
           const name = row.form.name.trim() || "unnamed item";
           return (
-            <li key={row.key} className="rounded-lg border border-stone-300 bg-white p-3">
+            <li key={row.key} data-row={row.key} className="rounded-lg border border-stone-300 bg-white p-3">
               <p className="font-semibold first-letter:uppercase">{name}</p>
               <p className="text-sm text-stone-600">{describeAmount(item, store.pantry.units)}</p>
               <p className="text-sm">
@@ -67,7 +70,7 @@ export function Review({
               </p>
               {row.open && (
                 <div className="mt-3">
-                  <ItemFields form={row.form} base={row.base} onChange={(form) => change(row.key, { form })} />
+                  <ItemFields form={row.form} base={row.base} onChange={(form) => change(row.key, { form, errors: {} })} errors={row.errors} />
                 </div>
               )}
               <div className="mt-2 flex gap-2">

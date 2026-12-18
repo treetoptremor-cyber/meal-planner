@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRefreshWhenSaved } from "@/components/shell/sync";
 import { Status } from "@/components/Status";
-import { buttonClass, ConfirmButton, PageHead, Toggle } from "@/components/ui";
+import { buttonClass, ConfirmButton, focusFirstInvalid, PageHead, Toggle } from "@/components/ui";
 import { formatDate, localToday } from "@/lib/pantry/amounts";
 import {
   CATEGORIES,
@@ -15,21 +15,29 @@ import {
 } from "@/lib/pantry/types";
 import { describeAmount, UseBy } from "./describe";
 import { Intake, type IntakeMode } from "./Intake";
-import { ItemFields, itemForm, readItemForm, type ItemForm } from "./ItemFields";
+import { ItemFields, itemForm, readItemForm, type ItemErrors, type ItemForm } from "./ItemFields";
 import { usePantry, type PantryStore } from "./usePantry";
 
 function ItemEditor({ store, item, onClose }: { store: PantryStore; item: PantryItem; onClose: () => void }) {
   const [form, setForm] = useState<ItemForm>(() => itemForm(item));
+  const [errors, setErrors] = useState<ItemErrors>({});
+  const root = useRef<HTMLDivElement>(null);
 
   async function save() {
     const read = readItemForm(form, item);
-    if ("error" in read) return store.setFailure({ message: read.error });
+    if ("error" in read) {
+      // The typed values stay as they are; the message goes under its field and focus moves there.
+      setErrors({ [read.field]: read.error });
+      setTimeout(() => focusFirstInvalid(root.current), 0);
+      return;
+    }
+    setErrors({});
     await store.send("PATCH", `/api/pantry/${item.id}`, read.item, "Saving…", onClose);
   }
 
   return (
-    <div className="mt-1 flex flex-col gap-3 pb-3">
-      <ItemFields form={form} base={item} onChange={setForm} />
+    <div ref={root} className="mt-1 flex flex-col gap-3 pb-3">
+      <ItemFields form={form} base={item} onChange={setForm} errors={errors} />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <button type="button" className={buttonClass.primary} disabled={store.disabled} onClick={() => void save()}>
           Save changes

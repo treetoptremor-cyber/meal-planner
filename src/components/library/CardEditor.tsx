@@ -1,5 +1,6 @@
 "use client";
 
+import { readNumber } from "@/lib/number-input";
 import { useState, type FormEvent } from "react";
 import { buttonClass, Field, inputClass, Toggle } from "@/components/ui";
 import type { useServerState } from "@/components/useServerState";
@@ -64,8 +65,8 @@ const withoutTag = (value: string, tag: string) => tagList(value).filter((other)
 /** A number above zero, `null` if the box is empty, or NaN if it holds something else. */
 function amount(value: string): number | null {
   if (!value.trim()) return null;
-  const number = Number(value);
-  return number > 0 ? number : NaN;
+  const read = readNumber(value, { what: "an amount" });
+  return "value" in read ? read.value : NaN;
 }
 
 export function CardEditor({ store, card, onClose }: { store: LibraryStore; card: LibraryCard; onClose: () => void }) {

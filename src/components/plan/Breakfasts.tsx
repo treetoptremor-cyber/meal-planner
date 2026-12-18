@@ -1,5 +1,6 @@
 "use client";
 
+import { readNumber } from "@/lib/number-input";
 import { useState } from "react";
 import { Status } from "@/components/Status";
 import { buttonClass, Field, inputClass, Toggle } from "@/components/ui";
@@ -50,8 +51,8 @@ const reviewOf = (draft: BreakfastDraft): Review => ({
 /** A number above zero, `null` if the box is empty, or NaN if it holds something else. */
 function amount(value: string): number | null {
   if (!value.trim()) return null;
-  const number = Number(value.replace(",", "."));
-  return number > 0 ? number : NaN;
+  const read = readNumber(value, { what: "an amount" });
+  return "value" in read ? read.value : NaN;
 }
 
 function draftsOf(reviews: Review[]): Omit<BreakfastDraft, "breaks">[] | string {
