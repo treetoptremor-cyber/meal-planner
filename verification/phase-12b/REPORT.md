@@ -14,7 +14,8 @@ How the screenshots were judged: each of the builder's 201 screenshots was put b
 | Fresh clone: `npm test` (unit) | PASS | `Test Files  57 passed \| 1 skipped (58)`, `Tests  2443 passed \| 1 skipped (2444)` |
 | Fresh clone: `npm run e2e` | PASS | `156 passed (7.5m)`, `E2E_EXIT=0` |
 | Fresh clone: `npm run e2e:journey` | PASS | `✓ 1 tests/journey/final.journey.ts:98:1 › the whole week, from an empty app (11.8s)`, `1 passed`, `JOURNEY_EXIT=0` |
-| §5 (verifier journeys, fresh clone) | see "§5" below | `tests/verifier/final-v1-journey.config.ts`, `final-journey.config.ts`, `phase12a-empty.config.ts` |
+| §5 (verifier journeys, fresh clone) | FAIL | `final-v1-journey.config.ts`: `✘ … §5 final acceptance journey, all 13 steps … (7.0m)`, `Error: locator.click: Test timeout of 420000ms exceeded`, `waiting for getByRole('listitem', { name: 'Saturday dinner' }).getByRole('button', { name: 'Alex' })`. `final-journey.config.ts`: `1 failed, 4 passed`, same line. `phase12a-empty.config.ts`: `1 passed`. See "§5" and fix 13 |
+| BUILD_NOTES "Verifier tests: all pass" | FAIL | False: the two verifier §5 journeys above fail, and BUILD_NOTES doesn't list them as out of date |
 | Every selector entry the app has has a screenshot named after its proof | FAIL | 8 reachable entries have no screenshot (fix 1). 16 groups of screenshots are byte-identical copies of each other (`md5 -r verification/phase-12b/*.png`), and about 40 show a different state from their proof (fix 2) |
 | Builder's "can't reach" list | FAIL | Reachable: `prepSummary` (the builder's own `notLoaded.png` shows "This week's preps"), `breakfastAllergy`, `substitute` (the "Used something else?" select is in `cooking.png`), `fermentReady` (Pantry works out "ready" from the browser's day, `Pantry.tsx:106` `localToday()`, so `page.clock` reaches it), `paused` (slow the read requests with route interception), `opening` (`Library.tsx:208`, slim cards plus a delayed card request), `camera` (Chromium's fake camera, `--use-fake-device-for-media-stream`), `Check-these` (`Library.tsx:77`, a card on the Check these list). Out of scope and accepted: photo logging, 12c–12e proofs, `specs` (the guide page) |
 | Deviation: Cook, Who ate, Who's eating, rating, Add an extra and Choose a breakfast inline, not sheets | FAIL | The plan allows a difference from a proof only where the guide disagrees with it, or the plan disagrees with the guide. Neither applies. "Tests look inside the list item" isn't a reason the plan allows. For verifier tests it says the builder lists them in BUILD_NOTES and the verifier updates them |
@@ -43,9 +44,11 @@ How the screenshots were judged: each of the builder's 201 screenshots was put b
 ## §5
 
 Fresh clone, every key unset. `tests/journey/final.journey.ts` (the builder's): PASS, as above. Verifier journeys:
-- `final-v1-journey.config.ts` (steps 1–13): RESULT_V1
-- `final-journey.config.ts` (steps 1–11): RESULT_FINAL
-- `phase12a-empty.config.ts`: RESULT_EMPTY
+- `final-v1-journey.config.ts` (steps 1–13): **FAIL**. Step 5 times out: Alex's chip is now behind the new "Who's eating" link in the open meal, and BUILD_NOTES doesn't list this test as out of date.
+- `final-journey.config.ts` (steps 1–11): **FAIL**, `1 failed | 4 passed`, at the same step and line.
+- `phase12a-empty.config.ts`: PASS (`1 passed (10.7s)`).
+
+As a diagnostic only (scratch clone, not committed), I added one line before the Alex tap in both journeys: `await saturday.getByRole("button", { name: "Who's eating" }).click();`. Then `final-v1` gave `✓ … all 13 steps … (11.0s)`, `1 passed`, and `final-journey` gave `5 passed (15.0s)`. So the app's §5 behaviour works. The failure is the unlisted break of a verifier test, which the plan doesn't allow ("existing tests pass apart from text changes listed").
 
 Step 14 needs 12c–12e and isn't expected yet.
 
@@ -140,6 +143,8 @@ Step 14 needs 12c–12e and isn't expected yet.
 10. **Foods "All nutrients per 100 g" shows raw IDs.** It reads "Nutrient 1008 / 1003 / 1004 / 1005 / 1079" (`nutrients.png`, `Foods.tsx:114`). A stray "i" button also sits under the "Foods" title (`foods.png`, `exampleFoods.png`). To reproduce: `/foods` → open a match → All nutrients. Passing looks like this: named rows (Calories, Protein, Fat, Carbs, Fiber, …) as in proof `nutrients`, and the information button placed as in the proof.
 11. **The meal row's open state is missing proof items.** The tool row has no "Look up nutrition" link and no "Add an extra" (`mealOpen`, `aiMeal`). The per-serving "i" isn't the circled information button. A meal needing a pick shows AI notices and extra tools, where the proof shows only the reason and Find a meal (`needsPick`). To reproduce, open a meal on `/today`. Passing looks like this: matches proofs `mealOpen`, `mealNutrition` and `needsPick`.
 12. **Table scene thumbnails are faded** (`Table-scenes.png`), against the vivid paintings in the proof. To reproduce: menu → Table scene. Passing looks like this: the thumbnails show at full colour, as in the proof.
+
+13. **Verifier §5 journeys break, and the break isn't listed.** `tests/verifier/final-v1-acceptance.journey.ts:343` and `tests/verifier/final-acceptance.journey.ts:242` time out waiting for the `Alex` button in "Saturday dinner". The chips moved behind the "Who's eating" link. To reproduce, run `MOCK_EXTERNAL=1 E2E_PORT=3113 npx playwright test --config tests/verifier/final-v1-journey.config.ts` in a fresh clone. Passing looks like this: either the chips show in the open meal again, or BUILD_NOTES lists both tests (file:line, and the one-line change: open "Who's eating" first) under out-of-date verifier tests, so the verifier can update them. Also correct the claim "Verifier tests: all pass".
 
 ## Appendix A: per-proof notes (proof vs app, from the side-by-side images)
 
