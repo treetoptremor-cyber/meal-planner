@@ -1,3 +1,30 @@
+# Phase 12b round 2 — work in progress
+
+The first verification FAILED at 43724d8. No recheck yet. The earlier notes below describe round 1 only. Keep the local branch phase-12-dejeuner unpushed. This session uses Codex agents because Sonnet/Opus are unavailable.
+
+Check git status before resuming. Work in progress includes sheet actions, compact week and review, Profile and Notes records, inline validation, camera, Prep, Pantry and Library records. First partial build caught Week.tsx and Spreads.tsx between edits (AnythingNew import). Recheck typecheck and production build before e2e. The 201 screenshots still need regeneration and review. Continue tests/shots/phase12b.shots.ts including Notes, Profile and More states. See verification/PHASE-12-HANDOFF.md and REPORT.md for remaining work. No 12c–e work yet.
+
+## Verifier changes needed
+
+- final-acceptance.journey.ts:242 and final-v1-acceptance.journey.ts:343 open the day, meal, then Who's eating and use the dialog for Alex. All meal actions opening sheets use dialog scope. Open Quick log, Totals or the named Eaten row from Notes. Today is aria-current=date with a full date.
+- phase12b-states.spec.ts daily targets open Tastes and targets after selecting a person on both visits. For labels, open Hard rules and check the person view too. phase1-household.spec.ts, phase2-pantry.spec.ts:237, phase5-fix1.spec.ts:50 use separate Add a person, Kitchen and units, Hard rules and Tastes and targets rows.
+- phase7-diary.spec.ts and phase12a-look.spec.ts:504–524 use Notes index on left, selected record on right. Open Last 7 days or Totals explicitly, tap the entry for servings, and select Quick log before typing.
+
+Library now opens full recipe, original lines, scaled whole / per-serving ingredients, delete, editor, ingredient editor, link entry and filter pages. Applied the slot art fallback, no added external calls. Check-these and Food-notes sheets are on the meal side. The Add links result remains visible until Back to Library so refused links can be corrected. The editor validates against the card API schema and preserves ingredient drafts.
+Verifier selectors due for update:
+- phase4-library.spec.ts:79–146 open Add recipes by link, check Added links then Back to Library. Open recipe first, use page for record, ingredient list, Edit and source link. Close via Back to Library. Open Meal · Cuisine · Time before filters. In editor open Ingredients for one serving before Add ingredient. After save close detail for list assertions. Open record for Delete.
+- phase12a-look.spec.ts:761 quick view now opens the named record heading on phones.
+- phase12b-states.spec.ts:184 Save card is in the bottom bar, check form via .record-view form and also open Ingredients for one serving to check labels.
+- final-acceptance.journey.ts:163, final-v1-acceptance.journey.ts:266, phase8-final.journey.ts:177 open Add recipes by link, check Added links, Back to Library before counting recipes. final-v1:461 open Mac or PC before Copy. :567 open Meal · Cuisine · Time, choose Extras and All instead of old Kind select.
+- phase3-nutrition.spec.ts:113 choose the search result then confirm This is right.
+
+Prep record/index, validation, sheets and pickers committed in b66b2d6. Pantry and Shopping List in progress. No edits to tests/verifier. Mock external services only, no new external calls. Tests needing selector updates:
+- phase2-pantry.spec.ts, phase12a-look.spec.ts:446, phase12b-states.spec.ts:79 and 120, final-acceptance.journey.ts:138,148 and final-v1-acceptance.journey.ts:241,251. Open Add food first, use page/dialog for inputs. Empty pantry opens Type after tapping Add food. Review save closes the sheet. Click Staples for Stock of [name]. Click Edit item for categorized lists, then the item. Editor actions and fields are on page, not in list item.
+- phase9-prep.spec.ts, phase9-fix{1,2,3,4}.spec.ts, phase10-breakfast.spec.ts:177, final-acceptance.journey.ts:327-352, final-v1-acceptance.journey.ts:427-454,501-506. Template row accessible names now begin with name + kind, not Makes. Open template, then use page-level buttons/fields. Copy and Plan this batch return to index. Click the named button under Planned batches to open its page, then Made it or Started it on the bottom bar. Sheet controls are page/dialog scoped. Used something else? opens What did you use? with buttons for the other pantry items. Click the named button under Made batches to find Undo making [name]. Remove batch requires confirmation. New template is in the action bar (phase12a-look.spec.ts:613).
+
+
+## Historical round 1 claims (superseded by REPORT.md)
+
 # Phase 12b: every screen and state
 
 Built on the 12a look (shell, table scene, shared controls). Behaviour is unchanged apart from the small changes the handoff asks for, listed below. 12c (portion size), 12d (swap list) and 12e (Made-it units, dry weight) are not started; their screens keep today's behaviour in the new look.
@@ -45,7 +72,7 @@ Nothing new. Shots use `MOCK_EXTERNAL=1`. Failure and slow states come from rout
 - New: `tests/e2e/phase12b.spec.ts` (wrong password focus, Too many tries from 11 attempts, Login unavailable, Login not set up, decimal comma and refusals under the field, slow save strip and locked second tap, Page not found, Try again reload, person switch independent of the date) and `tests/unit/number-input.test.ts`.
 - Shots: `playwright.shots.config.ts` runs `tests/shots/phase12b.shots.ts` against a production build (`SHOTS_DIR=verification/phase-12b E2E_PORT=3112 npx playwright test --config playwright.shots.config.ts --timeout 90000`).
 - Changed my own tests for the new structure (no verifier test was edited): `week.spec.ts` and `tests/journey/final.journey.ts` open Who's eating before counting guests or switching a person; `week-cooking.spec.ts` expects "as a number" in the new refusal message; `pantry.spec.ts` expects the Name error under the field (focused) instead of a Dismiss button.
-- Verifier tests: all pass. Two needed app changes rather than test changes: the pantry list keeps the item name as the row's first `span`, and the new-person field keeps the name "Add a person".
+- The original verifier journeys failed at step 5. See corrections above. Two needed app changes rather than test changes: the pantry list keeps the item name as the row's first `span`, and the new-person field keeps the name "Add a person".
 - Known, unrelated: `tests/verifier/phase8-final.journey.ts` expects 14 meals and is not part of `npm run e2e` or `e2e:journey`.
 
 ## USER_TODO

@@ -111,8 +111,8 @@ test("completes the setup wizard on a phone", async ({ page }) => {
   await page.getByLabel("Calories (kcal)").fill("2200");
   await page.getByLabel("Protein (g)").fill("lots");
   await button(page, "Next").click();
-  await expect(page.getByRole("alert").filter({ hasText: "Protein (g) must be a number" })).toBeVisible();
-  await button(page, "Dismiss").click();
+  await expect(page.getByRole("alert").filter({ hasText: "Protein (g) as a number" })).toBeVisible();
+  await expect(page.getByLabel("Protein (g)")).toBeFocused();
   await page.getByLabel("Protein (g)").fill("120");
   await checkPhoneLayout(page, "wizard-4-tastes");
   await button(page, "Next").click();
@@ -136,11 +136,12 @@ test("every value survives a reload and can be edited", async ({ page }) => {
   await goTo(page, "Profile");
   await expect(heading(page, "Profile")).toBeVisible();
   await page.reload();
-  await expect(page.getByLabel("Add a person")).toBeEnabled();
+  await expect(button(page, "Add a person")).toBeEnabled();
   await checkPhoneLayout(page, "profile");
 
   await page.getByRole("button", { name: /^Sam Primary · Sesame/ }).click();
   await expect(page.getByLabel("Name of Sam")).toHaveValue("Sam");
+  await button(page, "Tastes and targets").click();
   await expect(page.getByLabel("Eating style")).toHaveValue("high protein");
   await expect(page.getByLabel("Dislikes")).toHaveValue("olives, beets");
   await expect(button(page, "Thai")).toHaveAttribute("aria-pressed", "true");
@@ -148,32 +149,47 @@ test("every value survives a reload and can be edited", async ({ page }) => {
   await expect(page.getByLabel("Calories (kcal)")).toHaveValue("2200");
   await expect(page.getByLabel("Protein (g)")).toHaveValue("120");
   await expect(page.getByLabel("Fat (g)")).toHaveValue("");
+  await button(page, "Profile").click();
+  await button(page, /^Kitchen and units/).click();
   await expect(button(page, "Metric (g, ml)")).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByLabel("Weekday cooking limit")).toHaveValue("25");
   await expect(page.getByLabel("Weekend cooking limit")).toHaveValue("90");
   await expect(button(page, "Air fryer")).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByLabel("Other equipment")).toHaveValue("Wok");
   await expect(button(page, "A separate idea each day")).toHaveAttribute("aria-pressed", "true");
+  await button(page, "Profile").click();
+  await button(page, /^Sam Primary/).click();
+  await button(page, /^Hard rules/).click();
   await button(page, "Review Sesame list").click();
   await checkPhoneLayout(page, "profile-person");
 
   await button(page, "Remove benne wafer").click();
   await expect(button(page, "Remove benne wafer")).toHaveCount(0);
+  await button(page, "Profile").click();
+  await button(page, /^Sam Primary/).click();
+  await button(page, "Tastes and targets").click();
   await page.getByLabel("Eating style").fill("mediterranean");
   await page.getByLabel("Calories (kcal)").fill("");
   await page.getByLabel("Protein (g)").fill("");
   await button(page, "Save tastes for Sam").click();
   await expect(page.getByText("Saved.")).toBeVisible();
+  await button(page, "Profile").click();
+  await button(page, /^Sam Primary/).click();
+  await button(page, /^Hard rules/).click();
   await button(page, "Egg").click();
   await expect(button(page, "Review Egg list")).toBeVisible();
   await expect(page.getByRole("button", { name: "Get AI suggestions" })).toHaveCount(0);
+  await button(page, "Profile").click();
+  await button(page, /^Sam Primary/).click();
   await page.getByLabel("Name of Sam").fill("Samira");
   await button(page, "Save").click();
   await expect(page.getByLabel("Name of Samira")).toBeVisible();
+  await button(page, "Close").click();
+  await button(page, /^Kitchen and units/).click();
   await page.getByLabel("Weekday cooking limit").fill("2");
   await button(page, "Save kitchen settings").click();
-  await expect(page.getByRole("alert").filter({ hasText: "at least 5 minutes" })).toBeVisible();
-  await button(page, "Dismiss").click();
+  await expect(page.getByRole("alert").filter({ hasText: "at least 5" })).toBeVisible();
+  await expect(page.getByLabel("Weekday cooking limit")).toBeFocused();
   await page.getByLabel("Weekday cooking limit").fill("35");
   await button(page, "US (cups, lb)").click();
   await button(page, "Save kitchen settings").click();
@@ -182,10 +198,16 @@ test("every value survives a reload and can be edited", async ({ page }) => {
 
   await page.reload();
   await page.getByRole("button", { name: /^Samira Primary · Sesame, Egg/ }).click();
+  await button(page, "Tastes and targets").click();
   await expect(page.getByLabel("Eating style")).toHaveValue("mediterranean");
   await expect(page.getByLabel("Calories (kcal)")).toHaveValue("");
+  await button(page, "Profile").click();
+  await button(page, /^Kitchen and units/).click();
   await expect(page.getByLabel("Weekday cooking limit")).toHaveValue("35");
   await expect(button(page, "US (cups, lb)")).toHaveAttribute("aria-pressed", "true");
+  await button(page, "Profile").click();
+  await button(page, /^Samira Primary/).click();
+  await button(page, /^Hard rules/).click();
   await button(page, "Review Sesame list").click();
   await expect(button(page, "Remove tahini")).toBeVisible();
   await expect(button(page, "Remove benne wafer")).toHaveCount(0);
@@ -195,6 +217,7 @@ test("adds, makes primary and removes people", async ({ page }) => {
   await logIn(page);
   await page.goto("/profile");
   const longName = "Bartholomew-Maximilian Featherstonehaugh";
+  await button(page, "Add a person").click();
   await page.getByLabel("Add a person").fill(longName);
   await button(page, "Add").click();
   await page.getByRole("button", { name: new RegExp(`^${longName}`) }).click();
@@ -216,9 +239,12 @@ test("adds, makes primary and removes people", async ({ page }) => {
 test("shows current values after going Back", async ({ page }) => {
   await logIn(page);
   await goTo(page, "Profile");
+  await button(page, "Add a person").click();
   await page.getByLabel("Add a person").fill("Robin");
   await button(page, "Add").click();
   await expect(page.getByRole("button", { name: /^Robin/ })).toBeVisible();
+  await button(page, "Profile").click();
+  await button(page, /^Kitchen and units/).click();
   await page.getByLabel("Weekend cooking limit").fill("75");
   await button(page, "Save kitchen settings").click();
   await expect(page.getByText("Saved.")).toBeVisible();
@@ -227,6 +253,7 @@ test("shows current values after going Back", async ({ page }) => {
   await expect(heading(page, "Your week")).toBeVisible();
   await page.goBack();
   await expect(page.getByRole("button", { name: /^Robin/ })).toBeVisible();
+  await button(page, /^Kitchen and units/).click();
   await expect(page.getByLabel("Weekend cooking limit")).toHaveValue("75");
 
   // And the other way round: Back to a home page that was shown before a change.
@@ -306,6 +333,7 @@ test("a successful Try again finishes the action on the profile", async ({ page 
   await page.goto("/profile");
   try {
     await dropOnce(page, "/api/people", "POST");
+    await button(page, "Add a person").click();
     await page.getByLabel("Add a person").fill("Retry One");
     await button(page, "Add").click();
     await retry(page);
@@ -322,6 +350,7 @@ test("a successful Try again finishes the action on the profile", async ({ page 
 
     // A retried rule still asks for AI suggestions.
     await dropOnce(page, /\/rules$/, "POST");
+    await button(page, /^Hard rules/).click();
     await page.getByLabel("Something else").fill("kiwi");
     await button(page, "Add rule").click();
     const suggestions = page.waitForResponse("**/api/rules/expand");
@@ -337,6 +366,9 @@ test("a successful Try again finishes the action on the profile", async ({ page 
     await expect(page.getByLabel("Add a food to Kiwi")).toHaveValue("");
 
     await dropOnce(page, /^\/api\/people\/\d+$/, "PATCH");
+    await button(page, "Profile").click();
+    await button(page, /^Retry Two/).click();
+    await button(page, "Tastes and targets").click();
     await page.getByLabel("Eating style").fill("plain");
     await button(page, "Save tastes for Retry Two").click();
     await retry(page);
@@ -353,6 +385,8 @@ test("a successful Try again finishes the action on the profile", async ({ page 
     await expect(page.getByText("Saved.")).toHaveCount(0);
 
     await dropOnce(page, "/api/settings", "PUT");
+    await button(page, "Profile").click();
+    await button(page, /^Kitchen and units/).click();
     await button(page, "Save kitchen settings").click();
     await retry(page);
     await expect(page.getByText("Saved.")).toBeVisible();

@@ -252,13 +252,18 @@ test("the whole week, from an empty app", async ({ page }) => {
   // 8. The day's macros.
   await nav(page, "Notes").click();
   await expect(heading(page, "Notes")).toBeVisible();
-  await expect(page.getByTestId("diary-date")).toHaveText("Today");
+  await expect(page.getByTestId("diary-date")).toHaveAttribute("aria-current", "date");
+  await button(page, /^Totals/).click();
   await expect(page.getByTestId("total-kcal")).toContainText(/[1-9][\d,]* kcal/);
+  await button(page, "Notes").click();
   const eaten = page.getByRole("list", { name: "Eaten" });
-  await expect(eaten.getByTestId("entry-totals").first()).toContainText("protein");
+  await eaten.getByRole("button").first().click();
+  await expect(page.getByTestId("entry-totals")).toContainText("protein");
+  await button(page, "Notes").click();
   await checkPhoneLayout(page, "journey-08-day");
 
   // 9. A snack.
+  await button(page, "Quick log").click();
   await page.getByLabel(/^Quick log/).fill("a banana");
   await button(page, "Add").click();
   await expect(eaten.getByRole("listitem", { name: "a banana" })).toBeVisible();
