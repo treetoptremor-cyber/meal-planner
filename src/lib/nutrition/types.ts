@@ -39,6 +39,8 @@ export interface FoodsState {
   detailsToFetch: number;
   /** True while no FoodData Central key is set, so the values are examples. */
   mock: boolean;
+  /** Matches are shared by everyone, so only the owner changes one. */
+  canChange: boolean;
 }
 
 /** What a set of ingredients adds up to, and what is missing from that sum. */

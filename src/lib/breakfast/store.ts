@@ -1,6 +1,7 @@
 // My breakfasts: the library cards the household rotates through at breakfast, plus typing new
 // ones in. Choosing and saving make no AI call; typing them in makes one (see `ask.ts`).
 import { getAi } from "@/lib/adapters/ai";
+import { currentUserId, isOwner } from "@/lib/auth/current-user";
 import { updateSettings } from "@/lib/household/store";
 import { UserError } from "@/lib/errors";
 import { readsLikeSteps } from "@/lib/intake/quick";
@@ -23,6 +24,8 @@ export interface BreakfastsState {
   library: BreakfastChoice[];
   /** True while no AI key is set, so typed breakfasts are read by a simple placeholder. */
   aiMock: boolean;
+  /** Typed breakfasts become shared library cards, so only the owner types them in for now. */
+  canType: boolean;
 }
 
 const keyFoods = (dish: ReturnType<typeof dishFromCard>) => {
@@ -55,6 +58,7 @@ async function stateOf(): Promise<BreakfastsState> {
     mine: mine.map(({ id, title, summary, keyIngredients, breaks }) => ({ id, title, summary, keyIngredients, breaks })),
     library,
     aiMock: getAi().mode === "mock",
+    canType: isOwner(currentUserId()),
   };
 }
 

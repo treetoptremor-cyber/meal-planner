@@ -215,7 +215,7 @@ export async function addLines(id: number, body: z.infer<typeof chunkBody>): Pro
       ? await tx
           .select()
           .from(libraryCards)
-          .where(mine(libraryCards, or(inArray(libraryCards.normalizedLink, keys), inArray(libraryCards.sourceUrl, urls))))
+          .where(or(inArray(libraryCards.normalizedLink, keys), inArray(libraryCards.sourceUrl, urls)))
       : [];
     const byKey = new Map<string, CardRow>();
     for (const card of existing) {
@@ -224,7 +224,7 @@ export async function addLines(id: number, body: z.infer<typeof chunkBody>): Pro
     }
     const deleted = new Set(
       keys.length
-        ? (await tx.select().from(deletedLinks).where(mine(deletedLinks, inArray(deletedLinks.normalizedLink, keys)))).map((entry) => entry.normalizedLink)
+        ? (await tx.select().from(deletedLinks).where(inArray(deletedLinks.normalizedLink, keys))).map((entry) => entry.normalizedLink)
         : [],
     );
 
@@ -264,7 +264,7 @@ export async function addLines(id: number, body: z.infer<typeof chunkBody>): Pro
         const [filled] = await tx
           .update(libraryCards)
           .set({ ...values, importHash: entry.hash, readProblem: null, macrosPerServing: null })
-          .where(mine(libraryCards, and(eq(libraryCards.id, card.id), eq(libraryCards.aiRead, false), eq(libraryCards.edited, false))))
+          .where(and(eq(libraryCards.id, card.id), eq(libraryCards.aiRead, false), eq(libraryCards.edited, false)))
           .returning();
         if (filled) {
           counts.filled++;
@@ -294,7 +294,7 @@ export async function addLines(id: number, body: z.infer<typeof chunkBody>): Pro
       counts.already += inserts.size - created.length;
       pending.push(...created.filter((card) => card.lines.length).map((card) => card.id));
       const back = created.flatMap((card) => (card.key && deleted.has(card.key) ? [card.key] : []));
-      if (back.length) await tx.delete(deletedLinks).where(mine(deletedLinks, inArray(deletedLinks.normalizedLink, back)));
+      if (back.length) await tx.delete(deletedLinks).where(inArray(deletedLinks.normalizedLink, back));
     }
 
     const [updated] = await tx
@@ -310,7 +310,7 @@ export async function addLines(id: number, body: z.infer<typeof chunkBody>): Pro
 
 async function cardsOf(ids: readonly number[]): Promise<Map<number, CardRow>> {
   if (!ids.length) return new Map();
-  const rows = await (await getDb()).select().from(libraryCards).where(mine(libraryCards, inArray(libraryCards.id, [...ids])));
+  const rows = await (await getDb()).select().from(libraryCards).where(inArray(libraryCards.id, [...ids]));
   return new Map(rows.map((row) => [row.id, row]));
 }
 
@@ -319,7 +319,7 @@ async function give(card: CardRow, found: Extraction): Promise<void> {
   await (await getDb())
     .update(libraryCards)
     .set(readUpdate(card, found))
-    .where(mine(libraryCards, and(eq(libraryCards.id, card.id), eq(libraryCards.aiRead, false))));
+    .where(and(eq(libraryCards.id, card.id), eq(libraryCards.aiRead, false)));
 }
 
 /** Gives the cards any answers already stored, and groups the rest into requests of up to 10. */

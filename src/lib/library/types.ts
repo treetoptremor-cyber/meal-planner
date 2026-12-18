@@ -200,6 +200,8 @@ export interface LibraryState {
   reading: boolean;
   /** Only in the answer to adding links. */
   results?: LinkResult[];
+  /** The library is shared. Everyone browses it, and only the owner changes it. */
+  canEdit: boolean;
 }
 
 export const LIBRARY_LIMITS = {

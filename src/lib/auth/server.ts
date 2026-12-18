@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getDb } from "@/lib/db";
 import { users } from "@/lib/db/schema";
-import { OWNER_ID } from "./current-user";
+import { isOwner, OWNER_ID } from "./current-user";
 import { SESSION_COOKIE, sessionTokenUser } from "./session";
 
 // Second line of defense behind the proxy: pages and API handlers check again, and find out
@@ -25,6 +25,13 @@ export async function hasSession(): Promise<boolean> {
 export async function requireSession(): Promise<number> {
   const id = await sessionUserId();
   if (id === null) redirect("/login");
+  return id;
+}
+
+/** For pages that change the shared library: anyone else is sent to the library itself. */
+export async function requireOwnerPage(): Promise<number> {
+  const id = await requireSession();
+  if (!isOwner(id)) redirect("/library");
   return id;
 }
 

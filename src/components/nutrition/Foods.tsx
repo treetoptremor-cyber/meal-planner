@@ -120,7 +120,7 @@ function FoodDetail({ food }: { food: IngredientFood }) {
   );
 }
 
-function FoodRow({ store, food }: { store: Store; food: IngredientFood }) {
+function FoodRow({ store, food, canChange }: { store: Store; food: IngredientFood; canChange: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <li className="rounded-lg border border-stone-300 bg-white p-3">
@@ -140,12 +140,12 @@ function FoodRow({ store, food }: { store: Store; food: IngredientFood }) {
         ) : (
           <span className="text-amber-800">No match · left out of macros</span>
         )}
-        {food.userConfirmed && <span className="text-sm text-emerald-800">Checked by you</span>}
+        {food.userConfirmed && <span className="text-sm text-emerald-800">{canChange ? "Checked by you" : "Checked"}</span>}
       </button>
       {open && (
         <>
           <FoodDetail food={food} />
-          <MatchEditor store={store} food={food} onClose={() => setOpen(false)} />
+          {canChange && <MatchEditor store={store} food={food} onClose={() => setOpen(false)} />}
         </>
       )}
     </li>
@@ -206,7 +206,7 @@ export function Foods({ initial }: { initial: FoodsState }) {
               <h2 className="text-lg font-semibold">{title}</h2>
               <ul className="flex flex-col gap-2" aria-label={title}>
                 {group.map((food) => (
-                  <FoodRow key={food.id} store={store} food={food} />
+                  <FoodRow key={food.id} store={store} food={food} canChange={store.value.canChange} />
                 ))}
               </ul>
             </section>

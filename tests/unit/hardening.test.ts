@@ -292,7 +292,10 @@ describe("auth inside the handlers, behind the proxy", () => {
     session.token = undefined;
     const all = (await handlers()).filter(
       // Logging in, by password or through Google or Apple, is what a request without a session is for.
-      ([file]) => file !== path.join("auth", "login", "route.ts") && !file.startsWith(path.join("auth", "[provider]")),
+      ([file]) =>
+        file !== path.join("auth", "login", "route.ts") &&
+        file !== path.join("auth", "test", "route.ts") &&
+        !file.startsWith(path.join("auth", "[provider]")),
     );
     expect(all.length).toBeGreaterThanOrEqual(40);
     for (const [file, method, handler] of all) {

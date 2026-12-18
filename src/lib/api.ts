@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { AiError, AiRateLimitError } from "@/lib/adapters/ai";
-import { runAs } from "@/lib/auth/current-user";
+import { requireOwner, runAs } from "@/lib/auth/current-user";
 import { sessionUserId, unauthorized } from "@/lib/auth/server";
 import { readCapped } from "@/lib/body";
 import { UserError } from "@/lib/errors";
@@ -96,6 +96,14 @@ function streamed(work: (report: Report) => Promise<unknown>): Response {
   });
   // "no-transform" stops compression from holding lines back.
   return new Response(stream, { headers: { "Content-Type": PROGRESS_TYPE, "Cache-Control": "no-store, no-transform" } });
+}
+
+/** Like `apiRoute`, for changing what everyone shares, such as the library: the owner only. */
+export function ownerRoute<C>(handler: (request: Request, context: C) => Promise<unknown>) {
+  return apiRoute<C>(async (request, context) => {
+    requireOwner();
+    return handler(request, context);
+  });
 }
 
 /**

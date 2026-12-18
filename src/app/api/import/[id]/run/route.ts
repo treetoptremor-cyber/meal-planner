@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { apiRoute, readBody } from "@/lib/api";
+import { ownerRoute, readBody } from "@/lib/api";
 import { advanceImport } from "@/lib/library/import";
 import { cardId } from "@/lib/library/validation";
 
@@ -10,7 +10,7 @@ export const maxDuration = 300;
 const body = z.strictObject({ max: z.number().int().min(1).max(5).optional() });
 
 /** Moves the AI read along: collects a finished batch job, or runs a few requests as ordinary calls. */
-export const POST = apiRoute<Context>(async (request, { params }) => {
+export const POST = ownerRoute<Context>(async (request, { params }) => {
   const id = cardId.parse((await params).id);
   return { import: await advanceImport(id, (await readBody(request, body)).max) };
 });

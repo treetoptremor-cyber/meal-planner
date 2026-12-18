@@ -135,8 +135,7 @@ export const pantryItems = pgTable(
 /** Which USDA food each ingredient name counts as. */
 export const ingredientFoods = pgTable("ingredient_foods", {
   id: serial("id").primaryKey(),
-  userId: owner(),
-  normalizedName: text("normalized_name").notNull(),
+  normalizedName: text("normalized_name").notNull().unique(),
   name: text("name").notNull(),
   /** The search that found (or failed to find) the food. */
   query: text("query").notNull(),
@@ -153,16 +152,15 @@ export const ingredientFoods = pgTable("ingredient_foods", {
   /** Example (mock) matches are never used once a real FDC key is set. */
   source: text("source").$type<"live" | "mock">().notNull(),
   matchedAt: timestamp("matched_at", { withTimezone: true }).notNull(),
-}, (table) => [uniqueIndex("ingredient_foods_user_name_idx").on(table.userId, table.normalizedName)]);
+});
 
 /** Recipe ideas saved from links. Cooking instructions are never stored. */
 export const libraryCards = pgTable("library_cards", {
   id: serial("id").primaryKey(),
-  userId: owner(),
   title: text("title").notNull(),
   summary: text("summary").notNull().default(""),
   // One card per link. Cards without a link (manual or seed) may repeat null.
-  sourceUrl: text("source_url"),
+  sourceUrl: text("source_url").unique(),
   sourceType: text("source_type").$type<SourceType>().notNull(),
   creator: text("creator"),
   /** Amounts are for one serving. */
@@ -185,7 +183,7 @@ export const libraryCards = pgTable("library_cards", {
   /** False while the card is blank, or until the AI has read its ingredient lines. */
   aiRead: boolean("ai_read").notNull().default(true),
   /** The link in one spelling, so a file, the save button and pasted links agree on the recipe. */
-  normalizedLink: text("normalized_link"),
+  normalizedLink: text("normalized_link").unique(),
   /** Keywords and category values as the recipe gave them. Meal types and the course come from these first. */
   keywords: jsonb("keywords").$type<string[]>().notNull().default([]),
   category: jsonb("category").$type<string[]>().notNull().default([]),
@@ -202,10 +200,7 @@ export const libraryCards = pgTable("library_cards", {
   /** What the page or file said besides the ingredient lines, for reading the card later. */
   recipeData: jsonb("recipe_data").$type<RecipeData>(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-}, (table) => [
-  uniqueIndex("library_cards_user_url_idx").on(table.userId, table.sourceUrl),
-  uniqueIndex("library_cards_user_link_idx").on(table.userId, table.normalizedLink),
-]);
+});
 
 /** One recipe file import, and the AI read that follows it. */
 export const imports = pgTable("imports", {
@@ -227,15 +222,10 @@ export const imports = pgTable("imports", {
 });
 
 /** Links of cards the user deleted, so importing a file again doesn't bring them back. */
-export const deletedLinks = pgTable(
-  "deleted_links",
-  {
-    userId: owner(),
-    normalizedLink: text("normalized_link").notNull(),
-    deletedAt: timestamp("deleted_at", { withTimezone: true }).notNull().defaultNow(),
-  },
-  (table) => [primaryKey({ columns: [table.userId, table.normalizedLink] })],
-);
+export const deletedLinks = pgTable("deleted_links", {
+  normalizedLink: text("normalized_link").primaryKey(),
+  deletedAt: timestamp("deleted_at", { withTimezone: true }).notNull().defaultNow(),
+});
 
 /** One planned week. */
 export const plans = pgTable("plans", {

@@ -1,6 +1,6 @@
-import { mine } from "@/lib/auth/current-user";
+import { currentUserId, isOwner, mine } from "@/lib/auth/current-user";
 // What the Foods screen shows and changes.
-import { eq, isNotNull, isNull } from "drizzle-orm";
+import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import { getNutrition } from "@/lib/adapters/nutrition";
 import { normalizeIngredientName } from "@/lib/cache";
 import { getDb } from "@/lib/db";
@@ -20,7 +20,7 @@ async function pantryToMatch(mode: "live" | "mock"): Promise<string[]> {
   const db = await getDb();
   const [pantry, matched] = await Promise.all([
     db.select({ name: pantryItems.name }).from(pantryItems).where(mine(pantryItems)),
-    db.select().from(ingredientFoods).where(mine(ingredientFoods, eq(ingredientFoods.source, mode))),
+    db.select().from(ingredientFoods).where(eq(ingredientFoods.source, mode)),
   ]);
   const done = new Set(matched.map((row) => row.normalizedName));
   const todo = new Map<string, string>();
@@ -34,12 +34,18 @@ async function pantryToMatch(mode: "live" | "mock"): Promise<string[]> {
 export async function getFoodsState(): Promise<FoodsState> {
   const { mode } = getNutrition();
   const db = await getDb();
-  const rows = await db.select().from(ingredientFoods).where(mine(ingredientFoods, eq(ingredientFoods.source, mode)));
+  const rows = await db.select().from(ingredientFoods).where(eq(ingredientFoods.source, mode));
   const foods = rows
     .map(toIngredientFood)
     .sort((a, b) => Number(a.fdcId !== null) - Number(b.fdcId !== null) || a.name.localeCompare(b.name));
   const detailsToFetch = rows.filter((row) => row.fdcId !== null && row.allNutrients === null).length;
-  return { foods, pantryToMatch: (await pantryToMatch(mode)).length, detailsToFetch, mock: mode === "mock" };
+  return {
+    foods,
+    pantryToMatch: (await pantryToMatch(mode)).length,
+    detailsToFetch,
+    mock: mode === "mock",
+    canChange: isOwner(currentUserId()),
+  };
 }
 
 /** Looks up every pantry food not matched yet: one AI call for all of them. */
@@ -82,14 +88,14 @@ export async function searchCandidates(query: string): Promise<FoodCandidate[]> 
 export async function setMatch(id: number, fdcId: number | null, query?: string): Promise<void> {
   const nutrition = getNutrition();
   const db = await getDb();
-  const [row] = await db.select().from(ingredientFoods).where(mine(ingredientFoods, eq(ingredientFoods.id, id)));
+  const [row] = await db.select().from(ingredientFoods).where(eq(ingredientFoods.id, id));
   if (!row || row.source !== nutrition.mode) throw new UserError("That ingredient is no longer listed.", 404);
 
   const save = async (match: Pick<FoodRow, "fdcId" | "description" | "dataType" | "nutrients" | "allNutrients" | "portions">) => {
     await db
       .update(ingredientFoods)
       .set({ ...match, query: searchText(query ?? "") || row.query, userConfirmed: true, matchedAt: new Date() })
-      .where(mine(ingredientFoods, eq(ingredientFoods.id, id)));
+      .where(eq(ingredientFoods.id, id));
   };
   if (fdcId === null) return save({ fdcId: null, description: null, dataType: null, nutrients: null, allNutrients: null, portions: null });
   // The values always come from FDC, never from the browser.
@@ -122,7 +128,7 @@ export async function fillFoodDetails(): Promise<void> {
   const rows = await db
     .select()
     .from(ingredientFoods)
-    .where(mine(ingredientFoods, eq(ingredientFoods.source, nutrition.mode), isNotNull(ingredientFoods.fdcId), isNull(ingredientFoods.allNutrients)));
+    .where(and(eq(ingredientFoods.source, nutrition.mode), isNotNull(ingredientFoods.fdcId), isNull(ingredientFoods.allNutrients)));
   if (!rows.length) return;
   const ids = [...new Set(rows.map((row) => row.fdcId!))];
   let foods;
@@ -137,6 +143,6 @@ export async function fillFoodDetails(): Promise<void> {
       .update(ingredientFoods)
       .set({ allNutrients: food?.nutrients ?? [], portions: food?.portions ?? [] })
       // Only while it is still this food: the user may have changed the match meanwhile.
-      .where(mine(ingredientFoods, eq(ingredientFoods.source, nutrition.mode), eq(ingredientFoods.fdcId, id), isNull(ingredientFoods.allNutrients)));
+      .where(and(eq(ingredientFoods.source, nutrition.mode), eq(ingredientFoods.fdcId, id), isNull(ingredientFoods.allNutrients)));
   }
 }

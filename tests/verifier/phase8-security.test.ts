@@ -86,7 +86,10 @@ describe("auth: every API handler rejects missing, forged, tampered and expired 
     ];
     const handlers = (await allHandlers()).filter(
       // The Google and Apple routes are ways of logging in, like auth/login. Covered in tests/unit/accounts.test.ts.
-      ({ file }) => !file.startsWith(path.join("auth", "login")) && !file.startsWith(path.join("auth", "[provider]")),
+      ({ file }) =>
+        !file.startsWith(path.join("auth", "login")) &&
+        !file.startsWith(path.join("auth", "test")) &&
+        !file.startsWith(path.join("auth", "[provider]")),
     );
     expect(handlers.length).toBeGreaterThanOrEqual(40);
     let checked = 0;

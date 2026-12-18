@@ -134,14 +134,17 @@ function CardRow({
   store,
   card: listed,
   focus,
+  canEdit,
 }: {
   store: LibraryStore;
   card: LibraryCard;
+  /** Only the owner changes the shared library. */
+  canEdit: boolean;
   /** The page was opened on this card. */
   focus?: "open" | "edit";
 }) {
   const [open, setOpen] = useState(Boolean(focus));
-  const [editing, setEditing] = useState(focus === "edit");
+  const [editing, setEditing] = useState(focus === "edit" && canEdit);
   const row = useRef<HTMLLIElement>(null);
   const full = useFullCard(store, listed, open);
   const card = full ?? listed;
@@ -219,7 +222,7 @@ function CardRow({
               {card.readProblem ?? "The AI hasn't read this recipe yet."} Your week uses it once it has been read.
             </p>
           )}
-          {card.check && <Check store={store} card={card} />}
+          {card.check && canEdit && <Check store={store} card={card} />}
           {card.partial && (
             <p className="text-sm text-amber-800">The ingredient list may be incomplete. Check the source.</p>
           )}
@@ -263,10 +266,12 @@ function CardRow({
           {card.tags.length > 0 && <p className="text-sm text-stone-600">Tags: {card.tags.join(", ")}</p>}
           {card.note && <p className="whitespace-pre-line">Note: {card.note}</p>}
           <div className="flex flex-wrap gap-2">
-            <button type="button" className={buttonClass.secondary} disabled={store.disabled} onClick={() => setEditing(true)}>
-              Edit
-            </button>
-            {card.state === "unread" && (
+            {canEdit && (
+              <button type="button" className={buttonClass.secondary} disabled={store.disabled} onClick={() => setEditing(true)}>
+                Edit
+              </button>
+            )}
+            {canEdit && card.state === "unread" && (
               <button
                 type="button"
                 className={buttonClass.secondary}
@@ -276,7 +281,7 @@ function CardRow({
                 Read again
               </button>
             )}
-            {blank && card.sourceType !== "import" && (
+            {canEdit && blank && card.sourceType !== "import" && (
               <button
                 type="button"
                 className={buttonClass.secondary}
@@ -296,15 +301,17 @@ function CardRow({
                 Look up nutrition
               </button>
             )}
-            <ConfirmButton
-              label="Delete"
-              confirm="Tap again to delete"
-              onConfirm={() => void store.send("DELETE", `/api/library/${card.id}`)}
-            />
+            {canEdit && (
+              <ConfirmButton
+                label="Delete"
+                confirm="Tap again to delete"
+                onConfirm={() => void store.send("DELETE", `/api/library/${card.id}`)}
+              />
+            )}
           </div>
         </div>
       )}
-      {open && full && editing && <CardEditor store={store} card={full} onClose={() => setEditing(false)} />}
+      {open && full && editing && canEdit && <CardEditor store={store} card={full} onClose={() => setEditing(false)} />}
     </li>
   );
 }
@@ -477,7 +484,7 @@ function useImportAnswers(store: LibraryStore) {
 
 export function Library({ initial, focus }: { initial: LibraryState; focus?: { id: number; edit: boolean } }) {
   const store = useServerState(initial, "/api/library");
-  const { cards, aiMock, videoTitlesOnly, reading } = store.value;
+  const { cards, aiMock, videoTitlesOnly, reading, canEdit } = store.value;
   const [filter, setFilter] = useState(NO_FILTER);
   const [limit, setLimit] = useState(PAGE);
   useImportAnswers(store);
@@ -492,28 +499,32 @@ export function Library({ initial, focus }: { initial: LibraryState; focus?: { i
     <div className="flex flex-col gap-6 pb-32">
       <div className="flex flex-col gap-2">
         <h1 className="text-2xl font-semibold">Library</h1>
-        <p className="text-stone-600">Recipe ideas you&apos;ve saved. Cooking steps stay on the original page.</p>
-        {aiMock && (
+        <p className="text-stone-600">
+          {canEdit ? "Recipe ideas you've saved." : "Recipe ideas to plan with."} Cooking steps stay on the original page.
+        </p>
+        {canEdit && aiMock && (
           <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-900">
             No AI key yet, so links are read by a simple placeholder. Check each card.
           </p>
         )}
-        {videoTitlesOnly && (
+        {canEdit && videoTitlesOnly && (
           <p className="text-sm text-stone-600">Without a YouTube key, only a video&apos;s title and channel are read.</p>
         )}
         {reading && <p className="text-sm text-stone-600">The AI is reading recipes from a file you imported. They appear as they&apos;re ready.</p>}
-        <div className="flex flex-wrap gap-2">
-          <Link href="/library/save-button" className={`${buttonClass.secondary} inline-flex items-center`}>
-            Set up the save button
-          </Link>
-          <Link href="/library/import" className={`${buttonClass.secondary} inline-flex items-center`}>
-            Import a file
-          </Link>
-        </div>
+        {canEdit && (
+          <div className="flex flex-wrap gap-2">
+            <Link href="/library/save-button" className={`${buttonClass.secondary} inline-flex items-center`}>
+              Set up the save button
+            </Link>
+            <Link href="/library/import" className={`${buttonClass.secondary} inline-flex items-center`}>
+              Import a file
+            </Link>
+          </div>
+        )}
       </div>
-      <AddLinks store={store} />
+      {canEdit && <AddLinks store={store} />}
       {cards.length === 0 ? (
-        <p className="text-stone-600">Your library is empty. Paste a link above.</p>
+        <p className="text-stone-600">{canEdit ? "Your library is empty. Paste a link above." : "The library is empty for now."}</p>
       ) : (
         <>
           <Filters
@@ -541,6 +552,7 @@ export function Library({ initial, focus }: { initial: LibraryState; focus?: { i
                 key={card.id}
                 store={store}
                 card={card}
+                canEdit={canEdit}
                 focus={card.id === focus?.id ? (focus.edit ? "edit" : "open") : undefined}
               />
             ))}

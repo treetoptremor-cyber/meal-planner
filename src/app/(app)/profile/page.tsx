@@ -1,7 +1,7 @@
 import { Profile } from "@/components/household/Profile";
-import { aiAllowance } from "@/lib/adapters/ai/limit";
+import { aiAllowance, planAllowance } from "@/lib/adapters/ai/limit";
 import { connectedProviders } from "@/lib/auth/accounts";
-import { runAs } from "@/lib/auth/current-user";
+import { isOwner, runAs } from "@/lib/auth/current-user";
 import { availableProviders } from "@/lib/auth/oauth";
 import { requireSession } from "@/lib/auth/server";
 import { getDb } from "@/lib/db";
@@ -15,18 +15,23 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
   const connected = providers.length ? await connectedProviders(user) : [];
   const taken = (await searchParams).login === "taken";
   const allowance = await aiAllowance(await getDb(), user);
+  const plans = await planAllowance(await getDb(), user);
   return (
     <div className="flex flex-col gap-8">
-      <Profile initial={await runAs(user, getHousehold)} />
+      <Profile initial={await runAs(user, getHousehold)} canSave={isOwner(user)} />
       {allowance && (
         <section className="flex flex-col gap-1">
           <h2 className="text-lg font-semibold">AI requests</h2>
           <p>
             {allowance.left} of {allowance.of} left. Resets {allowance.resets}.
           </p>
+          {plans && (
+            <p>
+              Planning a week has its own allowance: {plans.left} of {plans.of} left today.
+            </p>
+          )}
           <p className="text-sm text-stone-600">
-            Planning a week, reading a recipe or a pantry photo, and logging food in your own words use these. Everything
-            else works without them.
+            Reading a pantry photo and logging food in your own words use these. Everything else works without them.
           </p>
         </section>
       )}

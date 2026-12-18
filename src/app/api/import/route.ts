@@ -1,6 +1,6 @@
-import { apiRoute, readBody } from "@/lib/api";
+import { ownerRoute, readBody } from "@/lib/api";
 import { listImports, startBody, startImport } from "@/lib/library/import";
 
-export const GET = apiRoute(async () => ({ imports: await listImports() }));
+export const GET = ownerRoute(async () => ({ imports: await listImports() }));
 
-export const POST = apiRoute(async (request) => ({ import: await startImport(await readBody(request, startBody)) }));
+export const POST = ownerRoute(async (request) => ({ import: await startImport(await readBody(request, startBody)) }));

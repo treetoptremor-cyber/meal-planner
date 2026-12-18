@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { availableProviders } from "@/lib/auth/oauth";
 import { hasSession } from "@/lib/auth/server";
 import { authConfig, MIN_SECRET_LENGTH } from "@/lib/auth/session";
+import { testSignInEnabled } from "@/lib/auth/test-sign-in";
 
 export const dynamic = "force-dynamic";
 
@@ -46,6 +47,24 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
             ))}
             <p className="text-center text-sm text-stone-500">or log in as the owner</p>
           </div>
+        )}
+        {testSignInEnabled() && (
+          // Stands in for Google when the app runs against mocks.
+          <form method="post" action="/api/auth/test" className="flex flex-col gap-3 rounded-lg border border-dashed border-stone-400 p-3">
+            <label className="flex flex-col gap-2 font-medium">
+              Test sign-in, for local testing only. Email
+              <input
+                type="email"
+                name="email"
+                required
+                autoComplete="off"
+                className="min-h-12 w-full rounded-lg border border-stone-300 bg-white px-3 text-base"
+              />
+            </label>
+            <button type="submit" className="min-h-12 rounded-lg border border-stone-300 bg-white px-4 font-semibold">
+              Sign in for testing
+            </button>
+          </form>
         )}
         <form method="post" action="/api/auth/login" className="flex flex-col gap-4">
           {saving && (

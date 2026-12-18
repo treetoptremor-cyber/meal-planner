@@ -8,7 +8,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as oauthCallback } from "@/app/api/auth/[provider]/callback/route";
 import { GET as oauthStart } from "@/app/api/auth/[provider]/route";
 import * as foodRoute from "@/app/api/foods/[id]/route";
-import * as foodDetailsRoute from "@/app/api/foods/details/route";
 import * as barcodeRoute from "@/app/api/intake/barcode/route";
 import * as skippedRoute from "@/app/api/import/[id]/skipped/route";
 import * as importRoute from "@/app/api/import/[id]/route";
@@ -50,15 +49,19 @@ const SECRET = "zanzibar";
 let sam: number;
 let ids: Record<string, number>;
 
+/** The owner's own rows, and the library and food matches everyone shares. */
 async function ownersRows() {
   const db = await getDb();
   const out: Record<string, unknown[]> = {};
   for (const [name, table] of Object.entries({
-    people: t.people, pantry: t.pantryItems, foods: t.ingredientFoods, cards: t.libraryCards,
+    people: t.people, pantry: t.pantryItems,
     imports: t.imports, plans: t.plans, meals: t.planMeals, shopping: t.shoppingItems,
     extras: t.planExtras, intake: t.intakeLogs, templates: t.prepRecipes, batches: t.prepBatches,
   })) {
     out[name] = await db.select().from(table).where(eq(table.userId, 1));
+  }
+  for (const [name, table] of Object.entries({ foods: t.ingredientFoods, cards: t.libraryCards, deleted: t.deletedLinks })) {
+    out[name] = await db.select().from(table);
   }
   return JSON.parse(JSON.stringify(out));
 }
@@ -110,7 +113,6 @@ const template = {
 
 describe("someone else's rows, asked for by id", () => {
   const attempts: [string, () => Promise<Response>][] = [
-    ["read a recipe", () => call(libraryRoute.GET, "GET", ids.card)],
     ["edit a recipe", () => call(libraryRoute.PUT, "PUT", ids.card, { title: "mine now", ingredients: [], tags: [], cuisine: null, cookMinutes: null, mealTypes: ["dinner"], note: "", summary: "" })],
     ["delete a recipe", () => call(libraryRoute.DELETE, "DELETE", ids.card)],
     ["edit a pantry item", () => call(pantryRoute.PATCH, "PATCH", ids.pantry, { name: "mine now" })],
@@ -123,7 +125,6 @@ describe("someone else's rows, asked for by id", () => {
     ["change a diary entry", () => call(intakeRoute.PATCH, "PATCH", ids.intake, { servings: 9 })],
     ["delete a diary entry", () => call(intakeRoute.DELETE, "DELETE", ids.intake)],
     ["change a nutrition match", () => call(foodRoute.PUT, "PUT", ids.food, { fdcId: null })],
-    ["fill in nutrition details", () => call(foodDetailsRoute.POST, "POST", 0)],
     ["log a barcode for a person", () => call(barcodeRoute.POST, "POST", 0, { person: ids.person, date: WEEK, code: "036000291452", grams: 50 })],
     ["edit a prep template", () => call(templateRoute.PUT, "PUT", ids.template, template)],
     ["delete a prep template", () => call(templateRoute.DELETE, "DELETE", ids.template)],
@@ -152,9 +153,7 @@ describe("what a new account sees", () => {
   it.each([
     ["household", () => getHousehold()],
     ["pantry", () => getPantry()],
-    ["library", () => getLibraryState()],
     ["week", () => getPlanState(WEEK)],
-    ["foods", () => getFoodsState()],
     ["diary", () => getDiary(WEEK)],
   ] as [string, () => Promise<unknown>][])("nothing of the owner's in the %s", async (_name, read) => {
     expect(JSON.stringify(await runAs(1, read))).toBeTruthy();
@@ -172,18 +171,24 @@ describe("what a new account sees", () => {
     expect((await runAs(sam, getHousehold)).people).toMatchObject([{ name: "Sam", isPrimary: true }]);
   });
 
-  it("can save a recipe the owner already has, and plan a week the owner already planned", async () => {
+  it("can plan a week the owner already planned", async () => {
     const db = await getDb();
-    await db.insert(t.libraryCards).values({ userId: sam, title: "chili", sourceType: "blog", ingredients: [], tags: [], mealTypes: [], sourceLines: [], sourceUrl: "https://example.test/chili", normalizedLink: "example.test/chili" });
     await db.insert(t.plans).values({ userId: sam, weekStart: WEEK });
-    await db.insert(t.ingredientFoods).values({ userId: sam, name: SECRET, normalizedName: SECRET, query: "q", source: "mock", matchedAt: new Date() });
+  });
+
+  it("sees the shared library and food matches, which are the same for everyone", async () => {
+    expect(JSON.stringify(await runAs(sam, getLibraryState))).toContain(SECRET);
+    expect(JSON.stringify(await runAs(sam, getFoodsState))).toContain(SECRET);
+    expect((await runAs(sam, getLibraryState)).cards.map((card) => card.id)).toEqual((await runAs(1, getLibraryState)).cards.map((card) => card.id));
   });
 });
 
 describe("the test-time query guard", () => {
   it("flags a private query with no owner, and passes one with", () => {
     expect(unscopedTable('select "id" from "people" where "people"."id" = $1')).toBe("people");
-    expect(unscopedTable('delete from "library_cards"')).toBe("library_cards");
+    expect(unscopedTable('delete from "imports"')).toBe("imports");
+    // The library is shared, so a query on it needs no owner.
+    expect(unscopedTable('delete from "library_cards"')).toBeNull();
     expect(unscopedTable('select "id" from "settings"')).toBe("settings");
     expect(unscopedTable('select "id" from "people" where ("people"."user_id" = $1 and "people"."id" = $2)')).toBeNull();
     expect(unscopedTable('select "key" from "api_cache"')).toBeNull();
@@ -297,7 +302,7 @@ describe("the sign-in flow", () => {
   });
 
   it("is reachable signed out, and nothing next to it is", () => {
-    for (const path of ["/api/auth/google", "/api/auth/google/callback", "/api/auth/apple", "/api/auth/apple/callback"]) {
+    for (const path of ["/api/auth/google", "/api/auth/google/callback", "/api/auth/apple", "/api/auth/apple/callback", "/api/auth/test"]) {
       expect(proxy(new NextRequest(`http://localhost${path}`)).status).toBe(200);
     }
     expect(proxy(new NextRequest("http://localhost/api/auth/google/anything")).status).toBe(401);

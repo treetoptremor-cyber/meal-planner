@@ -78,7 +78,7 @@ export async function logProduct(input: { person: number; date: string; code: st
   await db
     .insert(ingredientFoods)
     .values(row)
-    .onConflictDoUpdate({ target: [ingredientFoods.userId, ingredientFoods.normalizedName], set: row, setWhere: ne(ingredientFoods.source, mode) });
+    .onConflictDoUpdate({ target: ingredientFoods.normalizedName, set: row, setWhere: ne(ingredientFoods.source, mode) });
   const foods = await storedFoods([key], mode, db);
 
   const of = (value: number | null) => ((value ?? 0) * input.grams) / 100;

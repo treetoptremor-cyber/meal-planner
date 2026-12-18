@@ -1,4 +1,4 @@
-import { apiRoute, readBody } from "@/lib/api";
+import { ownerRoute, readBody } from "@/lib/api";
 import { saveTyped } from "@/lib/breakfast/store";
 import { saveBody } from "@/lib/breakfast/validation";
 
@@ -6,7 +6,7 @@ import { saveBody } from "@/lib/breakfast/validation";
 export const maxDuration = 120;
 
 /** Saves reviewed breakfasts as library cards tagged breakfast. */
-export const POST = apiRoute(async (request) => {
+export const POST = ownerRoute(async (request) => {
   const { breakfasts, addToMine } = await readBody(request, saveBody);
   return saveTyped(breakfasts, addToMine);
 });

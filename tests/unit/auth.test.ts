@@ -94,7 +94,7 @@ describe("proxy", () => {
       }),
     );
   // /save is a shell that holds what the save button sent until the user is logged in; its API is guarded.
-  const open = ["/login", "/api/auth/login", "/save"];
+  const open = ["/login", "/api/auth/login", "/api/auth/test", "/save"];
   const protectedPaths = [...appPaths().filter((p) => !open.includes(p)), "/not-a-page", "/api/none"];
 
   it("finds the app's routes", () => {

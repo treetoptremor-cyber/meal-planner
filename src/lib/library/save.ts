@@ -1,4 +1,4 @@
-import { currentUserId, mine } from "@/lib/auth/current-user";
+import { currentUserId } from "@/lib/auth/current-user";
 // Saving a recipe from the user's own browser: the save button sends what the page says, and
 // nothing is fetched. At most one AI call, and FoodData Central only for new ingredients.
 import { randomBytes, timingSafeEqual } from "node:crypto";
@@ -131,7 +131,7 @@ export async function saveRecipe(body: z.infer<typeof saveBody>): Promise<SaveRe
   }
 
   const db = await getDb();
-  const [existing] = await db.select().from(libraryCards).where(mine(libraryCards, sameRecipe(link, key)));
+  const [existing] = await db.select().from(libraryCards).where(sameRecipe(link, key));
   if (existing && stateOfCard(existing) !== "blank") return { status: "already", url: link.url, card: brief(existing) };
   if (!source.lines.length) return { status: "nothing", url: link.url, title: source.title };
 
@@ -149,7 +149,7 @@ export async function saveRecipe(body: z.infer<typeof saveBody>): Promise<SaveRe
         saved: true,
         macrosPerServing: null,
       })
-      .where(mine(libraryCards, and(eq(libraryCards.id, existing.id), eq(libraryCards.aiRead, false))))
+      .where(and(eq(libraryCards.id, existing.id), eq(libraryCards.aiRead, false)))
       .returning();
     if (!filled) return { status: "already", url: link.url, card: brief(await findCard(existing.id)) };
     id = filled.id;
@@ -166,7 +166,7 @@ export async function saveRecipe(body: z.infer<typeof saveBody>): Promise<SaveRe
       .onConflictDoNothing()
       .returning();
     if (!created) {
-      const [other] = await db.select().from(libraryCards).where(mine(libraryCards, sameRecipe(link, key)));
+      const [other] = await db.select().from(libraryCards).where(sameRecipe(link, key));
       return { status: "already", url: link.url, card: brief(other) };
     }
     id = created.id;
@@ -223,7 +223,7 @@ export async function undoSave({ id, blank }: z.infer<typeof undoBody>): Promise
         saved: false,
         macrosPerServing: null,
       })
-      .where(mine(libraryCards, eq(libraryCards.id, id)));
+      .where(eq(libraryCards.id, id));
   }
   return { undone: true };
 }

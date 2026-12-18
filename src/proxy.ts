@@ -11,6 +11,8 @@ const PUBLIC_PATHS = new Set([
   "/api/auth/google/callback",
   "/api/auth/apple",
   "/api/auth/apple/callback",
+  // Signing in as anyone, for local tests. The route answers 404 unless MOCK_EXTERNAL=1.
+  "/api/auth/test",
   "/save",
 ]);
 

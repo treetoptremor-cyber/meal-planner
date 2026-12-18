@@ -131,7 +131,7 @@ function PackedLunches({ store }: { store: HouseholdStore }) {
   );
 }
 
-export function Profile({ initial }: { initial: Household }) {
+export function Profile({ initial, canSave }: { initial: Household; canSave: boolean }) {
   const store = useHousehold(initial);
   const { people } = store.household;
   const [open, setOpen] = useState<number | null>(null);
@@ -169,15 +169,17 @@ export function Profile({ initial }: { initial: Household }) {
       </section>
       <Kitchen store={store} />
       <PackedLunches store={store} />
-      <section className="flex flex-col gap-3">
-        <h2 className="text-xl font-semibold">Save button</h2>
-        <p className="text-stone-600">Saves the recipe you&apos;re reading, from your own browser. You can also make a new save key there.</p>
-        <div>
-          <Link href="/library/save-button" className={`${buttonClass.secondary} inline-flex items-center`}>
-            Set up the save button
-          </Link>
-        </div>
-      </section>
+      {canSave && (
+        <section className="flex flex-col gap-3">
+          <h2 className="text-xl font-semibold">Save button</h2>
+          <p className="text-stone-600">Saves the recipe you&apos;re reading, from your own browser. You can also make a new save key there.</p>
+          <div>
+            <Link href="/library/save-button" className={`${buttonClass.secondary} inline-flex items-center`}>
+              Set up the save button
+            </Link>
+          </div>
+        </section>
+      )}
       <Link href="/onboarding" className="inline-flex min-h-11 items-center text-emerald-800 underline">
         Go through setup again
       </Link>

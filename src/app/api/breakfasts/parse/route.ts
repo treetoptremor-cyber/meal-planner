@@ -1,4 +1,4 @@
-import { apiRoute, readBody } from "@/lib/api";
+import { ownerRoute, readBody } from "@/lib/api";
 import { readTyped } from "@/lib/breakfast/store";
 import { parseBody } from "@/lib/breakfast/validation";
 
@@ -6,4 +6,4 @@ import { parseBody } from "@/lib/breakfast/validation";
 export const maxDuration = 120;
 
 /** Reads typed breakfasts into names and ingredients to review. Saves nothing. */
-export const POST = apiRoute(async (request) => readTyped((await readBody(request, parseBody)).text));
+export const POST = ownerRoute(async (request) => readTyped((await readBody(request, parseBody)).text));

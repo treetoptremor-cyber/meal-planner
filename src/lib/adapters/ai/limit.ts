@@ -9,6 +9,7 @@ import type { Db } from "@/lib/db";
 import { rateLimits, users } from "@/lib/db/schema";
 import { readEnv } from "@/lib/env";
 import { RULE_TERMS_PURPOSE } from "@/lib/household/expand-purpose";
+import { PLAN_MEALS_PURPOSE } from "@/lib/plan/purpose";
 import { releaseSlot, takeSlot, windowStartOf, type Limit } from "@/lib/rate-limit";
 
 const MINUTE = 60_000;
@@ -38,6 +39,11 @@ export const PERSON_LIMITS = {
   everyonePerMinute: { env: "AI_LIMIT_EVERYONE_PER_MINUTE", max: 20 },
   everyonePerDay: { env: "AI_LIMIT_EVERYONE_PER_DAY", max: 300 },
   /**
+   * Planning a week is the biggest request and the one people try a few ways, so it has an
+   * allowance of its own, apart from the rest. It still counts toward the shared ceilings.
+   */
+  plansPerDay: { env: "AI_LIMIT_PERSON_PLANS_PER_DAY", max: 3 },
+  /**
    * Looking up what else a food rule should catch (what "lupin" hides in) is part of keeping
    * someone's allergies safe, so it never waits on the allowance or the shared daily ceiling.
    */
@@ -64,6 +70,8 @@ const wait = (seconds: number) => {
   if (seconds > 45 * 60) return "in about an hour";
   return `in about ${Math.max(1, Math.ceil(seconds / 60))} minutes`;
 };
+
+const planLimit = (userId: number): Limit => ({ bucket: `ai:user:${userId}:plans`, max: maxOf(PERSON_LIMITS.plansPerDay), windowMs: DAY });
 
 /** The limit on one person's own requests right now. */
 function personLimit(userId: number, joined: Date, now: number): Limit & { first: boolean } {
@@ -93,17 +101,22 @@ export async function takeAiSlot(db: Db, purpose = "", now = Date.now()): Promis
   const joined = await joinedAt(db, userId);
   if (!joined) return { message: "This account no longer exists.", retryAfterSeconds: 60, allowance: true };
   const rules = purpose === RULE_TERMS_PURPOSE;
+  const plan = purpose === PLAN_MEALS_PURPOSE;
   const own = rules
     ? { bucket: `ai:user:${userId}:rules`, max: maxOf(PERSON_LIMITS.rulesPerDay), windowMs: DAY, first: false }
-    : personLimit(userId, joined, now);
+    : plan
+      ? { ...planLimit(userId), first: false }
+      : personLimit(userId, joined, now);
 
   // Their own limit first, so someone who is out can't use up the shared one by retrying.
   const mine = await takeSlot(db, own, now);
   if (!mine.ok) {
     const when = wait(mine.retryAfterSeconds);
-    const message = own.first
-      ? `You've used the ${own.max} AI requests for your first day. You'll get ${maxOf(PERSON_LIMITS.perDay)} a day starting ${when}.`
-      : `You've used today's ${own.max} AI requests. You'll get more ${when}.`;
+    const message = plan
+      ? `You've planned ${own.max} weeks today. You can plan another ${when}.`
+      : own.first
+        ? `You've used the ${own.max} AI requests for your first day. You'll get ${maxOf(PERSON_LIMITS.perDay)} a day starting ${when}.`
+        : `You've used today's ${own.max} AI requests. You'll get more ${when}.`;
     return { message, retryAfterSeconds: mine.retryAfterSeconds, allowance: true };
   }
 
@@ -144,4 +157,15 @@ export async function aiAllowance(db: Db, userId: number, now = Date.now()): Pro
     of: limit.max,
     resets: wait(Math.ceil((start.getTime() + limit.windowMs - now) / 1000)),
   };
+}
+
+/** What someone has left of their week plans for the day, for showing them. Null for the owner. */
+export async function planAllowance(db: Db, userId: number, now = Date.now()): Promise<{ left: number; of: number } | null> {
+  if (userId === OWNER_ID || !(await joinedAt(db, userId))) return null;
+  const limit = planLimit(userId);
+  const [row] = await db
+    .select({ count: rateLimits.count })
+    .from(rateLimits)
+    .where(and(eq(rateLimits.bucket, limit.bucket), eq(rateLimits.windowStart, windowStartOf(limit, now))));
+  return { left: Math.max(0, limit.max - (row?.count ?? 0)), of: limit.max };
 }

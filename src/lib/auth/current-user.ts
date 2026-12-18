@@ -3,6 +3,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { and, eq, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
+import { UserError } from "@/lib/errors";
 
 /** The account that existed before there were accounts. It owns all earlier data. */
 export const OWNER_ID = 1;
@@ -21,6 +22,13 @@ export function currentUserId(): number {
   // Unit tests call the stores directly, as the owner.
   if (process.env.VITEST) return OWNER_ID;
   throw new Error("No signed-in user for this work");
+}
+
+export const isOwner = (userId: number) => userId === OWNER_ID;
+
+/** The library, food matches and the save button are shared, and only the owner changes them. */
+export function requireOwner(): void {
+  if (!isOwner(currentUserId())) throw new UserError("Only the app's owner can change the shared library.", 403);
 }
 
 export const currentUserIdOrNull = (): number | null => store.getStore() ?? (process.env.VITEST ? OWNER_ID : null);

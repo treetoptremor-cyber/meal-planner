@@ -16,7 +16,8 @@ import { isSafe } from "./dish";
 import type { CardLine } from "./shortlist";
 import type { Dish, LunchPick, Slot } from "./types";
 
-export const PLAN_MEALS_PURPOSE = "plan-meals";
+import { PLAN_MEALS_PURPOSE } from "./purpose";
+export { PLAN_MEALS_PURPOSE };
 /** Bump whenever the instructions, schema or cleaning of answers change. */
 const PROMPT_VERSION = "6";
 /** How many options a written answer may hold for one slot. Breakfast options use all three. */

@@ -322,6 +322,7 @@ export function Finder({
               ))}
             </ul>
           </section>
+          {state?.canType && (
           <section className="flex flex-col gap-2 border-t border-stone-200 pt-3" aria-label="Type them in">
             <Field label="Type breakfasts in" hint="One to a line. The AI reads them all at once; you check them before anything is saved.">
               <textarea
@@ -340,6 +341,7 @@ export function Finder({
               Read my breakfasts
             </button>
           </section>
+          )}
           <button type="button" className={`${buttonClass.secondary} self-start`} onClick={onClose}>
             Close
           </button>

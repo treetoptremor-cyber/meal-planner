@@ -1,4 +1,3 @@
-import { mine } from "@/lib/auth/current-user";
 // Matches ingredients to FDC foods and adds up their macros. Every later phase that needs
 // macros goes through `analyzeIngredients`.
 import { eq, inArray, ne, or } from "drizzle-orm";
@@ -50,7 +49,7 @@ export async function storedFoods(
   db: Db,
 ): Promise<Map<string, FoodRow>> {
   if (!keys.length) return new Map();
-  const rows = await db.select().from(ingredientFoods).where(mine(ingredientFoods, inArray(ingredientFoods.normalizedName, keys)));
+  const rows = await db.select().from(ingredientFoods).where(inArray(ingredientFoods.normalizedName, keys));
   return new Map(rows.filter((row) => row.source === mode).map((row) => [row.normalizedName, row]));
 }
 
@@ -61,7 +60,7 @@ async function saveAutoMatch(row: Omit<typeof ingredientFoods.$inferInsert, "id"
     .insert(ingredientFoods)
     .values(values)
     .onConflictDoUpdate({
-      target: [ingredientFoods.userId, ingredientFoods.normalizedName],
+      target: ingredientFoods.normalizedName,
       set: values,
       setWhere: or(eq(ingredientFoods.userConfirmed, false), ne(ingredientFoods.source, row.source)),
     });
