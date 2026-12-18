@@ -10,6 +10,10 @@ export type MealStatus = "planned" | "cooked" | "eaten" | "skipped";
 /** "prep": breakfast made from a batch of prepped food. */
 export type MealSource = "library" | "ai" | "prep";
 export type ExtraStatus = "planned" | "made" | "eaten" | "skipped";
+/** How a cooked meal went, in the user's words: loved it, it was fine, not again. */
+export const RATINGS = ["loved", "fine", "never"] as const;
+export type Rating = (typeof RATINGS)[number];
+export const RATING_LABELS: Record<Rating, string> = { loved: "Loved it", fine: "It was fine", never: "Not again" };
 
 /** One of a lunch's ranked picks for when it is a meal of its own. */
 export interface LunchPick {
@@ -47,6 +51,8 @@ export interface MealView {
   slot: Slot;
   kind: MealKind;
   status: MealStatus;
+  /** How it went, once cooked and if the user said. */
+  rating: Rating | null;
   locked: boolean;
   /** Who is eating, from the current household. */
   eaters: number[];

@@ -5,7 +5,7 @@ import { buttonClass, Toggle } from "@/components/ui";
 import { UsdaNote } from "@/components/nutrition/UsdaNote";
 import { describePer100g as describeNutrients } from "@/lib/nutrition/macros";
 import { formatAmount, formatWeight } from "@/lib/pantry/amounts";
-import { PLAN_LIMITS, SLOT_LABELS, type MealView, type PlanState } from "@/lib/plan/types";
+import { PLAN_LIMITS, RATING_LABELS, RATINGS, SLOT_LABELS, type MealView, type PlanState } from "@/lib/plan/types";
 import { dayName, weekday } from "@/lib/plan/week";
 import { MorningPicker } from "./Breakfasts";
 import { CookPanel } from "./CookPanel";
@@ -19,6 +19,30 @@ function amount(item: MealView["ingredients"][number], units: PlanState["units"]
 }
 
 const servings = (count: number) => `${count} ${count === 1 ? "serving" : "servings"}`;
+
+/** How a cooked meal went, in one tap. Tapping the answer again takes it back. */
+function HowWasIt({ store, meal }: { store: PlanStore; meal: MealView }) {
+  return (
+    <fieldset className="mt-2 flex flex-col gap-2">
+      <legend className="mb-1 font-semibold">How was it?</legend>
+      <div className="flex flex-wrap gap-2">
+        {RATINGS.map((rating) => (
+          <Toggle
+            key={rating}
+            pressed={meal.rating === rating}
+            disabled={store.disabled}
+            onClick={() =>
+              void store.send("PATCH", `/api/plan/meals/${meal.id}`, { rating: meal.rating === rating ? null : rating }, "Saving…")
+            }
+          >
+            {RATING_LABELS[rating]}
+          </Toggle>
+        ))}
+      </div>
+      {meal.rating === "never" && <p className="text-sm text-stone-600">This won&apos;t be planned for you again.</p>}
+    </fieldset>
+  );
+}
 
 function Details({ store, plan, meal }: { store: PlanStore; plan: PlanState; meal: MealView }) {
   const url = `/api/plan/meals/${meal.id}`;
@@ -261,6 +285,7 @@ export function MealCard({ store, plan, meal }: { store: PlanStore; plan: PlanSt
     meal.source === "library" && "Your library",
     meal.source === "prep" && "From your prep",
     meal.status === "cooked" && "Cooked",
+    meal.status === "cooked" && meal.rating && RATING_LABELS[meal.rating],
     meal.status === "eaten" && "Eaten",
     meal.status === "skipped" && "Skipped",
     meal.locked && "Locked",
@@ -316,6 +341,8 @@ export function MealCard({ store, plan, meal }: { store: PlanStore; plan: PlanSt
           {meal.sourceType === "youtube" ? "Watch the video" : "Open the recipe"}
         </a>
       )}
+      {/* Asked on the card until answered; after that it is under the card's details, to change. */}
+      {meal.status === "cooked" && (open || !meal.rating) && <HowWasIt store={store} meal={meal} />}
       {open && <Details store={store} plan={plan} meal={meal} />}
       <MealExtras store={store} plan={plan} meal={meal} open={open} />
     </li>

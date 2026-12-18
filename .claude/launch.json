@@ -1,0 +1,40 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "meal-planner",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev"
+      ],
+      "port": 3000
+    },
+    {
+      "name": "design-preview",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "APP_PASSWORD=e2e-test-password",
+        "SESSION_SECRET=e2e-test-session-secret-not-for-production",
+        "MOCK_EXTERNAL=1",
+        "DATABASE_URL=",
+        "PGLITE_DIR=.data/design-preview",
+        "STORAGE_DIR=.data/design-blobs",
+        "AI_API_KEY=",
+        "FDC_API_KEY=",
+        "YOUTUBE_API_KEY=",
+        "BLOB_READ_WRITE_TOKEN=",
+        "BLOB_STORE_ID=",
+        "AI_LIMIT_PER_MINUTE=100000",
+        "AI_LIMIT_PER_DAY=1000000",
+        "npm",
+        "run",
+        "dev",
+        "--",
+        "--port",
+        "3240"
+      ],
+      "port": 3240
+    }
+  ]
+}

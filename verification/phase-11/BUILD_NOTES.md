@@ -1,5 +1,40 @@
 # Phase 11: saving recipes, importing a file, planning from the library, lunches and extras
 
+## Fixes after the first verification (report in 39955a9)
+
+1. **An invalid answer inside a batch job now gets its one retry** (invariant 4). `collect()` in
+   `src/lib/library/import.ts` marks such a request `invalid` instead of `failed`. Once every
+   answer of the job is in, the recipes of all invalid requests go off again by themselves, as one
+   follow-up batch job with up to 10 recipes per request. Only if that answer is invalid too are
+   they left unread with **Read again**, and a Read again gets a retry of its own.
+   - Until then they count as waiting: the import screen keeps polling, the Library keeps
+     collecting, and Read again isn't offered.
+   - "Invalid" means an answer came back and doesn't match the schema (the adapter flags it). A
+     request the provider didn't answer, or a whole job that failed, goes straight to Read again as
+     before.
+   - Two screens looking at once send one retry job. A retry held up by the rate limit waits, one
+     the provider won't take is offered as Read again, and one whose server request died is sent
+     by a later look after five minutes.
+   - With every answer valid it is still 1 job of 3 requests for 25 recipes.
+2. **Switching a lunch to an AI-written lunch is 1 call.** `fillLunch` no longer asks again when
+   nothing in the answer is safe for the people eating: the lunch shows "Needs a pick", with
+   **Find a meal** and **Something new**, and nothing from the answer is shown. The same goes for
+   Monday's lunch when Sunday's dinner is skipped. An answer that doesn't match the schema still
+   gets the adapter's one retry. The retry option on `writeMeal` had no other user and is gone.
+3. **`npm run e2e` failed on 4 Phase 9 specs as of 39955a9**, before either fix. The cause is the
+   new `tests/verifier/phase11-screens.spec.ts`: it plans the current week and leaves it planned,
+   every spec shares one database, and alphabetically it ran before `phase9-*.spec.ts`, whose prep
+   batches are sized from the week's needs (expected a 185 g batch, got 832.5 g). Checked on clean
+   exports: 39955a9 as it is, 4 fail; 39955a9 without that spec, all pass; 9bcbea9 (before the USDA
+   commits), all pass; 9bcbea9 plus that spec, the same 4 fail. So it isn't the USDA or barcode
+   work. The spec is not edited. `playwright.config.ts` now runs it last, in a project of its own.
+   If the spec is changed to clean up after itself, that ordering can go.
+
+New tests: `tests/unit/import.test.ts` ("an invalid answer inside a batch job"; one older test
+there asserted the old behavior and now fails its request with a provider error) and
+`tests/unit/library-planning.test.ts` (the lunch switch). Nothing new is mocked and nothing was
+added to `USER_TODO.md`.
+
 ## What was built
 
 ### Saving while browsing
@@ -74,11 +109,6 @@
   it is.
 - **The 16 KB limit on an imported line is on the raw line**, dropped fields included. A line made
   big by instructions or raw page data is skipped as too big rather than trimmed.
-- **An invalid answer inside a batch job is not retried by itself.** Its recipes stay unread and
-  Read again sends them, as the Build list describes. Ordinary calls keep the usual one retry
-  (invariant 4).
-- **A written lunch that breaks a hard rule gets the same one retry as before this phase**, so
-  "switch a lunch: 1 call" is 2 in that case only. A swap and Something new are always 1.
 - **A big library is listed short.** Past 300 cards, the list carries what search and a closed card
   need and a card is fetched when opened. API answers over 1 MB are streamed, because Vercel
   refuses an unstreamed response over 4.5 MB (checked against its Functions limits page).
@@ -104,7 +134,8 @@ that are really extras; choose packed lunch days; time a real week's plan; check
 portions.
 
 ## Tests under `tests/verifier/` that this phase makes out of date
-Not edited. All 11 fail for the reasons the plan lists under "Earlier checks this phase changes".
+Not edited by the builder; the verifier updated them in 39955a9. All 11 failed for the reasons the
+plan lists under "Earlier checks this phase changes".
 
 | File | Test | What it expects | Now |
 |---|---|---|---|
@@ -123,10 +154,11 @@ Not edited. All 11 fail for the reasons the plan lists under "Earlier checks thi
 ## Checks on the final code
 - `npm run typecheck`: pass
 - `npm run lint`: pass
-- `npm test`: 2312 pass, 1 skipped, 11 fail. The 11 are exactly the verifier tests in the table.
-- `npm run e2e`: 105/105 pass, the 12 Phase 11 browser tests included
-- `npm run e2e:journey`: pass, steps 1 to 13
-- Invariant 3: `npm run build` with placeholder values in every secret variable, then a grep of
+- `npm test`: 2389 pass, 1 skipped, 0 fail (verifier tests included)
+- `E2E_PORT=3217 npm run e2e`: 111/111 pass. It rewrites the verifier's `verifier-*.png`
+  screenshots in this folder; those rewrites are not committed.
+- `E2E_PORT=3217 npm run e2e:journey`: pass, steps 1 to 13
+- Invariant 3: `npm run build` with placeholder values in the secret variables, then a grep of
   `.next/static` for those values and for the key names: no hits
 - Invariant 5: screenshots at 375x812 in this folder (`save-*`, `import-*`, `week11-*`,
   `journey-12*`, `journey-13*`); the Phase 11 specs and the journey check width and tap targets

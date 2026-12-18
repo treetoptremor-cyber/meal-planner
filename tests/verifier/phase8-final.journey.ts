@@ -265,8 +265,8 @@ test("§5 final acceptance with stricter checks", async ({ page }) => {
   await phoneCheck(page, "journey-07b-cooked");
 
   // 8. Day view shows macros.
-  await nav(page, "Diary").click();
-  await expect(heading(page, "Diary")).toBeVisible();
+  await nav(page, "Notes").click();
+  await expect(heading(page, "Notes")).toBeVisible();
   await expect(page.getByTestId("total-kcal")).toContainText(/[1-9][\d,]* kcal/);
   const eaten = page.getByRole("list", { name: "Eaten" });
   await expect(eaten.locator(":scope > li")).toHaveCount(1); // Tuesday dinner (today)
@@ -290,7 +290,7 @@ test("§5 final acceptance with stricter checks", async ({ page }) => {
   expect(snapshot(await pantry(page))).toBe(beforeCook.Tuesday);
   await expect(meal(page, "Monday dinner")).toContainText("· Cooked");
   await phoneCheck(page, "journey-10-undone");
-  await nav(page, "Diary").click();
+  await nav(page, "Notes").click();
   await expect(eaten.locator(":scope > li")).toHaveCount(1);
   await expect(eaten.getByRole("listitem", { name: "a banana" })).toBeVisible();
 

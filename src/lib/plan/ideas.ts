@@ -14,12 +14,13 @@ import { searchText } from "@/lib/nutrition/choose";
 import { PANTRY_LIMITS, UNITS } from "@/lib/pantry/types";
 import { isSafe } from "./dish";
 import type { CardLine } from "./shortlist";
+import type { TasteSummary } from "./taste";
 import type { Dish, LunchPick, Slot } from "./types";
 
 import { PLAN_MEALS_PURPOSE } from "./purpose";
 export { PLAN_MEALS_PURPOSE };
 /** Bump whenever the instructions, schema or cleaning of answers change. */
-const PROMPT_VERSION = "6";
+const PROMPT_VERSION = "7";
 /** How many options a written answer may hold for one slot. Breakfast options use all three. */
 export const OPTIONS_PER_SLOT = 3;
 
@@ -47,6 +48,12 @@ food: offer it only where "suggested" holds null, and put it first where it suit
 choice travels well and is fine cold or microwaved; where "packed" is true, choose ones that do. A lunch with
 "lunch": "leftovers" will normally be the leftovers of the dinner before; still give its picks, for when it is
 changed to a meal of its own.
+
+"taste", when given, is what the household has liked and not liked in what it cooked before. Lean toward what
+it "enjoys" and away from what it is "less_keen_on", both when picking recipes and when writing a meal, without
+making the week all alike. A recipe's "history" says how it has gone before: prefer ones that were loved, and
+pick one they had recently only if nothing else suits. A dinner slot with "something_different": true is the
+week's chance to try something new: pick or write a dish unlike what they usually have.
 
 Write new meals in "options" only for:
 - a slot with "write": true: give one option,
@@ -100,6 +107,8 @@ export interface IdeaSlot {
   rejected: string[];
   /** No saved recipe can go here: write a meal. */
   write?: true;
+  /** The week's dinner for something the household doesn't usually have. */
+  something_different?: true;
   /** For a lunch: whether it is the dinner before's leftovers or a meal of its own. */
   lunch?: "leftovers" | "own";
   /** For a dinner: the next day's lunch is its leftovers. */
@@ -125,6 +134,8 @@ export interface IdeaRequest {
   preps?: { name: string; amount: string | null; slots: number[]; needed: boolean }[];
   planned: { day: string; meal: Slot; title: string; cuisine: string | null; protein: string | null }[];
   avoid: string[];
+  /** What the household has liked and not. Left out until something stands out. */
+  taste?: TasteSummary;
   /** The week's shortlist. Left out when there is nothing to choose from. */
   dinner_cards?: CardLine[];
   lunch_cards?: CardLine[];

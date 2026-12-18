@@ -25,7 +25,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           ["/prep", "Prep"],
           ["/library", "Library"],
           ["/foods", "Foods"],
-          ["/diary", "Diary"],
+          ["/diary", "Notes"],
           ["/profile", "Profile"],
         ].map(([href, label]) => (
           <Link key={href} href={href} className="inline-flex min-h-11 min-w-11 items-center justify-center px-1 font-medium">

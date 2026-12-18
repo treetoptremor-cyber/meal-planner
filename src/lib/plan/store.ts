@@ -7,7 +7,7 @@ import { AiError, getAi } from "@/lib/adapters/ai";
 import { getNutrition } from "@/lib/adapters/nutrition";
 import { normalizeIngredientName, normalizeText } from "@/lib/cache/normalize";
 import { getDb } from "@/lib/db";
-import { cookEvents, intakeLogs, planMeals, plans, prepBatches, prepRecipes, shoppingItems } from "@/lib/db/schema";
+import { cookEvents, intakeLogs, mealSwaps, planMeals, plans, prepBatches, prepRecipes, shoppingItems } from "@/lib/db/schema";
 import { UserError } from "@/lib/errors";
 import { getHousehold } from "@/lib/household/store";
 import { ensureRead, listCards, stateOfCard } from "@/lib/library/store";
@@ -46,9 +46,10 @@ import { OPTIONS_PER_SLOT } from "./ideas";
 import { prepReport, weekPreps, type PrepUse } from "./preps";
 import { planStep } from "./progress";
 import { doesntKeep, packedOn, packsWell } from "./shortlist";
+import type { History } from "./taste";
 import { shoppingList, type Batches, type Need } from "./shopping";
 import { keysOf } from "./cover";
-import { slotOrder, type BreakfastView, type Dish, type MealKind, type MealView, type PlanState, type ShoppingView, type Slot } from "./types";
+import { slotOrder, type BreakfastView, type Dish, type MealKind, type MealView, type PlanState, type Rating, type ShoppingView, type Slot } from "./types";
 import { dayName, weekDates, weekday } from "./week";
 
 // Changes read the week, decide, then write, so they take turns. Each account has its own
@@ -68,8 +69,40 @@ export function inTurn<T>(task: () => Promise<T>): Promise<T> {
   return result;
 }
 
+async function loadHistory(): Promise<History> {
+  const db = await getDb();
+  const [meals, swaps] = await Promise.all([
+    db
+      .select({
+        id: planMeals.id,
+        date: planMeals.date,
+        slot: planMeals.slot,
+        status: planMeals.status,
+        rating: planMeals.rating,
+        cardId: planMeals.cardId,
+        dish: planMeals.idea,
+      })
+      .from(planMeals)
+      .where(mine(planMeals, and(eq(planMeals.kind, "idea"), isNotNull(planMeals.idea))))
+      .orderBy(asc(planMeals.id)),
+    db
+      .select({ date: planMeals.date, cardId: mealSwaps.cardId, dish: mealSwaps.dish })
+      .from(mealSwaps)
+      .innerJoin(planMeals, eq(mealSwaps.planMealId, planMeals.id))
+      .where(mine(planMeals))
+      .orderBy(asc(mealSwaps.id)),
+  ]);
+  return { meals: meals.map((meal) => ({ ...meal, dish: meal.dish! })), swaps };
+}
+
+/** Remembers that the user didn't want `dish` for this meal. Prepped food says nothing about taste. */
+async function recordSwap(row: MealRow, before: { cardId: number | null; source: MealRow["source"] }, dish: Dish) {
+  if (before.source === "prep") return;
+  await (await getDb()).insert(mealSwaps).values({ planMealId: row.id, cardId: before.cardId, dish });
+}
+
 export async function loadContext(): Promise<Context> {
-  const [{ people, settings }, cards, pantry, preps, planned, bowls] = await Promise.all([
+  const [{ people, settings }, cards, pantry, preps, planned, bowls, history] = await Promise.all([
     getHousehold(),
     listCards(),
     listPantry(),
@@ -81,6 +114,7 @@ export async function loadContext(): Promise<Context> {
         .from(prepRecipes)
         .where(mine(prepRecipes, isNotNull(prepRecipes.bowlGrams))),
     ),
+    loadHistory(),
   ]);
   return {
     people,
@@ -90,6 +124,7 @@ export async function loadContext(): Promise<Context> {
     preps,
     planned,
     bowlGrams: new Map(bowls.map(({ name, grams }) => [normalizeText(name), grams!])),
+    history,
   };
 }
 
@@ -180,6 +215,7 @@ function viewOf(
     slot: row.slot,
     kind: row.kind,
     status: row.status,
+    rating: row.rating,
     // Leftovers are kept or replaced with their dinner.
     locked: dinner ? dinner.locked : row.locked,
     eaters,
@@ -613,6 +649,7 @@ export const swapMeal = (id: number) =>
     const ctx = await loadContext();
     const current = dishOf(row, ctx);
     const shown = outlookFor(row, board, ctx).dish;
+    const before = { cardId: row.cardId, source: row.source };
     if (current) row.seen = [...new Set([...row.seen, dishKey(current, row.cardId)])];
 
     if (row.slot === "breakfast") {
@@ -645,6 +682,7 @@ export const swapMeal = (id: number) =>
       }
     }
     await save([row]);
+    if (shown) await recordSwap(row, before, shown);
     return refreshAround(week);
   });
 
@@ -658,6 +696,7 @@ export const somethingNew = (id: number) =>
     const ctx = await loadContext();
     const shown = outlookFor(row, board, ctx).dish;
     const own = row.kind === "idea" ? dishOf(row, ctx) : null;
+    const before = { cardId: row.cardId, source: row.source };
     if (own) row.seen = [...new Set([...row.seen, dishKey(own, row.cardId)])];
     if (row.kind === "leftover") {
       // A lunch on leftovers becomes a meal of its own.
@@ -667,6 +706,8 @@ export const somethingNew = (id: number) =>
     await writeFor(row, board, ctx, shown ? [shown.title] : []);
     if (row.idea) await lookUpNewFoods([row.idea, ...row.alternates], ctx.preps);
     await save([row]);
+    // Leftovers given a meal of their own weren't turned down.
+    if (own && shown) await recordSwap(row, before, shown);
     return refreshAround(week);
   });
 
@@ -715,6 +756,8 @@ function travels(row: MealRow, ctx: Context): boolean {
 export interface MealPatch {
   /** Skip a meal, or take that back. Cooking has its own request. */
   status?: "planned" | "skipped";
+  /** How a cooked meal went. Null takes the answer back. */
+  rating?: Rating | null;
   locked?: boolean;
   kind?: MealKind;
   /** A breakfast: set the morning to this library card. */
@@ -739,6 +782,12 @@ export const updateMeal = (id: number, patch: MealPatch) =>
         throw new UserError("Its leftovers have been eaten, so this meal can't be marked skipped.");
       }
       row.status = patch.status!;
+      changed.add(row);
+    }
+
+    if (patch.rating !== undefined) {
+      if (row.status !== "cooked") throw new UserError("Mark this meal cooked before saying how it was.");
+      row.rating = patch.rating;
       changed.add(row);
     }
 

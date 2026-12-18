@@ -110,6 +110,21 @@ test("plan a week, change meals, and shop", async ({ page }) => {
     // A card to search for among My breakfasts.
     const saved = await page.request.post("/api/library", { data: { links: "https://recipes.example.com/lemon-chickpea-skillet" } });
     expect(saved.ok()).toBe(true);
+    // Breakfast only, so the dinners below are AI ideas whatever earlier tests have cooked: what
+    // has been cooked changes which day a saved dinner lands on.
+    const [{ id: skillet }] = (await (await page.request.get("/api/library")).json()).cards as { id: number }[];
+    const { card } = await (await page.request.get(`/api/library/${skillet}`)).json();
+    const { title: name, summary: about, creator, cuisine, tags, cookMinutes, note, ingredients } = card;
+    const edited = await page.request.put(`/api/library/${skillet}`, {
+      data: {
+        title: name, summary: about, creator, cuisine, tags, cookMinutes, note,
+        mealTypes: ["breakfast"],
+        ingredients: (ingredients as { name: string; qty: number | null; unit: string | null; grams: number | null }[]).map(
+          ({ name, qty, unit, grams }) => ({ name, qty, unit, grams }),
+        ),
+      },
+    });
+    expect(edited.ok()).toBe(true);
     await page.goto("/");
     await toTestWeek(page);
     await expect(button(page, "Plan my week")).toBeVisible();

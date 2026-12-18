@@ -198,7 +198,7 @@ export async function quickLog({ person, date, text }: { person: number; date: s
   return getDiary(date, eater.id);
 }
 
-const gone = () => new UserError("That entry is no longer in the diary.", 404);
+const gone = () => new UserError("That entry is no longer in your notes.", 404);
 
 export async function setServings(id: number, servings: number): Promise<DiaryState> {
   const [row] = await (await getDb()).update(intakeLogs).set({ servings }).where(mine(intakeLogs, eq(intakeLogs.id, id))).returning();

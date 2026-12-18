@@ -19,6 +19,7 @@ import { dishFromCard, isSafe } from "./dish";
 import { sectionOf } from "./foods";
 import { pantryUse, repeats, scoreDish, shapeOf, type Taste } from "./pick";
 import { goalsFor, uncovered, usesPrep, type Goal } from "./preps";
+import { tasteModel } from "./taste";
 import type { Dish } from "./types";
 import { dayName, weekday } from "./week";
 
@@ -108,7 +109,9 @@ export function fitter(board: Board, ctx: Context) {
     }
     return found;
   };
+  const learned = tasteModel(board, ctx);
   return (card: CardRow, row: MealRow): boolean => {
+    if (learned.rejected(dishFromCard(card), card.id)) return false;
     if (row.slot === "dinner") {
       return forDinner(card) && !(doesntKeep(card) && beforeLeftovers(row, board, ctx)) && safe(card, rulesOf(row));
     }
@@ -126,6 +129,18 @@ export function tasteFor(row: MealRow, ctx: Context): Taste {
     preferences: ctx.people.filter((person) => eating.has(person.id)).map((person) => person.preferences),
     maxMinutes: weekend ? ctx.settings.maxCookMinutesWeekend : ctx.settings.maxCookMinutesWeekday,
   };
+}
+
+/**
+ * What learned taste adds to a dish's score in a slot. The dinner set aside for something
+ * different ranks dishes by being new instead. Breakfasts repeat by design, so only lunches
+ * and dinners rest after being had.
+ */
+export function learnedScore(dish: Dish, cardId: number | null, row: MealRow, board: Board, ctx: Context): number {
+  const learned = tasteModel(board, ctx);
+  if (row.slot === "breakfast") return learned.liking(dish, cardId);
+  const liking = row.id === board.explore ? learned.novelty(dish, cardId) : learned.liking(dish, cardId);
+  return liking - learned.restPenalty(dish, cardId, row.date);
 }
 
 /** Lunches and dinners of this week that have their own dish, apart from the ones given. */
@@ -162,7 +177,12 @@ export function scorer(row: MealRow, board: Board, ctx: Context, recent: Readonl
     const repeated = neighbors.reduce((sum, near) => sum + repeats(near ? shapeOf(near) : null, shapeOf(dish)), 0);
     const lunchBonus = row.slot === "lunch" && card.mealTypes.includes("lunch") ? 10 : 0;
     return (
-      scoreDish(dish, taste, pantry) + preps + lunchBonus - repeated * 15 - (recent.has(card.id) ? RECENT_PENALTY : 0)
+      scoreDish(dish, taste, pantry) +
+      learnedScore(dish, card.id, row, board, ctx) +
+      preps +
+      lunchBonus -
+      repeated * 15 -
+      (recent.has(card.id) ? RECENT_PENALTY : 0)
     );
   };
 }
@@ -185,6 +205,32 @@ export function rankFor(
 
 /** Each slot keeps its best few, so a day with strict eaters isn't left with nothing to offer. */
 const KEPT_PER_SLOT = 4;
+/** How many dinners beyond the open days must be left before recent ones are held back. */
+const SPARE_DINNERS = 3;
+
+/**
+ * The dinner cards without those had in the last two weeks, as long as enough are left to fill
+ * the open days with some to spare. A recipe that uses up a prep is never held back.
+ */
+function withoutResting(
+  rows: readonly MealRow[],
+  cards: readonly CardRow[],
+  board: Board,
+  ctx: Context,
+  fits: Fits,
+): readonly CardRow[] {
+  const learned = tasteModel(board, ctx);
+  const goals = goalsFor(board, ctx);
+  const rested = cards.filter((card) => {
+    const dish = dishFromCard(card);
+    return goals.some((goal) => usesPrep(dish, goal)) || !rows.some((row) => learned.resting(dish, card.id, row.date));
+  });
+  if (rested.length === cards.length) return cards;
+  const enough = rows.every(
+    (row) => rested.filter((card) => fits(card, row)).length >= rows.length + SPARE_DINNERS,
+  );
+  return enough ? rested : cards;
+}
 
 function narrow(
   rows: readonly MealRow[],
@@ -241,7 +287,9 @@ export function shortlistFor(
   const recent = options.recent ?? new Set<number>();
   const free = cards.filter((card) => !options.taken?.has(card.id));
   return {
-    dinner: dinners.length ? narrow(dinners, free.filter(forDinner), DINNER_CARDS, board, ctx, fits, recent) : [],
+    dinner: dinners.length
+      ? narrow(dinners, withoutResting(dinners, free.filter(forDinner), board, ctx, fits), DINNER_CARDS, board, ctx, fits, recent)
+      : [],
     lunch: lunches.length ? narrow(lunches, cards.filter(forLunch), LUNCH_CARDS, board, ctx, fits, recent) : [],
   };
 }
@@ -258,6 +306,8 @@ export interface CardLine {
   preps?: string[];
   /** Days it can't go on, because of who is eating. */
   not_on?: string[];
+  /** How it has gone before, such as "loved" or "had within a week". */
+  history?: string;
 }
 
 export function cardLine(card: CardRow, rows: readonly MealRow[], board: Board, ctx: Context, fits: Fits): CardLine {
@@ -267,6 +317,7 @@ export function cardLine(card: CardRow, rows: readonly MealRow[], board: Board, 
     .filter((goal) => usesPrep(dish, goal))
     .map((goal) => goal.name);
   const not = [...new Set(rows.filter((row) => !fits(card, row)).map((row) => dayName(row.date)))];
+  const history = tasteModel(board, ctx).note(dish, card.id, board.week);
   return {
     id: card.id,
     title: card.title,
@@ -276,5 +327,6 @@ export function cardLine(card: CardRow, rows: readonly MealRow[], board: Board, 
     tags: card.tags.slice(0, 6),
     ...(preps.length > 0 && { preps }),
     ...(not.length > 0 && { not_on: not }),
+    ...(history && { history }),
   };
 }

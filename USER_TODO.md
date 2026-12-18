@@ -37,7 +37,7 @@ The app builds and tests without any of these. Add values to `.env.local` (see `
 - [ ] (phase 6) Food you tick off the shopping list gets a rough use-by date from a built-in table (the build agent's own figures, not an official source). Check the dates on meat, fish and leftovers in your pantry, and edit any that are wrong
 - [ ] (phase 7) Run `npm run db:migrate` before deploying this update (new table)
 - [ ] (phase 7) Until `AI_API_KEY` is set, the quick log is a placeholder: it knows a handful of foods and gives everything else the same 600 kcal "estimate". Remove entries logged before then
-- [ ] (phase 7) After adding the keys, run `npm run smoke:live` (it now checks the quick log), then log a few real foods and check the grams and matches. After adding `FDC_API_KEY`, tap "Look up nutrition" in the **Diary** for earlier days
+- [ ] (phase 7) After adding the keys, run `npm run smoke:live` (it now checks the quick log), then log a few real foods and check the grams and matches. After adding `FDC_API_KEY`, tap "Look up nutrition" in the **Notes** for earlier days
 - [ ] (phase 8) Deploy: nothing has been deployed. Follow **Going live** in `README.md`
 - [ ] (phase 8) Run `npm run db:migrate` with the production `DATABASE_URL` before deploying this update (new table). Without it, nobody can log in
 - [ ] (phase 8) Use a long `APP_PASSWORD` that you use nowhere else; it is the only thing between the internet and your household's data. Set a monthly spending limit in your AI provider account too

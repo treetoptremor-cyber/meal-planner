@@ -3,7 +3,7 @@ import { LIMITS } from "@/lib/household/types";
 import { isDate } from "@/lib/pantry/amounts";
 import { PANTRY_LIMITS, STOCK_LEVELS } from "@/lib/pantry/types";
 import { today } from "@/lib/pantry/validation";
-import { PLAN_LIMITS } from "./types";
+import { PLAN_LIMITS, RATINGS } from "./types";
 import { weekday } from "./week";
 
 // Request shapes for the plan API.
@@ -36,6 +36,8 @@ export const weekPrepBody = z.strictObject({ week: weekParam, id: batchId, use: 
 export const mealPatchBody = z
   .strictObject({
     status: z.enum(["planned", "skipped"]).optional(),
+    /** How a cooked meal went. */
+    rating: z.enum(RATINGS).nullable().optional(),
     locked: z.boolean().optional(),
     kind: z.enum(["idea", "leftover"]).optional(),
     /** A breakfast: set the morning to this library card. */

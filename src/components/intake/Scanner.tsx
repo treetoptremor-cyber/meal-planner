@@ -138,7 +138,7 @@ function Amount({ store, product, person, date, onDone }: { store: Store; produc
         </p>
       )}
       <button type="submit" className={buttonClass.primary} disabled={store.disabled}>
-        Add to diary
+        Add to notes
       </button>
     </form>
   );

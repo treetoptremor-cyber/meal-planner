@@ -9,6 +9,7 @@ import type { PantryItem } from "@/lib/pantry/types";
 import { emptyBook, settled, type PrepBook } from "@/lib/prep/book";
 import type { Planned } from "@/lib/prep/week";
 import { dishFromCard, isSafe } from "./dish";
+import type { History } from "./taste";
 import type { Dish, MealKind, MealSource, Slot } from "./types";
 import { dayName } from "./week";
 
@@ -27,6 +28,8 @@ export interface Context {
   planned: Planned[];
   /** Grams one person gets in a lunch bowl, by template name, where the user has set them. */
   bowlGrams?: ReadonlyMap<string, number>;
+  /** Past meals, ratings and swaps, which taste is learned from. */
+  history?: History;
 }
 
 export interface Board {
@@ -42,6 +45,8 @@ export interface Board {
   leftOut?: number[];
   /** While choosing meals: the phone's date. */
   today?: string;
+  /** While choosing meals: the dinner set aside for something different, by row id. */
+  explore?: number;
 }
 
 /** An empty meal not yet saved. Its negative id lets a lunch point at its dinner. */
@@ -68,6 +73,7 @@ export const blankRow = (
   servings: 0,
   locked: false,
   status: "planned",
+  rating: null,
   macrosPerServing: null,
   alternates: [],
   seen: [],

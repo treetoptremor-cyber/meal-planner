@@ -185,7 +185,7 @@ test("a screen that didn't load can be loaded again", async ({ page }) => {
   await logIn(page);
   for (const [url, pattern, message, loaded] of [
     ["/", "**/api/plan?**", "The plan didn't load.", /^Week of /],
-    ["/diary", "**/api/intake?**", "The diary didn't load.", /^Last 7 days$/],
+    ["/diary", "**/api/intake?**", "Your notes didn't load.", /^Last 7 days$/],
   ] as const) {
     await page.route(pattern, (route) => route.fulfill({ status: 500, json: { error: "Something went wrong. Please try again." } }));
     await page.goto(url);

@@ -242,23 +242,23 @@ export function Diary() {
 
   return (
     <div className="flex flex-col gap-4 pb-32">
-      <h1 className="text-2xl font-semibold">Diary</h1>
+      <h1 className="text-2xl font-semibold">Notes</h1>
       {!diary ? (
         store.ready ? (
-          <LoadFailed what="The diary" disabled={store.disabled} onRetry={() => show(today, null)} />
+          <LoadFailed what="Your notes" disabled={store.disabled} onRetry={() => show(today, null)} />
         ) : (
-          <p className="text-stone-600">Loading the diary…</p>
+          <p className="text-stone-600">Loading your notes…</p>
         )
       ) : diary.person === null ? (
         <>
-          <p className="text-stone-600">Add the people you cook for to keep a diary.</p>
+          <p className="text-stone-600">Add the people you cook for to keep notes.</p>
           <Link href="/onboarding" className="flex min-h-12 items-center justify-center rounded-lg bg-emerald-700 px-4 font-semibold text-white">
             Set up your household
           </Link>
         </>
       ) : (
         <>
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Whose diary">
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Whose notes">
             {diary.people.map((person) => (
               <Toggle key={person.id} pressed={person.id === diary.person} disabled={store.disabled} onClick={() => show(diary.date, person.id)}>
                 {person.name}

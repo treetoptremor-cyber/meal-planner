@@ -7,7 +7,7 @@ import type { CardCheck, Course, ImportCounts, ImportRead, MealType, RecipeData,
 import type { FoodNutrient, FoodPortion } from "@/lib/adapters/nutrition/types";
 import type { MacroResult, Per100g } from "@/lib/nutrition/types";
 import type { Category, ItemKind, ItemSource, StockLevel, Unit } from "@/lib/pantry/types";
-import type { Deductions, Dish, ExtraStatus, LunchPick, MealKind, MealSource, MealStatus, PantryChange, Slot } from "@/lib/plan/types";
+import type { Deductions, Dish, ExtraStatus, LunchPick, MealKind, MealSource, MealStatus, PantryChange, Rating, Slot } from "@/lib/plan/types";
 import type { MadeFrom, Method, PrepKind, PrepRecipe, Storage } from "@/lib/prep/types";
 
 // Later phases add their tables here, then run `npm run db:generate`. A table holding anything
@@ -266,6 +266,8 @@ export const planMeals = pgTable(
     servings: integer("servings").notNull().default(0),
     locked: boolean("locked").notNull().default(false),
     status: text("status").$type<MealStatus>().notNull().default("planned"),
+    /** How it went, once cooked. Null until the user says. */
+    rating: text("rating").$type<Rating>(),
     macrosPerServing: jsonb("macros_per_serving").$type<MacroResult>(),
     /** Spare ideas for swaps. Never sent to the browser. */
     alternates: jsonb("alternates").$type<Dish[]>().notNull(),
@@ -281,6 +283,23 @@ export const planMeals = pgTable(
     lunchPicks: jsonb("lunch_picks").$type<LunchPick[]>().notNull().default([]),
   },
   (table) => [uniqueIndex("plan_meals_slot_idx").on(table.planId, table.date, table.slot)],
+);
+
+/** A meal the user swapped away from. With ratings and cooked meals, this is what taste is learned from. */
+export const mealSwaps = pgTable(
+  "meal_swaps",
+  {
+    id: serial("id").primaryKey(),
+    planMealId: integer("plan_meal_id")
+      .notNull()
+      .references(() => planMeals.id, { onDelete: "cascade" }),
+    /** The library card, if it was one. Not a foreign key: `dish` outlives the card. */
+    cardId: integer("card_id"),
+    /** The meal as it was shown. */
+    dish: jsonb("dish").$type<Dish>().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("meal_swaps_meal_idx").on(table.planMealId)],
 );
 
 export const shoppingItems = pgTable(

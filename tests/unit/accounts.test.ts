@@ -36,7 +36,7 @@ import { getSaveKey } from "@/lib/library/save";
 import { getLibraryState } from "@/lib/library/store";
 import { getFoodsState } from "@/lib/nutrition/store";
 import { getPantry } from "@/lib/pantry/store";
-import { getPlanState } from "@/lib/plan/store";
+import { getPlanState, loadContext } from "@/lib/plan/store";
 import { proxy } from "@/proxy";
 
 const session = vi.hoisted(() => ({ token: undefined as string | undefined }));
@@ -91,6 +91,7 @@ beforeEach(async () => {
     batch: await one(db.insert(t.prepBatches).values({ recipe: template as never, scale: 1, weekStart: WEEK }).returning()),
   };
   ids.extra = await one(db.insert(t.planExtras).values({ planId: plan, cardId: ids.card, dish: { name: SECRET, ingredients: [], counted: [], tags: [] } as never }).returning());
+  ids.swap = await one(db.insert(t.mealSwaps).values({ planMealId: ids.meal, dish: { name: SECRET, ingredients: [], counted: [], tags: [] } as never }).returning());
   ids.intake = await one(db.insert(t.intakeLogs).values({ personId: person, date: WEEK, text: SECRET, servings: 1, macros: {} as never, parts: [] }).returning());
   session.token = createSessionToken(Date.now(), sam);
 });
@@ -174,6 +175,13 @@ describe("what a new account sees", () => {
   it("can plan a week the owner already planned", async () => {
     const db = await getDb();
     await db.insert(t.plans).values({ userId: sam, weekStart: WEEK });
+  });
+
+  it("learns nothing from the owner's meals or swaps", async () => {
+    const owners = (await runAs(1, loadContext)).history;
+    expect(owners?.meals.length).toBeGreaterThan(0);
+    expect(owners?.swaps.length).toBeGreaterThan(0);
+    expect((await runAs(sam, loadContext)).history).toEqual({ meals: [], swaps: [] });
   });
 
   it("sees the shared library and food matches, which are the same for everyone", async () => {

@@ -30,6 +30,7 @@ import {
   decided,
   fitter,
   forDinner,
+  learnedScore,
   packedOn,
   PREP_USED,
   rankFor,
@@ -38,8 +39,9 @@ import {
   type Fits,
   type Shortlist,
 } from "./shortlist";
+import { tasteModel } from "./taste";
 import type { Dish } from "./types";
-import { dayIndex, dayName } from "./week";
+import { dayIndex, dayName, weekday } from "./week";
 
 export { putCard, putIdea };
 
@@ -67,7 +69,10 @@ export const usesWaitingPrep = (dish: Dish, row: MealRow, board: Board, ctx: Con
 export function openAlternates(row: MealRow, board: Board, ctx: Context): Dish[] {
   const rules = rulesFor(row, board, ctx);
   const seen = new Set(row.seen);
-  return row.alternates.filter((dish) => !seen.has(dishKey(dish, null)) && isSafe(dish, rules, ctx.preps));
+  const learned = tasteModel(board, ctx);
+  return row.alternates.filter(
+    (dish) => !seen.has(dishKey(dish, null)) && !learned.rejected(dish, null) && isSafe(dish, rules, ctx.preps),
+  );
 }
 
 /** The best of them, taken off the list: one that uses a waiting prep, else the first. */
@@ -157,6 +162,8 @@ export function ideaRequest(slots: MealRow[], board: Board, ctx: Context, asking
   };
 
   const choose = asking.choose;
+  const learned = tasteModel(board, ctx);
+  const summary = learned.summary();
   const cardLines = (cards: readonly CardRow[], slot: "dinner" | "lunch") =>
     cards.map((card) =>
       cardLine(
@@ -188,7 +195,8 @@ export function ideaRequest(slots: MealRow[], board: Board, ctx: Context, asking
       cuisine: dish.cuisine,
       protein: mainProtein(dish.ingredients),
     })),
-    avoid: asking.avoid ?? [],
+    avoid: [...new Set([...(asking.avoid ?? []), ...learned.rejectedTitles()])],
+    ...(summary && { taste: summary }),
     ...(choose && choose.list.dinner.length > 0 && { dinner_cards: cardLines(choose.list.dinner, "dinner") }),
     ...(choose && choose.list.lunch.length > 0 && { lunch_cards: cardLines(choose.list.lunch, "lunch") }),
     slots: slots.map((row, index): IdeaSlot => {
@@ -210,6 +218,7 @@ export function ideaRequest(slots: MealRow[], board: Board, ctx: Context, asking
         eating_style: unique(taste.preferences.map((preference) => preference.diet)),
         rejected: asking.rejected?.[index] ?? [],
         ...(asking.write?.has(row) && { write: true as const }),
+        ...(row.id === board.explore && { something_different: true as const }),
         ...(row.slot === "lunch" && { lunch: row.kind === "leftover" ? ("leftovers" as const) : ("own" as const) }),
         ...(leftovers && { leftovers_next_day: true as const }),
         ...(packed && { packed: true as const }),
@@ -261,7 +270,7 @@ function codeDinners(
         const before = recent.has(card.id) ? RECENT_PENALTY : 0;
         return {
           candidate: { id: card.id, dish },
-          score: scoreDish(dish, taste, pantry) + used.length * PREP_USED - before,
+          score: scoreDish(dish, taste, pantry) + learnedScore(dish, card.id, row, board, ctx) + used.length * PREP_USED - before,
           covers: used.flatMap((goal) => (wanted.includes(goal) ? [wanted.indexOf(goal)] : [])),
         };
       }),
@@ -333,48 +342,33 @@ export async function lookUpNewFoods(dishes: Dish[], preps: PrepBook): Promise<v
 
 /**
  * One meal written by the AI for one slot: the best safe option not shown there before, or
- * null. With `retry`, an answer with nothing safe in it is asked for once more.
+ * null. It is one call, for a swap, Something new and a lunch switch alike: an answer with
+ * nothing safe in it is not asked for again. (An answer that doesn't match the schema still
+ * gets the AI adapter's own retry.)
  */
 export async function writeMeal(
   row: MealRow,
   board: Board,
   ctx: Context,
-  options: { retry?: boolean; avoid?: string[]; round?: number } = {},
+  options: { avoid?: string[]; round?: number } = {},
 ): Promise<{ dish: Dish | null; spares: Dish[] }> {
-  const rules = [rulesFor(row, board, ctx)];
-  const write = new Set([row]);
-  const seen = new Set(row.seen);
-  const round = options.round ?? 1;
-  const choose = (ideas: SlotIdeas) => {
-    const fresh = ideas.safe.filter((dish) => !seen.has(dishKey(dish, null)));
-    const dish = fresh.find((idea) => usesWaitingPrep(idea, row, board, ctx)) ?? fresh[0] ?? null;
-    return { dish, spares: fresh.filter((idea) => idea !== dish) };
-  };
-  const [first] = await askForIdeas(
-    ideaRequest([row], board, ctx, { avoid: options.avoid, round, write }),
+  const [ideas] = await askForIdeas(
+    ideaRequest([row], board, ctx, { avoid: options.avoid, round: options.round ?? 1, write: new Set([row]) }),
     ctx.settings.equipment,
-    rules,
+    [rulesFor(row, board, ctx)],
     ctx.preps,
   );
-  const found = choose(first);
-  if (found.dish || !options.retry) return found;
-  try {
-    const [second] = await askForIdeas(
-      ideaRequest([row], board, ctx, { avoid: options.avoid, round: round + 1, write, rejected: [first.rejected] }),
-      ctx.settings.equipment,
-      rules,
-      ctx.preps,
-    );
-    return choose(second);
-  } catch (error) {
-    if (!(error instanceof AiError)) throw error;
-    return found;
-  }
+  const seen = new Set(row.seen);
+  const learned = tasteModel(board, ctx);
+  const fresh = ideas.safe.filter((dish) => !seen.has(dishKey(dish, null)) && !learned.rejected(dish, null));
+  const dish = fresh.find((idea) => usesWaitingPrep(idea, row, board, ctx)) ?? fresh[0] ?? null;
+  return { dish, spares: fresh.filter((idea) => idea !== dish) };
 }
 
 /**
  * A lunch that has just become a meal of its own: a stored pick, a prep bowl or a quick recipe,
- * with no AI call, and otherwise one call for a meal. Throws `AiError` if that call fails.
+ * with no AI call, and otherwise one call for a meal. If nothing in that answer is safe for the
+ * people eating, the lunch is left needing a pick. Throws `AiError` if the call fails.
  */
 export async function fillLunch(row: MealRow, board: Board, ctx: Context): Promise<void> {
   Object.assign(row, { cardId: null, idea: null, source: null, alternates: [] });
@@ -382,7 +376,7 @@ export async function fillLunch(row: MealRow, board: Board, ctx: Context): Promi
   if (choice) {
     placeLunch(row, choice);
   } else {
-    const { dish } = await writeMeal(row, board, ctx, { retry: true });
+    const { dish } = await writeMeal(row, board, ctx);
     if (dish) putIdea(row, dish);
   }
   if (row.idea) await lookUpNewFoods([row.idea], ctx.preps);
@@ -395,6 +389,22 @@ export interface FillOptions {
   avoid?: string[];
   /** Told as each step starts. */
   report?: Report;
+}
+
+/** The days a dinner for something different goes on, first choice first: Saturday, Friday, Sunday. */
+const EXPLORE_DAYS = [5, 4, 6];
+
+/**
+ * The one open dinner of a week to give to something the household hasn't had, once there is
+ * enough history to know what that is. Only when most of the week is being chosen at once.
+ */
+function exploreRow(dinners: readonly MealRow[], board: Board, ctx: Context): number | undefined {
+  if (dinners.length < 4 || !tasteModel(board, ctx).canExplore) return undefined;
+  for (const day of EXPLORE_DAYS) {
+    const row = dinners.find((item) => weekday(item.date) === day);
+    if (row) return row.id;
+  }
+  return dinners.at(-1)?.id;
 }
 
 /**
@@ -410,6 +420,12 @@ export async function fillWeek(
 ): Promise<{ note: string | null }> {
   const report = options.report ?? (() => {});
   planStep.library(report);
+  board = { ...board, explore: exploreRow(slots.filter((row) => row.slot === "dinner"), board, ctx) };
+  const learned = tasteModel(board, ctx);
+  const wanted = (ideas: SlotIdeas): SlotIdeas => ({
+    ...ideas,
+    safe: ideas.safe.filter((dish) => !learned.rejected(dish, null)),
+  });
   const recent = options.recentCards ?? new Set<number>();
   for (const row of slots) Object.assign(row, { cardId: null, idea: null, source: null, alternates: [], altCards: [], seen: [] });
   const open = new Set(slots);
@@ -488,7 +504,7 @@ export async function fillWeek(
         order.map((row) => rulesFor(row, board, ctx)),
         ctx.preps,
       );
-      order.forEach((row, index) => answers.set(row, result[index]));
+      order.forEach((row, index) => answers.set(row, wanted(result[index])));
       answered = true;
     } catch (error) {
       if (!(error instanceof AiError)) throw error;
@@ -602,7 +618,7 @@ export async function fillWeek(
         );
         rows.forEach((row, index) => {
           const before = answers.get(row)!;
-          answers.set(row, { ...before, safe: unique([...before.safe, ...result[index].safe]) });
+          answers.set(row, { ...before, safe: unique([...before.safe, ...wanted(result[index]).safe]) });
         });
       } catch (error) {
         // What the first answer got right still counts.

@@ -5,6 +5,8 @@ import base from "./playwright.config";
 
 export default defineConfig({
   ...base,
+  // The journey is one project of its own.
+  projects: undefined,
   testDir: "./tests/journey",
   testMatch: "**/*.journey.ts",
 });

@@ -49,10 +49,13 @@ export interface AiBatchRequest {
   schema: z.ZodType;
 }
 
-/** What has become of a batch job. A request whose answer wasn't usable has an `error`. */
+/**
+ * What has become of a batch job. A request with no usable answer has an `error`. It is also
+ * `invalid` when an answer did come back and doesn't match the schema, which is what earns one retry.
+ */
 export type AiBatchAnswer =
   | { status: "running" }
-  | { status: "finished"; answers: Map<string, { output: unknown } | { error: string }> }
+  | { status: "finished"; answers: Map<string, { output: unknown } | { error: string; invalid?: true }> }
   | { status: "failed"; error: string };
 
 export interface AiBatch {
@@ -186,7 +189,7 @@ export function getAi(deps: { cache?: Cache; db?: () => Promise<Db> } = {}): AiA
           throw new AiError("The AI service could not be reached. Please try again.", { cause: error });
         }
         if (state.status !== "finished") return state;
-        const answers = new Map<string, { output: unknown } | { error: string }>();
+        const answers = new Map<string, { output: unknown } | { error: string; invalid?: true }>();
         let inputTokens = 0;
         let outputTokens = 0;
         for (const [request, schema] of schemas) {
@@ -198,7 +201,10 @@ export function getAi(deps: { cache?: Cache; db?: () => Promise<Db> } = {}): AiA
           inputTokens += result.inputTokens;
           outputTokens += result.outputTokens;
           const parsed = schema.safeParse(storable(result.output));
-          answers.set(request, parsed.success ? { output: parsed.data } : { error: "The AI returned an answer the app could not use." });
+          answers.set(
+            request,
+            parsed.success ? { output: parsed.data } : { error: "The AI returned an answer the app could not use.", invalid: true },
+          );
         }
         const success = [...answers.values()].every((answer) => "output" in answer);
         await log({ purpose, inputTokens, outputTokens, success });
