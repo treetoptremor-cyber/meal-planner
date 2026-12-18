@@ -375,61 +375,99 @@ test("Plan my week sits beside Review meals as two different pages, planned or n
   });
   expect(twice, "controls and headings shown on both pages at /plan").toEqual([]);
   await expect(leaves.nth(0).getByRole("heading", { name: /preps/i }).first(), "batch preps on the left").toBeVisible();
+  await expect(leaves.nth(1).getByRole("listitem", { name: /dinner$/i }).first(), "meals to review on the right").toBeVisible();
+  await expect(leaves.nth(0).getByRole("listitem", { name: /dinner$/i }), "no meals on the left").toHaveCount(0);
+
+  // A week nobody planned, reached from the right page: the left page offers the plan, the right says so.
+  const right = leaves.nth(1);
+  for (let step = 0; step < 60; step++) {
+    await right.getByRole("button", { name: "Next week" }).click();
+    await settle(page);
+    if (await right.getByText("Nothing planned for this week yet.").count()) break;
+  }
+  await expect(right.getByText("Nothing planned for this week yet.")).toBeVisible();
+  await expect(leaves.nth(0).getByRole("button", { name: "Make the plan" })).toBeVisible();
+  await expect(right.getByRole("button", { name: "Make the plan" })).toHaveCount(0);
+  await shot(page, "plan-unplanned-780");
+  const twiceUnplanned = await page.evaluate(() => {
+    const [left, right] = [...document.querySelectorAll(".leaf")];
+    const controls = (leaf: Element) =>
+      [...leaf.querySelectorAll("button, a, h2")].map((element) => (element.textContent ?? "").replace(/\s+/g, " ").trim()).filter(Boolean);
+    const theirs = new Set(controls(right));
+    return [...new Set(controls(left).filter((text) => theirs.has(text) && !/^(Open menu|Recipe library|Déjeuner)$/.test(text)))];
+  });
+  expect(twiceUnplanned, "controls and headings shown on both pages for an unplanned week").toEqual([]);
 });
 
-test("the pages side by side agree: ticking a shopping item shows in the Pantry, and pantry food leaves the list", async ({ page }) => {
-  await onWednesday(page);
-  await page.setViewportSize({ width: 780, height: 844 });
-  await logIn(page);
-  await page.goto("/shopping");
-  await settle(page);
-  const [left, right] = [page.locator(".leaf").nth(0), page.locator(".leaf").nth(1)];
-  const listed = async () =>
-    ((await (await page.request.get(`/api/plan?week=${WEEK}`)).json()).shopping as { id: number; name: string; checked: boolean }[]).filter((item) => !item.checked);
-  const inPantry = async () => ((await (await page.request.get("/api/pantry")).json()).items as { id: number; name: string }[]).map((item) => item.name.toLowerCase());
-  const pantryNow = await inPantry();
-  const all = await listed();
-  // Items whose name isn't the start of another's ("banana" and "banana oats"), so a row is found by name alone.
-  const open = all.filter(
-    (item) => !pantryNow.includes(item.name.toLowerCase()) && !all.some((other) => other !== item && other.name.toLowerCase().startsWith(`${item.name.toLowerCase()} `)),
-  );
-  expect(open.length, "items to buy").toBeGreaterThan(2);
-  const [toTick, toAdd] = [open[0], open[1]];
+for (const address of ["/shopping", "/pantry"]) {
+  test(`the pages side by side agree at ${address}: ticking a shopping item shows in the Pantry, and pantry food leaves the list`, async ({ page }) => {
+    await onWednesday(page);
+    await page.setViewportSize({ width: 780, height: 844 });
+    await logIn(page);
+    await page.goto(address);
+    await settle(page);
+    const [left, right] = [page.locator(".leaf").nth(0), page.locator(".leaf").nth(1)];
+    const listed = async () =>
+      ((await (await page.request.get(`/api/plan?week=${WEEK}`)).json()).shopping as { id: number; name: string; checked: boolean }[]).filter((item) => !item.checked);
+    const inPantry = async () => ((await (await page.request.get("/api/pantry")).json()).items as { id: number; name: string }[]).map((item) => item.name.toLowerCase());
+    const pantryNow = await inPantry();
+    const all = await listed();
+    // Items whose name isn't the start of another's ("banana" and "banana oats"), so a row is found by name alone.
+    const open = all.filter(
+      (item) => !pantryNow.includes(item.name.toLowerCase()) && !all.some((other) => other !== item && other.name.toLowerCase().startsWith(`${item.name.toLowerCase()} `)),
+    );
+    expect(open.length, "items to buy").toBeGreaterThan(2);
+    const [toTick, toAdd] = [open[0], open[1]];
+    // Reads the pages make after a change: a few, never a loop.
+    const reads: string[] = [];
+    page.on("request", (request) => {
+      if (request.method() === "GET" && /\/api\/(pantry|plan)\b/.test(new URL(request.url()).pathname)) reads.push(new URL(request.url()).pathname);
+    });
 
-  // Ticking an item on the Shopping List puts it in the pantry; the Pantry page beside it should say so.
-  const row = right.getByRole("checkbox", { name: new RegExp(`^${literal(toTick.name)}(?:\\s+[\\d.¼½¾⅓⅔]|$)`, "i") });
-  await row.click();
-  await expect(row).toHaveAttribute("aria-checked", "true");
-  created.ticked.push(toTick.id);
-  expect(await inPantry(), "the tick reached the pantry").toContain(toTick.name.toLowerCase());
-  const fromTick = ((await (await page.request.get("/api/pantry")).json()).items as { id: number; name: string }[]).filter(
-    (item) => item.name.toLowerCase() === toTick.name.toLowerCase(),
-  );
-  created.pantry.push(...fromTick.map((item) => item.id));
-  const pantryShowsTick = await left
-    .getByText(new RegExp(`^${literal(toTick.name)}$`, "i"))
-    .first()
-    .isVisible({ timeout: 3000 })
-    .catch(() => false);
-  await shot(page, "pair-after-tick-780");
+    // Ticking an item on the Shopping List puts it in the pantry; the Pantry page beside it should say so.
+    const row = right.getByRole("checkbox", { name: new RegExp(`^${literal(toTick.name)}(?:\\s+[\\d.¼½¾⅓⅔]|$)`, "i") });
+    await row.click();
+    await expect(row).toHaveAttribute("aria-checked", "true");
+    created.ticked.push(toTick.id);
+    expect(await inPantry(), "the tick reached the pantry").toContain(toTick.name.toLowerCase());
+    const fromTick = ((await (await page.request.get("/api/pantry")).json()).items as { id: number; name: string }[]).filter(
+      (item) => item.name.toLowerCase() === toTick.name.toLowerCase(),
+    );
+    created.pantry.push(...fromTick.map((item) => item.id));
+    const pantryShowsTick = await left
+      .getByText(new RegExp(`^${literal(toTick.name)}$`, "i"))
+      .first()
+      .waitFor({ timeout: 3000 })
+      .then(() => true)
+      .catch(() => false);
+    await shot(page, `pair${address.replace("/", "-")}-after-tick-780`);
 
-  // The other way: food added by hand on the Pantry page leaves the Shopping List beside it.
-  await left.getByRole("button", { name: "By hand" }).click();
-  await left.getByLabel("Name").fill(toAdd.name);
-  await left.getByRole("button", { name: "Add item" }).click();
-  await expect(left.getByRole("status").filter({ hasText: new RegExp(literal(toAdd.name), "i") })).toBeVisible();
-  const added = ((await (await page.request.get("/api/pantry")).json()).items as { id: number; name: string }[]).filter(
-    (item) => item.name.toLowerCase() === toAdd.name.toLowerCase(),
-  );
-  created.pantry.push(...added.map((item) => item.id));
-  expect((await listed()).some((item) => item.id === toAdd.id || item.name === toAdd.name), "the server's list dropped it").toBe(false);
-  await page.waitForTimeout(1500);
-  const shoppingDropsAdded = (await right.getByRole("checkbox", { name: new RegExp(`^${literal(toAdd.name)}(?:\\s+[\\d.¼½¾⅓⅔]|$)`, "i") }).count()) === 0;
-  await shot(page, "pair-after-pantry-add-780");
-  expect(
-    { [`Pantry page shows ticked "${toTick.name}"`]: pantryShowsTick, [`Shopping List drops "${toAdd.name}" added to the pantry`]: shoppingDropsAdded },
-  ).toEqual({ [`Pantry page shows ticked "${toTick.name}"`]: true, [`Shopping List drops "${toAdd.name}" added to the pantry`]: true });
-});
+    // The other way: food added by hand on the Pantry page leaves the Shopping List beside it.
+    await left.getByRole("button", { name: "By hand" }).click();
+    await left.getByLabel("Name").fill(toAdd.name);
+    await left.getByRole("button", { name: "Add item" }).click();
+    await expect(left.getByRole("status").filter({ hasText: new RegExp(literal(toAdd.name), "i") })).toBeVisible();
+    const added = ((await (await page.request.get("/api/pantry")).json()).items as { id: number; name: string }[]).filter(
+      (item) => item.name.toLowerCase() === toAdd.name.toLowerCase(),
+    );
+    created.pantry.push(...added.map((item) => item.id));
+    expect((await listed()).some((item) => item.id === toAdd.id || item.name === toAdd.name), "the server's list dropped it").toBe(false);
+    const addedRow = right.getByRole("checkbox", { name: new RegExp(`^${literal(toAdd.name)}(?:\\s+[\\d.¼½¾⅓⅔]|$)`, "i") });
+    const shoppingDropsAdded = await expect(addedRow)
+      .toHaveCount(0, { timeout: 3000 })
+      .then(() => true)
+      .catch(() => false);
+    await shot(page, `pair${address.replace("/", "-")}-after-pantry-add-780`);
+    await page.waitForTimeout(1500);
+    console.log(`VERIFIER ${address} reads after two changes: ${JSON.stringify(reads)}`);
+    expect(
+      { [`Pantry page shows ticked "${toTick.name}"`]: pantryShowsTick, [`Shopping List drops "${toAdd.name}" added to the pantry`]: shoppingDropsAdded },
+    ).toEqual({ [`Pantry page shows ticked "${toTick.name}"`]: true, [`Shopping List drops "${toAdd.name}" added to the pantry`]: true });
+    // Two changes, each re-read once by the page beside it (and the test's own reads above, which aren't counted
+    // here because page.request doesn't go through the page): no loop of reads.
+    expect(reads.length, JSON.stringify(reads)).toBeLessThanOrEqual(6);
+  });
+}
 
 test("in all five list pages, opening a record keeps the list's scroll and shows the record on the right", async ({ page }) => {
   await onWednesday(page);
@@ -478,7 +516,39 @@ test("in all five list pages, opening a record keeps the list's scroll and shows
   await expect(days.nth(2)).toBeEnabled();
   expect(Math.abs((await list.evaluate((element) => element.scrollTop)) - before), "/notes scroll kept").toBeLessThanOrEqual(2);
   await expect(right.getByRole("heading", { name: /Totals/ })).toBeVisible();
+  // The open day is the record on the right: its date, what was eaten and the quick log are there, not on the left.
+  await expect(right.getByTestId("diary-date")).toHaveText(new RegExp(`${literal(day.split(",").pop()!.trim())}\\b`, "i"));
+  await expect(right.getByRole("heading", { name: "Eaten" })).toBeVisible();
+  await expect(list.getByRole("heading", { name: "Eaten" })).toHaveCount(0);
+  await expect(list.getByTestId("diary-date")).toHaveCount(0);
+  await shot(page, "record-notes-780");
 });
+
+/** With two pages a sheet stays on the (left) page that opened it; with one it is as wide as the page. */
+async function sheetOnItsPage(page: Page, name: string) {
+  await page.waitForTimeout(300); // the sheet's rise
+  const geometry = await page.evaluate(() => {
+    const sheet = document.querySelector('[role="dialog"]')!.getBoundingClientRect();
+    const leaves = [...document.querySelectorAll(".book > .leaf")].map((leaf) => leaf.getBoundingClientRect());
+    const cover = document.querySelector(".sheet-overlay")!.getBoundingClientRect();
+    const book = document.querySelector(".book")!.getBoundingClientRect();
+    return {
+      sheet: { left: sheet.left, right: sheet.right, width: sheet.width },
+      leaves: leaves.map((box) => ({ left: box.left, right: box.right, width: box.width })),
+      cover: { left: cover.left, right: cover.right },
+      book: { left: book.left, right: book.right },
+    };
+  });
+  const where = `${name} at ${page.viewportSize()!.width}px: ${JSON.stringify(geometry)}`;
+  if (geometry.leaves.length === 2) {
+    expect.soft(geometry.sheet.left, `${where}: starts on the left page`).toBeGreaterThanOrEqual(geometry.leaves[0].left - 1);
+    expect.soft(geometry.sheet.right, `${where}: ends at the seam or before`).toBeLessThanOrEqual(geometry.leaves[0].right + 1);
+    expect.soft(geometry.sheet.width, `${where}: fills its page`).toBeGreaterThanOrEqual(geometry.leaves[0].width - 1);
+    expect.soft(geometry.cover.left <= geometry.book.left + 1 && geometry.cover.right >= geometry.book.right - 1, `${where}: the cover dims both pages`).toBe(true);
+  } else {
+    expect.soft(geometry.sheet.width, `${where}: as wide as the page`).toBeGreaterThanOrEqual(Math.min(geometry.leaves[0].width, 440) - 1);
+  }
+}
 
 /** Focus is in the dialog. */
 const inDialog = (page: Page) => page.evaluate(() => !!document.activeElement?.closest('[role="dialog"]'));
@@ -500,6 +570,7 @@ async function sheetChecks(page: Page, open: () => Promise<void>, name: string, 
       expect.soft(await inDialog(page), `${name}: Shift+Tab ${step} stays inside`).toBe(true);
     }
     expect.soft((await sheet.boundingBox())!.height, `${name}: at most 93% tall`).toBeLessThanOrEqual(page.viewportSize()!.height * 0.93 + 1);
+    await sheetOnItsPage(page, name);
     expect.soft(await page.evaluate(() => [...document.querySelectorAll(".book > .leaf")].every((leaf) => leaf.hasAttribute("inert"))), `${name}: every page blocked`).toBe(true);
     if (how === "Escape") await page.keyboard.press("Escape");
     else await sheet.getByRole("button", { name: "Close" }).click();
@@ -508,6 +579,42 @@ async function sheetChecks(page: Page, open: () => Promise<void>, name: string, 
     expect.soft(await scroller.evaluate((element) => element.scrollTop), `${name}: ${how} keeps the page's scroll`).toBe(scroll);
   }
 }
+
+test("an empty list offers its first useful action on the right: Notes with nobody to keep notes for", async ({ page }) => {
+  // The shared database has people, so the notes come back as if it had none (the server's answer for an
+  // empty household is person: null).
+  await page.route(/\/api\/intake\?/, async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    await route.fulfill({ response, json: { ...body, person: null, people: [] } });
+  });
+  await page.setViewportSize({ width: 780, height: 844 });
+  await logIn(page);
+  await page.goto("/notes");
+  await settle(page);
+  await expect(page.getByText("Add the people you cook for to keep notes.")).toBeVisible();
+  await shot(page, "notes-empty-780");
+  const right = page.getByTestId("right-page");
+  await expect(right.locator("a, button").filter({ hasText: "Set up your household" }).first(), "the first useful action, on the right page").toBeVisible();
+});
+
+test("an empty list offers its first useful action on the right: Prep with every template deleted", async ({ page }) => {
+  // Templates can each be deleted; the answer comes back as if all of them were.
+  await page.route(/\/api\/prep\?week=/, async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const response = await route.fetch();
+    const body = await response.json();
+    await route.fulfill({ response, json: { ...body, templates: [] } });
+  });
+  await page.setViewportSize({ width: 780, height: 844 });
+  await logIn(page);
+  await page.goto("/prep");
+  await settle(page);
+  await expect(page.locator(".leaf-scroll").first().getByRole("button", { name: "New template" })).toBeVisible();
+  await shot(page, "prep-empty-780");
+  const right = page.getByTestId("right-page");
+  await expect(right.locator("a, button").first(), "a first useful action on the right page").toBeVisible();
+});
 
 test("every sheet: focus in, Tab kept inside, Escape and Close return focus with the page's scroll unchanged, both pages blocked", async ({ page }) => {
   test.setTimeout(240_000);
@@ -556,6 +663,7 @@ test("every sheet: focus in, Tab kept inside, Escape and Close return focus with
       const cover = await page.locator(".sheet-overlay").boundingBox();
       const notebook = await page.locator(".book").boundingBox();
       expect(Math.abs(cover!.width - notebook!.width)).toBeLessThanOrEqual(1);
+      await page.waitForTimeout(400);
       await shot(page, "menu-over-both-pages-780");
       await page.keyboard.press("Escape");
     }
@@ -576,6 +684,27 @@ test("every sheet: focus in, Tab kept inside, Escape and Close return focus with
       await page.keyboard.press("Escape");
     }
   }
+});
+
+test("sheets keep to the page that opened them at 720 and 1200 px, and fill the page at 719 px", async ({ page }) => {
+  await logIn(page);
+  for (const size of [{ width: 719, height: 844 }, { width: 720, height: 844 }, { width: 1200, height: 844 }]) {
+    await page.setViewportSize(size);
+    await page.goto("/today");
+    await settle(page);
+    for (const opener of ["Open menu", "Recipe library"]) {
+      await page.getByRole("button", { name: opener }).click();
+      await expect(page.getByRole("dialog")).toBeVisible();
+      await sheetOnItsPage(page, opener);
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+    }
+  }
+  await page.setViewportSize({ width: 720, height: 844 });
+  await page.getByRole("button", { name: "Open menu" }).click();
+  await page.waitForTimeout(400);
+  await shot(page, "menu-720");
+  await page.keyboard.press("Escape");
 });
 
 test("the quick library sheet opens a card, and Open library goes to the full page", async ({ page }) => {
