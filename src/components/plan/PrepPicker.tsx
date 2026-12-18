@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Status } from "@/components/Status";
-import { buttonClass, Field, inputClass, Toggle } from "@/components/ui";
+import { Icon } from "@/components/shell/Icons";
+import { buttonClass, Field, inputClass, Notice, Toggle } from "@/components/ui";
 import { useServerState } from "@/components/useServerState";
 import { addDays, formatDate, formatWeight, localToday } from "@/lib/pantry/amounts";
 import { PREP_KIND_LABELS, PREP_KINDS, type PrepChoice, type PrepChoices } from "@/lib/prep/types";
@@ -101,16 +102,19 @@ function Choice({ picker, choice }: { picker: Picker; choice: PrepChoice }) {
           choice.readyDays > 0 && `ready ${choice.readyDays} days after you start it`,
         ];
   return (
-    <li className="flex flex-col gap-2">
-      <Toggle pressed={on} onClick={() => picker.toggle(choice)}>
-        <span className="[overflow-wrap:anywhere]">
-          <span className="inline-block first-letter:uppercase">{choice.name}</span>
-          <span className="block text-sm font-normal text-stone-600">{facts.filter(Boolean).join(" · ")}</span>
+    <li className="flex flex-col gap-1 border-b border-stone-200 pb-2">
+      <button type="button" className="row !border-b-0" aria-pressed={on} onClick={() => picker.toggle(choice)}>
+        <span className="check-box" aria-hidden="true" data-checked={on}>
+          {on && <Icon name="check" size={14} />}
+        </span>
+        <span className="main [overflow-wrap:anywhere]">
+          <span className="block first-letter:uppercase">{choice.name}</span>
+          <span className="block text-[14px] text-stone-600">{facts.filter(Boolean).join(" · ")}</span>
           {choice.breaks.length > 0 && (
-            <span className="block text-sm text-red-700">Not safe for {choice.breaks.join(" and ")}.</span>
+            <span className="block text-[14px] text-red-700">Not safe for {choice.breaks.join(" and ")}.</span>
           )}
         </span>
-      </Toggle>
+      </button>
       {on && choice.status === "planned" && (
         <DaySelect
           picker={picker}
@@ -151,10 +155,10 @@ function AddPrep({ picker }: { picker: Picker }) {
       {template && (
         <>
           {template.breaks.length > 0 && (
-            <p className="text-sm text-red-700">Not safe for {template.breaks.join(" and ")}.</p>
+            <Notice tone="bad">Not safe for {template.breaks.join(" and ")}.</Notice>
           )}
           {template.warning && (
-            <p className="rounded-lg border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900">{template.warning}</p>
+            <Notice tone="warning">{template.warning}</Notice>
           )}
           {template.readyDays > 0 && (
             <p className="text-sm text-stone-600">Meals can use it {template.readyDays} days after you start it.</p>
@@ -179,9 +183,9 @@ export function PrepPicker({ picker }: { picker: Picker }) {
   const choices = picker.store.value;
   const all = choices ? [...choices.made, ...choices.planned] : [];
   return (
-    <section className="flex flex-col gap-3 border-t border-stone-200 pt-4" aria-labelledby="preps-heading">
+    <section className="flex flex-col gap-3 border-t border-stone-200 pt-2" aria-labelledby="preps-heading">
       <div>
-        <h3 id="preps-heading" className="text-lg font-semibold">
+        <h3 id="preps-heading" className="section-head !mt-1">
           This week&apos;s preps
         </h3>
         <p className="text-stone-600">Meals are planned to use up the ones you tick, while they keep.</p>
@@ -198,7 +202,7 @@ export function PrepPicker({ picker }: { picker: Picker }) {
             <p className="text-sm text-stone-600">None yet.</p>
           )}
           <AddPrep picker={picker} />
-          <Link href="/prep" className="inline-flex min-h-11 items-center self-start font-medium underline">
+          <Link href="/prep" className="link self-start">
             Edit preps
           </Link>
         </>

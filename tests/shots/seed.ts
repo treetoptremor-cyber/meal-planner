@@ -92,3 +92,22 @@ export async function ensurePlan(request: APIRequestContext) {
   expect(response.ok(), await response.text()).toBe(true);
   return (await (await request.get(`/api/plan?week=${week}`)).json());
 }
+
+/** Plans a batch of the first starter template whose name matches, for the day. Returns its id. */
+export async function planBatch(request: APIRequestContext, name: RegExp, week: string, day: string): Promise<number | null> {
+  const state = await (await request.get(`/api/prep?week=${week}`)).json();
+  const template = state.templates.find((entry: { name: string }) => name.test(entry.name));
+  if (!template) return null;
+  const existing = state.batches.find((entry: { recipe: { name: string }; status: string }) => entry.recipe.name === template.name && entry.status === "planned");
+  if (existing) return existing.id;
+  const response = await request.post(`/api/prep/batches?week=${week}`, { data: { recipeId: template.id, scale: 1, day } });
+  expect(response.ok(), await response.text()).toBe(true);
+  const after = await (await request.get(`/api/prep?week=${week}`)).json();
+  return after.batches.find((entry: { recipe: { name: string }; status: string }) => entry.recipe.name === template.name && entry.status === "planned")?.id ?? null;
+}
+
+export const addDays = (date: string, days: number) => {
+  const next = new Date(`${date}T00:00:00Z`);
+  next.setUTCDate(next.getUTCDate() + days);
+  return next.toISOString().slice(0, 10);
+};

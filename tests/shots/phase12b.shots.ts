@@ -2,7 +2,7 @@
 // 390x844, named after its proof. One server, one database, run in order from an empty app.
 import { expect, type Page } from "@playwright/test";
 import { E2E_PORT } from "../e2e/env";
-import { ensureLibrary, ensurePantry, ensurePlan, todayDate } from "./seed";
+import { addDays, ensureLibrary, ensurePantry, ensurePlan, planBatch, thisMonday, todayDate } from "./seed";
 import { button, link, logIn, scrollHome, scrollToTop, SCENE_INIT, shot, test, withServerWithoutPassword } from "./support";
 
 test.describe.configure({ mode: "serial" });
@@ -474,5 +474,85 @@ test("Pantry and Shopping List", async ({ page }) => {
   await page.goto("/shopping");
   await expect(page.getByText("Nothing to buy: your pantry covers this week.")).toBeVisible();
   await shot(page, "emptyShop.png");
+  await page.unrouteAll();
+});
+
+test("Plan my week", async ({ page }) => {
+  await logIn(page);
+  const nextWeek = addDays(thisMonday(), 7);
+  await planBatch(page.request, /farro/i, nextWeek, addDays(nextWeek, 1));
+  await planBatch(page.request, /kraut|cabbage/i, nextWeek, addDays(nextWeek, 1));
+  await page.goto("/plan");
+  await button(page, "Next week").click();
+  await expect(page.getByText("Nothing planned for this week yet.")).toBeVisible();
+  // The preps already planned for that week need shopping before anything else is planned.
+  await shot(page, "batchShop.png");
+  await button(page, "Plan my week").click();
+  await expect(page.getByRole("heading", { name: "Anything new?" })).toBeVisible();
+  await shot(page, "newFood.png");
+  await button(page, "Photo", false).click();
+  await shot(page, "foodPhoto.png");
+  await button(page, "By hand", false).click();
+  await shot(page, "foodHand.png");
+  await button(page, "Type", false).click();
+  await page.getByLabel("What do you have?").fill("3 carrots, bunch of kale, cumin");
+  await button(page, "Read items").click();
+  await expect(page.getByRole("list", { name: "Items to save" })).toBeVisible();
+  await shot(page, "reviewFood.png");
+  await page.getByRole("button", { name: "Cancel" }).first().click();
+  await page.route("**/api/pantry/parse", async (route) => route.fulfill({ json: { items: [], note: null } }));
+  await page.getByLabel("What do you have?").fill("hello there");
+  await button(page, "Read items").click();
+  await expect(page.getByText(/No food found/)).toBeVisible();
+  await shot(page, "noFood.png");
+  await page.unrouteAll();
+  await page.getByRole("button", { name: "Cancel" }).first().click();
+
+  // The preps the week is built around.
+  const preps = page.getByRole("heading", { name: "This week's preps" });
+  await expect(page.getByRole("list", { name: "Preps to plan around" })).toBeVisible();
+  await scrollToTop(preps, 8);
+  await shot(page, "plan.png");
+  const first = page.getByRole("list", { name: "Preps to plan around" }).getByRole("listitem").first();
+  await scrollToTop(first, 8);
+  await shot(page, "prepChoice.png");
+  await scrollToTop(page.getByLabel("Add another prep"), 100);
+  await shot(page, "addPrepSheet.png");
+
+  // Planning, slowly, then a failure and its retry, then the meals.
+  let attempts = 0;
+  await page.route("**/api/plan", async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    attempts += 1;
+    if (attempts === 1) {
+      await new Promise((resolve) => setTimeout(resolve, 9500));
+      return route.continue();
+    }
+    if (attempts === 2) return route.fulfill({ status: 500, json: { error: "Something went wrong. Please try again." } });
+    return route.continue();
+  });
+  await button(page, "Make the plan").click();
+  await expect(page.getByText(/Still working \(\d+ s\)/)).toBeVisible({ timeout: 20_000 });
+  await shot(page, "planning.png");
+  await expect(button(page, "Re-plan unlocked")).toBeVisible({ timeout: 30_000 });
+  await shot(page, "review.png");
+  await shot(page, "Review-updated.png");
+  await button(page, "Re-plan unlocked").click();
+  await expect(button(page, "Re-plan unlocked")).toBeEnabled();
+  await page.unrouteAll();
+});
+
+test("Plan my week: a plan that fails", async ({ page }) => {
+  await logIn(page);
+  await page.goto("/plan");
+  await button(page, "Next week").click();
+  await button(page, "Next week").click();
+  await button(page, "Plan my week").click();
+  await page.route("**/api/plan", async (route) =>
+    route.request().method() === "POST" ? route.fulfill({ status: 500, json: { error: "Something went wrong. Please try again." } }) : route.continue(),
+  );
+  await button(page, "Make the plan").click();
+  await expect(button(page, "Try again")).toBeVisible();
+  await shot(page, "planFailure.png");
   await page.unrouteAll();
 });
