@@ -1,4 +1,3 @@
-import { Icon } from "@/components/shell/Icons";
 import { formatAmount, localToday } from "@/lib/pantry/amounts";
 import { sectionColor } from "@/lib/pantry/section-colors";
 import { CATEGORIES, CATEGORY_LABELS } from "@/lib/pantry/types";
@@ -50,7 +49,7 @@ export function ShoppingList({ store, plan }: { store: PlanStore; plan: PlanStat
                       className="check-box"
                       data-checked={item.checked}
                     >
-                      {item.checked && <Icon name="check" size={14} />}
+                      {item.checked && "✓"}
                     </span>
                     <span className={`min-w-0 flex-1 first-letter:uppercase ${item.checked ? "text-stone-600 line-through decoration-emerald-700/60" : ""}`}>
                       {item.name}

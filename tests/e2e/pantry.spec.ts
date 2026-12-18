@@ -167,8 +167,9 @@ test("adds by hand, edits, changes stock and deletes", async ({ page }) => {
   await button(page, "By hand").click();
 
   await button(page, "Add item").click();
+  // The message sits under the Name field, which takes focus.
   await expect(page.getByRole("alert").filter({ hasText: "Enter a name" })).toBeVisible();
-  await button(page, "Dismiss").click();
+  await expect(page.getByLabel("Name")).toBeFocused();
 
   const longName = "Extraordinarilylongheirloomvegetablenamewithnospaces";
   await page.getByLabel("Name").fill(longName);

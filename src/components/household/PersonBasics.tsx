@@ -36,7 +36,7 @@ export function PersonBasics({
           onChange={(event) => onDraft(event.target.value)}
         />
         {name !== person.name && (
-          <button type="submit" className="link shrink-0">
+          <button type="submit" className="link shrink-0 min-w-14 justify-center">
             Save
           </button>
         )}
@@ -76,7 +76,7 @@ export function AddPerson({
     >
       <h2 className="section-head">Add a person</h2>
       <Field label="Name">
-        <input className={inputClass} value={value} maxLength={LIMITS.nameLength} onChange={(event) => onChange(event.target.value)} />
+        <input aria-label="Add a person" className={inputClass} value={value} maxLength={LIMITS.nameLength} onChange={(event) => onChange(event.target.value)} />
       </Field>
       <div className="tools mt-2">
         <button type="submit" className="link">

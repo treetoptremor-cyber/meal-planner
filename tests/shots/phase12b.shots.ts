@@ -52,10 +52,10 @@ test("Access & setup: setting up the household", async ({ page }) => {
   await logIn(page);
   await page.goto("/onboarding");
   await expect(page.getByRole("heading", { name: "Who eats?" })).toBeVisible();
-  await page.getByLabel("Name", { exact: true }).fill("Alex");
+  await page.getByLabel("Add a person").fill("Alex");
   await button(page, "Add").click();
   await expect(page.getByLabel("Name of Alex")).toBeVisible();
-  await page.getByLabel("Name", { exact: true }).fill("Sam");
+  await page.getByLabel("Add a person").fill("Sam");
   await button(page, "Add").click();
   await expect(page.getByLabel("Name of Sam")).toBeVisible();
   await shot(page, "setup0.png");
@@ -971,20 +971,213 @@ test("Navigation, shared states and page errors", async ({ page }) => {
   await shot(page, "missing.png");
   await page.getByRole("link", { name: "Go to your week" }).click();
   await expect(page.getByRole("heading", { name: "Your week" })).toBeVisible();
-  // A page that breaks while it is on screen: a list that cannot be drawn.
-  await page.goto("/foods");
-  await expect(page.getByRole("heading", { name: "Foods", exact: true })).toBeVisible();
-  await page.evaluate(() => {
-    const original = Array.prototype.map;
-    (window as unknown as { __map: typeof original }).__map = original;
-    Array.prototype.map = function broken(this: unknown[], ...args: Parameters<typeof original>) {
-      if (new Error().stack?.includes("Foods")) throw new Error("This list can't be drawn.");
-      return original.apply(this, args);
-    } as typeof original;
-  });
+  // A page that breaks while it is on screen: what it reads can't be drawn.
+  await page.route("**/api/prep?week=*", (route) => route.fulfill({ json: { week: "2026-12-14", weekPlanned: false, templates: null, batches: null, units: "us" } }));
+  await page.goto("/prep");
   await expect(page.getByRole("heading", { name: "Something went wrong" })).toBeVisible();
-  await page.evaluate(() => {
-    Array.prototype.map = (window as unknown as { __map: typeof Array.prototype.map }).__map;
-  });
+  await page.unrouteAll();
   await shot(page, "errorPage.png");
+});
+
+test("More states: batches in progress, library reading, import, copy failure, camera", async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  await logIn(page);
+
+  // Batches: the pantry being checked, a take that is not a number, freezer, saving, saved.
+  await planBatch(page.request, /farro/i, thisMonday(), todayDate());
+  await planBatch(page.request, /kraut/i, thisMonday(), todayDate());
+  await page.goto("/prep");
+  const planned = page.getByRole("list", { name: "Planned batches" });
+  const farro = planned.getByRole("listitem").filter({ hasText: /farro/i }).first();
+  await page.route("**/api/prep/batches/*/make*", async (route) => {
+    if (route.request().method() === "GET") await new Promise((resolve) => setTimeout(resolve, 3000));
+    return route.continue();
+  });
+  await button(farro, "Made it").click();
+  await expect(farro.getByText("Checking your pantry…")).toBeVisible();
+  await scrollToTop(farro, 40);
+  await shot(page, "batchWorking.png");
+  await expect(farro.getByLabel(/How much did it make/)).toBeVisible({ timeout: 15_000 });
+  await page.unrouteAll();
+  const take = farro.getByRole("list", { name: "From the pantry" }).getByRole("textbox").first();
+  if (await take.count()) {
+    await take.fill("-1");
+    await button(farro, "Add to pantry").click();
+    await scrollToTop(farro.getByRole("alert").first(), 200);
+    await shot(page, "batchBadTake.png");
+    await take.fill("");
+  }
+  const dry = farro.getByRole("button", { name: "Already cooked" });
+  if (await dry.count()) {
+    await dry.click();
+    await scrollToTop(dry, 200);
+    await shot(page, "alreadyCooked.png");
+  }
+  const freezer = farro.getByRole("button", { name: "Freezer", exact: true });
+  if (await freezer.isEnabled()) {
+    await freezer.click();
+    await scrollToTop(freezer, 200);
+    await shot(page, "batchFreezer.png");
+    await farro.getByRole("button", { name: "Fridge", exact: true }).click();
+  }
+  await farro.getByLabel(/How much did it make/).fill("430");
+  await page.route("**/api/prep/batches/*/make*", async (route) => {
+    if (route.request().method() === "POST") await new Promise((resolve) => setTimeout(resolve, 3000));
+    return route.continue();
+  });
+  await button(farro, "Add to pantry").click();
+  await expect(page.getByText("Adding it to your pantry…")).toBeVisible();
+  await shot(page, "batchAdding.png");
+  await expect(page.getByRole("list", { name: "Made batches" })).toBeVisible({ timeout: 15_000 });
+  await page.unrouteAll();
+  await scrollToTop(page.getByRole("list", { name: "Made batches" }), 60);
+  await shot(page, "batchSaved.png");
+  await shot(page, "madeBatch.png");
+
+  // A ferment: an invalid yield, a failed start, a slow start, then started.
+  const kraut = planned.getByRole("listitem").filter({ hasText: /sauerkraut/i }).first();
+  await button(kraut, "Started it").click();
+  await kraut.getByLabel(/How much will it make/).fill("abc");
+  await button(kraut, "Add to pantry").click();
+  await scrollToTop(kraut.getByLabel(/How much will it make/), 200);
+  await shot(page, "startedError.png");
+  await kraut.getByLabel(/How much will it make/).fill("800");
+  await page.route("**/api/prep/batches/*/make*", (route) => (route.request().method() === "POST" ? route.fulfill({ status: 500, json: { error: "Something went wrong. Please try again." } }) : route.continue()));
+  await button(kraut, "Add to pantry").click();
+  await expect(page.getByText("Something went wrong. Please try again.")).toBeVisible();
+  await shot(page, "startFailed.png");
+  await page.unrouteAll();
+  await page.route("**/api/prep/batches/*/make*", async (route) => {
+    if (route.request().method() === "POST") await new Promise((resolve) => setTimeout(resolve, 3000));
+    return route.continue();
+  });
+  await button(kraut, "Add to pantry").click();
+  await expect(page.getByText("Adding it to your pantry…")).toBeVisible();
+  await shot(page, "startWorking.png");
+  await expect(page.getByRole("list", { name: "Made batches" }).getByText(/sauerkraut/i)).toBeVisible({ timeout: 15_000 });
+  await page.unrouteAll();
+  await scrollToTop(page.getByRole("list", { name: "Made batches" }), 60);
+  await shot(page, "fermenting.png");
+  await page.goto("/");
+  const preps = page.getByRole("list", { name: "This week's preps" });
+  if (await preps.count()) {
+    await scrollToTop(preps, 60);
+    await shot(page, "prepSummary.png");
+  }
+
+  // The pantry in the cook panel: something else used.
+  await page.goto("/today");
+  const dinner = page.getByRole("listitem", { name: /dinner/i }).first();
+  await dinner.getByRole("button", { expanded: false }).first().click();
+  if (await button(dinner, "Cooked").count()) {
+    await button(dinner, "Cooked").click();
+    const other = dinner.getByLabel("Add another pantry item");
+    if (await other.count()) {
+      await other.selectOption({ index: 1 });
+      await scrollToTop(dinner.getByLabel("Add another pantry item"), 300);
+      await shot(page, "substitute.png");
+    }
+    await dinner.getByRole("button", { name: "Cancel" }).click();
+  }
+
+  // Library: a card still being opened, a card to check, the original lines.
+  await page.goto("/library");
+  const cards = page.getByRole("list", { name: "Recipes" }).locator(":scope > li");
+  const salad = cards.filter({ hasText: "Radish & herb salad" }).first();
+  await page.route(/\/api\/library\/\d+$/, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+    return route.continue();
+  });
+  await salad.getByRole("button", { expanded: false }).click();
+  await expect(page.getByText("Opening…").first()).toBeVisible();
+  await shot(page, "opening.png");
+  await expect(salad.getByText("For one serving")).toBeVisible({ timeout: 15_000 });
+  await page.unrouteAll();
+  const lines = salad.getByText("As the recipe lists them").first();
+  if (await lines.count()) {
+    await lines.click();
+    await scrollToTop(lines, 40);
+    await shot(page, "originalLines.png");
+  }
+  await page.route("**/api/library*", async (route) => {
+    const response = await route.fetch();
+    const json = await response.json();
+    if (Array.isArray(json.cards)) json.cards = json.cards.map((card: Json, index: number) => (index === 0 ? { ...card, check: card.check ?? { reason: "The quantities look odd.", ingredient: 0 } } : card));
+    await route.fulfill({ response, json });
+  });
+  await page.goto("/library");
+  await expect(page.getByText("Check this one").first()).toBeVisible().catch(() => undefined);
+  await shot(page, "checkCard.png");
+  await page.unrouteAll();
+
+  // Import: earlier imports, reading stopped.
+  await page.goto("/library/import");
+  const earlier = page.getByRole("list", { name: "Earlier imports" });
+  if (await earlier.count()) {
+    await scrollToTop(earlier, 100);
+    await shot(page, "earlier.png");
+  }
+  const lines2 = Array.from({ length: 4 }, (_, index) =>
+    JSON.stringify({ url: `https://recipes.example.com/shots-paused-${index}-${Date.now()}`, title: `Paused import ${index + 1}`, ingredients: ["1 onion"], category: "Dinner" }),
+  ).join("\n");
+  await page.route("**/api/import/*", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    return route.continue();
+  });
+  await page.getByLabel("Recipe file").setInputFiles({ name: "slow.jsonl", mimeType: "application/jsonl", buffer: Buffer.from(lines2) });
+  await button(page, "Import").click();
+  await shot(page, "uploading.png");
+  const stop = button(page, "Stop reading");
+  if (await stop.isVisible({ timeout: 20_000 }).catch(() => false)) {
+    await stop.click();
+    await expect(button(page, "Carry on reading")).toBeVisible();
+    await shot(page, "paused.png");
+  }
+  await page.unrouteAll();
+
+  // Save button: a copy that fails, and a new key that fails.
+  await page.goto("/library/save-button");
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: () => Promise.reject(new Error("no")) }, configurable: true });
+  });
+  await button(page, "Copy the bookmark for a computer").click();
+  await expect(page.getByText(/Couldn't copy it for you/)).toBeVisible();
+  await shot(page, "copyError.png");
+  const show = page.getByText("Show the script").first();
+  if (await show.count()) {
+    await show.click();
+    await scrollToTop(show, 60);
+    await shot(page, "script.png");
+  }
+  await scrollToTop(page.getByText("Or as a Safari bookmark"), 40);
+  await shot(page, "bookmark.png");
+  await page.route("**/api/save-key", (route) => route.abort("failed"));
+  await scrollToTop(page.getByRole("heading", { name: "Save key" }), 8);
+  await button(page, "New save key").click();
+  await button(page, "Tap again for a new key").click();
+  await expect(page.getByText(/Couldn't make a new key/)).toBeVisible();
+  await shot(page, "keyFailed.png");
+  await page.unrouteAll();
+
+  // Notes: the camera cannot start; Profile: foods blocked.
+  await page.goto("/notes");
+  await page.getByRole("button", { name: "Scan a barcode" }).click();
+  await page.getByRole("button", { name: "Use the camera" }).click();
+  await expect(page.getByText(/camera/i).first()).toBeVisible();
+  await shot(page, "noCamera.png");
+  await page.goto("/profile");
+  await page.getByRole("button", { name: /^Alex/ }).first().click();
+  const blocked = page.getByText(/Foods blocked|Blocked foods|Never eats|Foods this person can't eat/i).first();
+  if (await blocked.count()) await scrollToTop(blocked, 40);
+  await shot(page, "blocked.png");
+
+  // The extra picker's own name, the shopping list's last section, and the review states.
+  await page.goto("/shopping");
+  const sections = page.locator("section h3");
+  const total = await sections.count();
+  if (total) {
+    await scrollToTop(sections.nth(total - 1), 8);
+    await shot(page, "aisles2.png");
+  }
+  await browser.contexts();
 });

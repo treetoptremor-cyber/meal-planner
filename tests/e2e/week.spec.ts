@@ -188,6 +188,8 @@ test("plan a week, change meals, and shop", async ({ page }) => {
     await expect(dinner).toContainText("kcal");
     await checkPhoneLayout(page, "week-4-meal");
 
+    // Who's eating opens from the row's tools, then guests are counted in it.
+    await dinner.getByRole("button", { name: "Who's eating" }).click();
     await dinner.getByRole("button", { name: "More guests" }).click();
     await expect(dinner.getByTestId("guests")).toHaveText("1");
     await expect(dinner.getByRole("heading", { name: `For ${eaters * 2 + 1} servings` })).toBeVisible();

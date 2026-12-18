@@ -63,7 +63,7 @@ function ItemRow({ store, item, today }: { store: PantryStore; item: PantryItem;
         disabled={store.disabled}
         onClick={() => setOpen(!open)}
       >
-        <span className="main">
+        <div className="main">
           <span className="block first-letter:uppercase">{item.name}</span>
           <span className="block text-[14px] text-stone-600">{describeAmount(item, store.pantry.units)}</span>
           <span className="block text-[14px]">
@@ -75,7 +75,7 @@ function ItemRow({ store, item, today }: { store: PantryStore; item: PantryItem;
               {item.madeFrom.readyOn && today && item.madeFrom.readyOn > today && `. Ready on ${formatDate(item.madeFrom.readyOn)}`}
             </span>
           )}
-        </span>
+        </div>
       </button>
       {item.kind === "staple" && !open && (
         <div className="flex gap-2 pb-3" role="group" aria-label={`Stock of ${item.name}`}>

@@ -137,24 +137,14 @@ test("a page that is not found goes back to the week", async ({ page }) => {
 
 test("a page that breaks offers Try again, which reloads it", async ({ page }) => {
   await logIn(page);
-  await page.goto("/foods");
-  await expect(page.getByRole("heading", { name: "Foods", exact: true })).toBeVisible();
-  await page.evaluate(() => {
-    const original = Array.prototype.map;
-    (window as unknown as { __map: typeof original }).__map = original;
-    Array.prototype.map = function broken(this: unknown[], ...args: Parameters<typeof original>) {
-      if (new Error().stack?.includes("Foods")) throw new Error("This list can't be drawn.");
-      return original.apply(this, args);
-    } as typeof original;
-  });
+  await page.route("**/api/prep?week=*", (route) => route.fulfill({ json: { week: "2026-12-14", weekPlanned: false, templates: null, batches: null, units: "us" } }));
+  await page.goto("/prep");
   await expect(page.getByRole("heading", { name: "Something went wrong" })).toBeVisible();
-  await page.evaluate(() => {
-    Array.prototype.map = (window as unknown as { __map: typeof Array.prototype.map }).__map;
-  });
+  await page.unrouteAll();
   const reloaded = page.waitForEvent("load");
   await button(page, "Try again").click();
   await reloaded;
-  await expect(page.getByRole("heading", { name: "Foods", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Prep", exact: true })).toBeVisible();
 });
 
 test("Notes: switching person keeps the day, and changing the day keeps the person", async ({ page }) => {

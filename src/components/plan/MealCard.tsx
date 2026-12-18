@@ -257,7 +257,7 @@ function Details({
       {macros && (
         <div className="mt-2 flex flex-col">
           <div className="flex items-center">
-            <b className="text-[14px] font-bold">Per serving</b>
+            <h4 className="!m-0 text-[14px] font-bold">Per serving</h4>
             {macros.totals.kcal !== null && <UsdaNote />}
           </div>
           <p className="macros">{macros.totals.kcal === null ? "No nutrition values yet." : describeNutrients(macros.totals)}</p>
