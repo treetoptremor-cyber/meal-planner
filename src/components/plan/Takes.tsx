@@ -1,7 +1,7 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
-import { focusFirstInvalid, inputClass, Toggle } from "@/components/ui";
+import { useId, useRef, useState, type ReactNode } from "react";
+import { Field, focusFirstInvalid, inputClass, Toggle } from "@/components/ui";
 import { readNumber } from "@/lib/number-input";
 import { formatDate } from "@/lib/pantry/amounts";
 import { STOCK_LABELS, STOCK_LEVELS, type StockLevel } from "@/lib/pantry/types";
@@ -20,8 +20,10 @@ export function useTakes(
   note?: (takes: Required<CookEdits>["takes"]) => ReactNode,
   /** Something to show under a line, such as a switch. */
   extra?: (line: CookItem) => ReactNode,
+  pickOther?: () => void,
 ) {
   /** Only what has been typed: other lines show the suggested amount. */
+  const errorId = useId();
   const [typed, setTyped] = useState<Record<number, string>>({});
   const [added, setAdded] = useState<number[]>([]);
   const [levels, setLevels] = useState<Record<number, StockLevel>>({});
@@ -30,6 +32,7 @@ export function useTakes(
     ? [...preview.lines, ...preview.others.filter((item) => added.includes(item.itemId))]
     : [];
   const others = preview?.others.filter((item) => !added.includes(item.itemId)) ?? [];
+  const add = (id: number) => setAdded([...added, id]);
   const amountOf = (line: CookItem & { take?: number }) => typed[line.itemId] ?? String(line.take ?? "");
 
   /** A message for a line that was typed wrong, shown under it once something tries to save. */
@@ -77,6 +80,7 @@ export function useTakes(
                   inputMode="decimal"
                   aria-label={`Amount of ${line.name} to take`}
                   aria-invalid={errors[line.itemId] ? true : undefined}
+                  aria-describedby={errors[line.itemId] ? errorId : undefined}
                   value={amountOf(line)}
                   onChange={(event) => {
                     setTyped({ ...typed, [line.itemId]: event.target.value });
@@ -85,7 +89,7 @@ export function useTakes(
                 />
               </label>
               {errors[line.itemId] && (
-                <p role="alert" className="field-error">
+                <p id={errorId} role="alert" className="field-error">
                   {errors[line.itemId]}
                 </p>
               )}
@@ -101,21 +105,19 @@ export function useTakes(
       )}
       {note && entered && !("error" in entered) && note(entered.takes)}
 
-      {others.length > 0 && (
-        <select
-          className={inputClass}
-          aria-label="Add another pantry item"
-          value=""
-          onChange={(event) => event.target.value && setAdded([...added, Number(event.target.value)])}
-        >
-          <option value="">Used something else?</option>
-          {others.map((item) => (
-            <option key={item.itemId} value={item.itemId}>
-              {item.name} ({inUnit(item.have, item.unit)})
-            </option>
-          ))}
-        </select>
-      )}
+      {others.length > 0 && (pickOther ? (
+        <button type="button" className="link self-start" onClick={pickOther}>Used something else?</button>
+      ) : (
+        <Field label="Used something else?">
+          <select className={inputClass} aria-label="Add another pantry item" value=""
+            onChange={(event) => event.target.value && add(Number(event.target.value))}>
+            <option value="">Choose a pantry item…</option>
+            {others.map((item) => (
+              <option key={item.itemId} value={item.itemId}>{item.name} ({inUnit(item.have, item.unit)})</option>
+            ))}
+          </select>
+        </Field>
+      ))}
 
       {preview.missing.length > 0 && (
         <p className="text-sm text-stone-600">Not in your pantry: {preview.missing.join(", ")}.</p>
@@ -154,5 +156,5 @@ export function useTakes(
     setTimeout(() => focusFirstInvalid(list.current), 0);
   };
 
-  return { fields, read, fail };
+  return { fields, read, fail, others, add };
 }

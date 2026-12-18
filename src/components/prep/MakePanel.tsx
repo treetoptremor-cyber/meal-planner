@@ -2,12 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useTakes } from "@/components/plan/Takes";
-import { buttonClass, Field, focusFirstInvalid, inputClass, Toggle } from "@/components/ui";
+import { Status } from "@/components/Status";
+import { Icon } from "@/components/shell/Icons";
+import { buttonClass, Field, focusFirstInvalid, inputClass, LoadFailed, Notice, Sheet, Toggle } from "@/components/ui";
 import { readNumber } from "@/lib/number-input";
 import { addDays, formatDate, localToday } from "@/lib/pantry/amounts";
 import type { BatchView, MadePreview, MainTake, PartTake, Storage } from "@/lib/prep/types";
 import { partUsed, takenOfMain, usualYield, type Takes } from "@/lib/prep/used";
-import type { PrepStore } from "./Prep";
+import type { PrepStore } from "./usePrep";
 
 const grams = (value: number) => `${Math.round(value * 10) / 10} g`;
 
@@ -73,7 +75,7 @@ function PartsCounted({ parts, takes }: { parts: PartTake[]; takes: Parameters<t
  */
 function CookedSwitch({ name, cooked, onChange }: { name: string; cooked: boolean; onChange: (cooked: boolean) => void }) {
   return (
-    <div role="group" aria-label={`Is ${name} already cooked?`} className="grid grid-cols-2 gap-2">
+    <div role="group" aria-label={`Is ${name} already cooked?`} className="segment">
       <Toggle pressed={cooked} onClick={() => onChange(true)}>
         Already cooked
       </Toggle>
@@ -85,12 +87,17 @@ function CookedSwitch({ name, cooked, onChange }: { name: string; cooked: boolea
 }
 
 /** "Made it": what comes out of the pantry, and where the result goes. Nothing is saved until confirmed. */
-export function MakePanel({ store, batch, onClose }: { store: PrepStore; batch: BatchView; onClose: () => void }) {
+export function MakePanel({ store, batch, onClose, onSaved = onClose }: {
+  store: PrepStore;
+  batch: BatchView;
+  onClose: () => void;
+  onSaved?: () => void;
+}) {
   const url = `/api/prep/batches/${batch.id}/make`;
   const [preview, setPreview] = useState<MadePreview | null>(null);
   const [storage, setStorage] = useState<Storage>("fridge");
   const [weight, setWeight] = useState<string | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [picking, setPicking] = useState(false);
   const [yieldError, setYieldError] = useState<string | null>(null);
   const yieldField = useRef<HTMLDivElement>(null);
   // The switch, by pantry entry. Until it is touched, an entry shows the code's guess.
@@ -122,20 +129,36 @@ export function MakePanel({ store, batch, onClose }: { store: PrepStore; batch: 
         )
       );
     },
+    () => setPicking(true),
   );
 
+  const load = () => void store.run("Checking your pantry…", async () => setPreview(await store.request<MadePreview>("GET", url)));
   useEffect(() => {
-    void store.run("Checking your pantry…", async () => setPreview(await store.request<MadePreview>("GET", url)));
+    load();
     // Once, when the panel opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const cancel = (
-    <button type="button" className={buttonClass.secondary} disabled={store.disabled} onClick={onClose}>
-      Cancel
-    </button>
+  const close = () => {
+    if (picking) return setPicking(false);
+    if (store.busy) return;
+    store.setFailure(null);
+    onClose();
+  };
+  const cancel = <button type="button" className="link self-start" disabled={store.disabled} onClick={close}>Cancel</button>;
+  const kicker = batch.recipe.kind === "ferment" ? "Started it" : "Made it";
+  if (!preview) return (
+    <Sheet open kicker={kicker} title={batch.recipe.name} onClose={close}>
+      <div className="flex flex-col gap-3">
+        {store.failure ? <>
+          <Notice tone="bad">{store.failure.message}</Notice>
+          <LoadFailed what="Your pantry" disabled={store.disabled} onRetry={load} />
+        </> : <Status store={store} inline />}
+        <button type="button" disabled className={buttonClass.primary}>Add to pantry</button>
+        {cancel}
+      </div>
+    </Sheet>
   );
-  if (!preview) return <div className="flex flex-col items-start border-t border-stone-200 pt-3">{cancel}</div>;
 
   const days = storage === "freezer" ? preview.freezerDays! : preview.fridgeDays;
   const ferment = preview.kind === "ferment";
@@ -154,15 +177,33 @@ export function MakePanel({ store, batch, onClose }: { store: PrepStore; batch: 
       return;
     }
     setYieldError(null);
-    setProblem(null);
     const body = { ...read, takes: flagged(read.takes), storage, yieldGrams: grams.value, today: localToday() };
-    void store.send("POST", store.at(url), body, "Adding it to your pantry…", onClose);
+    void store.send("POST", store.at(url), body, "Adding it to your pantry…", onSaved);
   }
 
   return (
-    <div className="flex flex-col gap-4 border-t border-stone-200 pt-3">
+    <Sheet open kicker={picking ? "Batch prep" : kicker} title={picking ? "What did you use?" : batch.recipe.name}
+      focusKey={picking ? "other" : "make"} onClose={close}>
+      {picking ? (
+        <ul>
+          {takes.others.map((item) => (
+            <li key={item.itemId}>
+              <button className="row" type="button" onClick={() => {
+                takes.add(item.itemId);
+                setPicking(false);
+              }}>
+                <span className="main first-letter:uppercase">{item.name}
+                  <small>{item.have} {item.unit} in the pantry</small>
+                </span>
+                <Icon name="next" size={15} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+      <div className="flex flex-col gap-3">
       <div>
-        <h4 className="font-semibold">Take from the pantry</h4>
+        <h3 className="section-head !mt-0">Take from the pantry</h3>
         <p className="text-sm text-stone-600">Change anything that&apos;s different.</p>
       </div>
       {takes.fields}
@@ -173,7 +214,7 @@ export function MakePanel({ store, batch, onClose }: { store: PrepStore; batch: 
 
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-2 font-semibold">Where is it going?</legend>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="segment">
           <Toggle pressed={storage === "fridge"} onClick={() => setStorage("fridge")}>
             Fridge
           </Toggle>
@@ -201,17 +242,13 @@ export function MakePanel({ store, batch, onClose }: { store: PrepStore; batch: 
         </Field>
       </div>
 
-      {problem && (
-        <p role="alert" className="text-red-700">
-          {problem}
-        </p>
-      )}
-      <div className="flex flex-wrap gap-2">
-        <button type="button" className={buttonClass.primary} disabled={store.disabled} onClick={confirm}>
-          Add to pantry
-        </button>
-        {cancel}
+      <Status store={store} inline />
+      <button type="button" className={`${buttonClass.primary} self-center`} disabled={store.disabled} onClick={confirm}>
+        Add to pantry
+      </button>
+      {cancel}
       </div>
-    </div>
+      )}
+    </Sheet>
   );
 }
