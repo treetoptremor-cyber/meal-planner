@@ -490,3 +490,45 @@ test("only the painting a page shows is loaded, and the art is small", async ({ 
     }
   }
 });
+
+test("a list with nothing in it offers its first action on the right page", async ({ page }) => {
+  await page.setViewportSize({ width: 780, height: 844 });
+  await logIn(page);
+  const right = page.getByTestId("right-page");
+
+  // Notes, answered as for a household with nobody in it.
+  await page.route(/\/api\/intake\?/, async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), person: null, people: [] } });
+  });
+  await page.goto("/notes");
+  await expect(page.getByText("Add the people you cook for to keep notes.")).toBeVisible();
+  await expect(right.getByRole("link", { name: "Set up your household" })).toBeVisible();
+  await expect(page.locator(".leaf-scroll").first().getByRole("link", { name: "Set up your household" })).toHaveCount(0);
+  // On a phone it stays where it was.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/notes");
+  await expect(page.getByRole("link", { name: "Set up your household" })).toHaveCount(1);
+  await page.unroute(/\/api\/intake\?/);
+
+  // Prep with every template deleted.
+  await page.setViewportSize({ width: 780, height: 844 });
+  await page.route(/\/api\/prep\?week=/, async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), templates: [] } });
+  });
+  await page.goto("/prep");
+  await expect(right.getByRole("button", { name: "New template" })).toBeVisible();
+  await right.getByRole("button", { name: "New template" }).click();
+  await expect(page.locator(".leaf-scroll").first().getByRole("heading", { name: "New template" })).toBeVisible();
+  await page.unroute(/\/api\/prep\?week=/);
+
+  // A library search that matches nothing.
+  await page.goto("/library");
+  await page.getByLabel("Search").fill("zzzz no such recipe");
+  await expect(right.getByRole("button", { name: "Show every recipe" })).toBeVisible();
+  await right.getByRole("button", { name: "Show every recipe" }).click();
+  await expect(page.getByLabel("Search")).toHaveValue("");
+  await expect(right.getByTestId("record")).toHaveCount(1);
+});

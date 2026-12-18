@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Fragment, useState } from "react";
+import { useNotebook } from "@/components/shell/context";
 import { RecordView } from "@/components/shell/Record";
 import { Status } from "@/components/Status";
 import { buttonClass, ConfirmButton, Field, inputClass, LoadFailed, Toggle } from "@/components/ui";
@@ -253,6 +254,7 @@ export function Diary() {
   const store = useDiary(today);
   const { diary } = store;
   const listed = useListedDays(diary);
+  const spread = Boolean(useNotebook()?.spread);
 
   const show = (date: string, person: number | null) =>
     void store.send("GET", `/api/intake?date=${date}${person === null ? "" : `&person=${person}`}`, undefined, "Loading…");
@@ -269,9 +271,15 @@ export function Diary() {
       ) : diary.person === null ? (
         <>
           <p className="text-stone-600">Add the people you cook for to keep notes.</p>
-          <Link href="/onboarding" className="flex min-h-12 items-center justify-center rounded-lg bg-emerald-700 px-4 font-semibold text-white">
-            Set up your household
-          </Link>
+          {/* With two pages the way forward is on the right, as an open record would be. */}
+          <RecordView open title="Notes" heading={false}>
+            <div className="flex flex-col items-start gap-3">
+              {spread && <h2 className="text-[22px]">Set up your household</h2>}
+              <Link href="/onboarding" className={`${buttonClass.primary} inline-flex items-center`}>
+                Set up your household
+              </Link>
+            </div>
+          </RecordView>
         </>
       ) : (
         <>

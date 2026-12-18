@@ -51,3 +51,13 @@ Nothing external is called by 12a. No new AI or API calls. The app icon, photo l
 7. **Sheets cross the seam.** With two pages a sheet is at most half the book wide (`min(440px, 50%)`), so it stays on the page that opened it. The cover still dims and blocks both pages.
 
 `tests/verifier/phase8-final.journey.ts` still fails as it did before 12a (14 meals expected, 21 planned since breakfasts came in); left as is.
+
+## Fix round 2 (verifier report on c040e3c)
+
+1. **Notes with no household.** With two pages the left keeps the line "Add the people you cook for to keep notes." and the **Set up your household** action moves to the right page under a heading (`RecordView`). On a phone it is unchanged.
+2. **Prep with no templates.** `RecordList` in Prep has an `empty`: "No templates yet" and a **New template** button that opens the form on the left.
+3. **The same check on every other page:**
+   - Library with cards but a search that matches none: right page says "No recipes match" with **Show every recipe** (it was blank). Library with no cards, Foods with no foods, and Profile with no people already had one.
+   - Your week, Today and Plan my week before the household is set up (`HomeSetUp`): the right page shows the table scene (`FacingScene`, shared with the error page) instead of blank paper.
+   - Not covered, on purpose: a page whose first load failed shows its own "Load again" on the left, with blank paper on the right until it loads.
+4. New own test: "a list with nothing in it offers its first action on the right page" in `tests/e2e/phase12a.spec.ts`.

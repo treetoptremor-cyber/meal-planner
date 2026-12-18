@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Pantry } from "@/components/pantry/Pantry";
 import { useNotebook } from "@/components/shell/context";
+import { FacingScene } from "@/components/shell/FacingScene";
 import { Pair } from "@/components/shell/Pair";
 import { buttonClass } from "@/components/ui";
 import { localToday } from "@/lib/pantry/amounts";
@@ -137,6 +138,7 @@ function HomeSetUp() {
     <section className="flex flex-col gap-3 py-2">
       <h1 className="text-2xl">Your week</h1>
       <SetUp />
+      <FacingScene />
     </section>
   );
 }

@@ -367,7 +367,19 @@ export function Prep() {
                 New template
               </button>
             )}
-            <RecordList title="Prep" firstId={firstTemplate ? String(firstTemplate.id) : null}>
+            <RecordList
+              title="Prep"
+              firstId={firstTemplate ? String(firstTemplate.id) : null}
+              empty={
+                <div className="flex flex-col items-start gap-3">
+                  <h2 className="text-[22px]">No templates yet</h2>
+                  <p className="text-stone-600">A template says how you cook something ahead: what goes in, what it makes and how long it keeps.</p>
+                  <button type="button" className={buttonClass.primary} disabled={store.disabled} onClick={() => setAdding(true)}>
+                    New template
+                  </button>
+                </div>
+              }
+            >
             {PREP_KINDS.map((kind) => {
               const group = prep.templates.filter((template) => template.kind === kind);
               if (!group.length) return null;

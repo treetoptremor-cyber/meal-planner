@@ -560,6 +560,15 @@ export function Library({ initial, focus }: { initial: LibraryState; focus?: { i
             title="Recipe library"
             firstId={shown[0] ? String(shown[0].id) : null}
             initialId={focus ? String(focus.id) : undefined}
+            empty={
+              <div className="flex flex-col items-start gap-3">
+                <h2 className="text-[22px]">No recipes match</h2>
+                <p className="text-stone-600">Nothing in your library fits this search and these filters.</p>
+                <button type="button" className={buttonClass.primary} onClick={() => setFilter(NO_FILTER)}>
+                  Show every recipe
+                </button>
+              </div>
+            }
           >
             <ul className="flex flex-col gap-2" aria-label="Recipes">
               {shown.map((card) => (
