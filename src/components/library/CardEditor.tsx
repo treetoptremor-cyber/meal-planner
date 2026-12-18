@@ -1,8 +1,12 @@
 "use client";
 
 import { readNumber } from "@/lib/number-input";
-import { useState, type FormEvent } from "react";
-import { buttonClass, Field, inputClass, Toggle } from "@/components/ui";
+import { useId, useState, type FormEvent } from "react";
+import { ActionBar } from "@/components/shell/ActionBar";
+import { Icon } from "@/components/shell/Icons";
+import { useNotebook } from "@/components/shell/context";
+import { cardBody } from "@/lib/library/validation";
+import { buttonClass, Field, focusFirstInvalid, inputClass, Toggle, PageHead, Notice } from "@/components/ui";
 import type { useServerState } from "@/components/useServerState";
 import {
   COURSE_LABELS,
@@ -46,7 +50,7 @@ const rowsOf = (card: LibraryCard): Row[] =>
 
 /** The weight shown while untouched: exact for weights, otherwise scaled from before. */
 function shownGrams(row: Row): string {
-  const next = { qty: Number(row.qty) || null, unit: row.qty.trim() ? row.unit : null };
+  const next = { qty: amount(row.qty) || null, unit: row.qty.trim() ? row.unit : null };
   if (row.grams !== null && !isWeightUnit(next.unit)) return row.grams;
   const same = row.base && row.base.name === row.name.trim() ? row.base : undefined;
   return text(gramsFor(next, same));
@@ -88,27 +92,40 @@ export function CardEditor({ store, card, onClose }: { store: LibraryStore; card
   const setRow = (key: number, patch: Partial<Row>) =>
     setRows(rows.map((row) => (row.key === key ? { ...row, ...patch } : row)));
 
-  function save(event: FormEvent) {
+  const [ingredientsOpen, setIngredientsOpen] = useState(false);
+  const [error, setError] = useState<{ key: string; message: string }>();
+  const formId = useId();
+  const notebook = useNotebook();
+  const body = notebook?.[notebook.spread ? "right" : "left"].body;
+  const showIngredients = (show: boolean) => {
+    setIngredientsOpen(show);
+    body?.scrollTo({ top: 0 });
+  };
+  const errorAt = (key: string) => error?.key === key ? error.message : null;
+
+  function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const fail = (message: string) => store.setFailure({ message });
-    if (!form.title.trim()) return fail("Enter a title.");
-    const cookMinutes = amount(form.cookMinutes);
-    if (Number.isNaN(cookMinutes)) return fail("Give the time in minutes, or leave it empty.");
-    const servings = amount(form.servings);
-    if (Number.isNaN(servings)) return fail("Give the servings as a number, or leave it empty.");
+    const root = event.currentTarget;
+    const fail = (key: string, message: string) => {
+      setError({ key, message });
+      setIngredientsOpen(key.startsWith("row:"));
+      requestAnimationFrame(() => focusFirstInvalid(root));
+    };
     const ingredients: CardDraft["ingredients"] = [];
+    const rowKeys: number[] = [];
     for (const row of rows) {
       const name = row.name.trim();
-      // A row added and never filled in is just dropped.
-      if (!name && !row.qty.trim()) continue;
-      if (!name) return fail("Every ingredient needs a name.");
+      if (!name && !row.qty.trim() && !row.grams?.trim()) continue;
+      if (!name) return fail(`row:${row.key}:name`, "Every ingredient needs a name.");
       const qty = amount(row.qty);
       const grams = isWeightUnit(row.unit) || row.grams === null ? null : amount(row.grams);
-      if (Number.isNaN(qty) || Number.isNaN(grams)) {
-        return fail(`The amounts for ${name} must be numbers above zero, or empty.`);
-      }
+      if (Number.isNaN(qty)) return fail(`row:${row.key}:qty`, "Enter an amount above zero with one decimal point or comma, or leave it empty.");
+      if (Number.isNaN(grams)) return fail(`row:${row.key}:grams`, "Enter a weight above zero with one decimal point or comma, or leave it empty.");
+      rowKeys.push(row.key);
       ingredients.push({ name, qty, unit: qty === null ? null : row.unit, grams });
     }
+    const cookMinutes = amount(form.cookMinutes);
+    const servings = amount(form.servings);
     const draft: CardDraft = {
       title: form.title,
       summary: form.summary,
@@ -122,12 +139,24 @@ export function CardEditor({ store, card, onClose }: { store: LibraryStore; card
       course: form.course,
       servings,
     };
+    const checked = cardBody.safeParse(draft);
+    if (!checked.success) {
+      const issue = checked.error.issues[0];
+      const [field, index, part] = issue.path;
+      if (field === "ingredients") return fail(`row:${rowKeys[Number(index)]}:${String(part)}`, issue.message);
+      if (field === "cookMinutes") return fail("cookMinutes", `Give the time in whole minutes up to ${LIBRARY_LIMITS.cookMinutes}, or leave it empty.`);
+      if (field === "servings") return fail("servings", "Give the servings as a whole number from 1 to 1,000, or leave it empty.");
+      return fail(String(field), issue.message);
+    }
+    setError(undefined);
     void store.send("PUT", `/api/library/${card.id}`, draft, "Saving…", onClose);
   }
 
   return (
-    <form className="mt-3 flex flex-col gap-3 border-t border-stone-200 pt-3" onSubmit={save} noValidate>
-      <Field label="Title">
+    <form id={formId} className="flex flex-col gap-3" onSubmit={save} noValidate onChange={() => setError(undefined)}>
+      <PageHead kicker="Recipe library" title={ingredientsOpen ? "Ingredients for one serving" : form.course === "main" ? "Edit card" : "Extra"} dish={form.course === "main" ? 3 : 5} />
+      {!ingredientsOpen && <>
+      <Field error={errorAt("title")} label="Title">
         <input
           className={inputClass}
           value={form.title}
@@ -135,7 +164,7 @@ export function CardEditor({ store, card, onClose }: { store: LibraryStore; card
           onChange={(event) => set({ title: event.target.value })}
         />
       </Field>
-      <Field label="Summary" hint="One or two sentences about the dish.">
+      <Field error={errorAt("summary")} label="Summary" hint="One or two sentences about the dish.">
         <textarea
           className={`${inputClass} py-2`}
           rows={3}
@@ -165,16 +194,24 @@ export function CardEditor({ store, card, onClose }: { store: LibraryStore; card
         </div>
       </fieldset>
       <div className="grid grid-cols-2 gap-2">
-        <Field label="Kind">
-          <select className={inputClass} value={form.course} onChange={(event) => set({ course: event.target.value as Course })}>
-            {COURSES.map((course) => (
-              <option key={course} value={course}>
-                {COURSE_LABELS[course]}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="Makes (servings)">
+        <fieldset className="col-span-2 min-w-0">
+          <legend className="mb-2 font-medium">Kind</legend>
+          <div className="flex gap-2">
+            <Toggle pressed={form.course === "main"} onClick={() => set({ course: "main" })}>Main</Toggle>
+            <Toggle pressed={form.course !== "main"} onClick={() => set({ course: form.course === "main" ? "side" : form.course })}>Extra</Toggle>
+          </div>
+        </fieldset>
+        {form.course !== "main" && <div className="col-span-2">
+          <Field label="Kind of extra">
+            <select className={inputClass} value={form.course} onChange={(event) => set({ course: event.target.value as Course })}>
+              {COURSES.filter((course) => course !== "main").map((course) => (
+                <option key={course} value={course}>{COURSE_LABELS[course]}</option>
+              ))}
+            </select>
+          </Field>
+          <Notice tone="good">An extra is never planned as a meal on its own. You add it to a meal, a day or the week.</Notice>
+        </div>}
+        <Field error={errorAt("servings")} label="Makes (servings)">
           <input
             className={inputClass}
             inputMode="numeric"
@@ -182,12 +219,7 @@ export function CardEditor({ store, card, onClose }: { store: LibraryStore; card
             onChange={(event) => set({ servings: event.target.value })}
           />
         </Field>
-      </div>
-      {form.course !== "main" && (
-        <p className="text-sm text-stone-600">An extra is never planned as a meal on its own. You add it to a meal, a day or the week.</p>
-      )}
-      <div className="grid grid-cols-2 gap-2">
-        <Field label="Total minutes">
+        <Field error={errorAt("cookMinutes")} label="Total minutes">
           <input
             className={inputClass}
             inputMode="numeric"
@@ -195,7 +227,9 @@ export function CardEditor({ store, card, onClose }: { store: LibraryStore; card
             onChange={(event) => set({ cookMinutes: event.target.value })}
           />
         </Field>
-        <Field label="Cuisine">
+      </div>
+      <div>
+        <Field error={errorAt("cuisine")} label="Cuisine">
           <input
             className={inputClass}
             value={form.cuisine}
@@ -205,11 +239,46 @@ export function CardEditor({ store, card, onClose }: { store: LibraryStore; card
         </Field>
       </div>
 
+      <button type="button" className="row justify-between" onClick={() => showIngredients(true)}>Ingredients for one serving <Icon name="next" size={14} /></button>
+      <Field error={errorAt("tags")} label="Tags" hint="Separate with commas.">
+        <input className={inputClass} value={form.tags} onChange={(event) => set({ tags: event.target.value })} />
+      </Field>
+      <div className="grid grid-cols-2 gap-2">
+        {PLANNER_TAGS.map(([tag, label]) => (
+          <Toggle
+            key={tag}
+            pressed={hasTag(form.tags, tag)}
+            onClick={() => set({ tags: [...withoutTag(form.tags, tag), ...(hasTag(form.tags, tag) ? [] : [tag])].join(", ") })}
+          >
+            {label}
+          </Toggle>
+        ))}
+      </div>
+      <Field error={errorAt("creator")} label="Creator">
+        <input
+          className={inputClass}
+          value={form.creator}
+          maxLength={LIBRARY_LIMITS.creator}
+          onChange={(event) => set({ creator: event.target.value })}
+        />
+      </Field>
+      <Field error={errorAt("note")} label="Your note">
+        <textarea
+          className={`${inputClass} py-2`}
+          rows={2}
+          maxLength={LIBRARY_LIMITS.note}
+          value={form.note}
+          onChange={(event) => set({ note: event.target.value })}
+        />
+      </Field>
+      </>}
+      {ingredientsOpen && <>
       <fieldset className="flex min-w-0 flex-col gap-2">
-        <legend className="mb-1 font-medium">Ingredients for one serving</legend>
+        <legend className="sr-only">Ingredients for one serving</legend>
         <p className="text-sm text-stone-600">Amount, unit and weight in grams.</p>
         {rows.map((row, index) => (
           <div key={row.key} className="flex flex-col gap-2 rounded-lg border border-stone-200 p-2">
+            <Field label="Name" error={errorAt(`row:${row.key}:name`)}>
             <input
               className={inputClass}
               aria-label={`Ingredient ${index + 1} name`}
@@ -218,7 +287,9 @@ export function CardEditor({ store, card, onClose }: { store: LibraryStore; card
               maxLength={PANTRY_LIMITS.nameLength}
               onChange={(event) => setRow(row.key, { name: event.target.value })}
             />
+            </Field>
             <div className="grid grid-cols-3 gap-2">
+              <Field label="Amount" error={errorAt(`row:${row.key}:qty`)}>
               <input
                 className={inputClass}
                 aria-label={`Ingredient ${index + 1} amount`}
@@ -227,6 +298,8 @@ export function CardEditor({ store, card, onClose }: { store: LibraryStore; card
                 value={row.qty}
                 onChange={(event) => setRow(row.key, { qty: event.target.value })}
               />
+              </Field>
+              <Field label="Unit" error={errorAt(`row:${row.key}:unit`)}>
               <select
                 className={inputClass}
                 aria-label={`Ingredient ${index + 1} unit`}
@@ -239,6 +312,8 @@ export function CardEditor({ store, card, onClose }: { store: LibraryStore; card
                   </option>
                 ))}
               </select>
+              </Field>
+              <Field label="Grams" error={errorAt(`row:${row.key}:grams`)}>
               <input
                 className={`${inputClass} read-only:bg-stone-100`}
                 aria-label={`Ingredient ${index + 1} grams`}
@@ -248,6 +323,7 @@ export function CardEditor({ store, card, onClose }: { store: LibraryStore; card
                 value={shownGrams(row)}
                 onChange={(event) => setRow(row.key, { grams: event.target.value })}
               />
+              </Field>
             </div>
             <button
               type="button"
@@ -272,45 +348,12 @@ export function CardEditor({ store, card, onClose }: { store: LibraryStore; card
         </button>
       </fieldset>
 
-      <Field label="Tags" hint="Separate with commas.">
-        <input className={inputClass} value={form.tags} onChange={(event) => set({ tags: event.target.value })} />
-      </Field>
-      <div className="grid grid-cols-2 gap-2">
-        {PLANNER_TAGS.map(([tag, label]) => (
-          <Toggle
-            key={tag}
-            pressed={hasTag(form.tags, tag)}
-            onClick={() => set({ tags: [...withoutTag(form.tags, tag), ...(hasTag(form.tags, tag) ? [] : [tag])].join(", ") })}
-          >
-            {label}
-          </Toggle>
-        ))}
-      </div>
-      <Field label="Creator">
-        <input
-          className={inputClass}
-          value={form.creator}
-          maxLength={LIBRARY_LIMITS.creator}
-          onChange={(event) => set({ creator: event.target.value })}
-        />
-      </Field>
-      <Field label="Your note">
-        <textarea
-          className={`${inputClass} py-2`}
-          rows={2}
-          maxLength={LIBRARY_LIMITS.note}
-          value={form.note}
-          onChange={(event) => set({ note: event.target.value })}
-        />
-      </Field>
-      <div className="flex flex-wrap gap-2">
-        <button type="submit" className={buttonClass.primary} disabled={store.disabled}>
-          Save card
-        </button>
-        <button type="button" className={buttonClass.secondary} onClick={onClose}>
-          Cancel
-        </button>
-      </div>
+      <button type="button" className="link" onClick={() => showIngredients(false)}>Back to card</button>
+      </>}
+      <ActionBar>
+        <button type="button" className={buttonClass.secondary} disabled={store.disabled} onClick={onClose}>Cancel</button>
+        <button type="submit" form={formId} className={buttonClass.primary} disabled={store.disabled}>Save card</button>
+      </ActionBar>
     </form>
   );
 }
