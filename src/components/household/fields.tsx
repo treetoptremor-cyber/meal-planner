@@ -6,6 +6,7 @@ import {
   CUISINE_OPTIONS,
   EQUIPMENT_OPTIONS,
   MACRO_KEYS,
+  MACRO_LIMITS,
   MACRO_LABELS,
   type MacroKey,
   type MacroTargets,
@@ -48,8 +49,8 @@ export function tastePatch(draft: TasteDraft) {
   for (const key of MACRO_KEYS) {
     const text = draft.targets[key].trim();
     if (!text) continue;
-    const read = readNumber(text, { what: MACRO_LABELS[key], allowZero: true });
-    if ("error" in read) return { error: `${MACRO_LABELS[key]} must be a number, not negative, with one decimal point or comma.` };
+    const read = readNumber(text, { what: MACRO_LABELS[key], allowZero: true, max: MACRO_LIMITS[key] });
+    if ("error" in read) return { error: read.error, field: key };
     targets[key] = read.value;
   }
   return {
@@ -64,7 +65,9 @@ export function tastePatch(draft: TasteDraft) {
   };
 }
 
-export function TasteFields({ draft, onChange }: { draft: TasteDraft; onChange: (draft: TasteDraft) => void }) {
+export type TargetError = { field: MacroKey; error: string };
+
+export function TasteFields({ draft, onChange, problem }: { draft: TasteDraft; problem?: TargetError; onChange: (draft: TasteDraft) => void }) {
   const set = (patch: Partial<TasteDraft>) => onChange({ ...draft, ...patch });
   return (
     <div className="flex flex-col gap-4">
@@ -86,8 +89,8 @@ export function TasteFields({ draft, onChange }: { draft: TasteDraft; onChange: 
         />
       </Field>
       <fieldset className="min-w-0">
-        <legend className="mb-2 font-medium">Favorite cuisines</legend>
-        <div className="grid grid-cols-2 gap-2">
+        <legend className="section-head !mt-0 mb-2">Favorite cuisines</legend>
+        <div className="flex flex-wrap gap-2">
           {CUISINE_OPTIONS.map((cuisine) => (
             <Toggle
               key={cuisine}
@@ -107,10 +110,10 @@ export function TasteFields({ draft, onChange }: { draft: TasteDraft; onChange: 
         />
       </Field>
       <fieldset className="min-w-0">
-        <legend className="mb-2 font-medium">Daily targets (optional)</legend>
-        <div className="grid grid-cols-2 gap-2">
+        <legend className="section-head !mt-0 mb-2">Daily targets (optional)</legend>
+        <div className="flex flex-wrap gap-2">
           {MACRO_KEYS.map((key) => (
-            <Field key={key} label={MACRO_LABELS[key]}>
+            <Field key={key} label={MACRO_LABELS[key]} error={problem?.field === key ? problem.error : undefined}>
               <input
                 className={inputClass}
                 inputMode="decimal"
@@ -148,19 +151,26 @@ export function kitchenDraft(settings: Settings): KitchenDraft {
 export const kitchenBody = (draft: KitchenDraft) => ({
   units: draft.units,
   // An empty box becomes 0, which the server rejects with a clear message.
-  maxCookMinutesWeekday: Number(draft.weekday) || 0,
-  maxCookMinutesWeekend: Number(draft.weekend) || 0,
+  maxCookMinutesWeekday: Number(draft.weekday.replace(",", ".")) || 0,
+  maxCookMinutesWeekend: Number(draft.weekend.replace(",", ".")) || 0,
   equipment: [...draft.equipment, ...splitList(draft.otherEquipment)],
   leftoversDefault: draft.leftoversDefault,
 });
 
-export function KitchenFields({ draft, onChange }: { draft: KitchenDraft; onChange: (draft: KitchenDraft) => void }) {
+export function kitchenProblem(draft: KitchenDraft) {
+  for (const field of ["weekday", "weekend"] as const) {
+    const read = readNumber(draft[field], { what: "cooking time in minutes", min: 5, max: 480, whole: true });
+    if ("error" in read) return { field, error: read.error };
+  }
+}
+
+export function KitchenFields({ draft, onChange, problem }: { draft: KitchenDraft; problem?: ReturnType<typeof kitchenProblem>; onChange: (draft: KitchenDraft) => void }) {
   const set = (patch: Partial<KitchenDraft>) => onChange({ ...draft, ...patch });
   return (
     <div className="flex flex-col gap-4">
       <fieldset className="min-w-0">
-        <legend className="mb-2 font-medium">Units</legend>
-        <div className="grid grid-cols-2 gap-2">
+        <legend className="section-head !mt-0 mb-2">Units</legend>
+        <div className="flex flex-wrap gap-2">
           <Toggle pressed={draft.units === "us"} onClick={() => set({ units: "us" })}>
             US (cups, lb)
           </Toggle>
@@ -169,8 +179,8 @@ export function KitchenFields({ draft, onChange }: { draft: KitchenDraft; onChan
           </Toggle>
         </div>
       </fieldset>
-      <div className="grid grid-cols-2 items-end gap-2">
-        <Field label="Weekday cooking limit (minutes)">
+      <div className="flex flex-col gap-3">
+        <Field label="Weekday cooking limit (minutes)" error={problem?.field === "weekday" ? problem.error : undefined}>
           <input
             className={inputClass}
             inputMode="numeric"
@@ -178,7 +188,7 @@ export function KitchenFields({ draft, onChange }: { draft: KitchenDraft; onChan
             onChange={(event) => set({ weekday: event.target.value })}
           />
         </Field>
-        <Field label="Weekend cooking limit (minutes)">
+        <Field label="Weekend cooking limit (minutes)" error={problem?.field === "weekend" ? problem.error : undefined}>
           <input
             className={inputClass}
             inputMode="numeric"
@@ -188,8 +198,8 @@ export function KitchenFields({ draft, onChange }: { draft: KitchenDraft; onChan
         </Field>
       </div>
       <fieldset className="min-w-0">
-        <legend className="mb-2 font-medium">Kitchen equipment</legend>
-        <div className="grid grid-cols-2 gap-2">
+        <legend className="section-head !mt-0 mb-2">Kitchen equipment</legend>
+        <div className="flex flex-wrap gap-2">
           {EQUIPMENT_OPTIONS.map((item) => (
             <Toggle
               key={item}
@@ -209,7 +219,7 @@ export function KitchenFields({ draft, onChange }: { draft: KitchenDraft; onChan
         />
       </Field>
       <fieldset className="min-w-0">
-        <legend className="mb-2 font-medium">Lunches</legend>
+        <legend className="section-head !mt-0 mb-2">Lunches</legend>
         <div className="grid grid-cols-1 gap-2">
           <Toggle pressed={draft.leftoversDefault} onClick={() => set({ leftoversDefault: true })}>
             Leftovers from the previous dinner

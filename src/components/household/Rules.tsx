@@ -85,7 +85,8 @@ export function AddRules({
             onChange={(event) => onDraft({ ...draft, text: event.target.value })}
           />
         </Field>
-        <div className="flex gap-2">
+        <div className="flex flex-col items-start gap-1">
+          <Field label="Kind of rule">
           <select
             aria-label="Kind of rule"
             className={inputClass}
@@ -96,6 +97,7 @@ export function AddRules({
             <option value="allergy">{RULE_KIND_LABELS.allergy}</option>
             <option value="diet">{RULE_KIND_LABELS.diet}</option>
           </select>
+          </Field>
           <button type="submit" className="link shrink-0">
             Add rule
           </button>
@@ -105,7 +107,7 @@ export function AddRules({
   );
 }
 
-function TermList({ store, person, rule }: { store: HouseholdStore; person: Person; rule: HardRule }) {
+export function TermList({ store, person, rule }: { store: HouseholdStore; person: Person; rule: HardRule }) {
   const [text, setText] = useState("");
   const fromAi = new Set(rule.aiTerms);
   const locked = lockedTerm(rule);
@@ -117,13 +119,14 @@ function TermList({ store, person, rule }: { store: HouseholdStore; person: Pers
   return (
     <div className="flex flex-col gap-3">
       <form
-        className="flex gap-2"
+        className="flex flex-col items-start gap-1"
         onSubmit={(event) => {
           event.preventDefault();
           const add = text.split(",").map((term) => term.trim()).filter(Boolean);
           if (add.length) void change({ add }, () => setText(""));
         }}
       >
+        <Field label="Add a food">
         <input
           aria-label={`Add a food to ${rule.label}`}
           className={inputClass}
@@ -131,6 +134,7 @@ function TermList({ store, person, rule }: { store: HouseholdStore; person: Pers
           placeholder="Add a food"
           onChange={(event) => setText(event.target.value)}
         />
+        </Field>
         <button type="submit" className="link shrink-0">
           Add food
         </button>
@@ -174,11 +178,13 @@ export function RuleList({
   person,
   review,
   removable,
+  onReview,
 }: {
   store: HouseholdStore;
   person: Person;
   review?: boolean;
   removable?: boolean;
+  onReview?: (key: string) => void;
 }) {
   const [open, setOpen] = useState<string | null>(null);
   if (!person.hardRules.length) return <p className="text-stone-600">No hard rules for {person.name}.</p>;
@@ -208,7 +214,7 @@ export function RuleList({
           {review && (
             <>
               <div className="tools">
-                <button type="button" aria-expanded={open === rule.key} className="link" onClick={() => setOpen(open === rule.key ? null : rule.key)}>
+                <button type="button" aria-expanded={open === rule.key} className="link" onClick={() => onReview ? onReview(rule.key) : setOpen(open === rule.key ? null : rule.key)}>
                   {open === rule.key ? "Hide" : "Review"} {rule.label} list
                 </button>
               </div>

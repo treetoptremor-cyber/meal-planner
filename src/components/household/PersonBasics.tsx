@@ -22,12 +22,13 @@ export function PersonBasics({
   return (
     <div className="flex flex-col gap-2">
       <form
-        className="flex gap-2"
+        className="flex flex-col gap-2"
         onSubmit={(event) => {
           event.preventDefault();
           void store.send("PATCH", url, { name }, "Saving…", () => onDraft(undefined));
         }}
       >
+        <Field label="Name">
         <input
           aria-label={`Name of ${person.name}`}
           className={inputClass}
@@ -35,6 +36,7 @@ export function PersonBasics({
           maxLength={LIMITS.nameLength}
           onChange={(event) => onDraft(event.target.value)}
         />
+        </Field>
         {name !== person.name && (
           <button type="submit" className="link shrink-0 min-w-14 justify-center">
             Save
@@ -60,11 +62,11 @@ export function PersonBasics({
 export function AddPerson({
   store,
   value,
-  onChange,
+  onChange, heading = true,
 }: {
   store: HouseholdStore;
   value: string;
-  onChange: (name: string) => void;
+  onChange: (name: string) => void; heading?: boolean;
 }) {
   return (
     <form
@@ -74,7 +76,7 @@ export function AddPerson({
         if (value.trim()) void store.send("POST", "/api/people", { name: value }, "Saving…", () => onChange(""));
       }}
     >
-      <h2 className="section-head">Add a person</h2>
+      {heading && <h2 className="section-head">Add a person</h2>}
       <Field label="Name">
         <input aria-label="Add a person" className={inputClass} value={value} maxLength={LIMITS.nameLength} onChange={(event) => onChange(event.target.value)} />
       </Field>

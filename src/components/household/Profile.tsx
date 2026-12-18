@@ -2,208 +2,218 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { RecordList, RecordView, useRecord } from "@/components/shell/Record";
-import { buttonClass, Toggle, PageHead } from "@/components/ui";
+import { ActionBar } from "@/components/shell/ActionBar";
+import { useNotebook } from "@/components/shell/context";
+import { RecordView } from "@/components/shell/Record";
+import { RecordRow } from "@/components/shell/RecordRow";
+import { Icon } from "@/components/shell/Icons";
+import { buttonClass, focusFirstInvalid, Toggle, PageHead, Notice } from "@/components/ui";
 import type { Household, Person } from "@/lib/household/types";
 import { DAY_NAMES } from "@/lib/plan/week";
 import {
-  kitchenBody,
-  kitchenDraft,
-  KitchenFields,
-  tasteDraft,
-  TasteFields,
-  tastePatch,
-  type KitchenDraft,
-  type TasteDraft,
+  kitchenBody, kitchenDraft, KitchenFields, kitchenProblem,
+  tasteDraft, TasteFields, tastePatch, type KitchenDraft, type TasteDraft, type TargetError,
 } from "./fields";
 import { AddPerson, PersonBasics } from "./PersonBasics";
-import { AddRules, EMPTY_RULE_DRAFT, LabelNote, PendingSuggestions, RuleList } from "./Rules";
+import { AddRules, EMPTY_RULE_DRAFT, LabelNote, PendingSuggestions, RuleList, TermList } from "./Rules";
 import { Status } from "@/components/Status";
 import { useHousehold, type HouseholdStore } from "./useHousehold";
 
-function PersonDetails({ store, person }: { store: HouseholdStore; person: Person }) {
+type Section = "person" | "rules" | "tastes" | "blocked";
+type View = { page: Section; person: number; rule?: string } | { page: "add" | "kitchen" | "packed" };
+
+function PersonDetails({ store, person, view, open, close }: {
+  store: HouseholdStore;
+  person: Person;
+  view: View;
+  open: (view: View) => void;
+  close: () => void;
+}) {
   const [name, setName] = useState<string>();
   const [rule, setRule] = useState(EMPTY_RULE_DRAFT);
-  // Shows the saved values until the user starts editing.
   const [edit, setEdit] = useState<TasteDraft>();
-  const tastes = edit ?? tasteDraft(person);
+  const [problem, setProblem] = useState<TargetError>();
   const [saved, setSaved] = useState(false);
+  const tastes = edit ?? tasteDraft(person);
+  const visit = (page: Section, key?: string) => open({ page, person: person.id, rule: key });
+  const back = <button type="button" className="link" onClick={close}>Profile</button>;
 
   async function saveTastes() {
     const patch = tastePatch(tastes);
-    if (!patch.body) return store.setFailure({ message: patch.error });
+    if (!patch.body) {
+      setProblem(patch);
+      requestAnimationFrame(() => focusFirstInvalid(document));
+      return;
+    }
     await store.send("PATCH", `/api/people/${person.id}`, patch.body, "Saving…", () => {
-      // Keeps anything changed since this was sent, e.g. before tapping "Try again".
       setEdit((current) => (current === edit ? undefined : current));
       setSaved(true);
     });
   }
 
-  return (
-    <div className="flex flex-col gap-5 border-t border-stone-200 p-3">
-      <PersonBasics store={store} person={person} draft={name} onDraft={setName} />
-      <section className="flex flex-col gap-3">
-        <h3 className="section-head">Hard rules</h3>
-        <RuleList store={store} person={person} review removable />
-        <LabelNote />
-        <AddRules
-          store={store}
-          person={person}
-          draft={rule}
-          onDraft={setRule}
-          // One call for whatever isn't cached; none for rules seen before.
-          onAdded={() => void store.suggest()}
-        />
-      </section>
-      <section className="flex flex-col gap-3">
-        <h3 className="section-head">Tastes and targets</h3>
-        <TasteFields
-          draft={tastes}
-          onChange={(draft) => {
-            setEdit(draft);
-            setSaved(false);
-          }}
-        />
-        <button type="button" className={buttonClass.primary} onClick={() => void saveTastes()}>
+  if (view.page === "tastes") return (
+    <>
+      <PageHead kicker={person.name} title="Tastes and targets" dish={4} />
+      {saved && !edit && <Notice tone="good" role="status">Saved.</Notice>}
+      <TasteFields draft={tastes} problem={problem} onChange={(next) => {
+        setProblem(undefined);
+        setEdit(next);
+        setSaved(false);
+      }} />
+      <ActionBar>
+        {back}
+        <button type="button" disabled={store.disabled} className={buttonClass.primary} onClick={() => void saveTastes()}>
           Save tastes for {person.name}
         </button>
-        {saved && !edit && <p role="status">Saved.</p>}
-      </section>
-    </div>
+      </ActionBar>
+    </>
+  );
+  const blocked = view.page === "blocked" && person.hardRules.find((item) => item.key === view.rule);
+  if (blocked) return (
+    <>
+      <PageHead kicker={person.name} title="Foods blocked" dish={3} />
+      <h2 className="section-head">{blocked.label}</h2>
+      <p className="field-help mb-3">{blocked.terms.length} foods blocked</p>
+      <TermList store={store} person={person} rule={blocked} />
+      <LabelNote />
+      <button type="button" className="link" onClick={() => visit("rules")}>Hide list</button>
+      <ActionBar>{back}</ActionBar>
+    </>
+  );
+  if (view.page === "rules" || view.page === "blocked") return (
+    <>
+      <PageHead kicker={person.name} title="Hard rules" dish={3} />
+      <h2 className="section-head">{person.name}’s rules</h2>
+      <PendingSuggestions store={store} />
+      <AddRules store={store} person={person} draft={rule} onDraft={setRule} onAdded={() => void store.suggest()} />
+      <RuleList store={store} person={person} review removable onReview={(key) => visit("blocked", key)} />
+      <LabelNote />
+      <ActionBar>{back}</ActionBar>
+    </>
+  );
+  return (
+    <>
+      <PageHead kicker="People" title={person.name} dish={4} />
+      <PersonBasics store={store} person={person} draft={name} onDraft={setName} />
+      <div className="record-index">
+        <RecordRow title="Hard rules" detail={person.hardRules.map((item) => `${item.label} · ${item.terms.length} foods blocked`).join(", ") || "No hard rules"} onOpen={() => visit("rules")} />
+        <RecordRow title="Tastes and targets" onOpen={() => visit("tastes")} />
+        <RecordRow title="Close" onOpen={close} />
+      </div>
+    </>
   );
 }
 
-function Kitchen({ store }: { store: HouseholdStore }) {
+function Kitchen({ store, close }: { store: HouseholdStore; close: () => void }) {
   const [edit, setEdit] = useState<KitchenDraft>();
   const draft = edit ?? kitchenDraft(store.household.settings);
   const [saved, setSaved] = useState(false);
+  const [problem, setProblem] = useState<ReturnType<typeof kitchenProblem>>();
+  function save() {
+    const error = kitchenProblem(draft);
+    if (error) {
+      setProblem(error);
+      requestAnimationFrame(() => focusFirstInvalid(document));
+      return;
+    }
+    void store.send("PUT", "/api/settings", kitchenBody(draft), "Saving…", () => {
+      setEdit((current) => (current === edit ? undefined : current));
+      setSaved(true);
+    });
+  }
   return (
-    <section className="flex flex-col gap-3">
-      <h2 className="section-head">Kitchen and units</h2>
-      <KitchenFields
-        draft={draft}
-        onChange={(next) => {
-          setEdit(next);
-          setSaved(false);
-        }}
-      />
-      <button
-        type="button"
-        className={buttonClass.primary}
-        onClick={() =>
-          void store.send("PUT", "/api/settings", kitchenBody(draft), "Saving…", () => {
-            setEdit((current) => (current === edit ? undefined : current));
-            setSaved(true);
-          })
-        }
-      >
-        Save kitchen settings
-      </button>
-      {saved && !edit && <p role="status">Saved.</p>}
-    </section>
+    <>
+      <PageHead kicker="Profile" title="Kitchen and units" dish={3} />
+      {saved && !edit && <Notice tone="good" role="status">Saved.</Notice>}
+      <KitchenFields draft={draft} problem={problem} onChange={(next) => {
+        setProblem(undefined);
+        setEdit(next);
+        setSaved(false);
+      }} />
+      <ActionBar>
+        <button type="button" className="link" onClick={close}>Profile</button>
+        <button type="button" className={buttonClass.primary} disabled={store.disabled} onClick={save}>Save kitchen settings</button>
+      </ActionBar>
+    </>
   );
 }
 
-/** The weekdays a lunch of its own has to travel. Each tap saves. */
 function PackedLunches({ store }: { store: HouseholdStore }) {
   const chosen = store.household.settings.packedLunchDays;
-  const toggle = (day: number) =>
-    void store.send("PUT", "/api/settings", {
-      packedLunchDays: chosen.includes(day) ? chosen.filter((other) => other !== day) : [...chosen, day],
-    });
+  const toggle = (day: number) => void store.send("PUT", "/api/settings", {
+    packedLunchDays: chosen.includes(day) ? chosen.filter((other) => other !== day) : [...chosen, day],
+  });
   return (
-    <section className="flex flex-col gap-3">
-      <h2 className="section-head">Packed lunches</h2>
-      <p className="text-stone-600">
-        Pick the days lunch comes with you. On those days a lunch of its own is a prep bowl or something that packs well, and
-        leftovers come from a dinner that keeps.
-      </p>
-      <fieldset className="min-w-0">
+    <>
+      <PageHead kicker="Profile" title="Packed lunches" dish={3} />
+      <p>Pick the days lunch comes with you. On those days a lunch of its own is a prep bowl or something that packs well, and leftovers come from a dinner that keeps.</p>
+      <fieldset className="mt-4 flex flex-wrap gap-2">
         <legend className="sr-only">Packed lunch days</legend>
-        <div className="grid grid-cols-2 gap-2">
-          {DAY_NAMES.map((name, day) => (
-            <Toggle key={name} pressed={chosen.includes(day)} onClick={() => toggle(day)}>
-              {name}
-            </Toggle>
-          ))}
-        </div>
+        {DAY_NAMES.map((name, day) => (
+          <Toggle key={name} pressed={chosen.includes(day)} onClick={() => toggle(day)}>{name}</Toggle>
+        ))}
       </fieldset>
-    </section>
-  );
-}
-
-function PersonRow({ store, person }: { store: HouseholdStore; person: Person }) {
-  const [open, setOpen] = useRecord(String(person.id));
-  return (
-    <div className="rounded-lg border border-stone-300 bg-white">
-      <button
-        type="button"
-        aria-expanded={open}
-        className="flex min-h-14 w-full items-center justify-between gap-3 p-3 text-left"
-        onClick={() => setOpen(!open)}
-      >
-        <span className="min-w-0">
-          <span className="block font-semibold">{person.name}</span>
-          <span className="block text-sm text-stone-600">
-            {[person.isPrimary && "Primary", person.hardRules.map((rule) => rule.label).join(", ") || "No hard rules"]
-              .filter(Boolean)
-              .join(" · ")}
-          </span>
-        </span>
-        <span className="shrink-0 text-emerald-800">{open ? "Close" : "Edit"}</span>
-      </button>
-      <RecordView open={open} title={person.name}>
-        <fieldset disabled={store.disabled} className="min-w-0">
-          <PersonDetails store={store} person={person} />
-        </fieldset>
-      </RecordView>
-    </div>
+    </>
   );
 }
 
 export function Profile({ initial }: { initial: Household }) {
   const store = useHousehold(initial);
-  const { people } = store.household;
+  const { people, settings } = store.household;
+  const notebook = useNotebook();
+  const spread = notebook?.spread;
+  const [chosen, setChosen] = useState<View>();
   const [newName, setNewName] = useState("");
-
+  const person = chosen && "person" in chosen ? people.find((item) => item.id === chosen.person) : undefined;
+  const view: View | undefined = chosen && (!("person" in chosen) || person) ? chosen
+    : spread ? people.length ? { page: "person", person: people[0].id } : { page: "add" } : undefined;
+  const active = person ?? (view && "person" in view ? people[0] : undefined);
+  function open(next?: View) {
+    setChosen(next);
+    if (!store.busy) store.setFailure(null);
+    notebook?.[spread ? "right" : "left"].body?.scrollTo({ top: 0 });
+  }
+  const close = () => open();
   return (
-    <fieldset disabled={store.disabled} className="flex min-w-0 flex-col gap-6 pb-4">
-      <PageHead kicker="Your household" title="Profile" dish={9} />
-      <PendingSuggestions store={store} />
-      <section className="flex flex-col gap-3">
-        <h2 className="section-head">People</h2>
-        {people.length === 0 && <p className="text-stone-600">No one added yet. Add everyone you cook for.</p>}
-        <RecordList
-          title="Profile"
-          firstId={people[0] ? String(people[0].id) : null}
-          empty={
-            <div className="flex flex-col items-start gap-3">
-              <h2 className="text-[22px]">Who do you cook for?</h2>
-              <p className="text-stone-600">Add each person on the left. Their rules and tastes open here.</p>
-            </div>
-          }
-        >
-          {people.map((person) => (
-            <PersonRow key={person.id} store={store} person={person} />
+    <>
+      {(spread || !view) && (
+        <fieldset disabled={store.disabled} className="min-w-0 record-index record-view">
+          <PageHead kicker="Your kitchen" title="Profile" dish={9} />
+          <PendingSuggestions store={store} />
+          <h2 className="section-head">People</h2>
+          {people.map((member) => (
+            <RecordRow key={member.id} selected={active?.id === member.id} title={member.name}
+              detail={[member.isPrimary && "Primary", member.hardRules.map((item) => item.label).join(", "), "Edit"].filter(Boolean).join(" · ")}
+              onOpen={() => open({ page: "person", person: member.id })} />
           ))}
-        </RecordList>
-        <AddPerson store={store} value={newName} onChange={setNewName} />
-      </section>
-      <Kitchen store={store} />
-      <PackedLunches store={store} />
-      <section className="flex flex-col gap-3">
-        <h2 className="section-head">Save button</h2>
-        <p className="text-stone-600">Saves the recipe you&apos;re reading, from your own browser. You can also make a new save key there.</p>
-        <div>
-          <Link href="/library/save-button" className={`${buttonClass.secondary} inline-flex items-center`}>
-            Set up the save button
+          <RecordRow title="Add a person" onOpen={() => open({ page: "add" })} selected={view?.page === "add"} />
+          <RecordRow title="Kitchen and units" detail={`${settings.units === "us" ? "US" : "Metric"} · ${settings.maxCookMinutesWeekday} min weekdays`} onOpen={() => open({ page: "kitchen" })} selected={view?.page === "kitchen"} />
+          <RecordRow title="Packed lunches" detail={settings.packedLunchDays.map((day) => DAY_NAMES[day]).join(", ") || "No days selected"} onOpen={() => open({ page: "packed" })} selected={view?.page === "packed"} />
+          <Link href="/library/save-button" className="sheet-row">
+            <span className="flex-1">Save button<span className="field-help">Set up the save button</span></span>
+            <Icon name="next" size={16} />
           </Link>
-        </div>
-      </section>
-      <Link href="/onboarding" className="inline-flex min-h-11 items-center text-emerald-800 underline">
-        Go through setup again
-      </Link>
-      <Status store={store} />
-    </fieldset>
+          <Link href="/onboarding" className="link">Go through setup again</Link>
+        </fieldset>
+      )}
+      <RecordView open={!!view} title="Profile" heading={false}>
+        <fieldset disabled={store.disabled} className="record-view min-w-0">
+          {active && view && <PersonDetails key={active.id} person={active} store={store} view={view} open={open} close={close} />}
+          {view?.page === "kitchen" && <Kitchen store={store} close={close} />}
+          {view?.page === "packed" && <PackedLunches store={store} />}
+          {view?.page === "add" && (
+            <>
+              <PageHead kicker="Profile" title="Add a person" dish={4} />
+              {!people.length && <p>Add each person you cook for.</p>}
+              <AddPerson store={store} value={newName} onChange={setNewName} heading={false} />
+              {people.map((member) => <RecordRow key={member.id} title={member.name} onOpen={() => open({ page: "person", person: member.id })} />)}
+            </>
+          )}
+          {(view?.page === "add" || view?.page === "packed") && <ActionBar><button type="button" className="link" onClick={close}>Profile</button></ActionBar>}
+        </fieldset>
+        <Status store={store} />
+      </RecordView>
+      {!view && <Status store={store} />}
+    </>
   );
 }
