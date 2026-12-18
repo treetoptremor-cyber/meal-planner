@@ -616,6 +616,49 @@ test("an empty list offers its first useful action on the right: Prep with every
   await expect(right.locator("a, button").first(), "a first useful action on the right page").toBeVisible();
 });
 
+test("an empty list offers its first useful action on the right: a library search that matches nothing", async ({ page }) => {
+  await page.setViewportSize({ width: 780, height: 844 });
+  await logIn(page);
+  await page.goto("/library");
+  await settle(page);
+  const right = page.getByTestId("right-page");
+  await expect(right.getByTestId("record"), "the first card is open").toHaveCount(1);
+  await page.getByLabel("Search").fill("qqzx no recipe is called this");
+  await expect(page.locator(".leaf-scroll").first().locator('ul[aria-label="Recipes"] > li')).toHaveCount(0);
+  const action = right.locator("a, button").first();
+  await expect(action, "a first useful action on the right page").toBeVisible();
+  await shot(page, "library-no-match-780");
+  await action.click();
+  await expect(page.getByLabel("Search")).toHaveValue("");
+  await expect(right.getByTestId("record")).toHaveCount(1);
+});
+
+test("a list page whose first read fails: Load again on the list's page, nothing stale or painted on the other, then it recovers", async ({ page }) => {
+  let failing = true;
+  await page.route(/\/api\/prep\?week=/, async (route) => {
+    if (route.request().method() === "GET" && failing) return route.fulfill({ status: 500, json: { error: "Something went wrong. Please try again." } });
+    return route.fallback();
+  });
+  const scenes: string[] = [];
+  page.on("request", (request) => {
+    if (/\/scene-\d+\.[\w-]+\.webp$/.test(new URL(request.url()).pathname)) scenes.push(new URL(request.url()).pathname);
+  });
+  await page.setViewportSize({ width: 780, height: 844 });
+  await logIn(page);
+  scenes.length = 0;
+  await page.goto("/prep");
+  await settle(page);
+  const left = page.locator(".leaf-scroll").first();
+  const right = page.getByTestId("right-page");
+  await expect(left.getByRole("button", { name: "Load again" })).toBeVisible();
+  await expect(right.getByTestId("record")).toHaveCount(0);
+  expect(scenes, "no painting loaded for the blank page").toEqual([]);
+  await shot(page, "prep-load-failed-780");
+  failing = false;
+  await left.getByRole("button", { name: "Load again" }).click();
+  await expect(right.getByTestId("record"), "the first template opens once it loads").toHaveCount(1);
+});
+
 test("every sheet: focus in, Tab kept inside, Escape and Close return focus with the page's scroll unchanged, both pages blocked", async ({ page }) => {
   test.setTimeout(240_000);
   await logIn(page);

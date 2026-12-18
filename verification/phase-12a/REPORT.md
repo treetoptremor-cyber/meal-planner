@@ -1,59 +1,49 @@
-VERDICT: FAIL
+VERDICT: PASS
 
-# Phase 12a verification, round 2: Look, menu and layout
+# Phase 12a verification, round 3: Look, menu and layout
 
-Verified the fix commit `c040e3c` on branch `phase-12-dejeuner`. All runs had every API key unset and `MOCK_EXTERNAL=1`. The fresh clone used `E2E_PORT=3113` and the worktree used `E2E_PORT=3112`.
+Verified the fix commit `ddf3784` on branch `phase-12-dejeuner`. All runs had every API key unset and `MOCK_EXTERNAL=1`. The fresh clone used `E2E_PORT=3113` and the worktree used `E2E_PORT=3112`.
 
-All 7 fixes from round 1 pass. I extended the verifier spec `tests/verifier/phase12a-look.spec.ts`, which now has 19 tests. It now covers:
-- the Pantry and Shopping List pair from both addresses, with a check that the cross-page re-reads don't loop
-- `/plan` for planned and unplanned weeks
-- the Notes record on the right
-- sheet placement at 719, 720, 780 and 1200 px
-- empty list pages
+Both fixes from round 2 pass, and so do the new empty states. A failed first read leaves blank paper on the right page; the plan allows this (see the decisions below).
 
-Two empty list pages still leave the right page blank where the plan asks for the list's first useful action.
+New verifier checks this round:
+- In `tests/verifier/phase12a-look.spec.ts` (now 20 tests): a library search that matches nothing, and a list page whose first read fails.
+- `tests/verifier/phase12a-empty.journey.ts`, run with `tests/verifier/phase12a-empty.config.ts`: a server with an empty database, checking that every menu page's right-hand page at 780×844 has something on it and loads only the painting it shows.
 
 `VERIFY_SHOTS=1` writes the screenshots to `verification/phase-12a/verifier-*.png`.
 
 | Item | PASS/FAIL | Evidence |
 |---|---|---|
-| Fresh clone: `npm ci`, typecheck, lint | PASS | `git clone --branch phase-12-dejeuner …` gave `c040e3c`. `npm ci` `exit=0`; `✓ Types generated successfully` `exit=0`; `eslint . --max-warnings=0` `exit=0` |
+| Fresh clone: `npm ci`, typecheck, lint | PASS | `git clone --branch phase-12-dejeuner …` gave `ddf3784`. `npm ci` `exit=0`; typecheck `exit=0`; lint `exit=0` |
 | Fresh clone: `npm test` | PASS | `Test Files  56 passed \| 1 skipped (57)` and `Tests  2440 passed \| 1 skipped (2441)`, `exit=0` |
-| Fresh clone: `npm run e2e` (committed tests, including round 1's verifier spec) | PASS | `exit=0`, `140 passed (6.5m)` |
-| Fresh clone: `npm run e2e:journey` | PASS | `exit=0`, `1 passed (14.7s)` |
-| Fresh clone: verifier journeys (§5) | PASS | `final-journey.config.ts`: `5 passed`. `final-v1-journey.config.ts`: `1 passed` (all 13 steps). |
-| `phase8-final.journey.ts` (not a 12a item) | Pre-existing FAIL | `Expected length: 14`, `Received length: 21`. It failed the same way at `e6e0b1c`, before 12a: breakfasts arrived in Phase 10. `final-v1-acceptance` replaces it and passes. |
-| Inv. 1 in the worktree with the updated spec: `npm run e2e` | FAIL | `2 failed`, `142 passed (6.9m)`. The only failures are `phase12a-look.spec.ts:583` (Notes empty) and `:601` (Prep empty), which are fix items 1 and 2. Worktree typecheck and lint: `exit 0`. |
-| Round 1 fix 1: no page loads a painting it doesn't show | PASS | `phase12a-look.spec.ts:784` ✓ checks every address at 390 and 780 in fresh browsers |
-| Round 1 fix 2: Pantry and Shopping List agree | PASS | `:403` ✓ at `/shopping` and ✓ at `/pantry`. A tick on the right shows on the left Pantry, and food added on the left leaves the right list. Re-reads after two changes: `VERIFIER /shopping reads after two changes: ["/api/pantry","/api/plan"]` (same for `/pantry`), so no loop. See `verifier-pair-shopping-after-tick-780.png`. GET `/api/plan` and `/api/pantry` only read the database (`getPlanState`), so this adds 0 external calls. |
-| Round 1 fix 3: `/plan` is Batch preps beside Review meals | PASS | `:358` ✓. A planned week has no control or heading on both pages; batch preps are on the left and meals (`…dinner` rows) only on the right. An unplanned week (reached with the right page's Next week) has "Make the plan" only on the left, and the right page says "Choose its batch preps and make the plan on the facing page." See `verifier-plan-planned-780.png` and `verifier-plan-unplanned-780.png`. |
-| Round 1 fix 4: Notes keeps the list's place; the day opens on the right | PASS | `:472` ✓ at 780×420. Picking a day keeps scroll within 2 px. The right page shows that day's `diary-date`, Totals and Eaten, and none of them are on the left. See `verifier-record-notes-780.png`. On a phone, `phase7-diary.spec.ts` ✓. |
-| Round 1 fix 5: Table scene sheet takes focus | PASS | `:619` ✓ "every sheet: focus in, Tab kept inside, Escape and Close return focus…" at 390 and 780, for Recipe library, Table scene and Edit the note |
-| Round 1 fix 6: error page has the table scene | PASS | `:816` ✓: above the message at 390 and on the facing page at 780 (`verifier-error-page-390.png`, `verifier-error-page-780.png`) |
-| Round 1 fix 7: sheets stay on the page that opened them | PASS | `:689` ✓ and `:619` ✓. At 720, 780 and 1200 the sheet's right edge is at or before the seam and it fills the left page. The cover dims both pages. At 719 and 390 the sheet is as wide as the page. See `verifier-menu-720.png` and `verifier-library-sheet-780.png`. |
-| Every page at 375×812, 390×844, 780×844: no horizontal scroll, 44 px targets, axe, contrast | PASS | `:275` ✓ (15 addresses plus `/login` and `/save`, 3 sizes, with the menu and library sheet open). `VERIFIER axe left 1056 text nodes as "needs review" for contrast; each was measured by contrast() instead`. Text on the brush has a lowest median of 7.24:1 and a lowest lightest-tenth of 4.97:1. The builder's `phase12a.spec.ts` 15/15 ✓. |
-| 719 / 720 / 1200 breakpoints; partner pairs side by side | PASS | `phase12a.spec.ts:182` ✓ and `phase12a-look.spec.ts:315` ✓ |
-| Five list pages keep scroll; first record shows by default | PASS | `:472` ✓ for Library, Prep, Foods, Profile and Notes |
-| Empty list: its first useful action on the right | FAIL | Library ("Add recipes by link"), Foods ("Add food to your pantry") and Profile ("Who do you cook for? Add each person on the left.") pass. In an empty app at 780 the explore run gave `EMPTY /notes: right="" actions=[] scene=0 \| left="Notes Add the people you cook for to keep notes. Set up your household"`. `:583` ✘ `the first useful action, on the right page … element(s) not found` (`verifier-notes-empty-780.png`; proof `Notebook-notesEmpty.png`). With every template deleted (starters stay deleted, `src/lib/prep/store.ts:75`), `:601` ✘ `a first useful action on the right page … element(s) not found` (`verifier-prep-empty-780.png`). These are fix items 1 and 2. |
-| Menu: 12 destinations and Log out; quick library sheet | PASS | `phase12a.spec.ts:283` ✓; `phase12a-look.spec.ts:710` ✓ |
-| Sheets: Cancel discards; reduced motion has no animation | PASS | `:619` ✓ |
-| Table scenes: chosen and kept; Random rules; no request carries the choice | PASS | `:728` ✓ (8 openings, two rounds of four distinct scenes, session-storage fallback); `phase12a.spec.ts:417` ✓ |
-| Name: no "Diary"; `/diary` redirects to `/notes`; Déjeuner | PASS | `:835` ✓ and `phase12a.spec.ts:155` ✓ |
-| Images under 3 MB | PASS | `1128 KB in 15 files` |
-| Builder deviations | Decided | Scene art at 1024 px: acceptable, because the sources are 1024×1024. `/today` as a stub: acceptable, because its content is 12b. Fallback paintings 4/3/10/5: acceptable, because they match `icons.js:8` and the shot list's "05 · Bread and wheat". Pantry not refreshing: fixed (round 1 fix 2). |
-| Inv. 2 hard rules; Inv. 4; Inv. 6; Inv. 7 call budgets | PASS | The fix changes no server code: `git diff --stat c39d337..c040e3c -- src/app/api src/lib src/proxy.ts` is empty. The unit suite's adversarial and counter tests pass (2440). In the browser, `phase5-week.spec.ts` ✓ (tahini never shown) and `phase10-breakfast.spec.ts` ✓. |
-| Inv. 3 secrets | PASS | Fresh clone at `c040e3c`: `npm run build` with canary values for the 10 secret names gave `build exit 0`. Grep of `.next/static` (55 files): `--- names:` (none), `--- values:` (none). |
-| Inv. 5 phone layout | PASS | `:275` ✓ at 375×812. Screenshots: `verification/phase-12a/verifier-*-375.png` |
+| Fresh clone: `npm run e2e` | PASS | `exit=0`, `145 passed (6.8m)` |
+| Fresh clone: `npm run e2e:journey` | PASS | `exit=0`, `✓ tests/journey/final.journey.ts:98:1 › the whole week, from an empty app`, `1 passed` |
+| Fresh clone: verifier journeys (§5) | PASS | `final-journey.config.ts`: `5 passed`. `final-v1-journey.config.ts`: `✓ §5 final acceptance journey, all 13 steps`, `1 passed` |
+| `phase8-final.journey.ts` (not a 12a item) | Pre-existing, out of scope | `Expected length: 14` / `Received length: 21`. This failed the same way at `e6e0b1c`, before 12a, because breakfasts arrived in Phase 10. It is not part of `npm run e2e` or `npm run e2e:journey`. `final-v1-acceptance` replaces it and passes. |
+| Worktree `npm run e2e` with this round's checks | PASS | `E2E_PORT=3112 VERIFY_SHOTS=1 npm run e2e` gave `147 passed (6.8m)`, `exit 0`, with no failures. (An earlier run collided on port 3113 with my fresh-clone journeys in `pages-first.spec.ts`. Re-run alone it gave `✓ pages-first.spec.ts:41:1`, `1 passed`, and this clean run includes it.) Every `phase12a-look.spec.ts` test passes (✓ `:275` to `:967`). |
+| Worktree empty-database check | PASS | `npx playwright test --config tests/verifier/phase12a-empty.config.ts` gave `✓ an empty app at 780x844: every menu page puts something on its right-hand page`, `1 passed` |
+| Round 2 fix 1: Notes with no household | PASS | `:583` ✓, with "Set up your household" on the right page. The empty database shows the same: `verifier-empty-app-notes-780.png` has the heading and brush button on the right, and the left keeps "Add the people you cook for to keep notes.", as in the proof `Notebook-notesEmpty.png`. |
+| Round 2 fix 2: Prep with every template deleted | PASS | `:601` ✓: the right page offers "New template" |
+| New empty state: library search with no match | PASS | `:619` ✓. The list is empty and the right page offers an action. Tapping it clears the search, and the first card opens on the right (`verifier-library-no-match-780.png`). |
+| New empty state: week, Today and Plan before setup face the table scene | PASS | `phase12a-empty.journey.ts` ✓. On `/today`, `/` and `/plan` the right page has a visible `[data-scene]`, and each loads exactly one scene file (`verifier-empty-app-today-780.png`). Library ("Add recipes by link"), Foods, Profile ("add each person"), Pantry and Shopping (Shopping List) and Prep (first template) each fill the right page in the empty app. No page loads a painting it doesn't show. |
+| A failed first read: Load again on the left, blank paper on the right | PASS (allowed) | `:636` ✓: with GET `/api/prep?week=` answering 500, at 780 the left has **Load again**, the right has no record, and `no painting loaded for the blank page` (`[]`). Load again recovers and the first template opens on the right. See the decision below. |
+| Round 1 fixes still hold | PASS | Paintings `:827` ✓. Pantry and Shopping List agree `:403` ✓ at both addresses (`VERIFIER /shopping reads after two changes: ["/api/pantry","/api/plan"]`). `/plan` `:358` ✓. Notes list and record `:472` ✓. Sheet focus `:662` ✓. Error page `:859` ✓. Sheets on their page `:732` ✓ and `:662` ✓. |
+| Every page at 375×812, 390×844, 780×844: no horizontal scroll, 44 px targets | PASS | `:275` ✓ (15 addresses plus `/login` and `/save`, 3 sizes, with the menu and library sheet open). Builder's `phase12a.spec.ts` 16/16 ✓. Screenshots: `verifier-*-375.png`. |
+| 719 / 720 / 1200; partner pairs side by side; five list pages keep scroll | PASS | `phase12a.spec.ts:182` ✓; `phase12a-look.spec.ts:315` ✓, `:358` ✓, `:403` ✓, `:472` ✓ |
+| Menu reaches 12 destinations; Log out; quick library sheet | PASS | `phase12a.spec.ts:283` ✓; `phase12a-look.spec.ts:753` ✓ |
+| Every sheet: focus in, Tab inside, Escape and Close return focus, scroll unchanged; reduced motion | PASS | `:662` ✓ (Recipe library, Table scene, Edit the note; 390 and 780) |
+| Table scenes chosen and kept; Random; no request carries the choice | PASS | `:771` ✓; `phase12a.spec.ts:417` ✓ |
+| No "Diary"; `/diary` redirects to `/notes`; Déjeuner | PASS | `:878` ✓; `phase12a.spec.ts:155` ✓ |
+| axe: no serious or critical findings; WCAG AA contrast | PASS | `:275` ✓. `VERIFIER axe left 1056 text nodes as "needs review" for contrast; each was measured by contrast() instead`. Text on the brush has a lowest median of 7.24:1 and a lowest lightest-tenth of 4.97:1. |
+| Images under 3 MB; no page loads a painting it doesn't show | PASS | `1128 KB in 15 files`; `:827` ✓; `phase12a-empty.journey.ts` ✓ |
+| §5 passes | PASS | See the journey rows. Step 14's 780×844 side-by-side part passes (`:315` ✓). Its portion, Swap and dry-weight parts belong to 12b–12d. |
+| Inv. 2 hard rules; Inv. 4; Inv. 6; Inv. 7 call budgets | PASS | No server change in 12a's fixes: `git diff --stat c040e3c..ddf3784 -- src/app/api src/lib src/proxy.ts` is empty, and round 2 showed the same for `c39d337..c040e3c`. The unit suite's adversarial and call-counter tests pass (2440). In the browser, `phase5-week.spec.ts` ✓ (tahini never shown) and `phase10-breakfast.spec.ts` ✓. The page-to-page re-reads are GETs that only read the database. |
+| Inv. 3 secrets | PASS | Fresh clone at `ddf3784`: `npm run build` with canary values for the 10 secret names gave `build exit 0`. Grep of `.next/static` (55 files): `--- names:` (none), `--- values:` (none). |
 | Auth | PASS | `VERIFIER auth sweep: 65 API routes x 5 methods, open: []`; `VERIFIER pages without a session: []` |
 
-## Fix list for the builder
+## Decisions
 
-1. **Notes with nobody to keep notes for leaves the right page blank.**
-   - What's wrong: at 780×844, with no household, the left page has "Add the people you cook for to keep notes." and the **Set up your household** link. The right page is empty paper. The plan says "the open record shows on the right. That's the first record by default, or the list's first useful action when it's empty". The proof `Notebook-notesEmpty.png` shows **Set up your household** on the right page.
-   - Reproduce: `E2E_PORT=3112 npx playwright test tests/verifier/phase12a-look.spec.ts -g "Notes with nobody"`. The test answers `/api/intake` with `person: null`, which is the server's own answer for an empty household. Or start the app with an empty database and open `/notes` at 780×844.
-   - Passing: at two pages, the right page shows the Set up your household action (any link or button with that text), and the test passes. On a phone it stays as it is.
-
-2. **Prep with no templates leaves the right page blank.**
-   - What's wrong: Starter templates can each be deleted and stay deleted. When all are gone, at 780×844 the left page shows only Templates and **New template**, and the right page is empty paper. `RecordList` in `Prep.tsx` has no `empty`, unlike Library, Foods and Profile.
-   - Reproduce: `-g "Prep with every template deleted"`. The test answers `/api/prep?week=` with `templates: []`.
-   - Passing: with an empty template list at two pages, the right page offers the list's first useful action (for example New template), and the test passes.
+| Question | Decision | Why |
+|---|---|---|
+| A menu page whose first read fails: blank paper on the right until it loads, Load again on the left | Allowed | The plan asks the right page for "the first record by default, or the list's first useful action when it's empty". A failed read has neither a record nor an empty list; there is no list yet. For that case the guide says "A failed initial read offers Load again", and the proof `Notebook-notLoaded.png` puts **Load again** where the failed content belongs. Here that is the list's own page. A painting on the blank page would go against "no page loads a painting it doesn't show". The scene rule for error pages covers the route error page, which passes (`:859` ✓). `:636` confirms nothing stale shows, nothing is painted, and Load again recovers. |
+| Scene art at 1024 px; `/today` as a stub; fallback paintings 4/3/10/5 | Acceptable (unchanged from round 1) | The sources are 1024×1024. Today's content is 12b. The fallback paintings match `icons.js:8` and the shot list's "05 · Bread and wheat". |
