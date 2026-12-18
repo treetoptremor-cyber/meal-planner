@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { RecordList, RecordView, useRecord } from "@/components/shell/Record";
 import { Status } from "@/components/Status";
-import { buttonClass, Field, inputClass } from "@/components/ui";
+import { buttonClass, Field, inputClass, PageHead } from "@/components/ui";
 import { useServerState } from "@/components/useServerState";
 import { UsdaNote } from "@/components/nutrition/UsdaNote";
 import { describePer100g } from "@/lib/nutrition/macros";
@@ -164,10 +164,9 @@ export function Foods({ initial }: { initial: FoodsState }) {
   return (
     <div className="flex flex-col gap-6 pb-4">
       <div className="flex flex-col gap-2">
-        <div className="flex items-center">
-          <h1 className="text-2xl font-semibold">Foods</h1>
+        <PageHead kicker="Nutrition" title="Foods" dish={10}>
           {foods.some((food) => food.per100g) && <UsdaNote kind="per100g" />}
-        </div>
+        </PageHead>
         <p className="text-stone-600">
           The USDA food each ingredient counts as, with values per 100 g. Tap one to check or change it.
         </p>
@@ -217,7 +216,7 @@ export function Foods({ initial }: { initial: FoodsState }) {
         ([title, group]) =>
           group.length > 0 && (
             <section key={title} className="flex flex-col gap-2">
-              <h2 className="text-lg font-semibold">{title}</h2>
+              <h2 className="section-head">{title}</h2>
               <ul className="flex flex-col gap-2" aria-label={title}>
                 {group.map((food) => (
                   <FoodRow key={food.id} store={store} food={food} />

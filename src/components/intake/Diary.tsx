@@ -5,7 +5,7 @@ import { Fragment, useState } from "react";
 import { useNotebook } from "@/components/shell/context";
 import { RecordView } from "@/components/shell/Record";
 import { Status } from "@/components/Status";
-import { buttonClass, ConfirmButton, Field, inputClass, LoadFailed, Toggle } from "@/components/ui";
+import { buttonClass, ConfirmButton, Field, inputClass, LoadFailed, Toggle, PageHead } from "@/components/ui";
 import { useServerState } from "@/components/useServerState";
 import { MACRO_KEYS, type MacroKey } from "@/lib/household/types";
 import { INTAKE_LIMITS, type DaySummary, type DiaryState, type EntryView, type Totals } from "@/lib/intake/types";
@@ -215,7 +215,7 @@ function WeekSummary({ diary, week, onPick, disabled }: { diary: DiaryState; wee
   return (
     <section aria-labelledby="week-heading" className="flex flex-col gap-2">
       <div className="flex items-center">
-        <h2 id="week-heading" className="text-lg font-semibold">
+        <h2 id="week-heading" className="section-head">
           Last 7 days
         </h2>
         {week.some((day) => day.entries > 0 && day.totals.kcal !== null) && <UsdaNote />}
@@ -261,7 +261,7 @@ export function Diary() {
 
   return (
     <div className="flex flex-col gap-4 pb-4">
-      <h1 className="text-2xl font-semibold">Notes</h1>
+      <PageHead kicker="What you ate" title="Notes" dish={8} />
       {!diary ? (
         store.ready ? (
           <LoadFailed what="Your notes" disabled={store.disabled} onRetry={() => show(today, null)} />
@@ -319,7 +319,7 @@ export function Diary() {
               )}
 
               <section aria-labelledby="eaten-heading" className="flex flex-col gap-2">
-                <h2 id="eaten-heading" className="text-lg font-semibold">
+                <h2 id="eaten-heading" className="section-head">
                   Eaten
                 </h2>
                 {diary.entries.length ? (

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { buttonClass, Field, inputClass, Toggle } from "@/components/ui";
+import { buttonClass, Field, inputClass, Toggle, PageHead } from "@/components/ui";
 import { chunksOf, linesOf } from "@/lib/library/import-file";
 import type { ImportView } from "@/lib/library/types";
 
@@ -261,7 +261,7 @@ export function ImportScreen({ initial }: { initial: ImportView[] }) {
             Back to the Library
           </Link>
         </div>
-        <h1 className="text-2xl font-semibold">Import a file</h1>
+        <PageHead kicker="Library" title="Import a file" dish={5} />
         <p className="text-stone-600">
           A file of recipes you&apos;ve collected: one recipe per line (JSON Lines), or a JSON list. Each needs a link and a title,
           and can have its ingredients, times, yield, category, cuisine, keywords and author. Cooking steps are never kept, and no

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { buttonClass, ConfirmButton } from "@/components/ui";
+import { buttonClass, ConfirmButton, PageHead } from "@/components/ui";
 import { bookmarklet, saveScript } from "@/lib/library/save-script";
 
 const nothing = () => () => {};
@@ -71,7 +71,7 @@ function DragButton({ href }: { href: string }) {
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-3 rounded-lg border border-stone-300 bg-white p-4">
-      <h2 className="text-lg font-semibold">{title}</h2>
+      <h2 className="section-head">{title}</h2>
       {children}
     </section>
   );
@@ -106,7 +106,7 @@ export function SaveButtonSetup({ initialKey }: { initialKey: string }) {
         <Link href="/library" className="inline-flex min-h-11 items-center self-start font-medium text-emerald-800 underline">
           Back to Library
         </Link>
-        <h1 className="text-2xl font-semibold">Set up the save button</h1>
+        <PageHead kicker="Library" title="Set up the save button" dish={7} />
         <p className="text-stone-600">
           It saves the recipe you&apos;re reading to your library, from your own browser, so it works on sites that block
           apps. It takes the ingredient list and a few details, never the cooking steps. If a page doesn&apos;t list its

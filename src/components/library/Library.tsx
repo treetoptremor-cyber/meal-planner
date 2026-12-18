@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { RecordList, RecordView, useRecord } from "@/components/shell/Record";
 import { Status } from "@/components/Status";
-import { buttonClass, ConfirmButton, Field, inputClass, Toggle } from "@/components/ui";
+import { buttonClass, ConfirmButton, Field, inputClass, Toggle, PageHead } from "@/components/ui";
 import { useServerState } from "@/components/useServerState";
 import { filterCards, NO_FILTER, type CardFilter } from "@/lib/library/filter";
 import {
@@ -494,7 +494,7 @@ export function Library({ initial, focus }: { initial: LibraryState; focus?: { i
   return (
     <div className="flex flex-col gap-6 pb-4">
       <div className="flex flex-col gap-2">
-        <h1 className="text-2xl font-semibold">Library</h1>
+        <PageHead kicker="Recipe ideas" title="Library" dish={6} />
         <p className="text-stone-600">Recipe ideas you&apos;ve saved. Cooking steps stay on the original page.</p>
         {aiMock && (
           <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-900">

@@ -5,7 +5,7 @@ import { useState } from "react";
 import { RecordList, RecordView, useRecord } from "@/components/shell/Record";
 import { pageToTop } from "@/components/shell/scroll";
 import { Status } from "@/components/Status";
-import { buttonClass, ConfirmButton, Field, inputClass, LoadFailed } from "@/components/ui";
+import { buttonClass, ConfirmButton, Field, inputClass, LoadFailed, PageHead } from "@/components/ui";
 import { useServerState } from "@/components/useServerState";
 import { addDays, formatAmount, formatDate, formatWeight, localToday } from "@/lib/pantry/amounts";
 import {
@@ -305,7 +305,7 @@ export function Prep() {
   return (
     <div className="flex flex-col gap-6 pb-4">
       <div>
-        <h1 className="text-2xl font-semibold">Prep</h1>
+        <PageHead kicker="Your kitchen" title="Prep" dish={4} />
         <p className="text-stone-600">Cook, roast, pickle and ferment ahead, and your week is planned around it.</p>
       </div>
 
@@ -323,7 +323,7 @@ export function Prep() {
         <>
           {planned.length > 0 && (
             <section className="flex flex-col gap-2" aria-labelledby="planned-heading">
-              <h2 id="planned-heading" className="text-xl font-semibold">
+              <h2 id="planned-heading" className="section-head">
                 To make
               </h2>
               <p className="text-sm text-stone-600">
@@ -342,7 +342,7 @@ export function Prep() {
           )}
           {made.length > 0 && (
             <section className="flex flex-col gap-2" aria-labelledby="made-heading">
-              <h2 id="made-heading" className="text-xl font-semibold">
+              <h2 id="made-heading" className="section-head">
                 Made
               </h2>
               <ul className="flex flex-col gap-2" aria-label="Made batches">
@@ -354,7 +354,7 @@ export function Prep() {
           )}
 
           <section className="flex flex-col gap-3" aria-labelledby="templates-heading">
-            <h2 id="templates-heading" className="text-xl font-semibold">
+            <h2 id="templates-heading" className="section-head">
               Templates
             </h2>
             {adding ? (
@@ -385,7 +385,7 @@ export function Prep() {
               if (!group.length) return null;
               return (
                 <div key={kind} className="flex flex-col gap-2">
-                  <h3 className="text-lg font-semibold">{PREP_KIND_LABELS[kind]}</h3>
+                  <h3 className="section-head">{PREP_KIND_LABELS[kind]}</h3>
                   <ul className="flex flex-col gap-2" aria-label={PREP_KIND_LABELS[kind]}>
                     {group.map((template) => (
                       <Template

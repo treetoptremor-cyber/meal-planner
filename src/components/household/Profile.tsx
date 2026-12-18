@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { RecordList, RecordView, useRecord } from "@/components/shell/Record";
-import { buttonClass, Toggle } from "@/components/ui";
+import { buttonClass, Toggle, PageHead } from "@/components/ui";
 import type { Household, Person } from "@/lib/household/types";
 import { DAY_NAMES } from "@/lib/plan/week";
 import {
@@ -43,7 +43,7 @@ function PersonDetails({ store, person }: { store: HouseholdStore; person: Perso
     <div className="flex flex-col gap-5 border-t border-stone-200 p-3">
       <PersonBasics store={store} person={person} draft={name} onDraft={setName} />
       <section className="flex flex-col gap-3">
-        <h3 className="text-lg font-semibold">Hard rules</h3>
+        <h3 className="section-head">Hard rules</h3>
         <RuleList store={store} person={person} review removable />
         <LabelNote />
         <AddRules
@@ -56,7 +56,7 @@ function PersonDetails({ store, person }: { store: HouseholdStore; person: Perso
         />
       </section>
       <section className="flex flex-col gap-3">
-        <h3 className="text-lg font-semibold">Tastes and targets</h3>
+        <h3 className="section-head">Tastes and targets</h3>
         <TasteFields
           draft={tastes}
           onChange={(draft) => {
@@ -79,7 +79,7 @@ function Kitchen({ store }: { store: HouseholdStore }) {
   const [saved, setSaved] = useState(false);
   return (
     <section className="flex flex-col gap-3">
-      <h2 className="text-xl font-semibold">Kitchen and units</h2>
+      <h2 className="section-head">Kitchen and units</h2>
       <KitchenFields
         draft={draft}
         onChange={(next) => {
@@ -113,7 +113,7 @@ function PackedLunches({ store }: { store: HouseholdStore }) {
     });
   return (
     <section className="flex flex-col gap-3">
-      <h2 className="text-xl font-semibold">Packed lunches</h2>
+      <h2 className="section-head">Packed lunches</h2>
       <p className="text-stone-600">
         Pick the days lunch comes with you. On those days a lunch of its own is a prep bowl or something that packs well, and
         leftovers come from a dinner that keeps.
@@ -168,10 +168,10 @@ export function Profile({ initial }: { initial: Household }) {
 
   return (
     <fieldset disabled={store.disabled} className="flex min-w-0 flex-col gap-6 pb-4">
-      <h1 className="text-2xl font-semibold">Profile</h1>
+      <PageHead kicker="Your household" title="Profile" dish={9} />
       <PendingSuggestions store={store} />
       <section className="flex flex-col gap-3">
-        <h2 className="text-xl font-semibold">People</h2>
+        <h2 className="section-head">People</h2>
         {people.length === 0 && <p className="text-stone-600">No one added yet. Add everyone you cook for.</p>}
         <RecordList
           title="Profile"
@@ -192,7 +192,7 @@ export function Profile({ initial }: { initial: Household }) {
       <Kitchen store={store} />
       <PackedLunches store={store} />
       <section className="flex flex-col gap-3">
-        <h2 className="text-xl font-semibold">Save button</h2>
+        <h2 className="section-head">Save button</h2>
         <p className="text-stone-600">Saves the recipe you&apos;re reading, from your own browser. You can also make a new save key there.</p>
         <div>
           <Link href="/library/save-button" className={`${buttonClass.secondary} inline-flex items-center`}>

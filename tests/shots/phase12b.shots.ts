@@ -556,3 +556,118 @@ test("Plan my week: a plan that fails", async ({ page }) => {
   await shot(page, "planFailure.png");
   await page.unrouteAll();
 });
+
+test("Prep and batches", async ({ page }) => {
+  await logIn(page);
+  await planBatch(page.request, /farro/i, thisMonday(), todayDate());
+  await planBatch(page.request, /kraut/i, thisMonday(), todayDate());
+  await planBatch(page.request, /roasted root/i, thisMonday(), todayDate());
+  await page.goto("/prep");
+  await expect(page.getByRole("heading", { name: "Templates" })).toBeVisible();
+  const planned = page.getByRole("list", { name: "Planned batches" });
+  await scrollHome(page);
+  await shot(page, "prep.png");
+  await scrollToTop(planned, 40);
+  await shot(page, "planned.png");
+  const farro = planned.getByRole("listitem").filter({ hasText: /farro/i }).first();
+  await button(farro, "Made it").click();
+  await expect(farro.getByLabel(/How much did it make/)).toBeVisible();
+  await scrollToTop(farro, 40);
+  await shot(page, "made.png");
+  await farro.getByLabel(/How much did it make/).fill("-3");
+  await button(farro, "Add to pantry").click();
+  await shot(page, "badWeight.png");
+  await farro.getByLabel(/How much did it make/).fill("430");
+  await shot(page, "batchSub.png");
+  await page.route("**/api/prep/batches/*/make*", (route) => route.fulfill({ status: 500, json: { error: "Something went wrong. Please try again." } }));
+  await button(farro, "Add to pantry").click();
+  await expect(page.getByText("Something went wrong. Please try again.")).toBeVisible();
+  await shot(page, "batchError.png");
+  await page.unrouteAll();
+  await button(farro, "Cancel").click();
+
+  const kraut = planned.getByRole("listitem").filter({ hasText: /sauerkraut/i }).first();
+  await button(kraut, "Started it").click();
+  await scrollToTop(kraut, 40);
+  await shot(page, "started.png");
+  await button(kraut, "Cancel").click();
+
+  const removable = planned.getByRole("button", { name: "Remove batch" }).first();
+  await scrollToTop(removable, 200);
+  await shot(page, "removeBatch.png");
+  await removable.click();
+  await shot(page, "batchRemoved.png");
+
+  const templates = page.getByRole("list", { name: "Grains" });
+  await scrollToTop(templates, 80);
+  await shot(page, "template.png");
+  const rice = templates.getByRole("listitem").first();
+  await rice.getByRole("button", { expanded: false }).first().click();
+  await scrollToTop(rice, 40);
+  await shot(page, "templateEdit.png");
+  await button(rice, "Edit").click();
+  await scrollToTop(rice, 40);
+  await shot(page, "yield.png");
+  await button(rice, "Cancel").click();
+  await button(page, "New template").click();
+  await scrollToTop(page.getByRole("heading", { name: "New template" }), 40);
+  await shot(page, "newTemplate.png");
+});
+
+test("Recipe library", async ({ page }) => {
+  await logIn(page);
+  await page.goto("/library");
+  await expect(page.getByRole("heading", { name: "Library", exact: true })).toBeVisible();
+  const cards = page.getByRole("list", { name: "Recipes" }).locator(":scope > li");
+  await expect(cards.first()).toBeVisible();
+  await shot(page, "libraryPage.png");
+  await page.getByLabel("Search").fill("zzzz");
+  await expect(page.getByText(/No cards match/)).toBeVisible();
+  await shot(page, "noCards.png");
+  await page.getByLabel("Search").fill("");
+  await scrollToTop(page.getByLabel("Search"), 60);
+  await shot(page, "filters.png");
+
+  // Links added, one that reads and one left blank.
+  await scrollToTop(page.getByLabel("Add recipes by link"), 60);
+  await shot(page, "paste.png");
+  await page.getByLabel("Add recipes by link").fill(`https://blog.example.com/a-page-that-is-not-there-with-a-very-long-address-to-wrap-${Date.now()}`);
+  await button(page, "Add to library").click();
+  await expect(page.getByRole("list", { name: "Added links" })).toBeVisible();
+  await shot(page, "unread.png");
+  const blank = cards.filter({ hasText: "Blank card" }).first();
+  await blank.getByRole("button", { expanded: false }).click();
+  await scrollToTop(blank, 40);
+  await shot(page, "blankCard.png");
+  await button(blank, "Edit").click();
+  await scrollToTop(blank, 40);
+  await shot(page, "editor.png");
+  await button(blank, "Cancel").click();
+  await button(blank, "Delete").click();
+  await shot(page, "deleteCard.png");
+  await button(blank, "Tap again to delete").click();
+
+  const salad = cards.filter({ hasText: "Radish & herb salad" }).first();
+  await salad.getByRole("button", { expanded: false }).click();
+  await scrollToTop(salad, 40);
+  await shot(page, "recipe.png");
+  await shot(page, "perServing.png");
+  await button(salad, "Edit").click();
+  await scrollToTop(salad.getByLabel("Ingredient 1 name"), 120);
+  await shot(page, "editIngredients.png");
+  await button(salad, "Cancel").click();
+  const extra = cards.filter({ hasText: "Lemony greens" }).first();
+  await extra.getByRole("button", { expanded: false }).click();
+  await scrollToTop(extra, 40);
+  await shot(page, "extraCard.png");
+  await page.route("**/api/library*", async (route) => {
+    const response = await route.fetch();
+    const json = await response.json();
+    if (Array.isArray(json.cards)) json.cards = [];
+    await route.fulfill({ response, json });
+  });
+  await page.goto("/library");
+  await expect(page.getByText("Your library is empty")).toBeVisible();
+  await shot(page, "libEmpty.png");
+  await page.unrouteAll();
+});
