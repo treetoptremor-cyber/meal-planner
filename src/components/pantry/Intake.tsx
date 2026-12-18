@@ -91,10 +91,10 @@ export function Intake({
 
   return (
     <section className="flex flex-col gap-3" aria-labelledby="add-heading">
-      <h2 id="add-heading" className="text-xl font-semibold">
+      <h2 id="add-heading" className="section-head !mt-0">
         Add food
       </h2>
-      <div className="grid grid-cols-3 gap-2">
+      <div className="flex flex-wrap gap-2">
         <Toggle pressed={mode === "type"} onClick={() => choose("type")}>
           Type
         </Toggle>

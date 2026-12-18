@@ -302,7 +302,7 @@ export function Finder({
             <ul className="flex flex-col gap-2" aria-label="Library cards">
               {found.map((choice) => (
                 <li key={choice.id} className="flex flex-col gap-2 rounded-lg border border-stone-200 bg-white p-2 [overflow-wrap:anywhere]">
-                  <span className="font-medium">{choice.title}</span>
+                  <span className="font-serif text-[17px] leading-[1.25]">{choice.title}</span>
                   <span className="text-sm text-stone-600">
                     {choice.keyIngredients.join(", ")}
                     {choice.breakfast ? " · Breakfast" : ""}
@@ -364,7 +364,7 @@ export function MyBreakfasts({ onChanged, disabled }: { onChanged: () => void; d
 
   return (
     <section className="flex flex-col gap-2" aria-labelledby="my-breakfasts">
-      <h3 id="my-breakfasts" className="text-lg font-semibold">
+      <h3 id="my-breakfasts" className="section-head !mt-1">
         My breakfasts
       </h3>
       <p className="text-sm text-stone-600">
@@ -375,7 +375,7 @@ export function MyBreakfasts({ onChanged, disabled }: { onChanged: () => void; d
           <ul className="flex flex-col gap-2" aria-label="My breakfasts">
             {mine.map((choice) => (
               <li key={choice.id} className="flex flex-col gap-2 rounded-lg border border-stone-300 bg-white p-3 [overflow-wrap:anywhere]">
-                <span className="font-semibold">{choice.title}</span>
+                <span className="font-serif text-[18px] leading-[1.25]">{choice.title}</span>
                 <span className="text-sm text-stone-600">{choice.keyIngredients.join(", ")}</span>
                 {choice.breaks.length > 0 && (
                   <span className="text-sm text-red-700">

@@ -1,3 +1,4 @@
+import { Icon } from "@/components/shell/Icons";
 import { formatAmount, localToday } from "@/lib/pantry/amounts";
 import { sectionColor } from "@/lib/pantry/section-colors";
 import { CATEGORIES, CATEGORY_LABELS } from "@/lib/pantry/types";
@@ -30,10 +31,10 @@ export function ShoppingList({ store, plan }: { store: PlanStore; plan: PlanStat
         if (!items.length) return null;
         return (
           <section key={section} className="flex flex-col gap-1">
-            <h3 className="text-lg" style={{ color: sectionColor(section) }}>
+            <h3 className="section-head !mt-3 !mb-0" style={{ color: sectionColor(section) }}>
               {CATEGORY_LABELS[section]}
             </h3>
-            <ul aria-label={CATEGORY_LABELS[section]} className="rounded-lg border border-stone-300 bg-white px-3">
+            <ul aria-label={CATEGORY_LABELS[section]} className="border-t border-stone-200">
               {items.map((item) => (
                 <li key={item.id} className="border-b border-stone-200 [overflow-wrap:anywhere] last:border-b-0">
                   <button
@@ -46,16 +47,15 @@ export function ShoppingList({ store, plan }: { store: PlanStore; plan: PlanStat
                   >
                     <span
                       aria-hidden="true"
-                      className={`flex size-6 shrink-0 items-center justify-center rounded border ${
-                        item.checked ? "border-emerald-700 bg-emerald-700 text-white" : "border-stone-400"
-                      }`}
+                      className="check-box"
+                      data-checked={item.checked}
                     >
-                      {item.checked && "✓"}
+                      {item.checked && <Icon name="check" size={14} />}
                     </span>
-                    <span className={`min-w-0 flex-1 first-letter:uppercase ${item.checked ? "text-stone-500 line-through" : ""}`}>
+                    <span className={`min-w-0 flex-1 first-letter:uppercase ${item.checked ? "text-stone-600 line-through decoration-emerald-700/60" : ""}`}>
                       {item.name}
                     </span>
-                    <span className="shrink-0 text-stone-600">
+                    <span className="shrink-0 text-[14px] text-stone-600">
                       {item.qty !== null && item.unit !== null ? formatAmount(item.qty, item.unit, plan.units) : "Restock"}
                     </span>
                   </button>

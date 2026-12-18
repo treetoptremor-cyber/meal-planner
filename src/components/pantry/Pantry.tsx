@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRefreshWhenSaved } from "@/components/shell/sync";
 import { Status } from "@/components/Status";
-import { buttonClass, ConfirmButton, Toggle } from "@/components/ui";
+import { buttonClass, ConfirmButton, PageHead, Toggle } from "@/components/ui";
 import { formatDate, localToday } from "@/lib/pantry/amounts";
 import {
   CATEGORIES,
@@ -28,9 +28,9 @@ function ItemEditor({ store, item, onClose }: { store: PantryStore; item: Pantry
   }
 
   return (
-    <div className="mt-3 flex flex-col gap-3 border-t border-stone-200 pt-3">
+    <div className="mt-1 flex flex-col gap-3 pb-3">
       <ItemFields form={form} base={item} onChange={setForm} />
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <button type="button" className={buttonClass.primary} disabled={store.disabled} onClick={() => void save()}>
           Save changes
         </button>
@@ -47,28 +47,30 @@ function ItemEditor({ store, item, onClose }: { store: PantryStore; item: Pantry
 function ItemRow({ store, item, today }: { store: PantryStore; item: PantryItem; today?: string }) {
   const [open, setOpen] = useState(false);
   return (
-    <li className="rounded-lg border border-stone-300 bg-white p-3">
+    <li className="border-b border-stone-200 last:border-b-0">
       <button
         type="button"
-        className="flex min-h-11 w-full flex-col items-start text-left"
+        className="row !border-b-0 !items-start"
         aria-expanded={open}
         disabled={store.disabled}
         onClick={() => setOpen(!open)}
       >
-        <span className="font-semibold first-letter:uppercase">{item.name}</span>
-        <span className="text-sm text-stone-600">{describeAmount(item, store.pantry.units)}</span>
-        <span className="text-sm">
-          <UseBy date={item.useBy} today={today} />
-        </span>
-        {item.madeFrom && (
-          <span className="text-sm text-stone-600 [overflow-wrap:anywhere]">
-            Made from {item.madeFrom.inputs.map((input) => input.name).join(", ")}
-            {item.madeFrom.readyOn && today && item.madeFrom.readyOn > today && `. Ready on ${formatDate(item.madeFrom.readyOn)}`}
+        <span className="main">
+          <span className="block first-letter:uppercase">{item.name}</span>
+          <span className="block text-[14px] text-stone-600">{describeAmount(item, store.pantry.units)}</span>
+          <span className="block text-[14px]">
+            <UseBy date={item.useBy} today={today} />
           </span>
-        )}
+          {item.madeFrom && (
+            <span className="block text-[14px] text-stone-600 [overflow-wrap:anywhere]">
+              Made from {item.madeFrom.inputs.map((input) => input.name).join(", ")}
+              {item.madeFrom.readyOn && today && item.madeFrom.readyOn > today && `. Ready on ${formatDate(item.madeFrom.readyOn)}`}
+            </span>
+          )}
+        </span>
       </button>
       {item.kind === "staple" && !open && (
-        <div className="mt-2 grid grid-cols-3 gap-2" role="group" aria-label={`Stock of ${item.name}`}>
+        <div className="flex gap-2 pb-3" role="group" aria-label={`Stock of ${item.name}`}>
           {STOCK_LEVELS.map((level) => (
             <Toggle
               key={level}
@@ -96,8 +98,8 @@ export function Pantry({ initial, initialMode }: { initial: PantryState; initial
   const today = store.ready ? localToday() : undefined;
 
   return (
-    <div className="flex flex-col gap-6 pb-4">
-      <h1 className="text-2xl font-semibold">Pantry</h1>
+    <div className="flex flex-col gap-4 pb-4">
+      <PageHead kicker="Your kitchen" title="Pantry" dish={3} />
       <Intake store={store} initialMode={initialMode} onReviewing={setReviewing} />
       {!reviewing &&
         (items.length === 0 ? (
@@ -108,9 +110,9 @@ export function Pantry({ initial, initialMode }: { initial: PantryState; initial
             const group = items.filter((item) => item.category === category);
             if (!group.length) return null;
             return (
-              <section key={category} className="flex flex-col gap-2">
-                <h2 className="text-lg font-semibold">{CATEGORY_LABELS[category]}</h2>
-                <ul className="flex flex-col gap-2" aria-label={CATEGORY_LABELS[category]}>
+              <section key={category} className="flex flex-col">
+                <h2 className="section-head !mt-0">{CATEGORY_LABELS[category]}</h2>
+                <ul className="flex flex-col" aria-label={CATEGORY_LABELS[category]}>
                   {group.map((item) => (
                     <ItemRow key={item.id} store={store} item={item} today={today} />
                   ))}

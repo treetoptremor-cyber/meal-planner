@@ -235,3 +235,244 @@ test("Today & meal actions", async ({ page }) => {
   await shot(page, "watch.png");
   await page.unrouteAll();
 });
+
+test("Extras", async ({ page }) => {
+  await logIn(page);
+  await page.goto("/today");
+  const lunch = meal(page, "lunch");
+  await expect(lunch).toBeVisible();
+  await lunch.getByRole("button", { expanded: false }).first().click();
+  // The library has no extras: the picker says so.
+  await page.route("**/api/library", async (route) => {
+    const response = await route.fetch();
+    const json = await response.json();
+    json.cards = json.cards.filter((card: any) => !["side", "sauce", "dressing", "condiment", "bread", "baked", "snack", "dessert", "drink"].includes(card.course));
+    await route.fulfill({ response, json });
+  });
+  await button(lunch, "Add an extra").click();
+  await expect(lunch.getByText(/No extras in your library yet/)).toBeVisible();
+  await scrollToTop(lunch.getByRole("region", { name: "Add an extra" }), 60);
+  await shot(page, "extraEmpty.png");
+  await page.unrouteAll();
+  await button(lunch, "Cancel").click();
+
+  await button(lunch, "Add an extra").click();
+  const picker = lunch.getByRole("region", { name: "Add an extra" });
+  await expect(picker.getByRole("button", { name: /^Add Lemony greens$/ })).toBeVisible();
+  await scrollToTop(picker, 60);
+  await shot(page, "extras.png");
+  await picker.getByLabel("Search extras").fill("focaccia");
+  await shot(page, "extraSearch.png");
+  await picker.getByLabel("Search extras").fill("zzz");
+  await expect(picker.getByText("No extras match that.")).toBeVisible();
+  await shot(page, "extraNoMatch.png");
+  await picker.getByLabel("Search extras").fill("greens");
+  await picker.getByRole("button", { name: /^Add Lemony greens$/ }).click();
+
+  const extra = lunch.getByRole("listitem", { name: "Extra: Lemony greens" });
+  await extra.getByRole("button", { expanded: false }).click();
+  await scrollToTop(extra, 40);
+  await shot(page, "extraOpened.png");
+  await button(extra, "Remove").click();
+  await expect(button(extra, "Tap to remove")).toBeVisible();
+  await shot(page, "extraRemove.png");
+  await extra.getByRole("button", { name: "Tap to remove" }).click();
+  await expect(extra).toHaveCount(0);
+
+  // An extra for the day: made, eaten, and the pantry shortfall when taking it.
+  const day = page.getByRole("button", { name: /^Add an extra to / }).first();
+  await day.click();
+  await page.getByRole("region", { name: /^Add an extra to / }).getByRole("button", { name: /^Add Lemony greens$/ }).click();
+  const dayExtra = page.getByRole("listitem", { name: "Extra: Lemony greens" });
+  await dayExtra.getByRole("button", { expanded: false }).click();
+  await button(dayExtra, "Made it").click();
+  await expect(button(dayExtra, "Confirm made")).toBeVisible();
+  await scrollToTop(dayExtra, 40);
+  await shot(page, "extraTake.png");
+  await button(dayExtra, "Confirm made").click();
+  await expect(button(dayExtra, "Undo made")).toBeVisible();
+  await scrollToTop(dayExtra, 40);
+  await shot(page, "extraMade.png");
+  await button(dayExtra, "Ate it").click();
+  await expect(button(dayExtra, "Not eaten after all")).toBeVisible();
+  await scrollToTop(dayExtra, 40);
+  await shot(page, "extraEaten.png");
+  await button(dayExtra, "Not eaten after all").click();
+  await button(dayExtra, "Undo made").click();
+  await dayExtra.getByRole("button", { name: "Remove" }).click();
+  await dayExtra.getByRole("button", { name: "Tap to remove" }).click();
+});
+
+test("This Week", async ({ page }) => {
+  await logIn(page);
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: /^Week of / })).toBeVisible();
+  await shot(page, "week.png");
+  const dayHead = page.locator(".day-head").nth(3);
+  await scrollToTop(dayHead, 8);
+  await shot(page, "Week-expanded.png");
+
+  // Notes the planner leaves, reached by changing what the page reads.
+  await changePlan(page, (plan) => {
+    plan.note = "Friday lunch needs a pick. No packed lunch fits everyone's rules.";
+    plan.noBreakfasts = true;
+  });
+  await page.goto("/");
+  await expect(page.getByText("Friday lunch needs a pick.")).toBeVisible();
+  await shot(page, "weekNotes.png");
+  await shot(page, "beforeBreakfast.png");
+  await page.unrouteAll();
+  await page.goto("/");
+
+  // My breakfasts: empty first, then a few.
+  const mine = button(page, /^My breakfasts \(\d+\)$/, false);
+  await mine.click();
+  const panel = page.getByRole("region", { name: "My breakfasts" });
+  await expect(panel).toBeVisible();
+  await scrollToTop(panel, 8);
+  await shot(page, "breakfastNone.png");
+  await button(panel, "Add a breakfast").click();
+  await expect(panel.getByRole("region", { name: "Choose from the library" })).toBeVisible();
+  await scrollToTop(panel.getByRole("region", { name: "Choose from the library" }), 40);
+  await shot(page, "breakfastLibrary.png");
+  await panel.getByLabel("Search your library").fill("pear");
+  await panel.getByRole("button", { name: /^Add Pear & honey toast$/ }).click();
+  await button(panel, "Add a breakfast").click();
+  await panel.getByLabel("Search your library").fill("eggs");
+  await panel.getByRole("button", { name: /^Add Eggs and toast$/ }).click();
+  await expect(panel.getByRole("list", { name: "My breakfasts" })).toBeVisible();
+  await scrollToTop(panel, 8);
+  await shot(page, "breakfasts.png");
+  await button(panel, "Add a breakfast").click();
+  await panel.getByLabel("Type breakfasts in").fill("oatmeal with banana\neggs and toast");
+  await scrollToTop(panel.getByLabel("Type breakfasts in"), 120);
+  await shot(page, "breakfastType.png");
+  await button(panel, "Read my breakfasts").click();
+  await expect(panel.getByLabel("Breakfast 1 name")).toBeVisible();
+  await scrollToTop(panel.getByLabel("Breakfast 1 name"), 120);
+  await shot(page, "breakfastReview.png");
+  await button(panel, "Cancel").click();
+  await button(panel, "Close").click();
+  await mine.click();
+
+  // The week's preps, extras for the week, and the weeks either side.
+  await scrollHome(page);
+  const preps = page.getByRole("region", { name: "This week's preps" });
+  if (await preps.count()) {
+    await scrollToTop(preps, 8);
+    await shot(page, "prepSummary.png");
+  }
+  await page.getByRole("button", { name: "Add an extra for the week" }).click();
+  await page.getByRole("region", { name: "Add an extra for the week" }).getByRole("button", { name: /^Add Seeded focaccia$/ }).click();
+  await expect(page.getByRole("listitem", { name: "Extra: Seeded focaccia" })).toBeVisible();
+  await scrollToTop(page.locator("#week-extras"), 8);
+  await shot(page, "weekExtras.png");
+  const bread = page.getByRole("listitem", { name: "Extra: Seeded focaccia" });
+  await bread.getByRole("button", { expanded: false }).click();
+  await bread.getByRole("button", { name: "Remove" }).click();
+  await bread.getByRole("button", { name: "Tap to remove" }).click();
+  await scrollHome(page);
+  await button(page, "Next week").click();
+  await expect(page.getByText("Nothing planned for this week yet.")).toBeVisible();
+  await shot(page, "followingWeek.png");
+  await shot(page, "emptyWeek.png");
+  await button(page, "Previous week").click();
+  await button(page, "Previous week").click();
+  await expect(page.getByText("Nothing planned for this week yet.")).toBeVisible();
+  await shot(page, "previousWeek.png");
+  await button(page, "Next week").click();
+
+  // Re-plan, with its confirmation of what stays.
+  await scrollToTop(button(page, "Re-plan unlocked"), 300);
+  await shot(page, "replan.png");
+  await button(page, "Re-plan unlocked").click();
+  await expect(button(page, "Re-plan unlocked")).toBeEnabled();
+});
+
+test("Pantry and Shopping List", async ({ page }) => {
+  await logIn(page);
+  await page.goto("/pantry");
+  await expect(page.getByRole("heading", { name: "Pantry", exact: true })).toBeVisible();
+  await shot(page, "pantry.png");
+  const staples = page.getByRole("heading", { name: "Oils & condiments" });
+  await scrollToTop(staples, 8);
+  await shot(page, "staples.png");
+  const oil = page.getByRole("list", { name: "Oils & condiments" }).getByRole("listitem").first();
+  await oil.getByRole("button", { expanded: false }).click();
+  await scrollToTop(oil, 8);
+  await shot(page, "editStaple.png");
+  await oil.getByRole("button", { expanded: true }).click();
+  const radishes = page.getByRole("listitem").filter({ hasText: "Radishes" }).first();
+  await radishes.getByRole("button", { expanded: false }).click();
+  await scrollToTop(radishes, 8);
+  await shot(page, "editItem.png");
+  await radishes.getByRole("button", { name: "Delete" }).click();
+  await expect(radishes.getByRole("button", { name: "Tap again to delete" })).toBeVisible();
+  await shot(page, "deleteItem.png");
+  await radishes.getByRole("button", { expanded: true }).click();
+
+  // Past, today and soon in words; prepared food with what it was made from.
+  await page.route("**/api/pantry", async (route) => {
+    if (route.request().method() !== "GET") return route.continue();
+    const response = await route.fetch();
+    const json = await response.json();
+    const day = (offset: number) => {
+      const date = new Date();
+      date.setDate(date.getDate() + offset);
+      return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+    };
+    const [first, second, third] = json.items;
+    Object.assign(first, { useBy: day(-2) });
+    Object.assign(second, { useBy: day(0) });
+    Object.assign(third, { useBy: day(2), madeFrom: { inputs: [{ name: "cabbage" }, { name: "salt" }], readyOn: day(20) } });
+    await route.fulfill({ response, json });
+  });
+  await page.goto("/pantry");
+  await expect(page.getByText(/· past/).first()).toBeVisible();
+  await shot(page, "dates.png");
+  await shot(page, "madeFrom.png");
+  await page.unrouteAll();
+
+  // Quick entry, and an empty pantry.
+  await page.getByRole("button", { name: "By hand", exact: true }).click();
+  await scrollToTop(page.getByRole("heading", { name: "Add food" }), 8);
+  await shot(page, "addFood.png");
+  await page.route("**/api/pantry", async (route) => {
+    if (route.request().method() !== "GET") return route.continue();
+    const response = await route.fetch();
+    const json = await response.json();
+    json.items = [];
+    await route.fulfill({ response, json });
+  });
+  await page.goto("/pantry");
+  await expect(page.getByText("Your pantry is empty. Add what you have above.")).toBeVisible();
+  await shot(page, "emptyPantry.png");
+  await page.unrouteAll();
+
+  // The shopping list.
+  await page.goto("/shopping");
+  await expect(page.getByRole("heading", { name: "Shopping List", exact: true })).toBeVisible();
+  await shot(page, "shop.png");
+  const sections = page.locator("section h3");
+  for (const [index, file] of [[3, "aisles0.png"], [6, "aisles1.png"], [9, "aisles2.png"]] as const) {
+    if (await sections.nth(index).count()) {
+      await scrollToTop(sections.nth(index), 8);
+      await shot(page, file);
+    }
+  }
+  const restock = page.getByRole("heading", { name: "Oils & condiments" });
+  if (await restock.count()) {
+    await scrollToTop(restock, 8);
+    await shot(page, "restock.png");
+  }
+  await page.route("**/api/plan?week=*", async (route) => {
+    const response = await route.fetch();
+    const json = await response.json();
+    json.shopping = [];
+    await route.fulfill({ response, json });
+  });
+  await page.goto("/shopping");
+  await expect(page.getByText("Nothing to buy: your pantry covers this week.")).toBeVisible();
+  await shot(page, "emptyShop.png");
+  await page.unrouteAll();
+});
