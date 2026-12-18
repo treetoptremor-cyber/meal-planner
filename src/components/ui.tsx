@@ -17,7 +17,7 @@ import type { DishNumber } from "@/art";
 import { buttonClass, inputClass } from "@/components/classes";
 import { Dish } from "@/components/Painting";
 import { Icon } from "@/components/shell/Icons";
-import { useNotebook } from "@/components/shell/context";
+import { useLeafSide, useNotebook } from "@/components/shell/context";
 
 // Shared phone-first controls, after the design guide's "Fields, feedback and sheets".
 // Everything tappable is at least 44 px, input text is 16 px and help text 13 px.
@@ -169,6 +169,7 @@ export function Sheet({
   children: ReactNode;
 }) {
   const notebook = useNotebook();
+  const side = useLeafSide();
   const book = notebook?.book ?? null;
   const dialog = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLElement | null>(null);
@@ -192,13 +193,16 @@ export function Sheet({
   useEffect(() => {
     if (!open) return;
     // Everything behind the sheet stops taking focus, clicks and screen-reader attention.
-    const covered = book ? [...book.querySelectorAll<HTMLElement>(":scope > .leaf")] : [];
+    const overlay = dialog.current?.parentElement;
+    const covered = [...(book ?? document.body).querySelectorAll<HTMLElement>(
+      ":scope > .leaf, :scope > .sheet-overlay, :scope > .book",
+    )].filter((node) => node !== overlay && !node.inert);
     covered.forEach((leaf) => leaf.setAttribute("inert", ""));
     // When what had focus is replaced (a sheet that swaps its contents), focus falls to the page.
     // Escape and Tab still belong to the sheet then.
     const lost = (event: globalThis.KeyboardEvent) => {
       const box = dialog.current;
-      if (!box || box.contains(document.activeElement)) return;
+      if (!box || box.closest("[inert]") || box.contains(document.activeElement)) return;
       if (event.key === "Escape") {
         event.preventDefault();
         onCloseRef.current();
@@ -220,6 +224,7 @@ export function Sheet({
   if (!open || typeof document === "undefined") return null;
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (!dialog.current?.contains(event.target as Node)) return;
     if (event.key === "Escape") {
       event.stopPropagation();
       onCloseRef.current();
@@ -245,6 +250,7 @@ export function Sheet({
   return createPortal(
     <div
       className="sheet-overlay"
+      data-side={side}
       data-fixed={book ? undefined : "true"}
       onMouseDown={(event) => event.target === event.currentTarget && onCloseRef.current()}
     >

@@ -37,8 +37,8 @@ function SceneChooser({ onDone }: { onDone: () => void }) {
               sizes="170px"
               width={SCENE_PAINTINGS[id].width}
               height={SCENE_PAINTINGS[id].height}
-              className="aspect-[1.32] w-full object-contain"
-              style={{ maskImage: "radial-gradient(ellipse 68% 58%, #000 75%, transparent 100%)" }}
+              className="aspect-[1.32] w-full object-cover mix-blend-multiply"
+              style={{ maskImage: "radial-gradient(ellipse 73% 72%, #000 84%, transparent 100%)" }}
             />
             <span className="flex items-center justify-between gap-1 px-0.5 pt-1 text-[13px] font-semibold">
               {name}

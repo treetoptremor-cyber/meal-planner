@@ -62,7 +62,7 @@ function Working({ busy, progress }: { busy: string; progress: Progress | null }
  * and the page above it shrinks to fit. On failure it keeps the actions in view: Try again repeats
  * the same request, Dismiss closes the message and leaves the last saved values as they were.
  */
-export function Status({ store }: { store: StatusStore }) {
+export function Status({ store, inline = false }: { store: StatusStore; inline?: boolean }) {
   const { busy, progress, failure, setFailure } = store;
   const notebook = useNotebook();
   const side = useLeafSide();
@@ -88,6 +88,7 @@ export function Status({ store }: { store: StatusStore }) {
     </div>
   );
 
+  if (inline) return <div className="strip mx-0">{content}</div>;
   if (!notebook) {
     return <div className="fixed inset-x-0 bottom-0 z-10 border-t border-stone-200 bg-stone-100 p-4">{content}</div>;
   }

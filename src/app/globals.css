@@ -1097,3 +1097,31 @@
   padding-inline: 0;
   border-color: var(--rule);
 }
+
+.book[data-spread="true"] .sheet-overlay[data-side="right"] {
+  justify-content: flex-end;
+}
+.leaf:has(.page-problem) > .mast,
+.book:has(.page-problem) .verso {
+  display: none;
+}
+.book:has(.page-problem) .scene-slot {
+  max-height: 260px;
+}
+.record-index > .sheet-row {
+  border-bottom: 1px solid var(--rule);
+  padding-block: 9px;
+}
+.record-index > .sheet-row[aria-current="true"] {
+  border-left: 3px solid var(--green);
+  padding-left: 10px;
+  background: rgb(51 91 73 / 0.05);
+}
+.record-index .field-help {
+  display: block;
+  margin-top: 2px;
+}
+.record-view .page-head h1, .record-view .page-head h2 {
+  font-size: 21px;
+  overflow-wrap: anywhere;
+}
