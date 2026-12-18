@@ -764,3 +764,224 @@ test("Import, save button setup, saving a recipe", async ({ page, context }) => 
   await shot(page, "savingRecipe.png");
   await page.unrouteAll();
 });
+
+test("Foods", async ({ page }) => {
+  await logIn(page);
+  await page.goto("/foods");
+  await expect(page.getByRole("heading", { name: "Foods", exact: true })).toBeVisible();
+  const lookUp = page.getByRole("button", { name: /^Look up \d+ pantry/ });
+  if (await lookUp.count()) await lookUp.click();
+  await expect(page.getByRole("list", { name: "Matched" })).toBeVisible({ timeout: 15_000 });
+  await shot(page, "exampleFoods.png");
+  await scrollHome(page);
+  await shot(page, "foods.png");
+  const matched = page.getByRole("list", { name: "Matched" });
+  const carrots = matched.getByRole("listitem").filter({ hasText: /carrots/i }).first();
+  await carrots.getByRole("button", { expanded: false }).first().click();
+  await scrollToTop(carrots, 40);
+  await shot(page, "match.png");
+  await carrots.getByLabel("Search for a different food").fill("carrots");
+  await button(carrots, "Search").click();
+  await expect(page.getByRole("list", { name: "Search results" })).toBeVisible();
+  await scrollToTop(page.getByRole("list", { name: "Search results" }), 80);
+  await shot(page, "foodSearch.png");
+  await shot(page, "foodResult.png");
+  const details = carrots.getByText(/^All nutrients per 100 g/);
+  if (await details.count()) {
+    await details.click();
+    await scrollToTop(details, 40);
+    await shot(page, "nutrients.png");
+  }
+  await button(carrots, "Nothing fits").click();
+  const unmatched = page.getByRole("list", { name: "Needs a match" });
+  await expect(unmatched).toBeVisible();
+  await scrollToTop(unmatched, 40);
+  await shot(page, "noMatch.png");
+  const again = unmatched.getByRole("listitem").filter({ hasText: /carrots/i }).first();
+  await again.getByRole("button", { expanded: false }).first().click();
+  await page.getByRole("list", { name: "Search results" }).count();
+  await again.getByLabel("Search for a different food").fill("carrots");
+  await button(again, "Search").click();
+  await page.getByRole("list", { name: "Search results" }).getByRole("button").first().click();
+  await expect(page.getByRole("list", { name: "Matched" }).getByText("Checked by you").first()).toBeVisible();
+  await page.route("**/api/foods", async (route) => {
+    const response = await route.fetch();
+    const json = await response.json();
+    json.foods = [];
+    json.pantryToMatch = 0;
+    await route.fulfill({ response, json });
+  });
+  await page.goto("/foods");
+  await expect(page.getByText("Nothing to match yet.")).toBeVisible();
+  await shot(page, "emptyFoods.png");
+  await page.unrouteAll();
+});
+
+test("Notes", async ({ page }) => {
+  await logIn(page);
+  await page.goto("/notes");
+  await expect(page.getByRole("heading", { name: "Notes", exact: true })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Whose notes" })).toBeVisible();
+  await page.getByLabel(/^Quick log/).fill("2 eggs and toast");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(page.getByRole("list", { name: "Eaten" }).getByRole("listitem").first()).toBeVisible();
+  await page.getByLabel(/^Quick log/).fill("burrito bowl from a restaurant");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(page.getByRole("listitem", { name: "burrito bowl from a restaurant" })).toBeVisible();
+  await scrollHome(page);
+  await shot(page, "notes.png");
+  await shot(page, "totals.png");
+  const eaten = page.getByRole("list", { name: "Eaten" });
+  await scrollToTop(eaten, 60);
+  await shot(page, "estimate.png");
+  await scrollToTop(page.getByRole("listitem", { name: "2 eggs and toast" }), 40);
+  await shot(page, "breakdown.png");
+  const micro = page.getByText("Micronutrients", { exact: true });
+  if (await micro.count()) {
+    await micro.click();
+    await scrollToTop(micro, 40);
+    await shot(page, "micro.png");
+  }
+  await scrollToTop(page.getByRole("list", { name: "Last 7 days" }), 60);
+  await shot(page, "seven.png");
+  await scrollToTop(page.getByLabel(/^Quick log/), 100);
+  await shot(page, "quick.png");
+  // Whose notes: the person is switched apart from the day.
+  await scrollHome(page);
+  await page.getByRole("group", { name: "Whose notes" }).getByRole("button").nth(1).click();
+  await shot(page, "notesSam.png");
+  await button(page, "Previous day").click();
+  await shot(page, "notesPrev.png");
+  await button(page, "Next day").click();
+  await button(page, "Next day").click();
+  await expect(page.getByText("Nothing logged.")).toBeVisible();
+  await shot(page, "notesNext.png");
+  await shot(page, "notesEmpty.png");
+  // Barcode lookup by typed number.
+  await page.getByRole("button", { name: "Scan a barcode" }).click();
+  await scrollToTop(page.getByRole("heading", { name: "Scan a barcode" }), 40);
+  await shot(page, "scanner.png");
+  await page.getByLabel("Or type the number under it").fill("4006381333931");
+  await button(page, "Look up").click();
+  await expect(page.getByText("isn't in the USDA database")).toBeVisible();
+  await shot(page, "barcodeMissing.png");
+  await page.getByLabel("Or type the number under it").fill("036000291452");
+  await button(page, "Look up").click();
+  await expect(page.getByText("Example oat bar (Sample Foods)")).toBeVisible();
+  await shot(page, "barcodeGrams.png");
+  await page.getByLabel("How many").fill("2");
+  await shot(page, "barcodeAmount.png");
+  await button(page, "Add to notes").click();
+  const bar = page.getByRole("listitem", { name: "Example oat bar (Sample Foods)" });
+  await scrollToTop(bar, 40);
+  await shot(page, "scanned.png");
+  await bar.getByRole("button", { name: "Where these numbers come from" }).click();
+  await shot(page, "usdaLabel.png");
+  await page.getByRole("button", { name: "Done" }).click();
+  // A load that fails.
+  await page.route("**/api/intake?*", (route) => route.abort("failed"));
+  await page.goto("/notes");
+  await expect(page.getByRole("button", { name: /Load again|Try again/ })).toBeVisible();
+  await shot(page, "notesLoading.png");
+  await page.unrouteAll();
+});
+
+test("Profile", async ({ page }) => {
+  await logIn(page);
+  await page.goto("/profile");
+  await expect(page.getByRole("heading", { name: "Profile", exact: true })).toBeVisible();
+  await shot(page, "profile.png");
+  const alex = page.getByRole("button", { name: /^Alex/ }).first();
+  await alex.click();
+  await scrollToTop(alex, 8);
+  await shot(page, "person.png");
+  await scrollToTop(page.getByRole("heading", { name: "Hard rules" }).first(), 8).catch(() => undefined);
+  await shot(page, "hard.png");
+  await scrollToTop(page.getByRole("heading", { name: /Tastes and targets/ }).first(), 8).catch(() => undefined);
+  await shot(page, "tastes.png");
+  await scrollToTop(page.getByRole("heading", { name: /Kitchen/ }).first(), 8);
+  await shot(page, "kitchen.png");
+  await scrollToTop(page.getByRole("heading", { name: /Packed lunches/ }).first(), 8);
+  await shot(page, "packed.png");
+  await scrollHome(page);
+  await page.getByRole("button", { name: /^Sam/ }).first().click();
+  await shot(page, "sam.png");
+  await scrollToTop(page.getByRole("heading", { name: "Add a person" }), 40);
+  await shot(page, "addPeople.png");
+  await page.getByRole("button", { name: "Metric" }).first().click().catch(() => undefined);
+  await shot(page, "profileSaved.png");
+});
+
+test("Navigation, shared states and page errors", async ({ page }) => {
+  test.setTimeout(90_000);
+  await logIn(page);
+  await page.goto("/today");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await page.getByRole("button", { name: "Open menu" }).click();
+  const menu = page.getByRole("dialog", { name: "Kitchen notebook" });
+  await expect(menu).toBeVisible();
+  await shot(page, "menu.png");
+  await menu.getByRole("button", { name: /Table scene/ }).click();
+  await expect(page.getByRole("dialog", { name: "Table scene" })).toBeVisible();
+  await shot(page, "Table-scenes.png");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Recipe library" }).click();
+  await expect(page.getByRole("dialog", { name: "Recipe library" })).toBeVisible();
+  await shot(page, "Library.png");
+  await page.keyboard.press("Escape");
+
+  // Saving, and a save that fails, on Today.
+  const meal = page.getByRole("listitem", { name: /dinner/i }).first();
+  await meal.getByRole("button", { expanded: false }).first().click();
+  await page.route("**/api/plan/meals/*", async (route) => {
+    if (route.request().method() === "GET") return route.continue();
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+    return route.fulfill({ status: 500, json: { error: "Couldn't reach the app. Check your connection and try again." } });
+  });
+  const lock = meal.getByRole("button", { name: /^(Lock|Unlock)/ }).first();
+  await lock.click();
+  await expect(page.getByText("Saving…").first()).toBeVisible();
+  await shot(page, "saving.png");
+  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible({ timeout: 15_000 });
+  await shot(page, "saveFailed.png");
+  await page.unrouteAll();
+  await page.getByRole("button", { name: "Dismiss" }).click();
+
+  // A list that did not load.
+  await page.route("**/api/breakfasts", (route) => route.abort("failed"));
+  await page.goto("/");
+  await page.getByRole("button", { name: /^My breakfasts/ }).click();
+  await expect(page.getByText("My breakfasts didn't load.")).toBeVisible();
+  await shot(page, "notLoaded.png");
+  await page.unrouteAll();
+
+  // The design page for fields, controls and notices.
+  await page.goto("/design");
+  await shot(page, "controls.png");
+  await scrollToTop(page.getByText("Not counted: lemon dressing."), 60);
+  await shot(page, "notices.png");
+
+  // Page errors.
+  await page.goto("/no-such-page");
+  await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
+  await shot(page, "missing.png");
+  await page.getByRole("link", { name: "Go to your week" }).click();
+  await expect(page.getByRole("heading", { name: "Your week" })).toBeVisible();
+  // A page that breaks while it is on screen: a list that cannot be drawn.
+  await page.goto("/foods");
+  await expect(page.getByRole("heading", { name: "Foods", exact: true })).toBeVisible();
+  await page.evaluate(() => {
+    const original = Array.prototype.map;
+    (window as unknown as { __map: typeof original }).__map = original;
+    Array.prototype.map = function broken(this: unknown[], ...args: Parameters<typeof original>) {
+      if (new Error().stack?.includes("Foods")) throw new Error("This list can't be drawn.");
+      return original.apply(this, args);
+    } as typeof original;
+  });
+  await expect(page.getByRole("heading", { name: "Something went wrong" })).toBeVisible();
+  await page.evaluate(() => {
+    Array.prototype.map = (window as unknown as { __map: typeof Array.prototype.map }).__map;
+  });
+  await shot(page, "errorPage.png");
+});

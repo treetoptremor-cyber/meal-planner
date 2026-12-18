@@ -40,6 +40,18 @@ const line = (totals: Totals) =>
 const usesUsda = (entry: EntryView) =>
   entry.totals.kcal !== null && (entry.source !== "quick" || entry.parts.some((part) => !part.estimate));
 
+/** Where an entry's numbers come from, in words, so USDA, a product label and an AI guess are never mixed up. */
+function sourceOf(entry: EntryView): string | null {
+  if (entry.totals.kcal === null && !entry.isEstimate) return null;
+  if (entry.source === "scan") return "Product label";
+  if (entry.source === "quick") {
+    const estimated = entry.parts.some((part) => part.estimate);
+    if (estimated && entry.parts.some((part) => !part.estimate)) return "USDA and AI estimate";
+    return estimated || entry.isEstimate ? "AI estimate" : "USDA";
+  }
+  return entry.isEstimate ? "USDA and AI estimate" : "USDA";
+}
+
 const shortDay = (date: string) => `${dayName(date)}, ${formatDate(date).replace(/, \d{4}$/, "")}`;
 
 function useDiary(today: string) {
@@ -133,7 +145,10 @@ function Entry({ store, entry }: { store: DiaryStore; entry: EntryView }) {
           {entry.isEstimate && <EstimateBadge />}
           {usesUsda(entry) && <UsdaNote kind={entry.source === "scan" ? "label" : "counted"} />}
         </p>
-        <p className="text-sm text-stone-600">{kind}</p>
+        <p className="text-sm text-stone-600">
+          {kind}
+          {sourceOf(entry) && ` · ${sourceOf(entry)}`}
+        </p>
         <p data-testid="entry-totals">{line(entry.totals)}</p>
       </div>
       {entry.parts.length > 0 && (
