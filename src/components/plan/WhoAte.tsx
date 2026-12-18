@@ -11,9 +11,9 @@ export function WhoAte({ store, plan, meal }: { store: PlanStore; plan: PlanStat
   }
   return (
     <fieldset className="flex flex-col gap-2">
-      <legend className="mb-1 font-semibold">Who ate</legend>
+      <legend className="sr-only">Who ate</legend>
       {plan.people.map((person) => (
-        <div key={person.id} className="flex items-center justify-between gap-2">
+        <div key={person.id} className="row justify-between">
           <span className="min-w-0">{person.name}</span>
           <Servings
             value={meal.ate.find((entry) => entry.personId === person.id)?.servings ?? 0}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { buttonClass, Notice } from "@/components/ui";
+import { buttonClass } from "@/components/ui";
 import type { CookPreview } from "@/lib/plan/types";
 import { useTakes } from "./Takes";
 import type { PlanStore } from "./Week";
@@ -23,7 +23,6 @@ export function CookPanel({
   onClose: () => void;
 }) {
   const [preview, setPreview] = useState<CookPreview | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
   const takes = useTakes(preview);
 
   useEffect(() => {
@@ -42,14 +41,12 @@ export function CookPanel({
   function confirm() {
     const read = takes.read();
     if ("error" in read) return takes.fail(read);
-    setProblem(null);
     void store.send("POST", url, read, "Updating your pantry…", onClose);
   }
 
   return (
     <div className="flex flex-col gap-3 pt-1">
       <div>
-        <h4 className="!mt-2">Take from the pantry</h4>
         <p className="text-sm text-stone-600">
           For {preview.servings} {preview.servings === 1 ? "serving" : "servings"}. Change anything that&apos;s different.
         </p>
@@ -57,7 +54,6 @@ export function CookPanel({
 
       {takes.fields}
 
-      {problem && <Notice tone="bad">{problem}</Notice>}
       <div className="flex flex-col items-center gap-1">
         <button type="button" className={buttonClass.primary} disabled={store.disabled} onClick={confirm}>
           {label}

@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { Dish } from "@/components/Painting";
 import { Icon } from "@/components/shell/Icons";
-import { buttonClass, Notice, Toggle } from "@/components/ui";
+import { Status } from "@/components/Status";
+import { buttonClass, Notice, Sheet, Toggle } from "@/components/ui";
 import { UsdaNote } from "@/components/nutrition/UsdaNote";
 import { describePer100g as describeNutrients } from "@/lib/nutrition/macros";
 import { formatAmount, formatWeight } from "@/lib/pantry/amounts";
@@ -11,7 +12,7 @@ import { PLAN_LIMITS, RATING_LABELS, RATINGS, SLOT_LABELS, type MealView, type P
 import { dayName, weekday } from "@/lib/plan/week";
 import { MorningPicker } from "./Breakfasts";
 import { CookPanel } from "./CookPanel";
-import { MealExtras } from "./Extras";
+import { AddExtra, MealExtras } from "./Extras";
 import type { PlanStore } from "./Week";
 import { WhoAte } from "./WhoAte";
 
@@ -25,8 +26,8 @@ const servings = (count: number) => `${count} ${count === 1 ? "serving" : "servi
 /** How a cooked meal went, in one tap. Tapping the answer again takes it back. */
 function HowWasIt({ store, meal }: { store: PlanStore; meal: MealView }) {
   return (
-    <fieldset className="mt-2 flex flex-col">
-      <legend className="section-head !mt-2">How was it?</legend>
+    <fieldset className="flex flex-col">
+      <legend className="sr-only">Your rating</legend>
       <div>
         {RATINGS.map((rating) => (
           <button
@@ -56,19 +57,20 @@ function Details({
   plan,
   meal,
   showAiNote,
+  review,
 }: {
   store: PlanStore;
   plan: PlanState;
   meal: MealView;
   showAiNote?: boolean;
+  review?: boolean;
 }) {
   const url = `/api/plan/meals/${meal.id}`;
   const change = (patch: object, working = "Saving…") => void store.send("PATCH", url, patch, working);
   const leftover = meal.kind === "leftover";
   const open = meal.status === "planned";
-  const [cooking, setCooking] = useState(false);
-  const [choosing, setChoosing] = useState(false);
-  const [diners, setDiners] = useState(false);
+  const [panel, setPanel] = useState<"cook" | "rating" | "ate" | "diners" | "breakfast" | "idea" | "own" | "notes" | null>(null);
+  const close = () => setPanel(null);
   // Leftovers were counted when their dinner was cooked, so they are only eaten.
   const canCook = !leftover && meal.state === "ready";
   const canEat = leftover && meal.state === "ready";
@@ -89,6 +91,8 @@ function Details({
           <button type="button" className={link} disabled={store.disabled} onClick={() => void store.send("DELETE", `${url}/cook`, undefined, "Putting it back…")}>
             Undo cooking
           </button>
+          <button type="button" className={link} onClick={() => setPanel("rating")}>How was it?</button>
+          <button type="button" className={link} onClick={() => setPanel("ate")}>Who ate</button>
         </div>
       )}
       {meal.status === "eaten" && (
@@ -96,6 +100,7 @@ function Details({
           <button type="button" className={link} disabled={store.disabled} onClick={() => void store.send("DELETE", `${url}/eat`, undefined, "Saving…")}>
             Not eaten after all
           </button>
+          <button type="button" className={link} onClick={() => setPanel("ate")}>Who ate</button>
         </div>
       )}
       {meal.status === "skipped" && (
@@ -105,16 +110,11 @@ function Details({
           </button>
         </div>
       )}
-      {(meal.status === "cooked" || meal.status === "eaten") && <WhoAte store={store} plan={plan} meal={meal} />}
-
-      {open && cooking && canCook && (
-        <CookPanel store={store} url={`${url}/cook`} confirm="Confirm cooked" onClose={() => setCooking(false)} />
-      )}
-      {open && !(cooking && canCook) && (
+      {open && (
         <>
           <div className="tools">
             {canCook && (
-              <button type="button" className={link} disabled={store.disabled} onClick={() => setCooking(true)}>
+              <button type="button" className={link} disabled={store.disabled} onClick={() => setPanel("cook")}>
                 Cooked
               </button>
             )}
@@ -156,20 +156,21 @@ function Details({
               type="button"
               className={link}
               disabled={store.disabled || (meal.locked && !leftover) || meal.leftoversEaten}
-              onClick={() => void store.send("POST", `${url}/new`, undefined, "Writing a new idea…")}
+              onClick={() => setPanel("idea")}
             >
               Something new
             </button>
           </div>
           <div className="tools">
-            <button type="button" className={link} aria-expanded={diners} onClick={() => setDiners(!diners)}>
+            <button type="button" className={link} aria-haspopup="dialog" onClick={() => setPanel("diners")}>
               Who&apos;s eating
             </button>
             <button type="button" className={link} disabled={store.disabled} onClick={() => change({ locked: !meal.locked })}>
               {meal.locked ? "Unlock" : "Lock"}
             </button>
+            <AddExtra store={store} plan={plan} date={meal.date} slot={meal.slot} label="Add an extra" />
             {meal.slot === "breakfast" && (
-              <button type="button" className={link} disabled={store.disabled || meal.locked} onClick={() => setChoosing(!choosing)}>
+              <button type="button" className={link} disabled={store.disabled || meal.locked} onClick={() => setPanel("breakfast")}>
                 Choose a breakfast
               </button>
             )}
@@ -178,15 +179,66 @@ function Details({
                 type="button"
                 className={link}
                 disabled={store.disabled}
-                onClick={() => change({ kind: leftover ? "idea" : "leftover" }, "Updating lunch…")}
+                onClick={() => leftover ? setPanel("own") : change({ kind: "leftover" }, "Updating lunch…")}
               >
                 {leftover ? "Give it its own meal" : "Use leftovers"}
               </button>
             )}
           </div>
-          {diners && (
+          {leftover && <p className="quiet">To change the food, swap the dinner it comes from.</p>}
+          {meal.leftoversEaten && <p className="quiet">Its leftovers have been eaten, so this meal stays.</p>}
+        </>
+      )}
+
+      {panel && (
+        <Sheet
+          open
+          focusKey={panel}
+          kicker={panel === "notes" ? SLOT_LABELS[meal.slot] : panel === "own" ? `${dayName(meal.date)} lunch` : panel === "breakfast" ? "My breakfasts" : panel === "idea" ? "Choose a meal" : meal.title ?? undefined}
+          title={{
+            notes: meal.title ?? "Recipe notes", cook: "Take from the pantry", rating: "How was it?", ate: "Who ate", diners: "Who's eating",
+            breakfast: "Choose a breakfast", idea: "Something new", own: "Give it its own meal",
+          }[panel]}
+          onClose={close}
+        >
+          {panel === "notes" && (
+            <div className="flex flex-col gap-2 text-sm">
+              {macros && <b>{describeNutrients(macros.totals)} per serving</b>}
+              {meal.summary && <p>{meal.summary}</p>}
+              {meal.preps.length > 0 && <p className="quiet">Uses prep: {meal.preps.join(", ")}</p>}
+              {uncounted.length > 0 && <Notice>Not counted: {uncounted.join(", ")}.</Notice>}
+            </div>
+          )}
+          {panel === "cook" && <CookPanel store={store} url={`${url}/cook`} confirm="Confirm cooked" onClose={close} />}
+          {panel === "ate" && <WhoAte store={store} plan={plan} meal={meal} />}
+          {panel === "rating" && <HowWasIt store={store} meal={meal} />}
+          {panel === "breakfast" && <MorningPicker meal={meal} planStore={store} onClose={close} />}
+          {panel === "own" && (
+            <>
+              <button className="row" type="button" disabled={store.disabled}
+                onClick={() => void store.send("PATCH", url, { kind: "idea" }, "Updating lunch…", close)}>
+                <span className="main">Choose for me<span className="block quiet">A prep bowl or a quick recipe that fits this lunch</span></span>
+                <Icon name="next" size={16} />
+              </button>
+              <button type="button" className="row" disabled={store.disabled || meal.leftoversEaten} onClick={() => setPanel("idea")}>
+                <span className="main">Something new</span><Icon name="next" size={16} />
+              </button>
+            </>
+          )}
+          {panel === "idea" && (
+            <>
+              <p className="quiet">Replace this {meal.slot} with one new AI idea that fits your household.</p>
+              {plan.aiMock && <Notice tone="good">No AI key is set, so this will be a made-up example.</Notice>}
+              <button type="button" className="row" disabled={store.disabled}
+                onClick={() => void store.send("POST", `${url}/new`, undefined, "Writing a new idea…", close)}>
+                <Dish kind={meal.slot} size={64} />
+                <span className="main font-serif text-[18px]">Write a new idea</span><Icon name="next" size={16} />
+              </button>
+            </>
+          )}
+          {panel === "diners" && (
             <fieldset className="flex flex-col gap-1">
-              <legend className="section-head !mt-2">Who&apos;s eating</legend>
+              <legend className="sr-only">Diners</legend>
               <div className="flex flex-wrap gap-2 py-2">
                 {plan.people.map((person) => {
                   const eating = meal.eaters.includes(person.id);
@@ -232,15 +284,15 @@ function Details({
               </div>
             </fieldset>
           )}
-          {choosing && meal.slot === "breakfast" && (
-            <MorningPicker meal={meal} planStore={store} onClose={() => setChoosing(false)} />
+          <Status store={store} inline />
+          {["rating", "ate", "diners"].includes(panel) && (
+            <div className="flex justify-center pt-4">
+              <button className={buttonClass.primary} type="button" disabled={store.disabled} onClick={close}>Done</button>
+            </div>
           )}
-          {leftover && <p className="quiet">To change the food, swap the dinner it comes from.</p>}
-          {meal.leftoversEaten && <p className="quiet">Its leftovers have been eaten, so this meal stays.</p>}
-        </>
+        </Sheet>
       )}
-
-      {meal.ingredients.length > 0 && (
+      {!review && meal.ingredients.length > 0 && (
         <>
           <h4>{leftover ? `Leftovers: ${servings(meal.servings)}` : `For ${servings(meal.servings)}`}</h4>
           <ul aria-label="Ingredients" className="rows">
@@ -254,7 +306,7 @@ function Details({
         </>
       )}
 
-      {macros && (
+      {!review && macros && (
         <div className="mt-2 flex flex-col">
           <div className="flex items-center">
             <h4 className="!m-0 text-[14px] font-bold">Per serving</h4>
@@ -276,7 +328,8 @@ function Details({
             {meal.sourceType === "youtube" ? "Watch the video" : "Open the recipe"}
           </a>
         )}
-        {meal.needsLookup && (
+        {(meal.summary || macros) && <button type="button" className={link} onClick={() => setPanel("notes")}>Recipe notes</button>}
+        {!review && meal.needsLookup ? (
           <button
             type="button"
             className={link}
@@ -285,7 +338,7 @@ function Details({
           >
             Look up nutrition
           </button>
-        )}
+        ) : !review && <a className={link} href="/foods">Look up nutrition</a>}
       </div>
       {meal.kind === "idea" && meal.summary && <p className="method">{meal.summary}</p>}
     </div>
@@ -298,11 +351,13 @@ export function MealCard({
   plan,
   meal,
   showAiNote,
+  review,
 }: {
   store: PlanStore;
   plan: PlanState;
   meal: MealView;
   showAiNote?: boolean;
+  review?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const eating = meal.eaters.length + meal.guests;
@@ -339,25 +394,30 @@ export function MealCard({
           ) : (
             <>
               <span className="meal-title">Needs a pick</span>
-              <span className="meal-sub text-amber-900">{meal.problem}</span>
+              {!open && <span className="meal-sub text-amber-900">{meal.problem}</span>}
             </>
           )}
-          {meal.preps.length > 0 && <span className="meal-sub text-emerald-800">Uses prep: {meal.preps.join(", ")}</span>}
+          {meal.state === "ready" && meal.preps.length > 0 && <span className="meal-sub text-emerald-800">Uses prep: {meal.preps.join(", ")}</span>}
           <span className="meal-sub">
             {facts.join(" · ")}
-            {meal.source === "ai" && (
+            {meal.state === "ready" && meal.source === "ai" && (
               <span className="ml-2 rounded border border-violet-300 bg-violet-50 px-1.5 font-medium text-violet-900">AI</span>
             )}
           </span>
-          {meal.checkLabels && <span className="meal-sub font-semibold text-red-700">Always check labels</span>}
+          {meal.state === "ready" && meal.checkLabels && <span className="meal-sub font-semibold text-red-700">Always check labels</span>}
         </span>
         <Icon name="down" size={16} className="chev" />
       </button>
-      {/* Asked on the card until answered; after that it is under the card's details, to change. */}
-      {meal.status === "cooked" && (open || !meal.rating) && <HowWasIt store={store} meal={meal} />}
-      {open && <Details store={store} plan={plan} meal={meal} showAiNote={showAiNote} />}
+      {open && meal.state === "ready" && (review ? (
+        <Sheet open title={meal.title ?? "Meal options"} kicker={SLOT_LABELS[meal.slot]} onClose={() => setOpen(false)}>
+          <p className="quiet">{facts.join(" · ")}</p>
+          <Details store={store} plan={plan} meal={meal} review />
+          <Status store={store} inline />
+        </Sheet>
+      ) : <Details store={store} plan={plan} meal={meal} showAiNote={showAiNote} />)}
       {open && meal.state === "needs_pick" && (
-        <div className="pb-3">
+        <div className="flex flex-col items-start gap-3 pb-3">
+          <Notice tone="warning">{meal.problem}</Notice>
           <button
             type="button"
             className={buttonClass.primary}
@@ -368,7 +428,7 @@ export function MealCard({
           </button>
         </div>
       )}
-      <MealExtras store={store} plan={plan} meal={meal} open={open} />
+      {meal.state === "ready" && <MealExtras store={store} plan={plan} meal={meal} />}
     </li>
   );
 }
