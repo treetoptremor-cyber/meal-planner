@@ -127,7 +127,7 @@ function suits(option: Option, row: MealRow, board: Board, ctx: Context, rules: 
 }
 
 /** The grams of each batch still free once the mornings that already use it are counted. */
-function freeGrams(board: Board, ctx: Context, skip: ReadonlySet<MealRow>): Map<number, number> {
+export function freeGrams(board: Board, ctx: Context, skip: ReadonlySet<MealRow>): Map<number, number> {
   const free = new Map<number, number>();
   for (const prep of breakfastPreps(board, ctx)) {
     let left = prep.grams ?? Number.POSITIVE_INFINITY;
