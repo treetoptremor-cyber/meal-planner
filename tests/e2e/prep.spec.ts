@@ -55,16 +55,30 @@ const group = (page: Page, name: string) => page.getByRole("list", { name, exact
 const template = (page: Page, list: string, name: string) =>
   group(page, list)
     .getByRole("listitem")
-    .filter({ has: page.getByRole("button", { name: new RegExp(`^${name}\\s*Makes`) }) });
+    .filter({ has: page.getByRole("button", { name: new RegExp(`^${name}\\s*${list}`) }) });
 const open = (page: Page, list: string, name: string) =>
-  template(page, list, name).getByRole("button", { name: new RegExp(`^${name}\\s*Makes`) }).click();
+  template(page, list, name).getByRole("button", { name: new RegExp(`^${name}\\s*${list}`) }).click();
 
 async function deleteTemplate(page: Page, list: string, name: string) {
   const row = template(page, list, name);
-  if ((await row.getByRole("button", { name: "Delete", exact: true }).count()) === 0) await open(page, list, name);
-  await row.getByRole("button", { name: "Delete", exact: true }).click();
-  await row.getByRole("button", { name: "Tap again to delete" }).click();
+  if (!(await button(page, "Delete").isVisible())) await open(page, list, name);
+  await button(page, "Delete").click();
+  await button(page, "Tap again to delete").click();
+  await expect(page.getByRole("heading", { name: "Templates" })).toBeVisible();
   await expect(row).toHaveCount(0);
+}
+
+async function removeBatch(page: Page) {
+  await button(page, "Remove batch").click();
+  await expect(page.getByText("Its ingredients will come off the shopping list.")).toBeVisible();
+  await button(page, "Remove batch").click();
+  await expect(page.getByRole("heading", { name: "Templates" })).toBeVisible();
+}
+
+async function undo(page: Page, name: string) {
+  await group(page, "Made batches").getByRole("button", { name: new RegExp("^" + name) }).click();
+  await button(page, "Undo making " + name).click();
+  await group(page, "Planned batches").getByRole("button", { name: new RegExp("^" + name) }).click();
 }
 
 test("switching the main ingredient updates the amounts, yield and keeping time", async ({ page }) => {
@@ -72,35 +86,33 @@ test("switching the main ingredient updates the amounts, yield and keeping time"
   await checkPhoneLayout(page, "prep-1-templates");
 
   await open(page, "Grains", "White rice");
-  await template(page, "Grains", "White rice").getByRole("button", { name: "Copy" }).click();
+  await page.getByRole("button", { name: "Copy" }).click();
   await open(page, "Grains", "White rice copy");
-  const rice = template(page, "Grains", "White rice copy");
-  await rice.getByRole("button", { name: "Edit" }).click();
-  await expect(rice.getByLabel("Days in fridge")).toHaveValue("3");
-  await rice.getByLabel("Main ingredient").selectOption("farro");
-  await expect(rice.getByLabel("Name of input 1")).toHaveValue("farro");
-  await expect(rice.getByLabel("Weight of water in grams")).toHaveValue("720");
-  await expect(rice.getByLabel("Makes (grams)")).toHaveValue("432");
-  await expect(rice.getByLabel("Time (minutes)")).toHaveValue("35");
-  await expect(rice.getByLabel("Days in fridge")).toHaveValue("4");
+  await page.getByRole("button", { name: "Edit" }).click();
+  await expect(page.getByLabel("Days in fridge")).toHaveValue("3");
+  await page.getByLabel("Main ingredient").selectOption("farro");
+  await expect(page.getByLabel("Name of input 1")).toHaveValue("farro");
+  await expect(page.getByLabel("Weight of water in grams")).toHaveValue("720");
+  await expect(page.getByLabel("Makes (grams)")).toHaveValue("432");
+  await expect(page.getByLabel("Time (minutes)")).toHaveValue("35");
+  await expect(page.getByLabel("Days in fridge")).toHaveValue("4");
   await checkPhoneLayout(page, "prep-2-editor");
-  await rice.getByRole("button", { name: "Save template" }).click();
-  await expect(rice.getByRole("button", { name: "Plan this batch" })).toBeVisible();
+  await page.getByRole("button", { name: "Save template" }).click();
+  await expect(page.getByRole("button", { name: "Plan this batch" })).toBeVisible();
   await deleteTemplate(page, "Grains", "White rice copy");
 
   await open(page, "Beans and lentils", "Chickpeas");
-  await template(page, "Beans and lentils", "Chickpeas").getByRole("button", { name: "Copy" }).click();
+  await page.getByRole("button", { name: "Copy" }).click();
   await open(page, "Beans and lentils", "Chickpeas copy");
-  const beans = template(page, "Beans and lentils", "Chickpeas copy");
-  await beans.getByRole("button", { name: "Edit" }).click();
-  await beans.getByLabel("Main ingredient").selectOption("black beans");
-  await expect(beans.getByLabel("Makes (grams)")).toHaveValue("448");
-  await expect(beans.getByLabel("Time (minutes)")).toHaveValue("90");
-  await beans.getByLabel("Main ingredient").selectOption("kidney beans");
-  await expect(beans.getByText(/Dry kidney beans must be fully boiled/)).toBeVisible();
-  await beans.getByRole("button", { name: "Save template" }).click();
-  await expect(beans.getByRole("button", { name: "Plan this batch" })).toBeVisible();
-  await expect(beans.getByText(/Dry kidney beans must be fully boiled/)).toBeVisible();
+  await page.getByRole("button", { name: "Edit" }).click();
+  await page.getByLabel("Main ingredient").selectOption("black beans");
+  await expect(page.getByLabel("Makes (grams)")).toHaveValue("448");
+  await expect(page.getByLabel("Time (minutes)")).toHaveValue("90");
+  await page.getByLabel("Main ingredient").selectOption("kidney beans");
+  await expect(page.getByText(/Dry kidney beans must be fully boiled/)).toBeVisible();
+  await page.getByRole("button", { name: "Save template" }).click();
+  await expect(page.getByRole("button", { name: "Plan this batch" })).toBeVisible();
+  await expect(page.getByText(/Dry kidney beans must be fully boiled/)).toBeVisible();
   await checkPhoneLayout(page, "prep-3-kidney-warning");
   await deleteTemplate(page, "Beans and lentils", "Chickpeas copy");
 });
@@ -112,29 +124,27 @@ test("a typed-in grain can be saved, planned, made and undone", async ({ page })
   await page.getByLabel("Main ingredient").selectOption("other");
   await page.getByLabel("Which ingredient?").fill("freekeh");
   await button(page, "Use it").click();
-  await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Freekeh");
+  await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveValue("Freekeh");
   await expect(page.getByText(/are guesses/)).toBeVisible();
   await checkPhoneLayout(page, "prep-4-new-template");
   await button(page, "Save template").click();
   await expect(template(page, "Grains", "Freekeh")).toContainText("guesses");
 
   await open(page, "Grains", "Freekeh");
-  await template(page, "Grains", "Freekeh").getByLabel("Batches").fill("2");
+  await page.getByLabel("Batches").fill("2");
   await button(page, "Plan this batch").click();
-  const planned = group(page, "Planned batches");
-  await expect(planned).toContainText("Still to buy: freekeh.");
+  const planned = page.getByRole("dialog");
+  await group(page, "Planned batches").getByRole("button", { name: /^Freekeh/ }).click();
+  await expect(page.getByText("Still to buy: freekeh.")).toBeVisible();
   await checkPhoneLayout(page, "prep-5-planned");
 
-  await page.getByRole("link", { name: "Déjeuner", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Your week" })).toBeVisible();
-  const toggle = page.getByRole("button", { name: /^Shopping list/ });
-  await expect(toggle.or(page.getByRole("heading", { name: "Shopping for batch prep" }))).toBeVisible();
-  if (await toggle.isVisible()) await toggle.click();
+  await goTo(page, "Shopping List");
   await expect(page.getByRole("checkbox", { name: /freekeh/ })).toBeVisible();
   await checkPhoneLayout(page, "prep-5b-shopping");
   await goTo(page, "Prep");
 
-  await planned.getByRole("button", { name: "Made it" }).click();
+  await group(page, "Planned batches").getByRole("button").first().click();
+  await button(page, "Made it").click();
   await expect(planned.getByRole("button", { name: "Add to pantry" })).toBeVisible();
   await checkPhoneLayout(page, "prep-6-made-it");
   await planned.getByRole("button", { name: "Add to pantry" }).click();
@@ -147,8 +157,8 @@ test("a typed-in grain can be saved, planned, made and undone", async ({ page })
   await checkPhoneLayout(page, "prep-7-pantry");
 
   await goTo(page, "Prep");
-  await button(page, "Undo making Freekeh").click();
-  await group(page, "Planned batches").getByRole("button", { name: "Remove batch" }).click();
+  await undo(page, "Freekeh");
+  await removeBatch(page);
   await expect(group(page, "Planned batches")).toHaveCount(0);
   await deleteTemplate(page, "Grains", "Freekeh");
   const items = (await (await page.request.get("/api/pantry")).json()).items as { name: string }[];
@@ -164,9 +174,10 @@ test("the weight made follows the amount taken until one is typed", async ({ pag
   });
   expect(added.ok()).toBe(true);
   await open(page, "Grains", "White rice");
-  await template(page, "Grains", "White rice").getByRole("button", { name: "Plan this batch" }).click();
-  const planned = group(page, "Planned batches");
-  await planned.getByRole("button", { name: "Made it" }).click();
+  await page.getByRole("button", { name: "Plan this batch" }).click();
+  const planned = page.getByRole("dialog");
+  await group(page, "Planned batches").getByRole("button").first().click();
+  await button(page, "Made it").click();
   const made = planned.getByLabel("How much did it make? (grams)");
   await expect(made).toHaveValue("555");
   await planned.getByLabel("Amount of white rice to take").fill("100");
@@ -178,8 +189,8 @@ test("the weight made follows the amount taken until one is typed", async ({ pag
   await planned.getByRole("button", { name: "Add to pantry" }).click();
   await expect(group(page, "Made batches")).toContainText("White rice");
 
-  await button(page, "Undo making White rice").click();
-  await group(page, "Planned batches").getByRole("button", { name: "Remove batch" }).click();
+  await undo(page, "White rice");
+  await removeBatch(page);
   await expect(group(page, "Planned batches")).toHaveCount(0);
   const items = (await (await page.request.get("/api/pantry")).json()).items as { id: number; name: string }[];
   for (const item of items.filter((entry) => entry.name === "white rice")) {
@@ -195,9 +206,10 @@ test("Made it says the amount taken is the amount used when the pantry is short"
   });
   expect(added.ok()).toBe(true);
   await open(page, "Grains", "White rice");
-  await template(page, "Grains", "White rice").getByRole("button", { name: "Plan this batch" }).click();
-  const planned = group(page, "Planned batches");
-  await planned.getByRole("button", { name: "Made it" }).click();
+  await page.getByRole("button", { name: "Plan this batch" }).click();
+  const planned = page.getByRole("dialog");
+  await group(page, "Planned batches").getByRole("button").first().click();
+  await button(page, "Made it").click();
   const made = planned.getByLabel("How much did it make? (grams)");
   const note = planned.getByRole("status").filter({ hasText: "less white rice than this batch takes" });
   await expect(note).toContainText("The amount you take is the amount counted as used: 100 g of white rice");
@@ -209,7 +221,7 @@ test("Made it says the amount taken is the amount used when the pantry is short"
   await checkPhoneLayout(page, "prep-16-short-pantry");
 
   await planned.getByRole("button", { name: "Cancel" }).click();
-  await group(page, "Planned batches").getByRole("button", { name: "Remove batch" }).click();
+  await removeBatch(page);
   await expect(group(page, "Planned batches")).toHaveCount(0);
   const items = (await (await page.request.get("/api/pantry")).json()).items as { id: number; name: string }[];
   for (const item of items.filter((entry) => entry.name === "white rice")) {
@@ -232,27 +244,29 @@ test("Made it counts canned beans as cooked weight and a short dressing input as
     },
   });
   expect(added.ok()).toBe(true);
-  const planned = group(page, "Planned batches");
+  const planned = page.getByRole("dialog");
 
   await open(page, "Beans and lentils", "Black beans");
-  await template(page, "Beans and lentils", "Black beans").getByRole("button", { name: "Plan this batch" }).click();
-  await planned.getByRole("button", { name: "Made it" }).click();
+  await page.getByRole("button", { name: "Plan this batch" }).click();
+  await group(page, "Planned batches").getByRole("button").first().click();
+  await button(page, "Made it").click();
   const can = planned.getByLabel("Amount of canned black beans to take");
   await can.fill("1");
   await expect(planned.getByRole("status").filter({ hasText: "already cooked" })).toContainText("canned black beans is already cooked");
   await planned.getByRole("button", { name: "Cancel" }).click();
-  await planned.getByRole("button", { name: "Remove batch" }).click();
+  await removeBatch(page);
   await expect(group(page, "Planned batches")).toHaveCount(0);
 
   await open(page, "Dressings", "Yogurt herb dressing");
-  await template(page, "Dressings", "Yogurt herb dressing").getByRole("button", { name: "Plan this batch" }).click();
-  await planned.getByRole("button", { name: "Made it" }).click();
+  await page.getByRole("button", { name: "Plan this batch" }).click();
+  await group(page, "Planned batches").getByRole("button").first().click();
+  await button(page, "Made it").click();
   const note = planned.getByRole("status").filter({ hasText: "of plain yogurt" });
   await expect(note).toContainText("100 g of plain yogurt (the recipe takes 245 g)");
   await expect(planned.getByLabel("How much did it make? (grams)")).toHaveValue(/^1\d\d$/);
   await checkPhoneLayout(page, "prep-17-short-dressing");
   await planned.getByRole("button", { name: "Cancel" }).click();
-  await planned.getByRole("button", { name: "Remove batch" }).click();
+  await removeBatch(page);
 
   const items = (await (await page.request.get("/api/pantry")).json()).items as { id: number; name: string }[];
   for (const item of items.filter((one) => ["canned black beans", "plain yogurt"].includes(one.name))) {
@@ -270,15 +284,17 @@ test("the Already cooked switch decides what a taken item counts as, whatever it
     data: { source: "manual", items: [entry("Mom's black beans", 450), entry("microwave-safe lentils", 500)] },
   });
   expect(added.ok()).toBe(true);
-  const planned = group(page, "Planned batches");
+  const planned = page.getByRole("dialog");
   const weight = async () => Number(await planned.getByLabel("How much did it make? (grams)").inputValue());
   const cooked = (name: string) => planned.getByRole("group", { name: `Is ${name} already cooked?` });
 
   // Dry by the guess: flipped to cooked, the weight the field starts from falls and the note appears.
   await open(page, "Beans and lentils", "Black beans");
-  await template(page, "Beans and lentils", "Black beans").getByRole("button", { name: "Plan this batch" }).click();
-  await planned.getByRole("button", { name: "Made it" }).click();
-  await planned.getByLabel("Add another pantry item").selectOption({ label: "Mom's black beans (450 g)" });
+  await page.getByRole("button", { name: "Plan this batch" }).click();
+  await group(page, "Planned batches").getByRole("button").first().click();
+  await button(page, "Made it").click();
+  await button(page, "Used something else?").click();
+  await planned.getByRole("button", { name: /^Mom's black beans/ }).click();
   await planned.getByLabel("Amount of Mom's black beans to take").fill("450");
   const beans = cooked("Mom's black beans");
   await expect(beans.getByRole("button", { name: "Dry / raw" })).toHaveAttribute("aria-pressed", "true");
@@ -299,14 +315,16 @@ test("the Already cooked switch decides what a taken item counts as, whatever it
   const made = items.find((one) => one.name === "cooked black beans")!;
   // The batch is counted as made from 450 g of cooked beans, which is about 195 g dry.
   expect(made.madeFrom!.ratio).toBeCloseTo(made.grams / (450 / 2.3), 1);
-  await button(page, "Undo making Black beans").click();
-  await planned.getByRole("button", { name: "Remove batch" }).click();
+  await undo(page, "Black beans");
+  await removeBatch(page);
 
   // Cooked by the guess: flipped to dry, the weight the field starts from rises.
   await open(page, "Beans and lentils", "Lentils");
-  await template(page, "Beans and lentils", "Lentils").getByRole("button", { name: "Plan this batch" }).click();
-  await planned.getByRole("button", { name: "Made it" }).click();
-  await planned.getByLabel("Add another pantry item").selectOption({ label: "microwave-safe lentils (500 g)" });
+  await page.getByRole("button", { name: "Plan this batch" }).click();
+  await group(page, "Planned batches").getByRole("button").first().click();
+  await button(page, "Made it").click();
+  await button(page, "Used something else?").click();
+  await planned.getByRole("button", { name: /^microwave-safe lentils/ }).click();
   await planned.getByLabel("Amount of microwave-safe lentils to take").fill("500");
   const lentils = cooked("microwave-safe lentils");
   await expect(lentils.getByRole("button", { name: "Already cooked" })).toHaveAttribute("aria-pressed", "true");
@@ -316,7 +334,7 @@ test("the Already cooked switch decides what a taken item counts as, whatever it
   expect(await weight()).toBeGreaterThan(guessed * 2);
   await checkPhoneLayout(page, "prep-20-switch-flipped-dry");
   await planned.getByRole("button", { name: "Cancel" }).click();
-  await planned.getByRole("button", { name: "Remove batch" }).click();
+  await removeBatch(page);
   await expect(group(page, "Planned batches")).toHaveCount(0);
 
   const left = (await (await page.request.get("/api/pantry")).json()).items as { id: number; name: string }[];
@@ -358,37 +376,45 @@ test("a week is planned around the preps chosen for it", async ({ page }) => {
     await button(page, "Next week").click();
     await expect(heading).not.toHaveText(before!);
   }
-  await button(page, "Plan my week").click();
+  await page.getByRole("link", { name: "Plan my week" }).click();
   await expect(page.getByRole("heading", { name: "Anything new?" })).toBeVisible();
+  await page.getByRole("button", { name: /^This week's preps/ }).click();
   const picker = page.getByRole("region", { name: "This week's preps" });
   for (const name of ["White rice", "Chickpeas", "Sauerkraut"]) {
-    await picker.getByLabel("Add another prep").selectOption({ label: name });
-    await picker.getByRole("button", { name: "Add prep" }).click();
-    await expect(picker.getByRole("button", { name: "Add prep" })).toHaveCount(0);
+    await button(page, "Add a batch prep").click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: new RegExp("^" + name) }).click();
+    await button(page, "Add prep").click();
+    await expect(dialog).toHaveCount(0);
   }
-  const chosen = picker.getByRole("list", { name: "Preps to plan around" });
+  const chosen = picker.getByRole("group", { name: "Preps to plan around" });
   await expect(chosen.getByRole("button", { name: /cooked white rice/i })).toHaveAttribute("aria-pressed", "true");
   await expect(chosen).toContainText("ready 21 days after you start it");
   await checkPhoneLayout(page, "prep-9-picker");
-  await button(page, "Make the plan").click();
-
-  const week = page.getByRole("list", { name: "This week's preps" });
-  const rows = week.getByRole("listitem");
+  await button(page, "Plan my meals").click();
+  await page.getByRole("link", { name: "Back", exact: true }).click();
+  await button(page, "This week's preps").click();
+  const rows = group(page, "This week's preps").getByRole("listitem");
   await expect(rows.filter({ hasText: "cooked white rice" })).toContainText(/Used in \w+day (lunch|dinner)/);
   await expect(rows.filter({ hasText: "cooked chickpeas" })).toContainText(/Used in/);
   await expect(rows.filter({ hasText: "sauerkraut" })).toContainText("Not ready until");
-  await expect(page.getByText(/^Uses prep: .*cooked white rice/).first()).toBeVisible();
   await checkPhoneLayout(page, "prep-10-week");
-
+  await button(page, "This Week").click();
+  await page.getByRole("button", { name: /^Monday,/ }).click();
+  await button(page, "View meals & notes").click();
+  await expect(page.getByText(/^Uses prep: .*cooked white rice/).first()).toBeVisible();
   await button(page, "Re-plan unlocked").click();
+  await button(page, "Re-plan unlocked").click();
+  await button(page, "This week's preps").click();
   await expect(rows.filter({ hasText: "cooked white rice" })).toContainText(/Used in/);
 
   await goTo(page, "Prep");
-  const planned = group(page, "Planned batches");
-  await expect(planned.getByRole("button", { name: "Remove batch" })).toHaveCount(3);
+  const planned = group(page, "Planned batches").getByRole("button");
+  await expect(planned).toHaveCount(3);
   for (let left = 3; left > 0; left--) {
-    await planned.getByRole("button", { name: "Remove batch" }).first().click();
-    await expect(planned.getByRole("button", { name: "Remove batch" })).toHaveCount(left - 1);
+    await planned.first().click();
+    await removeBatch(page);
+    await expect(planned).toHaveCount(left - 1);
   }
   await leave();
 });
@@ -396,49 +422,49 @@ test("a week is planned around the preps chosen for it", async ({ page }) => {
 test("cooking methods, vegetable swaps, the salt warning and a ferment", async ({ page }) => {
   await openPrep(page);
   await open(page, "Grains", "White rice");
-  await template(page, "Grains", "White rice").getByRole("button", { name: "Copy" }).click();
+  await page.getByRole("button", { name: "Copy" }).click();
   await open(page, "Grains", "White rice copy");
-  const rice = template(page, "Grains", "White rice copy");
-  await rice.getByRole("button", { name: "Edit" }).click();
-  await expect(rice.getByLabel("Cooking method")).toHaveValue("stovetop");
-  await rice.getByLabel("Cooking method").selectOption("pressure_cooker");
-  await expect(rice.getByLabel("Weight of water in grams")).toHaveValue("259");
-  await expect(rice.getByLabel("Time (minutes)")).toHaveValue("20");
-  await rice.getByLabel("Cooking method").selectOption("rice_cooker");
-  await expect(rice.getByLabel("Weight of water in grams")).toHaveValue("315");
-  await expect(rice.getByLabel("Time (minutes)")).toHaveValue("30");
+  await page.getByRole("button", { name: "Edit" }).click();
+  await expect(page.getByLabel("Cooking method")).toHaveValue("stovetop");
+  await page.getByLabel("Cooking method").selectOption("pressure_cooker");
+  await expect(page.getByLabel("Weight of water in grams")).toHaveValue("259");
+  await expect(page.getByLabel("Time (minutes)")).toHaveValue("20");
+  await page.getByLabel("Cooking method").selectOption("rice_cooker");
+  await expect(page.getByLabel("Weight of water in grams")).toHaveValue("315");
+  await expect(page.getByLabel("Time (minutes)")).toHaveValue("30");
   await checkPhoneLayout(page, "prep-11-method");
-  await rice.getByRole("button", { name: "Save template" }).click();
-  await expect(rice.getByRole("button", { name: "Plan this batch" })).toBeVisible();
-  await expect(rice.getByRole("button", { name: /^White rice copy/ })).toContainText("Rice cooker");
+  await page.getByRole("button", { name: "Save template" }).click();
+  await expect(page.getByRole("button", { name: "Plan this batch" })).toBeVisible();
+  await expect(page.getByText(/Rice cooker ·/)).toBeVisible();
   await deleteTemplate(page, "Grains", "White rice copy");
 
   await open(page, "Roasted vegetables", "Sheet-pan vegetables");
-  const mix = template(page, "Roasted vegetables", "Sheet-pan vegetables");
-  await mix.getByRole("button", { name: "Edit" }).click();
-  await mix.getByLabel("Swap broccoli for").selectOption("beets");
-  await expect(mix.getByLabel("Name of input 1")).toHaveValue("beets");
-  await expect(mix.getByLabel("Time (minutes)")).toHaveValue("50");
+  await page.getByRole("button", { name: "Edit" }).click();
+  await page.getByLabel("Swap broccoli for").selectOption("beets");
+  await expect(page.getByLabel("Name of input 1")).toHaveValue("beets");
+  await expect(page.getByLabel("Time (minutes)")).toHaveValue("50");
   await checkPhoneLayout(page, "prep-12-swap-vegetable");
-  await mix.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Cancel" }).click();
 
+  await button(page, "Back").click();
   await open(page, "Cooked proteins", "Chicken thighs");
-  await expect(template(page, "Cooked proteins", "Chicken thighs")).toContainText("165°F");
+  await expect(page.getByText(/165°F/)).toBeVisible();
+  await button(page, "Back").click();
 
   await open(page, "Ferments", "Sauerkraut");
-  const kraut = template(page, "Ferments", "Sauerkraut");
-  await kraut.getByRole("button", { name: "Edit" }).click();
-  await expect(kraut.getByLabel("Days to ferment")).toHaveValue("21");
-  await expect(kraut.getByLabel("Days in freezer")).toHaveCount(0);
-  await expect(kraut.getByText(/at least 2%/)).toHaveCount(0);
-  await kraut.getByLabel("Amount of salt").fill("10");
-  await expect(kraut.getByText(/at least 2% to be safe/)).toBeVisible();
+  await page.getByRole("button", { name: "Edit" }).click();
+  await expect(page.getByLabel("Days to ferment")).toHaveValue("21");
+  await expect(page.getByLabel("Days in freezer")).toHaveCount(0);
+  await expect(page.getByText(/at least 2%/)).toHaveCount(0);
+  await page.getByLabel("Amount of salt").fill("10");
+  await expect(page.getByText(/at least 2% to be safe/)).toBeVisible();
   await checkPhoneLayout(page, "prep-13-salt-warning");
-  await kraut.getByRole("button", { name: "Cancel" }).click();
-  await kraut.getByRole("button", { name: "Plan this batch" }).click();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Plan this batch" }).click();
 
-  const planned = group(page, "Planned batches");
-  await planned.getByRole("button", { name: "Started it" }).click();
+  const planned = page.getByRole("dialog");
+  await group(page, "Planned batches").getByRole("button").first().click();
+  await button(page, "Started it").click();
   await expect(planned).toContainText("Ready on");
   await checkPhoneLayout(page, "prep-14-started-it");
   await planned.getByRole("button", { name: "Add to pantry" }).click();
@@ -448,8 +474,8 @@ test("cooking methods, vegetable swaps, the salt warning and a ferment", async (
   await expect(page.getByRole("listitem").filter({ hasText: "sauerkraut" })).toContainText("Ready on");
 
   await goTo(page, "Prep");
-  await button(page, "Undo making Sauerkraut").click();
-  await group(page, "Planned batches").getByRole("button", { name: "Remove batch" }).click();
+  await undo(page, "Sauerkraut");
+  await removeBatch(page);
   await expect(group(page, "Planned batches")).toHaveCount(0);
 });
 
