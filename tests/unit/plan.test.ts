@@ -24,7 +24,7 @@ import { addItems } from "@/lib/pantry/store";
 import type { Category, ItemDraft, Unit } from "@/lib/pantry/types";
 import { sectionOf } from "@/lib/plan/foods";
 import { shoppingList } from "@/lib/plan/shopping";
-import { generatePlan, getPlanState, replanWeek, swapMeal, updateMeal } from "@/lib/plan/store";
+import { generatePlan, getPlanState, replanWeek, somethingNew, swapMeal, updateMeal } from "@/lib/plan/store";
 import type { MealView, PlanState } from "@/lib/plan/types";
 import { mondayOf } from "@/lib/plan/week";
 import { mealPatchBody, weekParam } from "@/lib/plan/validation";
@@ -301,7 +301,7 @@ describe("call budgets", () => {
     expect(counts()).toEqual(NONE);
   });
 
-  it("swaps a meal the AI wrote with one call for one new meal", async () => {
+  it("Something new replaces an AI meal with one call for one new meal", async () => {
     await household(["Ana"]);
     const state = await generatePlan(WEEK);
     const meal = at(state, 2, "dinner");
@@ -309,7 +309,7 @@ describe("call budgets", () => {
     resetCallCounters();
 
     for (let swap = 1; swap <= 3; swap++) {
-      titles.push(at(await swapMeal(meal.id), 2, "dinner").title);
+      titles.push(at(await somethingNew(meal.id), 2, "dinner").title);
       expect(counts()).toEqual({ ai: swap, search: 0, foods: 0 });
       // One meal comes back, with no alternates kept for later.
       expect((await rowFor(meal.id)).alternates).toEqual([]);

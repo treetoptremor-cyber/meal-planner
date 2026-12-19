@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { beforeEach, expect, it } from "vitest";
 import { callCounters, resetCallCounters } from "@/lib/adapters/counter";
 import { getDb } from "@/lib/db";
-import { cookEvents, ingredientFoods, intakeLogs, pantryItems, people, planMeals, plans, shoppingItems } from "@/lib/db/schema";
+import { cookEvents, ingredientFoods, intakeLogs, libraryCards, pantryItems, people, planMeals, plans, shoppingItems } from "@/lib/db/schema";
 import { addPerson, addRules, listPeople } from "@/lib/household/store";
 import { getDiary } from "@/lib/intake/store";
 import type { FoodRow } from "@/lib/nutrition/engine";
@@ -29,13 +29,16 @@ const noCalls = () => expect(Object.values(callCounters).every((counter) => !cou
 
 beforeEach(async () => {
   const db = await getDb();
-  for (const table of [intakeLogs, cookEvents, shoppingItems, planMeals, plans, ingredientFoods, pantryItems, people]) await db.delete(table);
+  for (const table of [intakeLogs, cookEvents, shoppingItems, planMeals, plans, ingredientFoods, libraryCards, pantryItems, people]) await db.delete(table);
   await addPerson("Ana");
   await addPerson("Ben");
   const [plan] = await db.insert(plans).values({ weekStart: week }).returning();
   await db.insert(planMeals).values({
     ...blankRow(1, week, "lunch", "idea"), planId: plan.id, idea: salad, source: "ai",
-    alternates: [{ ...salad, title: "Pear", ingredients: [item("pear", 220)] }],
+  });
+  await db.insert(libraryCards).values({
+    title: "Pear", sourceType: "manual", ingredients: [item("pear", 220)], cookMinutes: 5,
+    tags: [], sourceLines: [], mealTypes: ["lunch"],
   });
   for (const name of ["radish", "bean"]) {
     await db.insert(ingredientFoods).values({

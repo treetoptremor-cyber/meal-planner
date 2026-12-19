@@ -89,7 +89,9 @@ export function rankSwaps(row: MealRow, board: Board, ctx: Context) {
       if (prep.until && prep.until < row.date) return `Use by ${prep.until}`;
       if ((free.get(prep.id) ?? 0) + 1e-6 < (prep.portionGrams ?? 0) * portions(row, ctx)) return "Not enough portions";
     }
-    if (dish.cookMinutes === null) return "Cooking time unknown";
+    // Typed breakfasts have no duration field. They are the household’s own reviewed choices.
+    if (dish.cookMinutes === null) return row.slot === "breakfast" && card?.sourceType === "manual"
+      && ctx.settings.myBreakfasts.includes(card.id) ? null : "Cooking time unknown";
     if (dish.cookMinutes > taste.maxMinutes) {
       return `${dish.cookMinutes} min · ${weekday(row.date) >= 5 ? "Weekend" : "Weekday"} limit ${taste.maxMinutes} min`;
     }
@@ -100,7 +102,7 @@ export function rankSwaps(row: MealRow, board: Board, ctx: Context) {
   const seen = new Set(current ? [signature(current)] : []);
   const ranked = choices(row, board, ctx).filter(({ card }) => !card || card.id !== row.cardId).map(choice => {
     const { card, dish } = choice;
-    const pick = stored.findIndex(id => id === (card?.id ?? "bowl"));
+    const pick = row.seen.includes(choice.key) ? -1 : stored.findIndex(id => id === (card?.id ?? "bowl"));
     const used = preps.filter(p => usesPrep(dish, p));
     const foods = [...foodsOf(dish)];
     const stocked = foods.filter(food => pantry.stock.has(food));

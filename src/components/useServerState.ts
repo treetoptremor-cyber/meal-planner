@@ -46,7 +46,7 @@ export function useServerState<T>(initial: T, url: string) {
       return result;
     }
     const data = await response.json().catch(() => null);
-    if (!response.ok || !data) throw new Error(data?.error ?? "Something went wrong. Please try again.");
+    if (!response.ok || !data) throw Object.assign(new Error(data?.error ?? "Something went wrong. Please try again."), { status: response.status });
     if (method !== "GET") announceSaved(target);
     return data as R;
   }

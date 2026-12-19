@@ -11,6 +11,7 @@ import { formatAmount, formatWeight } from "@/lib/pantry/amounts";
 import { PLAN_LIMITS, RATING_LABELS, RATINGS, SLOT_LABELS, type MealView, type PlanState } from "@/lib/plan/types";
 import { dayName, weekday } from "@/lib/plan/week";
 import { portionLabel } from "@/lib/plan/portion";
+import { SwapPicker } from "./SwapPicker";
 import { PortionForm } from "./PortionForm";
 import { MorningPicker } from "./Breakfasts";
 import { CookPanel } from "./CookPanel";
@@ -76,7 +77,7 @@ function Details({
   const change = (patch: object, working = "Saving…") => void store.send("PATCH", url, patch, working);
   const leftover = meal.kind === "leftover";
   const open = meal.status === "planned";
-  const [panel, setPanel] = useState<"portion" | "cook" | "rating" | "ate" | "diners" | "breakfast" | "idea" | "own" | "notes" | null>(
+  const [panel, setPanel] = useState<"swap" | "portion" | "cook" | "rating" | "ate" | "diners" | "breakfast" | "idea" | "own" | "notes" | null>(
     null,
   );
   const close = () => setPanel(null);
@@ -184,14 +185,15 @@ function Details({
             >
               Skipped
             </button>
-            {!leftover && meal.state === "ready" && (
+            {meal.state === "ready" && (
               <button
                 type="button"
                 className={link}
                 disabled={store.disabled || meal.locked || meal.leftoversEaten}
-                onClick={() => void store.send("POST", `${url}/swap`, undefined, "Finding another meal…")}
+                aria-haspopup="dialog"
+                onClick={() => setPanel("swap")}
               >
-                Swap
+                {leftover ? "Change the dinner" : "Swap"}
               </button>
             )}
             <button
@@ -248,7 +250,8 @@ function Details({
           open
           focusKey={panel}
           kicker={
-            panel === "portion" ? `${dayName(meal.date)} ${meal.slot}` :
+            panel === "swap" && meal.leftoverFrom ? `${dayName(meal.leftoverFrom)} dinner` :
+            panel === "portion" || panel === "swap" ? `${dayName(meal.date)} ${meal.slot}` :
             panel === "notes"
               ? SLOT_LABELS[meal.slot]
               : panel === "own"
@@ -261,6 +264,7 @@ function Details({
           }
           title={
             {
+              swap: "Swap",
               portion: "Portion size",
               notes: meal.title ?? "Recipe notes",
               cook: "Take from the pantry",
@@ -274,6 +278,7 @@ function Details({
           }
           onClose={close}
         >
+          {panel === "swap" && <SwapPicker store={store} meal={meal} close={close} somethingNew={() => setPanel("idea")} />}
           {panel === "portion" && <PortionForm meal={meal} store={store} onClose={close} />}
           {panel === "notes" && (
             <div className="flex flex-col gap-2 text-sm">
@@ -553,7 +558,7 @@ export function MealCard({
             type="button"
             className={buttonClass.primary}
             disabled={store.disabled || meal.locked}
-            onClick={() => void store.send("POST", `${url(meal)}/swap`, undefined, "Finding another meal…")}
+            onClick={() => void store.send("POST", `${url(meal)}/new`, undefined, "Writing a new idea…")}
           >
             Find a meal
           </button>

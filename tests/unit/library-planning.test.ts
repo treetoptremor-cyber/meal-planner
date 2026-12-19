@@ -419,7 +419,7 @@ describe("a week from the library", () => {
 });
 
 describe("swapping and Something new", () => {
-  it("swaps a meal the AI wrote with one call that returns one meal", async () => {
+  it("swaps a meal the AI wrote from the library without a call", async () => {
     await household(["Ana"]);
     await breakfasts();
     const state = await generatePlan(WEEK);
@@ -427,24 +427,25 @@ describe("swapping and Something new", () => {
     expect(meal.source).toBe("ai");
     resetCallCounters();
     mockAi.reset();
+    await card({ title: "Pear salad", foods: ["pears"] });
     const next = await swapMeal(meal.id);
-    expect(calls()).toBe(1);
-    expect(asked().slots).toHaveLength(1);
-    expect(at(next, 2, "dinner").source).toBe("ai");
+    expect(calls()).toBe(0);
+    expect(at(next, 2, "dinner").source).toBe("library");
     expect(at(next, 2, "dinner").title).not.toBe(meal.title);
     expect((await rowFor(meal.id)).alternates).toEqual([]);
   });
 
   it("says so when no other saved recipe fits a library dinner", async () => {
     await household(["Ana"]);
-    await dinners(7);
+    await dinners(1);
     await card({ title: "Quick soup", foods: ["carrots"], mealTypes: ["lunch"] });
     await breakfasts();
     const state = await generatePlan(WEEK);
+    const only = dinnersOf(state).find(meal => meal.source === "library")!;
     resetCallCounters();
-    await expect(swapMeal(at(state, 2, "dinner").id)).rejects.toThrow(/Something new/);
+    await expect(swapMeal(only.id)).rejects.toThrow(/Something new/);
     expect(calls()).toBe(0);
-    expect(at(await getPlanState(WEEK), 2, "dinner").title).toBe(at(state, 2, "dinner").title);
+    expect(dinnersOf(await getPlanState(WEEK)).find(meal => meal.id === only.id)?.title).toBe(only.title);
   });
 
   it("replaces a library dinner with a meal the AI writes, with one call", async () => {
@@ -609,7 +610,7 @@ describe("lunches of their own", () => {
     expect(await rowFor(lunch.id)).toMatchObject({ idea: null, cardId: null, alternates: [] });
 
     // "Find a meal" on the card is how it is asked again: one new question, one call.
-    const found = await swapMeal(lunch.id);
+    const found = await somethingNew(lunch.id);
     expect(calls()).toBe(2);
     expect(at(found, 3, "lunch")).toMatchObject({ kind: "idea", source: "ai", state: "ready" });
   });

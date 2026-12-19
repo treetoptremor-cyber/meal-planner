@@ -198,12 +198,14 @@ test("the whole week, from an empty app", async ({ page }) => {
   const morning = meal(page, "Wednesday breakfast").getByTestId("meal-title");
   const breakfastBefore = (await morning.textContent())!;
   await meal(page, "Wednesday breakfast").getByRole("button", { name: "Swap" }).click();
+  await page.getByRole("dialog", { name: "Swap" }).getByRole("button", { name: "Choose for me" }).click();
   await expect(morning).not.toHaveText(breakfastBefore);
 
   await summary(page, "Thursday dinner").click();
   const title = meal(page, "Thursday dinner").getByTestId("meal-title");
   const before = (await title.textContent())!;
   await meal(page, "Thursday dinner").getByRole("button", { name: "Swap" }).click();
+  await page.getByRole("dialog", { name: "Swap" }).getByRole("button", { name: "Choose for me" }).click();
   await expect(title).not.toHaveText(before);
 
   await summary(page, "Friday lunch").click();

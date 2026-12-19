@@ -55,3 +55,28 @@
   min-height: 48px;
   text-indent: 0;
 }
+
+.swap-picker {
+  overflow-wrap: anywhere;
+}
+.swap-picker h3,
+.swap-picker .swap-title {
+  font-family: var(--serif);
+  font-size: 20px;
+  line-height: 1.2;
+  color: var(--green);
+}
+.swap-picker h3 {
+  margin: 20px 0 6px;
+}
+.swap-picker .quiet {
+  margin-top: 4px;
+  font-size: 13px;
+}
+.swap-picker .row {
+  padding-block: 12px;
+}
+.swap-exclusion {
+  padding-block: 6px;
+  border-bottom: 1px solid var(--rule);
+}

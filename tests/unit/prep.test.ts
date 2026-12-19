@@ -867,6 +867,12 @@ describe("hard rules follow the contents", () => {
     await replanWeek(WEEK);
     await clean();
     const dinner = at(await getPlanState(WEEK), 1, "dinner");
+    for (const name of ["House dressing", "Pears", "Apples"]) {
+      await (await getDb()).insert(libraryCards).values({
+        title: name, sourceType: "manual", ingredients: [{ name, qty: 100, unit: "g", grams: 100, query: name }],
+        cookMinutes: 10, tags: [], sourceLines: [], mealTypes: ["dinner"],
+      });
+    }
     await swapMeal(dinner.id);
     await swapMeal(dinner.id);
     await clean();

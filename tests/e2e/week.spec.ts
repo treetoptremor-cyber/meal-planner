@@ -224,8 +224,13 @@ test("plan a week, change meals, and shop", async ({ page }) => {
     await button(page, "Done").click();
     await expect(dinner.getByRole("heading", { name: `For ${eaters * 2 + 1} servings` })).toBeVisible();
 
+    // This AI dinner now swaps only from the library.
+    expect((await page.request.post("/api/library", {
+      data: { links: "https://blog.example.com/weeknight-tofu" },
+    })).ok()).toBe(true);
     const first = (await title(page, "Tuesday dinner").textContent())!;
     await dinner.getByRole("button", { name: "Swap" }).click();
+    await page.getByRole("dialog", { name: "Swap" }).getByRole("button", { name: "Choose for me" }).click();
     await expect(title(page, "Tuesday dinner")).not.toHaveText(first);
     const second = (await title(page, "Tuesday dinner").textContent())!;
     await expect(title(page, "Wednesday lunch")).toHaveText(second);
@@ -237,6 +242,7 @@ test("plan a week, change meals, and shop", async ({ page }) => {
     await expect(meal(page, "Wednesday breakfast").getByRole("button", { name: "Use leftovers" })).toHaveCount(0);
     await checkPhoneLayout(page, "week-4b-breakfast");
     await meal(page, "Wednesday breakfast").getByRole("button", { name: "Swap" }).click();
+    await page.getByRole("dialog", { name: "Swap" }).getByRole("button", { name: "Choose for me" }).click();
     await expect(title(page, "Wednesday breakfast")).not.toHaveText(wednesday);
     await expect(title(page, "Tuesday breakfast")).toHaveText(morning[1]);
 
