@@ -59,19 +59,19 @@ function Camera({ onCode }: { onCode: (code: string) => void }) {
         preview.srcObject = stream;
         await preview.play();
         if (over) return;
-        const controls = reader.scan(
-          preview,
-          (result) => {
-            if (!result || over) return;
-            const text = result.getBarcodeFormat() === UPC_E ? expandUpcE(result.getText()) : result.getText();
-            const code = readGtin(text);
-            if (!code) return;
-            over = true;
-            stop();
-            found.current(code);
-          },
-        );
-        stop = () => { controls.stop(); release(); };
+        const controls = reader.scan(preview, (result) => {
+          if (!result || over) return;
+          const text = result.getBarcodeFormat() === UPC_E ? expandUpcE(result.getText()) : result.getText();
+          const code = readGtin(text);
+          if (!code) return;
+          over = true;
+          stop();
+          found.current(code);
+        });
+        stop = () => {
+          controls.stop();
+          release();
+        };
         // Closed while the camera was starting.
         if (over) stop();
       } catch (error) {
@@ -215,18 +215,22 @@ export function Scanner({
   person,
   date,
   kicker,
+  onQuick,
   onClose,
 }: {
   store: Store;
   person: number;
   date: string;
   kicker: string;
+  onQuick: () => void;
   onClose: () => void;
 }) {
   const [error, setError] = useState<string>();
   const [camera, setCamera] = useState(false);
   const [typed, setTyped] = useState("");
   const [product, setProduct] = useState<ProductView | null>(null);
+
+  const missing = store.failure?.message.includes("isn't in the USDA database");
 
   function lookUp(code: string) {
     if (!readGtin(code)) {
@@ -249,7 +253,11 @@ export function Scanner({
 
   return (
     <section className="flex flex-col gap-3">
-      <PageHead kicker={kicker} title={product ? "Scan · Amount" : camera ? "Barcode camera" : "Scan a barcode"} dish={4} />
+      <PageHead
+        kicker={kicker}
+        title={product ? "Scan · Amount" : missing ? "Barcode · No match" : camera ? "Barcode camera" : "Scan a barcode"}
+        dish={4}
+      />
       {product ? (
         <>
           <Status store={store} />
@@ -261,7 +269,7 @@ export function Scanner({
       ) : (
         <>
           <Status store={store} inline notice />
-          {camera ? (
+          {missing ? null : camera ? (
             <Camera onCode={lookUp} />
           ) : (
             <button
@@ -296,6 +304,11 @@ export function Scanner({
               Look up
             </button>
           </form>
+          {missing && (
+            <button type="button" className="link self-start" onClick={onQuick}>
+              Quick log
+            </button>
+          )}
           <button type="button" className="link self-start" disabled={store.disabled} onClick={close}>
             Cancel
           </button>

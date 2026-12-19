@@ -9,7 +9,7 @@ import { ActionBar } from "@/components/shell/ActionBar";
 import { useNotebook } from "@/components/shell/context";
 import { Icon } from "@/components/shell/Icons";
 import { Status } from "@/components/Status";
-import { buttonClass, LoadFailed, PageHead, Sheet } from "@/components/ui";
+import { buttonClass, LoadFailed, Notice, PageHead, Sheet } from "@/components/ui";
 import { useServerState } from "@/components/useServerState";
 import { COURSE_LABELS, type LibraryState } from "@/lib/library/types";
 import { formatDate, localToday } from "@/lib/pantry/amounts";
@@ -172,6 +172,24 @@ const planningMessage = "Planning your meals…";
 
 function PlanningProgress() {
   const { store } = usePlanStore();
+  if (store.failure)
+    return (
+      <>
+        <PageHead title="Something went wrong" kicker="Review meals" dish={4} />
+        <p>Check your connection and try again.</p>
+        <ActionBar>
+          <button type="button" className="link" onClick={() => store.setFailure(null)}>
+            Back
+          </button>
+          {store.failure.retry && (
+            <button type="button" className={buttonClass.primary} onClick={store.failure.retry}>
+              Try again
+            </button>
+          )}
+        </ActionBar>
+        <Notice tone="bad">{store.failure.message}</Notice>
+      </>
+    );
   return (
     <>
       <PageHead title={planningMessage} kicker="Review meals" dish={4} />
@@ -190,7 +208,7 @@ export function ReviewPage() {
   const { store } = usePlanStore();
   const plan = store.plan;
   if (!plan) return <PlanLoading />;
-  if (store.busy === planningMessage) return <PlanningProgress />;
+  if (!plan.planned && (store.busy === planningMessage || store.failure)) return <PlanningProgress />;
   return (
     <>
       {plan.planned ? (
@@ -228,7 +246,7 @@ function PlanForm({ plan, pantry, spread }: { plan: PlanState; pantry: PantrySta
       },
       planningMessage,
     );
-  const planning = store.busy === planningMessage;
+  const planning = store.busy === planningMessage || !!store.failure;
   if (planning && !spread && view !== "new") return <PlanningProgress />;
   if (view === "breakfasts")
     return (
@@ -357,7 +375,7 @@ export function PlanStep({ pantry }: { pantry: PantryState }) {
       ) : (
         <ReviewDay key={plan.week} plan={plan} />
       )}
-      {store.busy !== planningMessage && (!spread || !plan.planned) && <Status store={store} />}
+      {plan.planned && !spread && <Status store={store} />}
     </>
   );
 }

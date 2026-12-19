@@ -2,7 +2,18 @@
 
 import { useRef, useState } from "react";
 import { Status } from "@/components/Status";
-import { buttonClass, ConfirmButton, Field, focusFirstInvalid, inputClass, LoadFailed, Notice, Sheet, Toggle } from "@/components/ui";
+import {
+  buttonClass,
+  ConfirmButton,
+  Field,
+  focusFirstInvalid,
+  inputClass,
+  LoadFailed,
+  Notice,
+  PageHead,
+  Sheet,
+  Toggle,
+} from "@/components/ui";
 import type { Failure } from "@/components/useServerState";
 
 /**
@@ -32,10 +43,7 @@ export function Controls() {
 
   return (
     <div className="flex flex-col gap-4 pb-4">
-      <div>
-        <span className="kicker">This Week</span>
-        <h1 className="text-2xl">Fields and controls</h1>
-      </div>
+      <PageHead kicker="This Week" title="Fields and controls" dish={1} />
       <form
         ref={form}
         noValidate
@@ -49,7 +57,12 @@ export function Controls() {
           <input className={inputClass} value={name} onChange={(event) => setName(event.target.value)} />
         </Field>
         <Field label="Guests" hint="A whole number, from 0 to 20." error={errors.guests}>
-          <input className={inputClass} inputMode="decimal" value={guests} onChange={(event) => setGuests(event.target.value)} />
+          <input
+            className={inputClass}
+            inputMode="decimal"
+            value={guests}
+            onChange={(event) => setGuests(event.target.value)}
+          />
         </Field>
         <Field label="Your note">
           <textarea className={inputClass} rows={3} value={note} onChange={(event) => setNote(event.target.value)} />
@@ -68,38 +81,41 @@ export function Controls() {
         </div>
       </form>
 
-      <Notice tone="warning">Not counted: lemon dressing.</Notice>
-      <Notice tone="bad">Something went wrong. Please try again.</Notice>
-      <Notice tone="bad">
-        <b>Always check labels</b>
-      </Notice>
-      <Notice tone="good">Saved.</Notice>
+      <section className="flex min-h-[80svh] flex-col gap-4" aria-label="Warnings and errors">
+        <PageHead kicker="This Week" title="Warnings and errors" dish={1} />
+        <Notice tone="warning">Not counted: lemon dressing.</Notice>
+        <Notice tone="bad">Something went wrong. Please try again.</Notice>
+        <Notice tone="bad">
+          <b>Always check labels</b>
+        </Notice>
+        <Notice tone="bad">Not safe for Alex.</Notice>
+        <Notice tone="good">Saved.</Notice>
 
-      <LoadFailed what="The plan" disabled={false} onRetry={() => {}} />
+        <LoadFailed what="The plan" disabled={false} onRetry={() => {}} />
 
-      <div className="flex flex-wrap gap-2">
-        <button type="button" className={buttonClass.secondary} onClick={() => setStrip("busy")}>
-          Show saving
-        </button>
-        <button
-          type="button"
-          className={buttonClass.secondary}
-          onClick={() => {
-            setStrip("failed");
-            setFailure({ message: "Couldn't save the portion. Try again.", retry: () => setStrip("busy") });
-          }}
-        >
-          Show a failure
-        </button>
-        <button type="button" className={buttonClass.secondary} onClick={() => setStrip("idle")}>
-          Clear
-        </button>
-        <ConfirmButton label="Delete" confirm="Tap again to delete" onConfirm={() => {}} />
-        <button type="button" className={buttonClass.secondary} onClick={() => setSheet(true)}>
-          Edit in a sheet
-        </button>
-      </div>
-
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={buttonClass.secondary} onClick={() => setStrip("busy")}>
+            Show saving
+          </button>
+          <button
+            type="button"
+            className={buttonClass.secondary}
+            onClick={() => {
+              setStrip("failed");
+              setFailure({ message: "Couldn't save the portion. Try again.", retry: () => setStrip("busy") });
+            }}
+          >
+            Show a failure
+          </button>
+          <button type="button" className={buttonClass.secondary} onClick={() => setStrip("idle")}>
+            Clear
+          </button>
+          <ConfirmButton label="Delete" confirm="Tap again to delete" onConfirm={() => {}} />
+          <button type="button" className={buttonClass.secondary} onClick={() => setSheet(true)}>
+            Edit in a sheet
+          </button>
+        </div>
+      </section>
       <Sheet
         open={sheet}
         onClose={() => {
@@ -114,7 +130,14 @@ export function Controls() {
           <input className={inputClass} value={draft || note} onChange={(event) => setDraft(event.target.value)} />
         </Field>
         <div className="mt-4 flex justify-center gap-3">
-          <button type="button" className={buttonClass.secondary} onClick={() => { setSheet(false); setDraft(""); }}>
+          <button
+            type="button"
+            className={buttonClass.secondary}
+            onClick={() => {
+              setSheet(false);
+              setDraft("");
+            }}
+          >
             Cancel
           </button>
           <button

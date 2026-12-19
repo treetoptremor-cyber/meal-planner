@@ -150,11 +150,12 @@ function DayRow({
       <button
         type="button"
         className="week-summary"
+        aria-current={day.date === localToday() ? "date" : undefined}
         aria-expanded={selected}
-        aria-label={`${name}, ${formatDate(day.date)}: ${dinner?.title ?? "Needs a pick"}`}
         onClick={onToggle}
       >
-        <span className="week-stamp" aria-current={day.date === localToday() ? "date" : undefined}>
+        <span className="sr-only">{name}, {formatDate(day.date)}: </span>
+        <span className="week-stamp" aria-hidden="true">
           <b>{name.slice(0, 3)}</b>
           {Number(day.date.slice(-2))}
         </span>
@@ -385,6 +386,7 @@ function WeekRecord({ plan }: { plan: PlanState }) {
         <PageHead kicker="This Week" title="Nothing planned yet" dish={1} />
         <WeekArrows plan={plan} />
         <p>Nothing planned for this week yet.</p>
+        <PlanNotes plan={plan} />
         <Link className="row" href="/pantry">
           <span className="main">Fill your pantry</span>
           <Icon name="next" />

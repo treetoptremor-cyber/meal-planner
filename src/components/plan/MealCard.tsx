@@ -87,6 +87,7 @@ function Details({
 
   return (
     <div className="more meal-detail">
+      {meal.checkLabels && <Notice tone="bad" role="note">Always check labels</Notice>}
       {showAiNote && meal.source === "ai" && plan.aiMock && (
         <Notice tone="good" role="note">
           <b>AI</b> · No AI key is set, so meals marked AI are made-up examples.
@@ -503,7 +504,7 @@ export function MealCard({
               </span>
             )}
           </span>
-          {meal.state === "ready" && meal.checkLabels && (
+          {meal.state === "ready" && !open && meal.checkLabels && (
             <span className="meal-sub font-semibold text-red-700">Always check labels</span>
           )}
         </span>

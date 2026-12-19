@@ -447,7 +447,14 @@ export function Diary() {
       <RecordView open={view !== undefined} title="Notes" heading={false}>
         <div key={`${person}-${date}-${view}`} className="record-view">
           {view === "scan" ? (
-            <Scanner store={store} person={person} date={date} kicker={kicker} onClose={close} />
+            <Scanner
+              store={store}
+              person={person}
+              date={date}
+              kicker={kicker}
+              onClose={close}
+              onQuick={() => open("quick")}
+            />
           ) : (
             <>
               <PageHead

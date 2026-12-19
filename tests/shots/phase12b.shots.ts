@@ -255,7 +255,7 @@ test("Today & meal actions", async ({ page }) => {
     for (const day of plan.days) {
       for (const entry of day.meals) {
         if (day.date === todayDate() && entry.slot === "dinner") {
-          Object.assign(entry, { sourceUrl: "https://videos.example.com/watch?v=abc", sourceType: "youtube", checkLabels: true });
+          Object.assign(entry, { source: "library", kind: "idea", sourceUrl: "https://videos.example.com/watch?v=abc", sourceType: "youtube", checkLabels: true });
         }
       }
     }
@@ -263,6 +263,8 @@ test("Today & meal actions", async ({ page }) => {
   await page.goto("/today");
   const video = meal(page, "dinner");
   await video.getByRole("button", { expanded: false }).first().click();
+  await expect(video.getByRole("link", { name: "Watch the video" })).toBeVisible();
+  await expect(video.locator(".notice-bad")).toContainText("Always check labels");
   await scrollToTop(video);
   await shot(page, "watch.png");
   await page.unrouteAll();
@@ -405,8 +407,11 @@ test("This Week", async ({ page }) => {
   await shot(page, "followingWeek.png");
   await button(page, "Previous week").click();
   await expect(button(page, "Planning notes")).toBeVisible();
+  const previousWeek = addDays(thisMonday(), -7);
+  const prior = await page.request.post("/api/plan", { data: { week: previousWeek, today: previousWeek } });
+  expect(prior.ok(), await prior.text()).toBe(true);
   await button(page, "Previous week").click();
-  await expect(page.getByText("Nothing planned for this week yet.")).toBeVisible();
+  await expect(page.getByRole("list", { name: "Dinners this week" }).getByRole("listitem")).toHaveCount(7);
   await shot(page, "previousWeek.png");
   await button(page, "Next week").click();
   await button(page, "Re-plan unlocked").click();
@@ -595,7 +600,10 @@ test("Plan my week: a plan that fails", async ({ page }) => {
   );
   await button(page, "Make the plan").click();
   await expect(button(page, "Try again")).toBeVisible();
+  await expect(button(page, "Back")).toBeVisible();
   await shot(page, "planFailure.png");
+  await button(page, "Back").click();
+  await expect(button(page, "Make the plan")).toBeVisible();
   await page.unrouteAll();
 });
 
@@ -817,7 +825,6 @@ test("Import, save button setup, saving a recipe", async ({ page, context }) => 
   await shot(page, "desktop.png");
   await button(page, "Copy the bookmark for a computer").click();
   await expect(page.getByText("Copied.")).toBeVisible();
-  await shot(page, "copied.png");
   await setup.click();
   await button(page, /^Android Chrome/).click();
   await shot(page, "android.png");
@@ -851,9 +858,14 @@ test("Import, save button setup, saving a recipe", async ({ page, context }) => 
   await page.goto(`/save${fragment({ k: key, d: { ...recipe, title: "Radish & herb salad (saved)" } })}`);
   await expect(page.getByRole("heading", { name: "Already saved" })).toBeVisible();
   await shot(page, "already.png");
-  await page.goto(`/save${fragment({ k: key, d: { url: "javascript:alert(1)", title: "x", ingredients: [] } })}`);
+  await page.route("**/api/save", route => route.abort("failed"), { times: 1 });
+  await page.goto(`/save${fragment({ k: key, d: { ...recipe, url: recipe.url + "-retry" } })}`);
+  await expect(button(page, "Try again")).toBeVisible();
+  await expect(link(page, "Go to your library")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Not saved" })).toBeVisible();
   await shot(page, "notSaved.png");
+  await button(page, "Try again").click();
+  await expect(page.getByRole("heading", { name: /^Saved: / })).toBeVisible();
   await page.goto(`/save${fragment({ k: key, d: { url: recipe.url + "-empty", title: "Empty", ingredients: [] } })}`);
   await expect(page.getByRole("heading", { name: "Nothing saved yet" })).toBeVisible();
   await shot(page, "noLines.png");
@@ -983,6 +995,7 @@ test("Notes", async ({ page, context }) => {
   await shot(page, "camera.png");
   await button(page, "Look up").click();
   await expect(page.getByText("isn't in the USDA database")).toBeVisible();
+  await expect(button(page, "Quick log")).toBeVisible();
   await shot(page, "barcodeMissing.png");
   await barcode.fill("036000291452");
   await button(page, "Look up").click();
@@ -1112,7 +1125,7 @@ test("Navigation, shared states and page errors", async ({ page }) => {
   // The design page for fields, controls and notices.
   await page.goto("/design");
   await shot(page, "controls.png");
-  await scrollToTop(page.getByText("Not counted: lemon dressing."), 60);
+  await scrollToTop(page.getByRole("region", { name: "Warnings and errors" }), 8);
   await shot(page, "notices.png");
 
   // Page errors.
@@ -1259,11 +1272,16 @@ test("More states: batches in progress, library reading, import, copy failure, c
   });
   await button(page, /^iPhone and iPad.*Shortcut/).click();
   await page.getByText("Show the script").click();
-  await scrollToTop(page.locator("details"), 60);
+  await expect(button(page, "Back")).toBeVisible();
   await shot(page, "script.png");
   await button(page, "Copy the Shortcut script").click();
   await expect(page.getByText(/Couldn't copy it for you/)).toBeVisible();
   await shot(page, "copyError.png");
+  await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { value: { writeText: async () => {} }, configurable: true }));
+  await button(page, "Copy the Shortcut script").click();
+  await expect(page.getByText("Copied.")).toBeVisible();
+  await shot(page, "copied.png");
+  await button(page, "Back").click();
   await button(page, "Set up the save button").click();
   await page.route("**/api/save-key", (route) => route.abort("failed"));
   await button(page, "Save key").click();

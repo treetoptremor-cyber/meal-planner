@@ -18,19 +18,18 @@ const useOrigin = () =>
     () => "",
   );
 
-function CopyButton({ label, text }: { label: string; text: string }) {
+function CopyButton({ label, text, onShow }: { label: string; text: string; onShow?: () => void }) {
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
   const box = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (state === "failed") box.current?.select();
+  }, [state]);
   async function copy() {
     try {
       await navigator.clipboard.writeText(text);
       setState("copied");
     } catch {
       // Older browsers, or a page served without https: select it for copying by hand.
-      if (box.current) {
-        box.current.closest("details")!.open = true;
-        box.current.select();
-      }
       setState("failed");
     }
   }
@@ -42,18 +41,24 @@ function CopyButton({ label, text }: { label: string; text: string }) {
         </Notice>
       )}
       {state === "failed" && <Notice tone="bad">Couldn&apos;t copy it for you. Copy the selected text below.</Notice>}
-      <details>
-        <summary className="flex min-h-11 items-center text-sm text-stone-600">Show the script</summary>
-        <textarea
-          ref={box}
-          readOnly
-          rows={4}
-          aria-label={`${label}: the script`}
-          value={text}
-          onFocus={(event) => event.target.select()}
-          className="min-h-11 w-full rounded-lg border border-stone-300 bg-stone-50 p-2 font-mono text-base"
-        />
-      </details>
+      {onShow && state !== "failed" ? (
+        <button className="link self-start" type="button" onClick={onShow}>
+          Show the script
+        </button>
+      ) : (
+        <label className="field-label">
+          Show the script
+          <textarea
+            ref={box}
+            readOnly
+            rows={5}
+            aria-label={`${label}: the script`}
+            value={text}
+            onFocus={(event) => event.target.select()}
+            className="min-h-11 w-full rounded-lg border border-stone-300 bg-stone-50 p-2 font-mono text-base"
+          />
+        </label>
+      )}
       <button type="button" className={buttonClass.primary} onClick={() => void copy()}>
         {label}
       </button>
@@ -94,6 +99,7 @@ export function SaveButtonSetup({ initialKey }: { initialKey: string }) {
   const origin = useOrigin();
   const notebook = useNotebook();
   const [selection, select] = useState<number>();
+  const [script, showScript] = useState(false);
   const options = [
     ["iPhone and iPad", "As a Shortcut in Safari’s Share Sheet"],
     ["iPhone and iPad", "Or as a Safari bookmark"],
@@ -105,7 +111,7 @@ export function SaveButtonSetup({ initialKey }: { initialKey: string }) {
   const body = notebook?.[notebook.spread ? "right" : "left"].body;
   useEffect(() => {
     body?.scrollTo({ top: 0 });
-  }, [active, body]);
+  }, [active, body, script]);
   const [saving, setSaving] = useState(false);
   const [key, setKey] = useState(initialKey);
   const [problem, setProblem] = useState("");
@@ -143,7 +149,16 @@ export function SaveButtonSetup({ initialKey }: { initialKey: string }) {
           </div>
 
           {options.map(([title, subtitle], i) => (
-            <button key={i} className="row" type="button" aria-expanded={active === i} onClick={() => select(i)}>
+            <button
+              key={i}
+              className="row"
+              type="button"
+              aria-expanded={active === i}
+              onClick={() => {
+                showScript(false);
+                select(i);
+              }}
+            >
               <span className="main">
                 {title}
                 {subtitle && <small>{subtitle}</small>}
@@ -162,74 +177,102 @@ export function SaveButtonSetup({ initialKey }: { initialKey: string }) {
         <RecordView open title={options[active][0]} heading={false}>
           <div className="record-view" key={active}>
             <PageHead kicker="Save button" title={options[active][0]} dish={active === 4 ? 5 : 4} />
-            {active === 0 && (
-              <Section title={options[active][1]}>
-                <ol className={steps}>
-                  <li>Tap Copy the Shortcut script below.</li>
-                  <li>Open the Shortcuts app, tap +, and name the new shortcut Save recipe.</li>
-                  <li>Tap the info button (i) and turn on Show in Share Sheet. Set it to receive Safari web pages only.</li>
-                  <li>Add the action Run JavaScript on Web Page. Delete what is in it and paste the script.</li>
-                  <li>Add the action Open URLs, and give it the JavaScript Result.</li>
-                  <li>If iOS asks, allow it: Settings, Apps, Shortcuts, Advanced, Allow Running Scripts.</li>
-                  <li>On a recipe in Safari, tap Share, then Save recipe.</li>
-                </ol>
-                {shortcut && <CopyButton label="Copy the Shortcut script" text={shortcut} />}
-              </Section>
-            )}
-            {active === 1 && (
-              <Section title={options[active][1]}>
-                <ol className={steps}>
-                  <li>Tap Copy the bookmark below.</li>
-                  <li>In Safari, bookmark any page and name it Save recipe.</li>
-                  <li>Open your bookmarks, tap Edit, tap Save recipe, and replace its address with what you copied.</li>
-                  <li>On a recipe, open your bookmarks and tap Save recipe.</li>
-                </ol>
-                {mark && <CopyButton label="Copy the bookmark" text={mark} />}
-              </Section>
-            )}
-            {active === 2 && (
-              <Section title={options[active][1]}>
-                <ol className={steps}>
-                  <li>Show your bookmarks bar (Cmd+Shift+B on a Mac, Ctrl+Shift+B on a PC).</li>
-                  <li>Drag this button onto the bar.</li>
-                  <li>On a recipe, click Save recipe in the bar.</li>
-                </ol>
-                {mark && <DragButton href={mark} />}
-                {mark && <CopyButton label="Copy the bookmark for a computer" text={mark} />}
-              </Section>
-            )}
-            {active === 3 && (
-              <Section title={options[active][1]}>
-                <ol className={steps}>
-                  <li>Tap Copy the bookmark for Android below.</li>
-                  <li>Bookmark any page (the star in Chrome&apos;s menu), then tap Edit.</li>
-                  <li>Name it Save recipe, and replace its URL with what you copied.</li>
-                  <li>On a recipe, tap the address bar, type Save recipe, and tap the bookmark with that name.</li>
-                </ol>
-                {mark && <CopyButton label="Copy the bookmark for Android" text={mark} />}
-              </Section>
-            )}
-            {active === 4 && (
-              <Section title={options[active][1]}>
-                <p className="text-stone-700">
-                  Your buttons carry a secret key, so other websites can&apos;t add recipes to your library. If you think someone
-                  else has it, make a new one and install the button again.
-                </p>
-                <fieldset disabled={saving}>
-                  <ConfirmButton label="New save key" confirm="Tap again for a new key" onConfirm={() => void replace()} />
-                </fieldset>
-                {saving && <p role="status">Making a new key…</p>}
-                {replaced && (
-                  <Notice role="status" tone="good">
-                    New key made. Install the button again on each device.
-                  </Notice>
+            {script && active < 4 ? (
+              <CopyButton
+                label={
+                  [
+                    "Copy the Shortcut script",
+                    "Copy the bookmark",
+                    "Copy the bookmark for a computer",
+                    "Copy the bookmark for Android",
+                  ][active]
+                }
+                text={active === 0 ? shortcut : mark}
+              />
+            ) : (
+              <>
+                {active === 0 && (
+                  <Section title={options[active][1]}>
+                    <ol className={steps}>
+                      <li>Tap Copy the Shortcut script below.</li>
+                      <li>Open the Shortcuts app, tap +, and name the new shortcut Save recipe.</li>
+                      <li>
+                        Tap the info button (i) and turn on Show in Share Sheet. Set it to receive Safari web pages only.
+                      </li>
+                      <li>Add the action Run JavaScript on Web Page. Delete what is in it and paste the script.</li>
+                      <li>Add the action Open URLs, and give it the JavaScript Result.</li>
+                      <li>If iOS asks, allow it: Settings, Apps, Shortcuts, Advanced, Allow Running Scripts.</li>
+                      <li>On a recipe in Safari, tap Share, then Save recipe.</li>
+                    </ol>
+                    {shortcut && (
+                      <CopyButton label="Copy the Shortcut script" text={shortcut} onShow={() => showScript(true)} />
+                    )}
+                  </Section>
                 )}
-                {problem && <Notice tone="bad">{problem}</Notice>}
-              </Section>
+                {active === 1 && (
+                  <Section title={options[active][1]}>
+                    <ol className={steps}>
+                      <li>Tap Copy the bookmark below.</li>
+                      <li>In Safari, bookmark any page and name it Save recipe.</li>
+                      <li>Open your bookmarks, tap Edit, tap Save recipe, and replace its address with what you copied.</li>
+                      <li>On a recipe, open your bookmarks and tap Save recipe.</li>
+                    </ol>
+                    {mark && <CopyButton label="Copy the bookmark" text={mark} onShow={() => showScript(true)} />}
+                  </Section>
+                )}
+                {active === 2 && (
+                  <Section title={options[active][1]}>
+                    <ol className={steps}>
+                      <li>Show your bookmarks bar (Cmd+Shift+B on a Mac, Ctrl+Shift+B on a PC).</li>
+                      <li>Drag this button onto the bar.</li>
+                      <li>On a recipe, click Save recipe in the bar.</li>
+                    </ol>
+                    {mark && <DragButton href={mark} />}
+                    {mark && (
+                      <CopyButton label="Copy the bookmark for a computer" text={mark} onShow={() => showScript(true)} />
+                    )}
+                  </Section>
+                )}
+                {active === 3 && (
+                  <Section title={options[active][1]}>
+                    <ol className={steps}>
+                      <li>Tap Copy the bookmark for Android below.</li>
+                      <li>Bookmark any page (the star in Chrome&apos;s menu), then tap Edit.</li>
+                      <li>Name it Save recipe, and replace its URL with what you copied.</li>
+                      <li>On a recipe, tap the address bar, type Save recipe, and tap the bookmark with that name.</li>
+                    </ol>
+                    {mark && (
+                      <CopyButton label="Copy the bookmark for Android" text={mark} onShow={() => showScript(true)} />
+                    )}
+                  </Section>
+                )}
+                {active === 4 && (
+                  <Section title={options[active][1]}>
+                    <p className="text-stone-700">
+                      Your buttons carry a secret key, so other websites can&apos;t add recipes to your library. If you think
+                      someone else has it, make a new one and install the button again.
+                    </p>
+                    <fieldset disabled={saving}>
+                      <ConfirmButton
+                        label="New save key"
+                        confirm="Tap again for a new key"
+                        onConfirm={() => void replace()}
+                      />
+                    </fieldset>
+                    {saving && <p role="status">Making a new key…</p>}
+                    {replaced && (
+                      <Notice role="status" tone="good">
+                        New key made. Install the button again on each device.
+                      </Notice>
+                    )}
+                    {problem && <Notice tone="bad">{problem}</Notice>}
+                  </Section>
+                )}
+              </>
             )}
             <ActionBar>
-              <button type="button" className="link" onClick={() => select(undefined)}>
-                Set up the save button
+              <button type="button" className="link" onClick={() => (script ? showScript(false) : select(undefined))}>
+                {script ? "Back" : "Set up the save button"}
               </button>
             </ActionBar>
           </div>
