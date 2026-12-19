@@ -8,16 +8,12 @@ The user asked to continue across usage resets. There is a recurring follow-up i
 
 The user has the local loopback link on port 3120. Leave the running preview and user edits in its ignored .data/preview/db alone. It uses a production snapshot from before the final camera, planning and cooking sheet changes, plus mock services and sample data. The command for a stopped preview is bash .data/preview/serve.sh in the worktree. Do not run the seed again. Browser tests must use separate in-memory stores and ports.
 
-## Progress
+## Progress at 13:47 ET, December 19
 
-12a passed. 12b round one failed at 43724d8. Round two fixes are in the branch. See verification/phase-12b/BUILD_NOTES.md for changes and the list of old verifier navigation that needs updating. Builders cannot edit tests/verifier. The independent verifier must update navigation only, retain coverage, and run all checks in a fresh clone on port 3113. Read REPORT.md and git log to see whether a newer verdict is present. Do not start 12c–e until 12b passes.
+The first automatic continuation worked after the usage reset. 12a passed at 95b665f. 12b passed its third independent review at 3d38e58 on builder commit a7969d0. The verifier ran the full 164 browser tests, 2,443 unit tests (one skipped), builder journey, both independent journeys, fresh startup and two more failure checks. All 210 applicable phone proofs are present. See verification/phase-12b/REPORT.md. No further 12b work is pending.
+
+The active builder is builder12c. Resume that agent if its build is unfinished at the usage limit. Check git status, recent log, agent list and verification/phase-12c/BUILD_NOTES.md before proceeding. The next step after its build is a separate independent verifier for 12c. Continue with 12d, 12e, and then final §5 with step 14. Each of 12c–e depends on 12b only. Follow the three-failure stopping rule per part, continuing to any independent work. Always tell agents to follow the handoff and avoid the parent checkout. Never edit tests/verifier as a builder. No push or merge.
 
 ## Local checks
 
-Port 3112 is for builder runs. The screenshot suite uses a second server on 3113 for the missing-password case, so coordinate it with the verifier. Ignored .data/browser-final.log records shots, app specs and journey exits. See .data/{shots,app,journey}-final.log for details. Browser work after the full capture is logged in .data/recheck-selected.log and .data/plan-check.log. The latter runs the planning screenshots and week-hardening checks against the latest journey build. .data/proofs-final is the current capture set. node .data/check-final.mjs checks dimensions, duplicates and missing selectors. 210 phone selectors in scope and one additional product-label source make 211 screenshots. Retain the uppercase E on Extras.png in Git.
-
-Typecheck and lint passed. The mocked unit suite passed 2443 with one skipped. The worktree uses an external Git index, so stage and commit with explicit paths and appropriate permissions. Read the latest logs and git status before retrying anything.
-
-## Latest · December 19, 13:36 ET
-
-Automatic continuation worked after the reset. The complete round 2 FAIL report is at a85dedd. Builder round 3 covers all numbered findings, with local commits 991b8ce, a2c3122, fcbb0b5 and the updated evidence. All 164 browser tests, 16 capture groups and the builder journey passed. The last examples and retry changes passed another seven capture groups and six focused checks. See .data/r3-*.log, .data/round3-shots, verification/phase-12b/BUILD_NOTES.md. The independent verifier12b must complete round 3 in a clean clone using port 3113. Check REPORT.md and git log for the verdict. If PASS move to 12c, 12d and 12e, and verify each independently. If the third verdict is FAIL log the blocker per §0. Only 12a has passed so far.
+Use E2E_PORT=3112 for builder browser tests. The screenshot suite and pages-first test use 3113 briefly. Do not overlap with the verifier’s fresh clone on 3113. All external services mocked, including in the test server. Local test sockets and Git operations using the worktree's external index need appropriate permissions. Unit suite uses MOCK_EXTERNAL=1 npm test -- --maxWorkers=3. If a quota interrupts a long run, check the saved logs before restarting anything.
