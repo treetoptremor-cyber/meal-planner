@@ -151,7 +151,8 @@ export const cookMeal = (id: number, edits: CookEdits = {}) =>
       // What went into it stays with the meal, so its leftovers are checked against it too.
       const prepContents = [...new Set([...insideDish(dish, preps), ...contents])];
       // What it was cooked for stays, however the week changes later.
-      const portion = cookedServings === servings ? meal.portion : { planned: null, ...meal.portion, cookedServings };
+      // Equal totals can hide different dinner and lunch portions. Always freeze the total.
+      const portion = { planned: null, ...meal.portion, cookedServings, cookedDish: dish };
       await tx.update(planMeals).set({ status: "cooked", servings, portion, prepContents }).where(eq(planMeals.id, id));
       // One serving each for whoever is eating it; guests have no diary.
       if (eaters.length) {

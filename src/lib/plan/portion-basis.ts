@@ -29,6 +29,13 @@ function cupFor(dish: Dish, foods: ReadonlyMap<string, FoodRow>): Cup | null {
   const whole = matchingCup(dish.title, "", foods);
   if (whole) return { grams: whole, source: "matched" };
   if (!dish.ingredients.length) return null;
+  // An ingredient may be weighed in a different form from the finished food. Neither
+  // that measure nor its raw volume is an estimate for a mashed, roasted, etc. dish.
+  const finished = preparation(dish.title);
+  if (finished.length && !dish.ingredients.every((item) => {
+    const forms = preparation(item.name + " " + item.query);
+    return finished.every((word) => forms.includes(word));
+  })) return null;
   let total = 0;
   let cups = 0;
   for (const item of dish.ingredients) {

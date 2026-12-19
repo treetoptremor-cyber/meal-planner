@@ -1,3 +1,5 @@
+import type { Dish } from "./types";
+
 // Shared by the sheet and server. The amount entered and its unit are kept separately from
 // the selected display unit. Changing units never parses a rounded value back into the edit.
 export const PORTION_UNITS = ["g", "oz", "cup"] as const;
@@ -14,6 +16,8 @@ export interface MealPortion {
   previous?: Serving | null;
   /** Number of recipe servings actually cooked, including any custom leftover portions. */
   cookedServings?: number;
+  /** The recipe at cooking/eating time, before extras. A later card edit is a different dish. */
+  cookedDish?: Dish;
 }
 export interface PortionView extends Basis {
   current: Serving | null;

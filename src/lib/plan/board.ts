@@ -145,7 +145,7 @@ export function servingsOf(row: MealRow, board: Board, ctx: Context): number {
  */
 export function dishOf(row: MealRow, ctx: Context): Dish | null {
   const card = row.cardId === null ? undefined : ctx.cards.get(row.cardId);
-  const dish = card ? dishFromCard(card) : row.idea;
+  const dish = row.portion?.cookedDish ?? (card ? dishFromCard(card) : row.idea);
   return dish && row.prepContents.length ? { ...dish, extra: [...dish.extra, ...row.prepContents] } : dish;
 }
 
@@ -186,12 +186,13 @@ export function outlookFor(row: MealRow, board: Board, ctx: Context): Outlook {
     if (dinner.status === "skipped") return hidden("That dinner was skipped. Switch this lunch to its own idea.");
     const from = outlookFor(dinner, board, ctx);
     if (!from.dish) return hidden(`Waiting for a pick for ${dayName(dinner.date)} dinner.`);
-    const who = unsafeFor(from.dish, eatersOf(row, ctx.people), ctx, prepsFor(dinner, ctx));
+    const dish = row.portion?.cookedDish ?? from.dish;
+    const who = unsafeFor(dish, eatersOf(row, ctx.people), ctx, prepsFor(dinner, ctx));
     if (who) {
-      const why = whyHidden(from.dish, who, eatersOf(row, ctx.people), ctx);
+      const why = whyHidden(dish, who, eatersOf(row, ctx.people), ctx);
       return hidden(`${dayName(dinner.date)}'s dinner ${why}. Switch this lunch to its own idea.`);
     }
-    return from;
+    return { ...from, dish };
   }
   const dish = dishOf(row, ctx);
   if (!dish) return hidden("Needs a pick.");

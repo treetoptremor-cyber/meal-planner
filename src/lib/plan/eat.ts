@@ -32,7 +32,8 @@ export const eatLeftovers = (id: number) =>
 
     await (await getDb()).transaction(async (tx) => {
       requirePlanned(await lockMeal(tx, id));
-      await tx.update(planMeals).set({ status: "eaten", servings }).where(eq(planMeals.id, id));
+      const portion = { planned: null, ...row.portion, cookedDish: shown };
+      await tx.update(planMeals).set({ status: "eaten", servings, portion }).where(eq(planMeals.id, id));
       if (eaters.length) await tx.insert(intakeLogs).values(eaters.map((person) => mealEntry(row, dish, macros, person)));
     });
     return refreshAround(week);
@@ -66,7 +67,7 @@ export const setAte = (id: number, ate: { personId: number; servings: number }[]
     const source = row.kind === "leftover" ? findRow(board, row.leftoverOf) : row;
     // What was eaten is the meal as already logged; with nobody logged yet, the meal as planned.
     const before = logged.find((entry) => entry.dish)?.dish;
-    const own = before ? null : source && dishOf(source, ctx);
+    const own = before ? null : row.portion?.cookedDish ?? (source && dishOf(source, ctx));
     const planned = own ? withExtras(own, await loadExtrasWith(row, board, ctx)) : null;
     const dish = before ?? (planned ? eatenDish(planned, prepsFor(source!, ctx)) : null);
     if (dish && !before) dish.portionFactor = factorOf(currentServing(row.portion));
