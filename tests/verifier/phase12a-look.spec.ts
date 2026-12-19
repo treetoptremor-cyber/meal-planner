@@ -351,7 +351,7 @@ test("both addresses of each partner pair open side by side at 780x844, and one 
   await page.locator(".leaf-scroll").evaluate((element) => element.scrollTo({ top: element.scrollHeight }));
   expect(await page.locator(".leaf-scroll").evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
   await expect(page.locator(".mast")).toBeInViewport();
-  await expect(page.getByRole("link", { name: "Plan my week" })).toBeInViewport();
+  await expect(page.locator(".leaf").first().getByRole("link", { name: "Plan my week", exact: true })).toBeInViewport();
   await shot(page, "today-planned-390");
 });
 
@@ -386,8 +386,8 @@ test("Plan my week sits beside Review meals as two different pages, planned or n
     if (await right.getByText("Nothing planned for this week yet.").count()) break;
   }
   await expect(right.getByText("Nothing planned for this week yet.")).toBeVisible();
-  await expect(leaves.nth(0).getByRole("button", { name: "Make the plan" })).toBeVisible();
-  await expect(right.getByRole("button", { name: "Make the plan" })).toHaveCount(0);
+  await expect(leaves.nth(0).getByRole("button", { name: "Plan my meals" })).toBeVisible();
+  await expect(right.getByRole("button", { name: "Plan my meals" })).toHaveCount(0);
   await shot(page, "plan-unplanned-780");
   const twiceUnplanned = await page.evaluate(() => {
     const [left, right] = [...document.querySelectorAll(".leaf")];
@@ -443,10 +443,13 @@ for (const address of ["/shopping", "/pantry"]) {
     await shot(page, `pair${address.replace("/", "-")}-after-tick-780`);
 
     // The other way: food added by hand on the Pantry page leaves the Shopping List beside it.
-    await left.getByRole("button", { name: "By hand" }).click();
-    await left.getByLabel("Name").fill(toAdd.name);
-    await left.getByRole("button", { name: "Add item" }).click();
-    await expect(left.getByRole("status").filter({ hasText: new RegExp(literal(toAdd.name), "i") })).toBeVisible();
+    await left.getByRole("button", { name: "Add food" }).click();
+    const sheet = page.getByRole("dialog");
+    await sheet.getByRole("button", { name: "By hand" }).click();
+    await sheet.getByLabel("Name").fill(toAdd.name);
+    await sheet.getByRole("button", { name: "Add item" }).click();
+    await expect(sheet.getByRole("status").filter({ hasText: new RegExp(literal(toAdd.name), "i") })).toBeVisible();
+    await sheet.getByRole("button", { name: "Close" }).click();
     const added = ((await (await page.request.get("/api/pantry")).json()).items as { id: number; name: string }[]).filter(
       (item) => item.name.toLowerCase() === toAdd.name.toLowerCase(),
     );
@@ -501,26 +504,28 @@ test("in all five list pages, opening a record keeps the list's scroll and shows
     expect(Math.abs((await list.evaluate((element) => element.scrollTop)) - before), `${url} scroll kept`).toBeLessThanOrEqual(2);
     await shot(page, `record${url.replace("/", "-")}-780`);
   }
-  // Notes: the list is the days; picking one shows that day's totals on the right.
+  // Notes keeps its day, eaten list and summary choices on the left.
   await page.goto("/notes");
   await settle(page);
-  await expect(right.getByRole("heading", { name: /Totals/ })).toBeVisible();
-  const days = list.getByRole("list", { name: "Last 7 days" }).getByRole("button");
-  await expect(days.nth(2)).toBeEnabled();
-  await days.nth(2).evaluate((element) => element.scrollIntoView({ block: "center" }));
+  const week = list.getByRole("button", { name: "Last 7 days" });
+  await week.evaluate((element) => element.scrollIntoView({ block: "center" }));
   const before = await list.evaluate((element) => element.scrollTop);
   expect(before).toBeGreaterThan(0);
-  const day = (await days.nth(2).locator("span").first().innerText()).trim();
-  await days.nth(2).click();
-  await expect(list.getByRole("list", { name: "Last 7 days" }).locator('button[aria-current="date"]')).toContainText(day);
+  await week.click();
+  const days = right.getByRole("list", { name: "Last 7 days" }).getByRole("button");
+  await expect(days).toHaveCount(7);
   await expect(days.nth(2)).toBeEnabled();
   expect(Math.abs((await list.evaluate((element) => element.scrollTop)) - before), "/notes scroll kept").toBeLessThanOrEqual(2);
+  const day = (await days.nth(2).locator("span").first().innerText()).trim();
+  await days.nth(2).click();
+  await expect(list.getByTestId("diary-date")).toHaveText(day);
+  await expect(list.getByRole("heading", { name: "Eaten" })).toBeVisible();
+  await expect(right.getByRole("heading", { name: "Eaten" })).toHaveCount(0);
+  await expect(right.getByTestId("diary-date")).toHaveCount(0);
+  await week.click();
+  await expect(right.locator('button[aria-current="date"]')).toContainText(day);
+  await list.getByRole("button", { name: /^Totals/ }).click();
   await expect(right.getByRole("heading", { name: /Totals/ })).toBeVisible();
-  // The open day is the record on the right: its date, what was eaten and the quick log are there, not on the left.
-  await expect(right.getByTestId("diary-date")).toHaveText(new RegExp(`${literal(day.split(",").pop()!.trim())}\\b`, "i"));
-  await expect(right.getByRole("heading", { name: "Eaten" })).toBeVisible();
-  await expect(list.getByRole("heading", { name: "Eaten" })).toHaveCount(0);
-  await expect(list.getByTestId("diary-date")).toHaveCount(0);
   await shot(page, "record-notes-780");
 });
 
@@ -610,7 +615,7 @@ test("an empty list offers its first useful action on the right: Prep with every
   await logIn(page);
   await page.goto("/prep");
   await settle(page);
-  await expect(page.locator(".leaf-scroll").first().getByRole("button", { name: "New template" })).toBeVisible();
+  await expect(page.locator(".leaf").first().getByRole("button", { name: "New template" })).toBeVisible();
   await shot(page, "prep-empty-780");
   const right = page.getByTestId("right-page");
   await expect(right.locator("a, button").first(), "a first useful action on the right page").toBeVisible();
@@ -758,7 +763,7 @@ test("the quick library sheet opens a card, and Open library goes to the full pa
   await expect(card).toBeVisible();
   await card.click();
   await expect(page).toHaveURL(/\/library\?card=\d+$/);
-  const open = page.getByRole("list", { name: "Recipes" }).locator('button[aria-expanded="true"]');
+  const open = page.getByRole("heading", { name: "Lemon Chickpea Skillet", exact: true });
   await expect(open).toHaveCount(1);
   await expect(open).toContainText("Lemon Chickpea Skillet");
   await page.getByRole("button", { name: "Recipe library" }).click();

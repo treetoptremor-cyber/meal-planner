@@ -154,6 +154,7 @@ test("Already cooked switch at phone size: labelled, keyboard operable, changes 
     expect((await page.request.delete(`/api/prep/batches/${batch.id}/make?week=${W}`)).status()).toBe(200);
     expect(await snap(page)).toEqual(before);
     await page.reload();
+    await group(page, "Planned batches").getByRole("button", { name: /^Black beans/ }).click();
     await page.getByRole("button", { name: "Remove batch" }).click();
     await expect(page.getByRole("heading", { name: "Remove batch" })).toBeVisible();
     await page.getByRole("button", { name: "Remove batch" }).click();

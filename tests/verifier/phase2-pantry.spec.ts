@@ -130,7 +130,7 @@ test("items sort by use-by date within each group, and the API list is sorted", 
 
   await page.goto("/pantry");
   await button(page, "Edit item").click();
-  const names = await group(page, "Produce").evaluateAll((rows) => rows.map((row) => row.querySelector("span")?.textContent));
+  const names = await group(page, "Produce").evaluateAll((rows) => rows.map((row) => row.querySelector("span")?.firstChild?.textContent));
   const mine = names.filter((n) => n?.startsWith("v-"));
   expect(mine).toEqual(["v-early", "v-mid", "v-late", "v-none"]);
 });

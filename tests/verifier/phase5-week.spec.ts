@@ -111,12 +111,13 @@ test("week screen: an unsafe card after planning is never shown; warning for a r
   try {
     await page.goto("/");
     await toTestWeek(page);
-    await expect(page.getByText(/Keto Kay's .Keto. rule lists no foods/)).toBeVisible();
+    await expect.soft(page.getByText(/Keto Kay's .Keto. rule lists no foods/)).toBeVisible();
     await page.getByRole("link", { name: "Plan my week" }).click();
     await expect(page.getByRole("heading", { name: "Anything new?" })).toBeVisible();
     await phoneLayout(page, "week-anything-new");
     await button(page, "Make the plan").click();
     await finishReview(page);
+    await expect(page.getByText(/Keto Kay's .Keto. rule lists no foods/)).toBeVisible();
     await expect(page.getByRole("listitem", { name: /(lunch|dinner)$/ })).toHaveCount(14);
     await expect(page.getByText("Verifier noodle bowl").first()).toBeVisible();
     await expect(page.getByText("Always check labels").first()).toBeVisible();
