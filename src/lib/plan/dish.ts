@@ -7,15 +7,13 @@ import { insideOf, type PrepBook } from "@/lib/prep/book";
 import type { Need } from "./shopping";
 import type { Dish } from "./types";
 
-const round = (value: number, places: number) => Math.round(value * 10 ** places) / 10 ** places;
-
 /** What a dish for this many servings takes. */
 export const needsFor = (dish: Dish, servings: number): Need[] =>
   dish.ingredients.map(({ name, qty, unit, grams, query }) => ({
     name,
-    qty: qty === null ? null : round(qty * servings, 2),
+    qty: qty === null ? null : qty * servings,
     unit,
-    grams: grams === null ? null : round(grams * servings, 1),
+    grams: grams === null ? null : grams * servings,
     query,
   }));
 

@@ -8,6 +8,7 @@ import type { PantryItem } from "@/lib/pantry/types";
 import { emptyBook, settled, type PrepBook } from "@/lib/prep/book";
 import type { Planned } from "@/lib/prep/week";
 import { dishFromCard, isSafe } from "./dish";
+import { factorOf } from "./portion";
 import type { History } from "./taste";
 import type { Dish, MealKind, MealSource, Slot } from "./types";
 import { dayName } from "./week";
@@ -198,4 +199,20 @@ export function outlookFor(row: MealRow, board: Board, ctx: Context): Outlook {
   const who = unsafeFor(dish, eaters, ctx, prepsFor(row, ctx));
   if (who) return hidden(`Needs a pick. The planned meal ${whyHidden(dish, who, eaters, ctx)}.`);
   return { dish, source: row.source ?? "ai", problem: null };
+}
+
+/** How many base servings the ingredients must cover. Reserved lunches use the dinner's
+ * scale unless a separate portion has been specified for that lunch. */
+export function recipeServings(row: MealRow, board: Board, ctx: Context): number {
+  if (row.portion?.cookedServings !== undefined) return row.portion.cookedServings;
+  const scale = factorOf(row.portion?.planned);
+  let total = servingsOf(row, board, ctx) * scale;
+  if (row.slot === "dinner" && row.status === "planned") {
+    for (const lunch of lunchesFrom(row, board)) {
+      if (lunch.status !== "skipped" && lunch.portion?.planned) {
+        total += portions(lunch, ctx) * (factorOf(lunch.portion.planned) - scale);
+      }
+    }
+  }
+  return total;
 }

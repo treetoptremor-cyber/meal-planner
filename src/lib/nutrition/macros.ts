@@ -102,3 +102,14 @@ export function describePer100g(values: Per100g): string {
     return `${Math.round(value * 10) / 10} g ${NAMES[key]}`;
   }).join(" · ");
 }
+
+/** Scale unrounded totals only after USDA household measures have been resolved. */
+export function portionMacros(base: MacroResult, factor = 1): MacroResult {
+  if (factor === 1) return base;
+  const totals = { ...base.totals };
+  for (const key of MACRO_KEYS) {
+    const value = totals[key];
+    if (value !== null) totals[key] = value * factor;
+  }
+  return { ...base, totals };
+}
