@@ -198,3 +198,44 @@ test("the card editor and the rule editor keep a visible label above every field
   const rules = await unlabelled(page, "main");
   expect(rules, "fields on Profile with no visible label").toEqual([]);
 });
+
+/** Check the refusal in context, including keyboard and screen reader feedback. */
+async function refuses(field: import("@playwright/test").Locator, submit: import("@playwright/test").Locator) {
+  for (const [value, reason] of [["-2", /negative/], ["1,2.3", /one decimal point or one comma/], ["two", /as a number/]] as const) {
+    await field.fill(value);
+    await submit.click();
+    await expect(field).toHaveValue(value);
+    await expect(field).toBeFocused();
+    await expect(field).toHaveAttribute("aria-invalid", "true");
+    const id = await field.getAttribute("aria-describedby");
+    expect(id).toBeTruthy();
+    const error = field.page().locator(`[id="${id}"]`);
+    await expect(error).toHaveAttribute("role", "alert");
+    await expect(error).toHaveText(reason);
+    const box = (await field.boundingBox())!;
+    expect((await error.boundingBox())!.y).toBeGreaterThanOrEqual(box.y + box.height - 1);
+  }
+}
+
+test("the batch size and prep ingredient report invalid input on that field", async ({ page }) => {
+  await logIn(page);
+  await page.goto("/prep");
+  await page.getByRole("list", { name: "Grains", exact: true }).getByRole("button", { name: /^Barley/ }).click();
+  await refuses(page.getByLabel("Batches", { exact: true }), button(page, "Plan this batch"));
+  await button(page, "Edit").click();
+  await refuses(page.getByLabel(/^Amount of /).first(), button(page, "Save template"));
+});
+
+test("barcode amount is validated and a decimal comma is used in the grams conversion", async ({ page }) => {
+  await logIn(page);
+  await ensurePerson(page, "Verifier Twelveb");
+  await page.goto("/notes");
+  await button(page, "Scan a barcode").click();
+  await page.getByLabel("Or type the number under it").fill("036000291452");
+  await button(page, "Look up").click();
+  const amount = page.getByLabel("How many", { exact: true });
+  await refuses(amount, button(page, "Add to notes"));
+  await amount.fill("1,5");
+  await button(page, "Grams").click();
+  await expect(page.getByLabel("Grams", { exact: true })).toHaveValue("60");
+});
