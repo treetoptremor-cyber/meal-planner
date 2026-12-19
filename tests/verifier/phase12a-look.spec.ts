@@ -497,7 +497,7 @@ test("in all five list pages, opening a record keeps the list's scroll and shows
     await target.evaluate((element) => element.scrollIntoView({ block: "center" }));
     const before = await list.evaluate((element) => element.scrollTop);
     expect(before, `${url} scrolled`).toBeGreaterThan(0);
-    const name = (await title(target)).trim();
+    const name = (await title(target)).trim().split("\n")[0];
     await target.click();
     const exactly = new RegExp(`^${literal(name)}$`, "i");
     await expect(right.getByTestId("record").getByRole("heading", { name: exactly }).first(), `${url} record`).toBeVisible();
