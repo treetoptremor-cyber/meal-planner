@@ -1,8 +1,23 @@
-# Phase 12b · second build
+# Phase 12b · third build
 
-The first verification (43724d8) failed. That report is the fix list for this build. The reports and notes from the first build are in git history. This build is awaiting independent re-verification. No builder changed tests/verifier. Work stays local on phase-12-dejeuner.
+Independent review of the second build (0b391a7) failed. The completed report at a85dedd covers that build. Commits 991b8ce, a2c3122 and fcbb0b5 address its findings. Only the independent verifier has changed tests/verifier. All work remains on the local phase-12-dejeuner branch.
 
-## Implementation
+## Round 3 changes
+
+- Empty weeks now include the same dietary-rule warnings as planned weeks. A rule that lists no foods is disclosed before planning. Day rows take their accessible names from the full date, dinner and visible details. The date stamp no longer overrides these details. The current date is marked on the button.
+- The weekly planner gives the grocery review and the empty reading their own titles and bottom actions. Cancel keeps the draft. By hand opens the item editor. Make the plan can proceed with no new items. Failed planning stays on Review meals, with the actual server explanation, Back, Try again and Dismiss. Back clears the failed request, while retry resends it. The test covers empty-result navigation, retained input and the original successful save.
+- The video example now uses a library meal and shows the madder Always check labels notice and Watch the video link. The original AI mock disclosure remains when the actual source is AI. The prior week is planned with seven day rows. The save failure interrupts a valid request and retries it successfully.
+- Show the script opens a separate record with Back, a labelled script field and the correct device-specific copy action. A device's direct copy button remains for the existing shortcut. Clipboard refusal selects the text for manual copying. The screenshot uses a non-secret placeholder. The two-page save setup has its own right-hand record from first paint, avoiding a request for a table image that would immediately disappear.
+- The no-match barcode view includes Quick log, keeps the number editable and preserves the server message. The shared-control examples have separate Fields and controls and Warnings and errors headings. The design examples share the same scrolling page for the existing field, retry and keyboard checks.
+
+## Round 3 builder evidence
+
+All checks use mock services. Typecheck and lint passed. Unit tests passed 2,443 with one skipped. The full browser run passed all 164 tests including the independent suites, the cross-width axe checks, the five list pages, the unplanned-week warning, and the unused-image test. The builder journey passed from an empty database twice. All 16 screenshot groups passed. The final changes to the shared examples and retry strip came after the full browser build. The subsequent production check passed seven screenshot groups and six targeted browser checks, including focus, errors, retry, and the phone layout. Independent verification must run the complete suite again on this commit.
+
+The previous-week view now has a dated heading, seven named days and a This Week shortcut. Its planning tools and shopping link remain accessible after the day list. The design demo keeps editable guest input as well as the step buttons to exercise field validation. Its extra saved-state and retry examples remain below the warnings. Date and unit text comes from household settings. The video fixture is a three-ingredient library example so the source link and warning fit the same viewport. Phone captures are all distinct at 390 × 844. The two verifier-only selectors called out by the last review were revised by the independent verifier in d1f7a39 and a85dedd.
+
+## Previous implementation and verifier navigation notes
+
 
 - The notebook separates the index, open record, and bottom actions on Profile, Notes, Pantry, Prep, Library, Foods and save setup. Sheets cover the notebook for meal actions, feedback, extras, batch making and intake. The active sheet owns focus and feedback. Closing a child sheet returns to its parent. The table choices use full-colour thumbnails. Error pages omit the masthead, and save and error pages show the wordmark.
 - This Week uses a compact day list. Review meals shows a day at a time. The planner reads the destination query directly during navigation so a future week stays selected through review and shopping.
@@ -54,6 +69,6 @@ The proof index has 243 phone selectors. 210 apply to this part. The other 33 ar
 
 Capture with `E2E_PORT=3112 SHOTS_DIR=verification/phase-12b npx playwright test --config playwright.shots.config.ts` on an empty mock database. Each shot comes from a browser state. Delayed requests keep pending states visible, and intercepts exercise refused saves, failed reads, and allergy warnings. For the ferment, the browser's calendar advances to the actual ready day.
 
-## Builder checks
+## Second build checks
 
 Typecheck and lint passed. MOCK_EXTERNAL=1 npm test -- --maxWorkers=3 passed 2,443 tests with one skipped. The mock tests require local sockets. Browser tests use E2E_PORT=3112. The full screenshot run passed 16 groups on the production build. The 211 separate PNGs are 390 × 844 and have distinct file hashes. The builder app suite passed all 89 tests (npm run e2e -- tests/e2e/). The builder journey passed on a fresh database (npm run e2e:journey). The cooking, Extras, breakfast and prep summary captures passed again after final adjustments. The fixture uses Chromium’s fake media device for camera preview and mocks offline, pending and error responses. A focused production rerun passed all four groups covering setup, meal actions, planning and failure, and 16 household and week-hardening tests including streamed progress and retries. The planning page shows actual streamed progress when available, with elapsed waiting time after eight seconds. The screenshot delays the response before any steps arrive, so no invented step or percentage is shown. The two original verifier journeys failed at the Alex button on the previous build. The verdict for this revision, including those journeys and the complete verifier suite, belongs to the independent verifier.
