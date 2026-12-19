@@ -4,7 +4,8 @@ import { expect, type Page } from "@playwright/test";
 export async function openWeekMeals(page: Page) {
   const days = page.getByRole("list", { name: "Dinners this week" });
   await expect(days.getByRole("listitem")).toHaveCount(7);
-  await days.getByRole("button", { name: /^Monday,/ }).click();
+  const monday = days.getByRole("button", { name: /^Monday,/ });
+  if (await monday.getAttribute("aria-expanded") !== "true") await monday.click();
   await days.getByRole("button", { name: "View meals & notes" }).click();
   await expect(page.getByRole("heading", { name: "Meals & notes" })).toBeVisible();
 }

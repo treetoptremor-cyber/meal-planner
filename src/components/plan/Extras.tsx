@@ -295,6 +295,11 @@ export function AddExtra({
       setOpen(false),
     );
   }
+  function cancel() {
+    if (store.busy) return;
+    store.setFailure(null);
+    setOpen(false);
+  }
   const words = search.trim().toLowerCase();
   const extras = (cards ?? []).filter((card) => isExtraCourse(card.course) && card.state !== "blank");
   const found = extras.filter((card) => !words || searchable(card).includes(words));
@@ -303,7 +308,7 @@ export function AddExtra({
       <button type="button" aria-haspopup="dialog" className="link" disabled={store.disabled} onClick={show}>
         {label}
       </button>
-      <Sheet open={open} onClose={() => setOpen(false)} title="Add an extra" kicker="Extras">
+      <Sheet open={open} onClose={cancel} title="Add an extra" kicker="Extras">
         <div className="flex flex-col gap-2 [overflow-wrap:anywhere]">
           <Field label="Add to">
             <select className={inputClass} value={target} onChange={(event) => setTarget(event.target.value)}>
@@ -359,7 +364,7 @@ export function AddExtra({
             ))}
           {found.length > SHOWN && <p className="quiet">And {found.length - SHOWN} more. Search to narrow them down.</p>}
           <Status store={store} inline />
-          <button type="button" className="link self-start" onClick={() => setOpen(false)}>
+          <button type="button" className="link self-start" disabled={store.disabled} onClick={cancel}>
             Cancel
           </button>
         </div>

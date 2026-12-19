@@ -316,6 +316,7 @@ test("the library sheet opens a card, and Open library goes to the full page", a
   await expect(sheet).toBeVisible();
   await expect(sheet.getByRole("link", { name: /Open library/ })).toBeVisible();
   const cardLink = sheet.locator('a[href^="/library?card="]').first();
+  await expect(sheet.getByText("Loading recipes…")).toHaveCount(0);
   if (await cardLink.count()) {
     await cardLink.click();
     await expect(page).toHaveURL(/\/library\?card=\d+/);
@@ -519,9 +520,9 @@ test("a list with nothing in it offers its first action on the right page", asyn
     await route.fulfill({ response, json: { ...(await response.json()), templates: [] } });
   });
   await page.goto("/prep");
-  await expect(right.getByRole("button", { name: "New template" })).toBeVisible();
-  await right.getByRole("button", { name: "New template" }).click();
-  await expect(page.locator(".leaf-scroll").first().getByRole("heading", { name: "New template" })).toBeVisible();
+  // With nothing to open, the right leaf now opens the new-template form directly.
+  await expect(right.getByRole("heading", { name: "New template" })).toBeVisible();
+  await expect(right.getByRole("textbox").first()).toBeEditable();
   await page.unroute(/\/api\/prep\?week=/);
 
   // A library search that matches nothing.

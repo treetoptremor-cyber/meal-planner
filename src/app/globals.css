@@ -1139,3 +1139,8 @@
 .target-bar::-webkit-progress-bar { background: transparent; }
 .target-bar::-webkit-progress-value { background: var(--iris); border-radius: 0 4px 4px 0; }
 .target-bar::-moz-progress-bar { background: var(--iris); border-radius: 0 4px 4px 0; }
+
+/* While a modal owns feedback, keep the same store's page strip out of layout. */
+.book:has(> .sheet-overlay .strip) > .leaf > div > .strip {
+  display: none;
+}

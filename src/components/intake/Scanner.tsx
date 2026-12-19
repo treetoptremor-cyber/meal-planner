@@ -43,9 +43,24 @@ function Camera({ onCode }: { onCode: (code: string) => void }) {
             [DecodeHintType.TRY_HARDER, true],
           ]) as ConstructorParameters<typeof BrowserMultiFormatOneDReader>[0],
         );
-        const controls = await reader.decodeFromConstraints(
-          { video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 } } },
-          video.current!,
+        // Own the stream so a late permission response, navigation away or a failed
+        // decoder can never leave the camera running or detach the visible preview.
+        const preview = video.current;
+        if (!preview) return;
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 } },
+        });
+        const release = () => {
+          for (const track of stream.getTracks()) track.stop();
+          if (preview.srcObject === stream) preview.srcObject = null;
+        };
+        stop = release;
+        if (over) return release();
+        preview.srcObject = stream;
+        await preview.play();
+        if (over) return;
+        const controls = reader.scan(
+          preview,
           (result) => {
             if (!result || over) return;
             const text = result.getBarcodeFormat() === UPC_E ? expandUpcE(result.getText()) : result.getText();
@@ -56,10 +71,11 @@ function Camera({ onCode }: { onCode: (code: string) => void }) {
             found.current(code);
           },
         );
-        stop = () => controls.stop();
+        stop = () => { controls.stop(); release(); };
         // Closed while the camera was starting.
         if (over) stop();
       } catch (error) {
+        stop();
         if (over) return;
         setProblem(
           error instanceof DOMException && error.name === "NotAllowedError"

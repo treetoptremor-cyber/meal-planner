@@ -115,7 +115,8 @@ test("typed list: review, cancel saves nothing, then save", async ({ page }) => 
 
   await page.getByRole("link", { name: "Déjeuner", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Your week" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Fill your pantry" })).toHaveCount(0);
+  // 12b keeps the pantry shortcut on the empty week even after stocking up.
+  await expect(page.getByRole("link", { name: "Fill your pantry" })).toHaveAttribute("href", "/pantry");
 });
 
 test("photo: an editable list, and a repeat upload makes no new AI call", async ({ page }) => {

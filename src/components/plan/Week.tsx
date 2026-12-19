@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { SceneStrip } from "@/components/Painting";
 import { ActionBar } from "@/components/shell/ActionBar";
@@ -33,11 +34,13 @@ const PlanContext = createContext<{ store: PlanStore; firstWeek: string } | null
  * Shopping List) read and change the same saved week, so they never disagree.
  */
 export function PlanStoreProvider({ children }: { children: ReactNode }) {
-  // The week of the phone's own date.
-  const [firstWeek] = useState(() => {
-    const week = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("week");
-    return week && isDate(week) ? mondayOf(week) : mondayOf(localToday());
-  });
+  // Next renders the destination before window.location changes during client navigation.
+  const week = useSearchParams().get("week");
+  const firstWeek = mondayOf(week && isDate(week) ? week : localToday());
+  return <WeekStore key={firstWeek} firstWeek={firstWeek}>{children}</WeekStore>;
+}
+
+function WeekStore({ firstWeek, children }: { firstWeek: string; children: ReactNode }) {
   const store = usePlan(firstWeek);
   // Food added to the pantry beside the shopping list leaves the list.
   useRefreshWhenSaved("/api/pantry", () => {

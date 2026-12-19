@@ -962,29 +962,6 @@ test("Notes", async ({ page, context }) => {
   await shot(page, "notesNext.png");
 
   await context.grantPermissions(["camera"]);
-  // Supply a deterministic local video track. The normal decoder and preview still run.
-  // A partial barcode keeps the preview open until the typed lookup takes over.
-  await page.evaluate(() => {
-    navigator.mediaDevices.getUserMedia = async () => {
-      const target = document.createElement("canvas");
-      target.width = 640;
-      target.height = 480;
-      const draw = target.getContext("2d")!;
-      const stream = target.captureStream(12);
-      const frame = () => {
-        if (!stream.active) return;
-        draw.fillStyle = "#293025";
-        draw.fillRect(0, 0, 640, 480);
-        draw.fillStyle = "#efece4";
-        draw.fillRect(55, 106, 530, 268);
-        draw.fillStyle = "#262823";
-        for (let x = 75; x < 562; x += 5 + x % 13) draw.fillRect(x, 129, 2 + x % 6, 215);
-        requestAnimationFrame(frame);
-      };
-      frame();
-      return stream;
-    };
-  });
   await button(page, "Scan a barcode").click();
   const barcode = page.getByLabel("Or type the number under it");
   await barcode.fill("4006381333931");
