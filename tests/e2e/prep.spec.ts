@@ -83,6 +83,36 @@ async function undo(page: Page, name: string) {
   await group(page, "Planned batches").getByRole("button", { name: new RegExp("^" + name) }).click();
 }
 
+test("batch size and template numbers focus the first invalid field without dropping the draft", async ({ page }) => {
+  await openPrep(page);
+  await open(page, "Grains", "White rice");
+  const size = page.getByLabel("Batches", { exact: true });
+  await size.fill("1,2.5");
+  await button(page, "Plan this batch").click();
+  await expect(size).toBeFocused();
+  await expect(size).toHaveAttribute("aria-invalid", "true");
+  await expect(size).toHaveAccessibleDescription(/one decimal point or one comma/);
+  await expect(size).toHaveValue("1,2.5");
+  await size.fill("1,5");
+  await expect(size).not.toHaveAttribute("aria-invalid", "true");
+  await button(page, "Edit").click();
+  const rice = page.getByLabel("Amount of white rice", { exact: true });
+  const yieldField = page.getByLabel("Makes (grams)");
+  await rice.fill("-5");
+  await yieldField.fill("many");
+  await button(page, "Save template").click();
+  await expect(rice).toBeFocused();
+  await expect(rice).toHaveAccessibleDescription(/can't be negative/);
+  await expect(yieldField).toHaveValue("many");
+  await rice.fill("180,5");
+  await button(page, "Save template").click();
+  await expect(yieldField).toBeFocused();
+  await expect(yieldField).toHaveAccessibleDescription(/as a number/);
+  await expect(rice).toHaveValue("180,5");
+  await button(page, "Cancel").click();
+  await expect(button(page, "Plan this batch")).toBeVisible();
+});
+
 test("switching the main ingredient updates the amounts, yield and keeping time", async ({ page }) => {
   await openPrep(page);
   await checkPhoneLayout(page, "prep-1-templates");
