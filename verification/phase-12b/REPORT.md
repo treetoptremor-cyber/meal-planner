@@ -45,4 +45,6 @@ I cloned the named branch into `/private/tmp/verify12b.YJh4x7S4/repo`, ran `npm 
 
 ## Browser run
 
-Full-run evidence pending. See ROUND2-RESUME.md.
+6. **Repair accessible day names.** The independent axe sweep in phase12a-look.spec.ts:275 on / at 375 px reports label-content-name-mismatch for .week-summary. Preserve all visible day and dinner text in the accessible names. Rerun the sweep at all sizes.
+
+The 162-test full run was still in progress at the usage checkpoint. All nine builder Phase 12b checks passed including login, slow save, retryable page errors and Notes. An earlier record-title assertion read the whole secondary description. Verifier commit d1f7a39 uses the title line. The remaining runs, including the final shorter acceptance journey, still need review before a PASS. See ROUND2-RESUME.md. The confirmed regressions above suffice for FAIL.
