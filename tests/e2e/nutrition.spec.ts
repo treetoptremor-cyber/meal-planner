@@ -86,6 +86,8 @@ test("look up pantry foods, see each match and correct it", async ({ page }) => 
   await expect(results.first()).toContainText("Beans, black, canned");
   await checkPhoneLayout(page, "foods-2-search");
   await results.first().click();
+  await expect(page.getByRole("heading", { name: "Beans, black, canned" })).toBeVisible();
+  await button(page, "This is right").click();
   await expect(rows(page, "Needs a match")).toHaveCount(0);
   const corrected = rows(page, "Matched").filter({ hasText: "gochujang" });
   await expect(corrected).toContainText("Beans, black, canned");
@@ -99,6 +101,11 @@ test("look up pantry foods, see each match and correct it", async ({ page }) => 
   await button(page, "This is right").click();
   await expect(rows(page, "Matched").filter({ hasText: "kale" })).toContainText("Checked by you");
   await page.getByRole("button", { name: /^carrots/ }).click();
+  await button(page, "All nutrients per 100 g").click();
+  const nutrientList = page.getByRole("list", { name: /Nutrients in carrots/i });
+  await expect(nutrientList).toContainText("Calories");
+  await expect(nutrientList).not.toContainText(/Nutrient [0-9]/);
+  await button(page, "Back to match").click();
   await button(page, "Nothing fits").click();
   await expect(rows(page, "Needs a match")).toContainText("carrots");
   await checkPhoneLayout(page, "foods-3-corrected");

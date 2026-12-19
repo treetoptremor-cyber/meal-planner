@@ -104,6 +104,7 @@ const titles = async (page: Page) =>
 async function copiedScript(page: Page): Promise<string> {
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: APP });
   await page.goto("/library/save-button");
+  await page.getByRole("button", { name: /^Mac or PC/ }).click();
   await page.getByRole("button", { name: "Copy the bookmark for a computer", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "Copied." })).toBeVisible();
   const copied = await page.evaluate(() => navigator.clipboard.readText());
@@ -182,10 +183,15 @@ test("set up the button, copy it, save a recipe with it, undo, and save it again
   await serveSite(context);
 
   const script = await copiedScript(page);
-  for (const section of ["iPhone and iPad", "Mac or PC", "Android Chrome"]) {
+  for (const [row, section, label] of [
+    [/^iPhone and iPad.*Shortcut/, "iPhone and iPad", "Copy the Shortcut script"],
+    [/^iPhone and iPad.*bookmark/, "iPhone and iPad", "Copy the bookmark"],
+    [/^Mac or PC/, "Mac or PC", "Copy the bookmark for a computer"],
+    [/^Android Chrome/, "Android Chrome", "Copy the bookmark for Android"],
+  ] as const) {
+    await page.getByRole("button", { name: "Set up the save button" }).click();
+    await page.getByRole("button", { name: row }).click();
     await expect(page.getByRole("heading", { name: section, exact: true })).toBeVisible();
-  }
-  for (const label of ["Copy the Shortcut script", "Copy the bookmark", "Copy the bookmark for a computer", "Copy the bookmark for Android"]) {
     await expect(page.getByRole("button", { name: label, exact: true })).toBeVisible();
   }
   await checkPhoneLayout(page, "save-1-setup");

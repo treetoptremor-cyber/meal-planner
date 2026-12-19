@@ -31,7 +31,13 @@ import { describePer100g } from "@/lib/nutrition/macros";
 import { formatAmount, formatWeight } from "@/lib/pantry/amounts";
 import { CardEditor, type LibraryStore } from "./CardEditor";
 
-const SOURCE_LABELS: Record<SourceType, string> = { blog: "Blog", youtube: "Video", seed: "Starter", import: "Imported", manual: "Your own" };
+const SOURCE_LABELS: Record<SourceType, string> = {
+  blog: "Blog",
+  youtube: "Video",
+  seed: "Starter",
+  import: "Imported",
+  manual: "Your own",
+};
 const TIMES = [15, 30, 45, 60];
 
 const RESULT_TEXT: Record<LinkResult["status"], string> = {
@@ -41,7 +47,15 @@ const RESULT_TEXT: Record<LinkResult["status"], string> = {
   rejected: "Not added",
 };
 
-function Amount({ item, units, scale }: { item: LibraryCard["ingredients"][number]; units: LibraryState["units"]; scale: number }) {
+function Amount({
+  item,
+  units,
+  scale,
+}: {
+  item: LibraryCard["ingredients"][number];
+  units: LibraryState["units"];
+  scale: number;
+}) {
   if (item.qty === null || item.unit === null) return item.grams ? formatWeight(item.grams * scale, units) : null;
   return formatAmount(item.qty * scale, item.unit, units);
 }
@@ -86,9 +100,13 @@ function Check({ store, card }: { store: LibraryStore; card: LibraryCard }) {
   return (
     <div className="flex flex-col gap-2">
       <Notice>
-      {check.reason === "disagree" && <p>The recipe&apos;s keywords and the AI don&apos;t agree. It stays out of your week until you pick.</p>}
-      {check.reason === "unsorted" && <p>This recipe came with no keywords or category. It stays out of your week until you say what it is.</p>}
-      {check.reason === "no-meal-type" && <p>Nothing says which meal this is for. It stays out of your week until you say.</p>}
+        {check.reason === "disagree" && (
+          <p>The recipe&apos;s keywords and the AI don&apos;t agree. It stays out of your week until you pick.</p>
+        )}
+        {check.reason === "unsorted" && (
+          <p>This recipe came with no keywords or category. It stays out of your week until you say what it is.</p>
+        )}
+        {check.reason === "no-meal-type" && <p>Nothing says which meal this is for. It stays out of your week until you say.</p>}
       </Notice>
       <p className="text-sm">
         {check.reason !== "unsorted" && (
@@ -118,7 +136,7 @@ function Check({ store, card }: { store: LibraryStore; card: LibraryCard }) {
 
 function dishFor(card: LibraryCard) {
   const slot = card.mealTypes.find((type) => type === "breakfast" || type === "lunch" || type === "dinner");
-  return paintingFor(isExtraCourse(card.course) ? "extra" : slot ?? "dinner");
+  return paintingFor(isExtraCourse(card.course) ? "extra" : (slot ?? "dinner"));
 }
 
 function facts(card: LibraryCard) {
@@ -131,13 +149,21 @@ function facts(card: LibraryCard) {
     card.mealTypes.map((type) => MEAL_TYPE_LABELS[type]).join(", "),
     typeof kcal === "number" && `${card.macros!.complete ? "" : "at least "}${Math.round(kcal)} kcal`,
     card.servings && `${card.servings} ${card.servings === 1 ? "serving" : "servings"}`,
-  ].filter(Boolean).join(" · ");
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 function CardRow({ card, open, disabled, select }: { card: LibraryCard; open: boolean; disabled: boolean; select: () => void }) {
-  const status = card.check ? "Check this one" : card.state === "blank"
-    ? card.sourceType === "import" ? "No ingredients yet" : "Blank card · fill it in"
-    : card.state === "unread" ? "Not read yet" : facts(card);
+  const status = card.check
+    ? "Check this one"
+    : card.state === "blank"
+      ? card.sourceType === "import"
+        ? "No ingredients yet"
+        : "Blank card · fill it in"
+      : card.state === "unread"
+        ? "Not read yet"
+        : facts(card);
   return (
     <li className="min-w-0 [overflow-wrap:anywhere]">
       <button type="button" className="row" aria-expanded={open} disabled={disabled} onClick={select}>
@@ -163,7 +189,9 @@ function Recipe({ store, listed, edit, close }: RecordProps) {
   const [single, setSingle] = useState(false);
   const notebook = useNotebook();
   const body = notebook?.[notebook.spread ? "right" : "left"].body;
-  useEffect(() => { body?.scrollTo({ top: 0 }); }, [body, view, listed.id]);
+  useEffect(() => {
+    body?.scrollTo({ top: 0 });
+  }, [body, view, listed.id]);
   useEffect(() => {
     if (!listed.slim || !ready) return;
     let current = true;
@@ -171,7 +199,9 @@ function Recipe({ store, listed, edit, close }: RecordProps) {
       (answer) => current && setFetched({ of: listed, card: answer.card }),
       () => current && setFetched({ of: listed, card: null }),
     );
-    return () => { current = false; };
+    return () => {
+      current = false;
+    };
     // The store creates a new request function on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [listed, ready, attempt]);
@@ -187,26 +217,60 @@ function Recipe({ store, listed, edit, close }: RecordProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [due]);
 
-  const back = <button type="button" className="link" onClick={close}>Back to Library</button>;
-  if (!card) return (
-    <>
-      <PageHead kicker="Recipe library" title={listed.title} dish={dishFor(listed)} />
-      {card === null ? <LoadFailed what="This recipe" disabled={store.disabled} onRetry={() => {
-        setFetched(undefined);
-        setAttempt(attempt + 1);
-      }} /> : <p role="status">Opening…</p>}
-      <ActionBar>{back}</ActionBar>
-    </>
+  const back = (
+    <button type="button" className="link" onClick={close}>
+      Back to Library
+    </button>
   );
+  if (!card)
+    return (
+      <>
+        <PageHead kicker="Recipe library" title={listed.title} dish={dishFor(listed)} />
+        {card === null ? (
+          <LoadFailed
+            what="This recipe"
+            disabled={store.disabled}
+            onRetry={() => {
+              setFetched(undefined);
+              setAttempt(attempt + 1);
+            }}
+          />
+        ) : (
+          <p role="status">Opening…</p>
+        )}
+        <ActionBar>{back}</ActionBar>
+      </>
+    );
   if (view === "edit") return <CardEditor store={store} card={card} onClose={() => setView("recipe")} />;
   const blank = card.state === "blank";
   const importedBlank = blank && card.sourceType === "import";
   const unread = card.state === "unread" || (blank && !importedBlank);
   const lines = [...new Set(card.ingredients.flatMap((item) => item.line ?? []).concat(card.lines))];
-  const title = view === "delete" ? "Delete" : view === "lines" ? "Original lines" : card.check ? "Check this one"
-    : importedBlank ? "Blank card · fill it in" : unread ? "Not read yet" : single ? "For one serving" : card.title;
-  const scale = single ? 1 : card.servings ?? 1;
-  const editButton = <button type="button" className={card.check ? buttonClass.primary : "link"} disabled={store.disabled} onClick={() => setView("edit")}>Edit</button>;
+  const title =
+    view === "delete"
+      ? "Delete"
+      : view === "lines"
+        ? "Original lines"
+        : card.check
+          ? "Check this one"
+          : importedBlank
+            ? "Blank card · fill it in"
+            : unread
+              ? "Not read yet"
+              : single
+                ? "For one serving"
+                : card.title;
+  const scale = single ? 1 : (card.servings ?? 1);
+  const editButton = (
+    <button
+      type="button"
+      className={card.check ? buttonClass.primary : "link"}
+      disabled={store.disabled}
+      onClick={() => setView("edit")}
+    >
+      Edit
+    </button>
+  );
   const source = card.sourceUrl && (
     <a href={card.sourceUrl} target="_blank" rel="noopener noreferrer" className={buttonClass.primary}>
       {card.sourceType === "youtube" ? "Watch the video" : "Open the recipe"}
@@ -219,7 +283,11 @@ function Recipe({ store, listed, edit, close }: RecordProps) {
         {title !== card.title && view !== "lines" && <h2 className="text-[21px]">{card.title}</h2>}
         {view === "lines" ? (
           <>
-            <ul aria-label="Original lines">{lines.map((line) => <li key={line}>{line}</li>)}</ul>
+            <ul aria-label="Original lines">
+              {lines.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
             {card.partial && <Notice>The ingredient list may be incomplete. Check the source.</Notice>}
             <button type="button" className="row justify-between" onClick={() => setView("recipe")}>
               As the recipe lists them <Icon name="next" size={14} />
@@ -231,21 +299,47 @@ function Recipe({ store, listed, edit, close }: RecordProps) {
               <>
                 {card.summary && <p>{card.summary}</p>}
                 {facts(card) && <p className="quiet">{facts(card)}</p>}
-                {importedBlank && <Notice>No ingredients yet. Open the recipe and use the save button, or import a file that has them.</Notice>}
-                {blank && !importedBlank && <Notice>Couldn&apos;t read this link: {card.readProblem ?? "No ingredients yet."}</Notice>}
-                {card.state === "unread" && <Notice>{card.readProblem ?? "The AI hasn't read this recipe yet."} Your week uses it once it has been read.</Notice>}
+                {importedBlank && (
+                  <Notice>No ingredients yet. Open the recipe and use the save button, or import a file that has them.</Notice>
+                )}
+                {blank && !importedBlank && (
+                  <Notice>Couldn&apos;t read this link: {card.readProblem ?? "No ingredients yet."}</Notice>
+                )}
+                {card.state === "unread" && (
+                  <Notice>
+                    {card.readProblem ?? "The AI hasn't read this recipe yet."} Your week uses it once it has been read.
+                  </Notice>
+                )}
                 {card.check && <Check store={store} card={card} />}
                 {card.partial && <Notice>The ingredient list may be incomplete. Check the source.</Notice>}
-                {unread && <Link className="link" href="/library/save-button">Set up the save button</Link>}
-                {importedBlank && <Link className="row justify-between" href="/library/import">Import a file <Icon name="next" size={14} /></Link>}
+                {unread && (
+                  <Link className="link" href="/library/save-button">
+                    Set up the save button
+                  </Link>
+                )}
+                {importedBlank && (
+                  <Link className="row justify-between" href="/library/import">
+                    Import a file <Icon name="next" size={14} />
+                  </Link>
+                )}
                 {card.ingredients.length > 0 && card.servings !== null && (
                   <div className="flex flex-wrap gap-2">
-                    <Toggle pressed={!single} onClick={() => setSingle(false)}>As the recipe lists them</Toggle>
-                    <Toggle pressed={single} onClick={() => setSingle(true)}>For one serving</Toggle>
+                    <Toggle pressed={!single} onClick={() => setSingle(false)}>
+                      As the recipe lists them
+                    </Toggle>
+                    <Toggle pressed={single} onClick={() => setSingle(true)}>
+                      For one serving
+                    </Toggle>
                   </div>
                 )}
                 {card.ingredients.length > 0 && !card.servings && <h3>For one serving</h3>}
-                {card.state === "unread" && <ul aria-label="Ingredient lines">{lines.map((line) => <li key={line}>{line}</li>)}</ul>}
+                {card.state === "unread" && (
+                  <ul aria-label="Ingredient lines">
+                    {lines.map((line) => (
+                      <li key={line}>{line}</li>
+                    ))}
+                  </ul>
+                )}
               </>
             )}
             {card.ingredients.length > 0 && (
@@ -253,33 +347,62 @@ function Recipe({ store, listed, edit, close }: RecordProps) {
                 {card.ingredients.map((item, index) => (
                   <li key={index} className="row">
                     <span className="main first-letter:uppercase">{item.name}</span>
-                    <span className="qty"><Amount item={item} scale={scale} units={store.value.units} /></span>
+                    <span className="qty">
+                      <Amount item={item} scale={scale} units={store.value.units} />
+                    </span>
                   </li>
                 ))}
               </ul>
             )}
             {view === "delete" ? (
               <div className="flex flex-col items-start">
-                <button type="button" className="link danger" disabled={store.disabled} onClick={() => void store.send("DELETE", `/api/library/${card.id}`, undefined, "Deleting…", close)}>
+                <button
+                  type="button"
+                  className="link danger"
+                  disabled={store.disabled}
+                  onClick={() => void store.send("DELETE", `/api/library/${card.id}`, undefined, "Deleting…", close)}
+                >
                   Tap again to delete
                 </button>
-                <button type="button" className="link" onClick={() => setView("recipe")}>Cancel</button>
+                <button type="button" className="link" onClick={() => setView("recipe")}>
+                  Cancel
+                </button>
               </div>
             ) : (
               <>
                 <Nutrition card={card} />
-                {lines.length > 0 && <button type="button" className="row justify-between" onClick={() => setView("lines")}>Original lines <Icon name="next" size={14} /></button>}
+                {lines.length > 0 && (
+                  <button type="button" className="row justify-between" onClick={() => setView("lines")}>
+                    Original lines <Icon name="next" size={14} />
+                  </button>
+                )}
                 {card.tags.length > 0 && <p className="quiet">Tags: {card.tags.join(", ")}</p>}
                 {card.note && <p className="whitespace-pre-line">Note: {card.note}</p>}
                 <Tools>
-                  {card.needsLookup && <button type="button" className="link" disabled={store.disabled} onClick={() => void store.send("POST", `/api/library/${card.id}/nutrition`, undefined, "Looking up foods…")}>Look up nutrition</button>}
+                  {card.needsLookup && (
+                    <button
+                      type="button"
+                      className="link"
+                      disabled={store.disabled}
+                      onClick={() => void store.send("POST", `/api/library/${card.id}/nutrition`, undefined, "Looking up foods…")}
+                    >
+                      Look up nutrition
+                    </button>
+                  )}
                   {unread && (
-                    <button type="button" className="link" disabled={store.disabled} onClick={() => void store.send("POST", `/api/library/${card.id}/read`, undefined, "Reading the recipe…")}>
+                    <button
+                      type="button"
+                      className="link"
+                      disabled={store.disabled}
+                      onClick={() => void store.send("POST", `/api/library/${card.id}/read`, undefined, "Reading the recipe…")}
+                    >
                       {blank ? "Read the link again" : "Read again"}
                     </button>
                   )}
                   {source && !card.check && editButton}
-                  <button type="button" className="link danger" disabled={store.disabled} onClick={() => setView("delete")}>Delete</button>
+                  <button type="button" className="link danger" disabled={store.disabled} onClick={() => setView("delete")}>
+                    Delete
+                  </button>
                 </Tools>
               </>
             )}
@@ -339,10 +462,20 @@ function AddLinks({ store, close }: { store: LibraryStore; close: () => void }) 
         </div>
       )}
       {store.value.aiMock && <Notice>No AI key yet, so links are read by a simple placeholder. Check each card.</Notice>}
-      {store.value.videoTitlesOnly && <p className="quiet">Without a YouTube key, only a video&apos;s title and channel are read.</p>}
-      <Link href="/library/save-button" className="row justify-between">Set up the save button <Icon name="next" size={14} /></Link>
-      <Link href="/library/import" className="row justify-between">Import a file <Icon name="next" size={14} /></Link>
-      <ActionBar><button type="button" className="link" onClick={close}>Back to Library</button></ActionBar>
+      {store.value.videoTitlesOnly && (
+        <p className="quiet">Without a YouTube key, only a video&apos;s title and channel are read.</p>
+      )}
+      <Link href="/library/save-button" className="row justify-between">
+        Set up the save button <Icon name="next" size={14} />
+      </Link>
+      <Link href="/library/import" className="row justify-between">
+        Import a file <Icon name="next" size={14} />
+      </Link>
+      <ActionBar>
+        <button type="button" className="link" onClick={close}>
+          Back to Library
+        </button>
+      </ActionBar>
     </form>
   );
 }
@@ -350,11 +483,21 @@ function AddLinks({ store, close }: { store: LibraryStore; close: () => void }) 
 /** How many cards are drawn before "Show more": a library can hold thousands. */
 const PAGE = 100;
 
-function Filters({ cards, filter, onChange, full }: { cards: LibraryCard[]; full: boolean; filter: CardFilter; onChange: (filter: CardFilter) => void }) {
+function Filters({
+  cards,
+  filter,
+  onChange,
+  full,
+}: {
+  cards: LibraryCard[];
+  full: boolean;
+  filter: CardFilter;
+  onChange: (filter: CardFilter) => void;
+}) {
   const set = (patch: Partial<CardFilter>) => onChange({ ...filter, ...patch });
-  const cuisines = [...new Map(cards.flatMap((card) => (card.cuisine ? [[card.cuisine.toLowerCase(), card.cuisine]] : []))).values()].sort(
-    (a, b) => a.localeCompare(b),
-  );
+  const cuisines = [
+    ...new Map(cards.flatMap((card) => (card.cuisine ? [[card.cuisine.toLowerCase(), card.cuisine]] : []))).values(),
+  ].sort((a, b) => a.localeCompare(b));
   const checks = cards.filter((card) => card.check).length;
   return (
     <div className="flex flex-col gap-3">
@@ -367,67 +510,91 @@ function Filters({ cards, filter, onChange, full }: { cards: LibraryCard[]; full
           onChange={(event) => set({ search: event.target.value })}
         />
       </Field>
-      {full && <>
-      <div className="grid grid-cols-2 gap-2">
-        <Field label="Meal">
-          <select className={inputClass} value={filter.meal} onChange={(event) => set({ meal: event.target.value as MealType | "" })}>
-            <option value="">Any</option>
-            {MEAL_TYPES.map((type) => (
-              <option key={type} value={type}>
-                {MEAL_TYPE_LABELS[type]}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="Cuisine">
-          <select className={inputClass} value={filter.cuisine} onChange={(event) => set({ cuisine: event.target.value })}>
-            <option value="">Any</option>
-            {cuisines.map((cuisine) => (
-              <option key={cuisine} value={cuisine}>
-                {cuisine}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="Time">
-          <select
-            className={inputClass}
-            value={filter.maxMinutes ?? ""}
-            onChange={(event) => set({ maxMinutes: Number(event.target.value) || null })}
-          >
-            <option value="">Any</option>
-            {TIMES.map((minutes) => (
-              <option key={minutes} value={minutes}>
-                {minutes} min or less
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="From">
-          <select className={inputClass} value={filter.source} onChange={(event) => set({ source: event.target.value as SourceType | "" })}>
-            <option value="">Anywhere</option>
-            {(["blog", "youtube", "import"] as const).map((source) => (
-              <option key={source} value={source}>
-                {SOURCE_LABELS[source]}
-              </option>
-            ))}
-          </select>
-        </Field>
-      </div>
-      <div className="flex flex-wrap gap-2">
-        <Toggle pressed={!filter.kind} onClick={() => set({ kind: "" })}>All</Toggle>
-        <Toggle pressed={filter.kind === "main"} onClick={() => set({ kind: "main" })}>Mains</Toggle>
-        <Toggle pressed={!!filter.kind && filter.kind !== "main"} onClick={() => set({ kind: "extras" })}>Extras</Toggle>
-      </div>
-      {!!filter.kind && filter.kind !== "main" && (
-        <Field label="Kind of extra">
-          <select className={inputClass} value={filter.kind} onChange={(event) => set({ kind: event.target.value as CardFilter["kind"] })}>
-            <option value="extras">All extras</option>
-            {COURSES.filter(isExtraCourse).map((course) => <option key={course} value={course}>{COURSE_LABELS[course]}</option>)}
-          </select>
-        </Field>
+      {full && (
+        <>
+          <div className="grid grid-cols-2 gap-2">
+            <Field label="Meal">
+              <select
+                className={inputClass}
+                value={filter.meal}
+                onChange={(event) => set({ meal: event.target.value as MealType | "" })}
+              >
+                <option value="">Any</option>
+                {MEAL_TYPES.map((type) => (
+                  <option key={type} value={type}>
+                    {MEAL_TYPE_LABELS[type]}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Cuisine">
+              <select className={inputClass} value={filter.cuisine} onChange={(event) => set({ cuisine: event.target.value })}>
+                <option value="">Any</option>
+                {cuisines.map((cuisine) => (
+                  <option key={cuisine} value={cuisine}>
+                    {cuisine}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Time">
+              <select
+                className={inputClass}
+                value={filter.maxMinutes ?? ""}
+                onChange={(event) => set({ maxMinutes: Number(event.target.value) || null })}
+              >
+                <option value="">Any</option>
+                {TIMES.map((minutes) => (
+                  <option key={minutes} value={minutes}>
+                    {minutes} min or less
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="From">
+              <select
+                className={inputClass}
+                value={filter.source}
+                onChange={(event) => set({ source: event.target.value as SourceType | "" })}
+              >
+                <option value="">Anywhere</option>
+                {(["blog", "youtube", "import"] as const).map((source) => (
+                  <option key={source} value={source}>
+                    {SOURCE_LABELS[source]}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Toggle pressed={!filter.kind} onClick={() => set({ kind: "" })}>
+              All
+            </Toggle>
+            <Toggle pressed={filter.kind === "main"} onClick={() => set({ kind: "main" })}>
+              Mains
+            </Toggle>
+            <Toggle pressed={!!filter.kind && filter.kind !== "main"} onClick={() => set({ kind: "extras" })}>
+              Extras
+            </Toggle>
+          </div>
+          {!!filter.kind && filter.kind !== "main" && (
+            <Field label="Kind of extra">
+              <select
+                className={inputClass}
+                value={filter.kind}
+                onChange={(event) => set({ kind: event.target.value as CardFilter["kind"] })}
+              >
+                <option value="extras">All extras</option>
+                {COURSES.filter(isExtraCourse).map((course) => (
+                  <option key={course} value={course}>
+                    {COURSE_LABELS[course]}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
+        </>
       )}
-      </>}
       {(checks > 0 || filter.check) && (
         <div className="flex">
           <Toggle pressed={filter.check} onClick={() => set({ check: !filter.check })}>
@@ -487,10 +654,25 @@ export function Library({ initial, focus }: { initial: LibraryState; focus?: { i
   const add = choice === "add" || (spread && !cards.length);
   const showRecord = spread || !!selected || add;
   const close = () => choose(undefined);
-  const clear = () => { setFilter(NO_FILTER); close(); };
-  const addButton = <button type="button" className={cards.length ? buttonClass.primary : "row justify-between"} onClick={() => choose("add")}>Add recipes by link{!cards.length && <Icon name="next" size={14} />}</button>;
-  const setup = <Link href="/library/save-button" className={cards.length ? "link" : "row justify-between"}>Set up the save button{!cards.length && <Icon name="next" size={14} />}</Link>;
-  const upload = <Link href="/library/import" className={cards.length ? "link" : "row justify-between"}>Import a file{!cards.length && <Icon name="next" size={14} />}</Link>;
+  const clear = () => {
+    setFilter(NO_FILTER);
+    close();
+  };
+  const addButton = (
+    <button type="button" className={cards.length ? buttonClass.primary : "row justify-between"} onClick={() => choose("add")}>
+      Add recipes by link{!cards.length && <Icon name="next" size={14} />}
+    </button>
+  );
+  const setup = (
+    <Link href="/library/save-button" className={cards.length ? "link" : "row justify-between"}>
+      Set up the save button{!cards.length && <Icon name="next" size={14} />}
+    </Link>
+  );
+  const upload = (
+    <Link href="/library/import" className={cards.length ? "link" : "row justify-between"}>
+      Import a file{!cards.length && <Icon name="next" size={14} />}
+    </Link>
+  );
   const left = notebook?.left.body;
   useEffect(() => {
     if (!spread) left?.scrollTo({ top: 0 });
@@ -499,55 +681,104 @@ export function Library({ initial, focus }: { initial: LibraryState; focus?: { i
     <>
       {(spread || !showRecord) && (
         <div className="record-view">
-          <PageHead kicker={cards.length && !filters ? "Your kitchen" : "Recipe library"}
-            title={!cards.length ? "Library" : filters ? "Search and filters" : "Recipe library"} dish={filters || !cards.length ? 3 : 4} />
-          {reading && <p className="quiet">The AI is reading recipes from a file you imported. They appear as they&apos;re ready.</p>}
+          <PageHead
+            kicker={cards.length && !filters ? "Your kitchen" : "Recipe library"}
+            title={!cards.length ? "Library" : filters ? "Search and filters" : "Recipe library"}
+            dish={filters || !cards.length ? 3 : 4}
+          />
+          {reading && (
+            <p className="quiet">The AI is reading recipes from a file you imported. They appear as they&apos;re ready.</p>
+          )}
           {!cards.length ? (
             <>
               <p className="mb-3">Recipe ideas you&apos;ve saved. Cooking steps stay on the original page.</p>
               <Notice>Your library is empty. Paste a link to get started.</Notice>
-              {addButton}{upload}{setup}
+              {addButton}
+              {upload}
+              {setup}
             </>
           ) : (
             <>
-              <Filters cards={cards} filter={applied} full={filters} onChange={(next) => {
-                setFilter(next);
-                setLimit(PAGE);
-                close();
-              }} />
+              <Filters
+                cards={cards}
+                filter={applied}
+                full={filters}
+                onChange={(next) => {
+                  setFilter(next);
+                  setLimit(PAGE);
+                  close();
+                }}
+              />
               {filters ? (
-                <p role="status" className="quiet mt-3">{matching.length} of {cards.length} {cards.length === 1 ? "card" : "cards"}</p>
+                <p role="status" className="quiet mt-3">
+                  {matching.length} of {cards.length} {cards.length === 1 ? "card" : "cards"}
+                </p>
               ) : (
                 <Tools>
-                  <button type="button" className="link" onClick={() => setFilters(true)}>Meal · Cuisine · Time</button>
+                  <button type="button" className="link" onClick={() => setFilters(true)}>
+                    Meal · Cuisine · Time
+                  </button>
                   {setup}
                 </Tools>
               )}
               {!matching.length && (
                 <>
                   <Notice>No cards match.</Notice>
-                  <button type="button" className="link" onClick={clear}>Clear search and filters</button>
+                  <button type="button" className="link" onClick={clear}>
+                    Clear search and filters
+                  </button>
                 </>
               )}
               <ul className="rows" aria-label="Recipes">
-                {shown.map((card) => <CardRow key={card.id} card={card} disabled={store.disabled} open={!add && selected?.id === card.id} select={() => choose(card.id)} />)}
+                {shown.map((card) => (
+                  <CardRow
+                    key={card.id}
+                    card={card}
+                    disabled={store.disabled}
+                    open={!add && selected?.id === card.id}
+                    select={() => choose(card.id)}
+                  />
+                ))}
               </ul>
-              {matching.length > shown.length && <button type="button" className="link" onClick={() => setLimit(limit + PAGE)}>Show more</button>}
+              {matching.length > shown.length && (
+                <button type="button" className="link" onClick={() => setLimit(limit + PAGE)}>
+                  Show more
+                </button>
+              )}
               <ActionBar>
-                {filters ? <button type="button" className="link" onClick={() => setFilters(false)}>Back to Library</button> : <>{upload}{addButton}</>}
+                {filters ? (
+                  <button type="button" className="link" onClick={() => setFilters(false)}>
+                    Back to Library
+                  </button>
+                ) : (
+                  <>
+                    {upload}
+                    {addButton}
+                  </>
+                )}
               </ActionBar>
             </>
           )}
         </div>
       )}
-      <RecordView open={showRecord} title={add ? "Add recipes by link" : selected?.title ?? "Recipe library"} heading={false}>
+      <RecordView open={showRecord} title={add ? "Add recipes by link" : (selected?.title ?? "Recipe library")} heading={false}>
         <div className="record-view">
-          {add ? <AddLinks store={store} close={close} /> : selected ? (
-            <Recipe key={selected.id} listed={selected} store={store} edit={selected.id === focus?.id && focus.edit} close={close} />
+          {add ? (
+            <AddLinks store={store} close={close} />
+          ) : selected ? (
+            <Recipe
+              key={selected.id}
+              listed={selected}
+              store={store}
+              edit={selected.id === focus?.id && focus.edit}
+              close={close}
+            />
           ) : (
             <>
               <PageHead kicker="Recipe library" title="No recipes match" dish={3} />
-              <button type="button" className={buttonClass.primary} onClick={clear}>Show every recipe</button>
+              <button type="button" className={buttonClass.primary} onClick={clear}>
+                Show every recipe
+              </button>
             </>
           )}
           <Status store={store} />

@@ -24,7 +24,7 @@ export function UsdaNote({ kind = "counted" }: { kind?: keyof typeof TEXT }) {
   return (
     <>
       <button type="button" aria-label="Where these numbers come from" className="info" onClick={() => setOpen(true)}>
-        i
+        <span aria-hidden="true" className="inline-flex size-5 items-center justify-center rounded-full border border-current text-[16px]">i</span>
       </button>
       <Sheet open={open} onClose={() => setOpen(false)} kicker="USDA" title="Where these numbers come from">
         <p role="note" className="text-[15px] leading-[1.5]">

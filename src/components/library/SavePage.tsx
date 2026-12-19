@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { EntryPage } from "@/components/shell/EntryPage";
-import { buttonClass } from "@/components/ui";
+import { buttonClass, Notice } from "@/components/ui";
 import { COURSE_LABELS, isExtraCourse, MEAL_TYPE_LABELS, type SavedCard, type SaveResult } from "@/lib/library/types";
 
 /** What the save button sent, kept in this tab until it is saved. */
@@ -179,7 +179,7 @@ export function SavePage() {
         return (
           <>
             <h1 className="text-[28px]">Not saved</h1>
-            <p role="alert" className="text-red-700">{phase.message}</p>
+            <Notice tone="bad">{phase.message}</Notice>
             {phase.retry && (
               <button type="button" className={buttonClass.primary} disabled={busy} onClick={() => void send(false)}>
                 Try again
@@ -300,5 +300,5 @@ export function SavePage() {
     }
   }
 
-  return <EntryPage>{content()}</EntryPage>;
+  return <EntryPage><span className="wordmark">Déjeuner</span>{content()}</EntryPage>;
 }
