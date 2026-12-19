@@ -1,3 +1,4 @@
+import { openWeekMeals } from "./plan-navigation";
 // Phase 7 in the browser: "Cooked" and "Ate it" reach the diary, who ate can be changed,
 // and the quick log, estimates and targets show. Named to run after the household tests.
 import path from "node:path";
@@ -94,20 +95,24 @@ test("cooked and eaten meals and the quick log fill the diary", async ({ page })
     await page.clock.setFixedTime(new Date(`${TUESDAY}T12:00:00`));
     await page.goto("/");
 
+    await openWeekMeals(page);
+    const sheet = page.getByRole("dialog");
     const dinner = meal(page, "Tuesday dinner");
     await dinner.locator("button[aria-expanded]").click();
     await dinner.getByRole("button", { name: "Cooked", exact: true }).click();
-    await dinner.getByRole("button", { name: "Confirm cooked" }).click();
-    await expect(dinner.getByRole("group", { name: "Who ate" })).toBeVisible();
+    await sheet.getByRole("button", { name: "Confirm cooked" }).click();
+    await expect(dinner.getByRole("button", { name: "Who ate" })).toBeVisible();
     const title = (await dinner.getByTestId("meal-title").textContent())!;
+    await dinner.getByRole("button", { name: "Who ate" }).click();
     // Dee had a serving and a half; Pat had none.
-    await dinner.getByRole("button", { name: "More servings for Diary Dee" }).click();
-    await expect(dinner.getByRole("button", { name: "Fewer servings for Diary Dee" })).toBeEnabled();
-    await dinner.getByRole("button", { name: "Fewer servings for Plain Pat" }).click();
-    await expect(dinner.getByRole("button", { name: "More servings for Plain Pat" })).toBeEnabled();
-    await dinner.getByRole("button", { name: "Fewer servings for Plain Pat" }).click();
-    await expect(dinner.getByRole("button", { name: "Fewer servings for Plain Pat" })).toBeDisabled();
+    await sheet.getByRole("button", { name: "More servings for Diary Dee" }).click();
+    await expect(sheet.getByRole("button", { name: "Fewer servings for Diary Dee" })).toBeEnabled();
+    await sheet.getByRole("button", { name: "Fewer servings for Plain Pat" }).click();
+    await expect(sheet.getByRole("button", { name: "More servings for Plain Pat" })).toBeEnabled();
+    await sheet.getByRole("button", { name: "Fewer servings for Plain Pat" }).click();
+    await expect(sheet.getByRole("button", { name: "Fewer servings for Plain Pat" })).toBeDisabled();
     await checkPhoneLayout(page, "diary-1-who-ate");
+    await sheet.getByRole("button", { name: "Done" }).click();
 
     const lunch = meal(page, "Wednesday lunch");
     await lunch.locator("button[aria-expanded]").click();
