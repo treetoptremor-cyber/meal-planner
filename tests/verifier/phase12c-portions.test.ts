@@ -187,3 +187,38 @@ it("does not give mashed potatoes a raw potato cup weight", () => {
   const cache = new Map([["potato", { description: "Potato, raw", portions: [{ label: "1 cup", grams: 130 }] } as FoodRow]]);
   expect(basisFor(mashed, cache).cup).toBeNull();
 });
+
+it("checks frozen dinner and leftover history against new rules after the library recipe changes", async () => {
+  const db = await getDb();
+  await reserveLunch();
+  const [card] = await db.insert(libraryCards).values({
+    title: plate.title, sourceType: "blog", tags: [], mealTypes: ["dinner"], sourceLines: [], ingredients: plate.ingredients,
+  }).returning();
+  await db.update(planMeals).set({ source: "library", cardId: card.id }).where(eq(planMeals.id, 91));
+  await weigh(300);
+  await weigh(225, 92);
+  await cookMeal(91);
+  const before = await eatLeftovers(92);
+  await db.update(libraryCards).set({ title: "Revised dish", ingredients: [line("truffle", 500)] }).where(eq(libraryCards.id, card.id));
+  const reopened = await getPlanState(week);
+  for (const id of [91, 92]) {
+    expect(meal(reopened, id).title).toBe(plate.title);
+    expect(meal(reopened, id).ingredients).toEqual(meal(before, id).ingredients);
+    expect(meal(reopened, id).portion?.baseGrams).toBe(250);
+  }
+  const [person] = await listPeople();
+  const corrected = await weigh(200, 92);
+  expect(meal(corrected, 91)).toEqual(meal(reopened, 91));
+  expect((await getDiary(next, person.id)).day.totals.kcal).toBe(312);
+  await editPortion(92, { action: "undo" });
+  expect((await getDiary(next, person.id)).day.totals.kcal).toBe(351);
+  expect((await getDiary(week, person.id)).day.totals.kcal).toBe(468);
+  noCalls();
+  await addRules(person.id, "radish", "allergy");
+  resetCallCounters();
+  for (const id of [91, 92]) {
+    expect(meal(await getPlanState(week), id)).toMatchObject({ title: null, ingredients: [], portion: null });
+    await expect(weigh(150, id)).rejects.toThrow();
+  }
+  noCalls();
+});
