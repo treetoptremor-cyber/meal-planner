@@ -54,6 +54,7 @@ test("edit a lunch portion, retry the same draft, and undo a nutrition correctio
       await amount.fill(value);
       await save.click();
       await expect(amount).toHaveAttribute("aria-invalid", "true");
+      await expect(amount).toBeFocused();
       await expect(dialog.locator(".field-error").first()).toBeVisible();
       if (value === "0" || value === "6000") await capture(page, value === "0" ? "portionInvalid" : "portionRange");
     }
@@ -77,10 +78,22 @@ test("edit a lunch portion, retry the same draft, and undo a nutrition correctio
       await expect(amount).toHaveValue("10.5");
     }
     await dialog.locator("summary").click();
-    await dialog.getByLabel("Grams per serving").fill("250");
-    await dialog.getByLabel("Cups per serving").fill("2");
+    const grams = dialog.getByLabel("Grams per serving");
+    const cups = dialog.getByLabel("Cups per serving");
+    await grams.fill("25,0.0");
+    await cups.fill("-2");
+    await save.click();
+    await expect(grams).toBeFocused();
+    await expect(grams).toHaveValue("25,0.0");
+    await expect(grams).toHaveAttribute("aria-invalid", "true");
+    await expect(cups).toHaveAttribute("aria-invalid", "true");
+    await grams.fill("250,0");
+    await save.click();
+    await expect(cups).toBeFocused();
+    await expect(cups).toHaveValue("-2");
+    await cups.fill("2,0");
     await unit.selectOption("cup");
-    await amount.fill("2.4");
+    await amount.fill("2,4");
     await expect(dialog.getByText(/Measured at 125 g per cup/)).toBeVisible();
     await capture(page, "portionCup");
     await dialog.locator("summary").click();

@@ -8,7 +8,7 @@ import type { Dish } from "./types";
 
 export const cupKeys = (dish: Dish) => [key(dish.title), ...dish.ingredients.map((item) => key(item.name))];
 
-const preparation = (name: string) =>
+const preparation = (name: string): string[] =>
   name.toLowerCase().match(/\b(?:raw|dry|dried|cooked|boiled|steamed|baked|roasted|fried|canned|diced|chopped|sliced|shredded|mashed|grated|whole|packed)\b/g) ?? [];
 
 /** Only use a household measure for the same food and form, never a single ingredient
