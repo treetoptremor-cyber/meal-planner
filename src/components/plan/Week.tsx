@@ -12,6 +12,7 @@ import { Icon } from "@/components/shell/Icons";
 import { buttonClass, LoadFailed, Notice, PageHead } from "@/components/ui";
 import { useServerState } from "@/components/useServerState";
 import { addDays, formatDate, isDate, localToday } from "@/lib/pantry/amounts";
+import { portionLabel } from "@/lib/plan/portion";
 import { SLOT_LABELS, type PlanState } from "@/lib/plan/types";
 import { dayName, mondayOf } from "@/lib/plan/week";
 import { MyBreakfasts } from "./Breakfasts";
@@ -196,6 +197,7 @@ function DayRow({
           {day.meals.map((meal) => (
             <p key={meal.id} data-slot={meal.slot}>
               <b className="text-[var(--pigment)]">{SLOT_LABELS[meal.slot]}</b> · {meal.title ?? "Needs a pick"}
+              {meal.portion?.current && <span className="block text-[#395574]">{portionLabel(meal.portion.current)}</span>}
             </p>
           ))}
           <div className="tools">

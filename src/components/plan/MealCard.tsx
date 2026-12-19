@@ -10,6 +10,8 @@ import { describePer100g as describeNutrients } from "@/lib/nutrition/macros";
 import { formatAmount, formatWeight } from "@/lib/pantry/amounts";
 import { PLAN_LIMITS, RATING_LABELS, RATINGS, SLOT_LABELS, type MealView, type PlanState } from "@/lib/plan/types";
 import { dayName, weekday } from "@/lib/plan/week";
+import { portionLabel } from "@/lib/plan/portion";
+import { PortionForm } from "./PortionForm";
 import { MorningPicker } from "./Breakfasts";
 import { CookPanel } from "./CookPanel";
 import { AddExtra, MealExtras } from "./Extras";
@@ -74,7 +76,7 @@ function Details({
   const change = (patch: object, working = "Saving…") => void store.send("PATCH", url, patch, working);
   const leftover = meal.kind === "leftover";
   const open = meal.status === "planned";
-  const [panel, setPanel] = useState<"cook" | "rating" | "ate" | "diners" | "breakfast" | "idea" | "own" | "notes" | null>(
+  const [panel, setPanel] = useState<"portion" | "cook" | "rating" | "ate" | "diners" | "breakfast" | "idea" | "own" | "notes" | null>(
     null,
   );
   const close = () => setPanel(null);
@@ -84,6 +86,11 @@ function Details({
   const { macros } = meal;
   const uncounted = macros ? [...macros.unmatched, ...macros.unknownGrams] : [];
   const link = "link";
+  const portionControl = (
+    <button type="button" className={link} disabled={store.disabled} aria-haspopup="dialog" onClick={() => setPanel("portion")}>
+      Portion size
+    </button>
+  );
 
   return (
     <div className="more meal-detail">
@@ -125,6 +132,17 @@ function Details({
           <button type="button" className={link} onClick={() => setPanel("ate")}>
             Who ate
           </button>
+        </div>
+      )}
+      {(meal.status === "eaten" || meal.status === "cooked") && (
+        <div className="tools">
+          {portionControl}
+          {meal.portion?.canUndo && (
+            <button type="button" className={link} disabled={store.disabled}
+              onClick={() => void store.send("PATCH", `${url}/portion`, { action: "undo" }, "Undoing portion…")}>
+              Undo portion
+            </button>
+          )}
         </div>
       )}
       {meal.status === "skipped" && (
@@ -186,6 +204,7 @@ function Details({
             </button>
           </div>
           <div className="tools">
+            {portionControl}
             <button type="button" className={link} aria-haspopup="dialog" onClick={() => setPanel("diners")}>
               Who&apos;s eating
             </button>
@@ -229,6 +248,7 @@ function Details({
           open
           focusKey={panel}
           kicker={
+            panel === "portion" ? `${dayName(meal.date)} ${meal.slot}` :
             panel === "notes"
               ? SLOT_LABELS[meal.slot]
               : panel === "own"
@@ -241,6 +261,7 @@ function Details({
           }
           title={
             {
+              portion: "Portion size",
               notes: meal.title ?? "Recipe notes",
               cook: "Take from the pantry",
               rating: "How was it?",
@@ -253,6 +274,7 @@ function Details({
           }
           onClose={close}
         >
+          {panel === "portion" && <PortionForm meal={meal} store={store} onClose={close} />}
           {panel === "notes" && (
             <div className="flex flex-col gap-2 text-sm">
               {macros && <b>{describeNutrients(macros.totals)} per serving</b>}
@@ -483,6 +505,9 @@ export function MealCard({
               <span className="meal-title" data-testid="meal-title">
                 {meal.title}
               </span>
+              {meal.portion?.current && (
+                <span className="block text-[13px] text-[#395574]">{portionLabel(meal.portion.current)}</span>
+              )}
               {meal.kind === "idea" && meal.keyIngredients.length > 0 && (
                 <span className="meal-sub">{meal.keyIngredients.join(", ")}</span>
               )}
