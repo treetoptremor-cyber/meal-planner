@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useRef, useState, type ReactNode } from "react";
-import { Field, focusFirstInvalid, inputClass, Toggle } from "@/components/ui";
+import { buttonClass, Field, focusFirstInvalid, inputClass, Sheet, Toggle } from "@/components/ui";
 import { readNumber } from "@/lib/number-input";
 import { formatDate } from "@/lib/pantry/amounts";
 import { STOCK_LABELS, STOCK_LEVELS, type StockLevel } from "@/lib/pantry/types";
@@ -9,6 +9,80 @@ import type { CookEdits, CookItem, CookPreview } from "@/lib/plan/types";
 
 /** "2 g", "1.5 bag", or just "3" for counted food: the entry's own unit, as it is edited. */
 const inUnit = (qty: number, unit: CookItem["unit"]) => (unit === "item" ? `${qty}` : `${qty} ${unit}`);
+
+function Substitute({ items, onAdd }: { items: CookItem[]; onAdd: (id: number, text: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [selected, setSelected] = useState<number | null>(null);
+  const [amount, setAmount] = useState("");
+  const [error, setError] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+  const item = items.find((entry) => entry.itemId === selected) ?? items[0];
+  if (!item) return null;
+
+  function add() {
+    const result = readNumber(amount, { what: "how much you used", max: 1_000_000 });
+    if ("error" in result) {
+      setError(result.error);
+      input.current?.focus();
+      return;
+    }
+    onAdd(item.itemId, amount);
+    setOpen(false);
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        className="link self-start"
+        onClick={() => {
+          setSelected(null);
+          setAmount("");
+          setError("");
+          setOpen(true);
+        }}
+      >
+        Used something else?
+      </button>
+      <Sheet open={open} kicker="Take from the pantry" title="Used something else?" onClose={() => setOpen(false)}>
+        <div className="flex flex-col gap-3">
+          <Field label="Add another pantry item">
+            <select
+              className={inputClass}
+              value={item.itemId}
+              onChange={(event) => {
+                setSelected(Number(event.target.value));
+                setAmount("");
+                setError("");
+              }}
+            >
+              {items.map((entry) => (
+                <option key={entry.itemId} value={entry.itemId}>
+                  {entry.name} ({inUnit(entry.have, entry.unit)})
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label={item.unit === "item" ? "Amount" : `Amount (${item.unit})`} error={error}>
+            <input
+              ref={input}
+              className={inputClass}
+              inputMode="decimal"
+              value={amount}
+              onChange={(event) => {
+                setAmount(event.target.value);
+                setError("");
+              }}
+            />
+          </Field>
+          <button type="button" className={buttonClass.primary} onClick={add}>
+            Add
+          </button>
+        </div>
+      </Sheet>
+    </>
+  );
+}
 
 /**
  * What cooking, or making a batch, takes from the pantry, to check and change before anything
@@ -94,8 +168,12 @@ export function useTakes(
                 </p>
               )}
               {line.warning && <p className="text-sm text-red-700">{line.warning}</p>}
-              {line.take === 0 && <p className="text-sm text-amber-800">Couldn&apos;t work out how much. Enter what you used.</p>}
-              {Number(amountOf(line).replace(",", ".")) > line.have && <p className="text-sm text-amber-800">That uses all of it.</p>}
+              {line.take === 0 && (
+                <p className="text-sm text-amber-800">Couldn&apos;t work out how much. Enter what you used.</p>
+              )}
+              {Number(amountOf(line).replace(",", ".")) > line.have && (
+                <p className="text-sm text-amber-800">That uses all of it.</p>
+              )}
               {extra?.(line)}
             </li>
           ))}
@@ -105,19 +183,20 @@ export function useTakes(
       )}
       {note && entered && !("error" in entered) && note(entered.takes)}
 
-      {others.length > 0 && (pickOther ? (
-        <button type="button" className="link self-start" onClick={pickOther}>Used something else?</button>
-      ) : (
-        <Field label="Used something else?">
-          <select className={inputClass} aria-label="Add another pantry item" value=""
-            onChange={(event) => event.target.value && add(Number(event.target.value))}>
-            <option value="">Choose a pantry item…</option>
-            {others.map((item) => (
-              <option key={item.itemId} value={item.itemId}>{item.name} ({inUnit(item.have, item.unit)})</option>
-            ))}
-          </select>
-        </Field>
-      ))}
+      {others.length > 0 &&
+        (pickOther ? (
+          <button type="button" className="link self-start" onClick={pickOther}>
+            Used something else?
+          </button>
+        ) : (
+          <Substitute
+            items={others}
+            onAdd={(id, amount) => {
+              setTyped({ ...typed, [id]: amount });
+              add(id);
+            }}
+          />
+        ))}
 
       {preview.missing.length > 0 && (
         <p className="text-sm text-stone-600">Not in your pantry: {preview.missing.join(", ")}.</p>

@@ -356,7 +356,7 @@ function WeekRecord({ plan }: { plan: PlanState }) {
         {view === "extras" && <WeekExtras store={store} plan={plan} />}
         {view === "preps" &&
           (plan.preps.length ? (
-            <WeekPreps store={store} plan={plan} />
+            <WeekPreps store={store} plan={plan} standalone />
           ) : (
             <Link className="link" href="/prep">
               Plan a batch prep

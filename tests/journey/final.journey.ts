@@ -246,7 +246,10 @@ test("the whole week, from an empty app", async ({ page }) => {
     if (day === "Monday") {
       // Say what was used, in case the app had nothing to suggest.
       if ((await lines.count()) === 0) {
-        await dialog.getByLabel("Add another pantry item").selectOption({ index: 1 });
+        await dialog.getByRole("button", { name: "Used something else?" }).click();
+        const substitute = page.getByRole("dialog", { name: "Used something else?" });
+        await substitute.getByRole("textbox").fill("1");
+        await substitute.getByRole("button", { name: "Add", exact: true }).click();
       }
       await lines.first().getByRole("textbox").fill("1");
       await checkPhoneLayout(page, "journey-07a-cook-preview");

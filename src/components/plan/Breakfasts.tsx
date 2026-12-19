@@ -456,7 +456,36 @@ export function MyBreakfasts({
       store.accept(await store.request<BreakfastsState>("PUT", "/api/breakfasts", body));
       onChanged();
       setAdding(null);
+      setDetail(null);
     });
+  const unsafe = mine.find((choice) => choice.id === detail && choice.breaks.length > 0);
+  if (unsafe)
+    return (
+      <section className="flex flex-col gap-3" aria-label="Breakfast warning">
+        <PageHead kicker="This Week" title="Breakfast · Hard rule" dish={1} />
+        <h2 className="section-head">{unsafe.title}</h2>
+        <Notice tone="bad" role="note">
+          Not safe for {[...new Set(unsafe.breaks.map((line) => line.split(":")[0]))].join(" and ")} (
+          {unsafe.breaks.map((line) => line.split(": ")[1] ?? line).join("; ")}). It won&apos;t be planned on mornings they
+          eat.
+        </Notice>
+        <button
+          type="button"
+          className="link self-start"
+          disabled={store.disabled || disabled}
+          aria-label={`Remove ${unsafe.title} from My breakfasts`}
+          onClick={() => void change({ remove: [unsafe.id] })}
+        >
+          Leave this one out
+        </button>
+        <Status store={store} />
+        <Actions>
+          <button type="button" className="link" onClick={() => setDetail(null)}>
+            My breakfasts
+          </button>
+        </Actions>
+      </section>
+    );
   if (adding)
     return (
       <Finder
