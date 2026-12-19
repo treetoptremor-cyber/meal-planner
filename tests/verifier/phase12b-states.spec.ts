@@ -37,6 +37,7 @@ test("daily targets: a decimal comma is accepted; mixed separators, negatives an
   await ensurePerson(page, "Verifier Twelveb");
   await page.goto("/profile");
   await page.getByRole("button", { name: /^Verifier Twelveb/ }).first().click();
+  await page.getByRole("button", { name: /^Tastes and targets/ }).click();
   const targets = page.locator("fieldset").filter({ has: page.locator("legend", { hasText: "Daily targets" }) }).first();
   await expect(targets).toBeVisible();
   const calories = targets.getByLabel(/Calories/);
@@ -70,6 +71,7 @@ test("daily targets: a decimal comma is accepted; mixed separators, negatives an
   await expect(calories).not.toHaveAttribute("aria-invalid", "true");
   await page.reload();
   await page.getByRole("button", { name: /^Verifier Twelveb/ }).first().click();
+  await page.getByRole("button", { name: /^Tastes and targets/ }).click();
   await expect(page.locator("fieldset").filter({ has: page.locator("legend", { hasText: "Daily targets" }) }).first().getByLabel(/Calories/)).toHaveValue(/1800[.,]5/);
 });
 
@@ -77,6 +79,7 @@ test("Add food by hand: a failed save keeps what was typed, and Try again sends 
   await logIn(page);
   await removePantry(page, /^Verifier comma beans$/);
   await page.goto("/pantry");
+  await button(page, "Add food").click();
   await button(page, "By hand").click();
   await page.getByLabel("Name", { exact: true }).fill("Verifier comma beans");
   await page.getByLabel("Amount", { exact: true }).fill("1,5");
@@ -117,6 +120,7 @@ test("a failed save, then Dismiss, keeps the last saved values", async ({ page }
   await page.route("**/api/pantry/*", (route) =>
     route.request().method() === "PATCH" ? route.fulfill({ status: 500, json: { error: "Verifier says no." } }) : route.continue(),
   );
+  await button(page, "Staples").click();
   const stock = page.getByRole("group", { name: "Stock of Verifier dismiss salt" });
   await stock.getByRole("button", { name: "Low" }).click();
   await expect(button(page, "Dismiss")).toBeVisible();
@@ -181,12 +185,16 @@ test("the card editor and the rule editor keep a visible label above every field
   await page.getByRole("button", { name: /Verifier label soup/ }).first().click();
   await page.getByRole("button", { name: "Edit", exact: true }).first().click();
   await expect(page.getByRole("button", { name: "Save card" })).toBeVisible();
-  const card = await unlabelled(page, "form:has(button:text-is('Save card'))");
+  const card = await unlabelled(page, ".record-view form");
+  await page.getByRole("button", { name: /^Ingredients for one serving/ }).click();
+  card.push(...await unlabelled(page, ".record-view form"));
   expect.soft(card, "fields in the card editor with no visible label").toEqual([]);
 
   expect((await page.request.post(`/api/people/${personId}/rules`, { data: { text: "peanuts", kind: "allergy" } })).ok()).toBe(true);
   await page.goto("/profile");
   await page.getByRole("button", { name: /^Verifier Twelveb/ }).first().click();
+  expect(await unlabelled(page, "main")).toEqual([]);
+  await page.getByRole("button", { name: /^Hard rules/ }).click();
   const rules = await unlabelled(page, "main");
   expect(rules, "fields on Profile with no visible label").toEqual([]);
 });

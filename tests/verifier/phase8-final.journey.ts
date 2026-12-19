@@ -153,6 +153,7 @@ test("§5 final acceptance with stricter checks", async ({ page }) => {
 
   // 2. Pantry from a photo and from a typed list (each AI read fails once, then retries).
   await nav(page, "Pantry").click();
+  await button(page, "Add food").click();
   await button(page, "Photo").click();
   await page.getByLabel("Photos").setInputFiles([{ name: "shelf.png", mimeType: "image/png", buffer: shelfPhoto(3, 400, 300) }]);
   await failThenRetry(page, "**/api/pantry/parse", () => button(page, "Read photo").click(), "pantry-photo");
@@ -160,6 +161,7 @@ test("§5 final acceptance with stricter checks", async ({ page }) => {
   await page.getByRole("button", { name: /^Save \d+ items?$/ }).click();
   await expect.poll(async () => (await pantry(page)).length).toBeGreaterThan(0);
   const fromPhoto = (await pantry(page)).length;
+  await button(page, "Add food").click();
   await button(page, "Type").click();
   await page.getByLabel("What do you have?").fill("3 carrots, 1 bag of spinach, 1 lb ground turkey, 2 lb rice, cumin");
   await button(page, "Read items").click();
@@ -174,11 +176,18 @@ test("§5 final acceptance with stricter checks", async ({ page }) => {
     "https://blog.example.com/weeknight-tofu",
     "https://recipes.example.com/lentil-apple-salad",
   ];
+  await button(page, "Add recipes by link").click();
   await page.getByLabel("Add recipes by link").fill(links.join("\n"));
   await failThenRetry(page, "**/api/library", () => button(page, "Add to library").click(), "library");
   const cards = page.getByRole("list", { name: "Recipes" }).getByRole("listitem");
   await expect(cards).toHaveCount(3);
-  for (const link of links) await expect(page.locator(`a[href="${link}"]`).first()).toBeAttached();
+  const sources = [];
+  for (let index = 0; index < links.length; index++) {
+    await cards.nth(index).getByRole("button").first().click();
+    sources.push(await page.locator('main a[target="_blank"]').first().getAttribute("href"));
+    await button(page, "Back to Library").click();
+  }
+  expect(sources.sort()).toEqual([...links].sort());
   await phoneCheck(page, "journey-03-library");
 
   // 4. Generate a week (fails once, then the retry is held to see progress).
