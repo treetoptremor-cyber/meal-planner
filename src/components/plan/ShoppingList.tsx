@@ -5,7 +5,7 @@ import type { PlanState, ShoppingView } from "@/lib/plan/types";
 import type { PlanStore } from "./Week";
 
 /** What the week needs that the pantry doesn't have, by store section. */
-export function ShoppingList({ store, plan }: { store: PlanStore; plan: PlanState }) {
+export function ShoppingList({ store, plan, full = true }: { store: PlanStore; plan: PlanState; full?: boolean }) {
   if (!plan.shopping.length) {
     return <p className="text-stone-600">Nothing to buy: your pantry covers this week.</p>;
   }
@@ -24,7 +24,7 @@ export function ShoppingList({ store, plan }: { store: PlanStore; plan: PlanStat
 
   return (
     <div className="flex flex-col gap-1">
-      <p className="quiet text-center border-b border-stone-200 pb-2">{plan.shopping.filter((item) => !item.checked).length} of {plan.shopping.length} left to pick up</p>
+      {full && <p className="quiet text-center border-b border-stone-200 pb-2">{plan.shopping.filter((item) => !item.checked).length} of {plan.shopping.length} left to pick up</p>}
       {CATEGORIES.map((section) => {
         const items = plan.shopping.filter((item) => item.section === section);
         if (!items.length) return null;
@@ -64,7 +64,7 @@ export function ShoppingList({ store, plan }: { store: PlanStore; plan: PlanStat
           </section>
         );
       })}
-      <p className="quiet">Tick what you&apos;ve bought and it goes into your pantry.</p>
+      {full && <p className="quiet">Tick what you&apos;ve bought and it goes into your pantry.</p>}
     </div>
   );
 }

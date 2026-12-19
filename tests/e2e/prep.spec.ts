@@ -72,6 +72,8 @@ async function removeBatch(page: Page) {
   await button(page, "Remove batch").click();
   await expect(page.getByText("Its ingredients will come off the shopping list.")).toBeVisible();
   await button(page, "Remove batch").click();
+  await expect(page.getByRole("heading", { name: "Batch removed" })).toBeVisible();
+  await button(page, "Prep").click();
   await expect(page.getByRole("heading", { name: "Templates" })).toBeVisible();
 }
 

@@ -81,7 +81,7 @@ function useSize(initial: number) {
 
 type RecordProps = { store: PrepStore; close: () => void };
 
-function PlannedBatch({ store, batch, close, startMaking }: RecordProps & { batch: BatchView; startMaking: boolean }) {
+function PlannedBatch({ store, batch, close, startMaking, removed }: RecordProps & { batch: BatchView; startMaking: boolean; removed: () => void }) {
   const [making, setMaking] = useState(startMaking);
   const [removing, setRemoving] = useState(false);
   const size = useSize(batch.scale);
@@ -98,7 +98,7 @@ function PlannedBatch({ store, batch, close, startMaking }: RecordProps & { batc
       <Notice>Its ingredients will come off the shopping list.</Notice>
       <div className="mt-3 flex flex-col items-start gap-2">
         <button type="button" className={`${buttonClass.primary} self-center`} disabled={store.disabled}
-          onClick={() => void store.send("DELETE", url, undefined, "Removing…", close)}>Remove batch</button>
+          onClick={() => void store.send("DELETE", url, undefined, "Removing…", removed)}>Remove batch</button>
         <button type="button" className="link" disabled={store.disabled} onClick={() => {
           store.setFailure(null);
           setRemoving(false);
@@ -246,7 +246,7 @@ function batchCaption(batch: BatchView) {
   return ferment ? `Start ${day} · Ready ${shortDay(addDays(prepDate, recipe.readyDays))}` : `${batches(batch.scale)} · Make ${day} · ${formatTime(recipe)}`;
 }
 
-type Selection = { type: "batch"; id: number; make?: boolean } | { type: "template"; id: number } | { type: "new" };
+type Selection = { type: "batch"; id: number; make?: boolean } | { type: "template"; id: number } | { type: "new" } | { type: "removed"; batch: BatchView };
 
 export function Prep() {
   const store = usePrep();
@@ -262,7 +262,14 @@ export function Prep() {
   const selected = choice ?? first;
   const batch = selected?.type === "batch" && prep?.batches.find((item) => item.id === selected.id);
   const template = selected?.type === "template" && prep?.templates.find((item) => item.id === selected.id);
-  const active = Boolean(batch || template || selected?.type === "new");
+  const removed = selected?.type === "removed" ? selected.batch : null;
+  const original = removed && prep?.templates.find((item) => item.kind === removed.recipe.kind && item.name === removed.recipe.name &&
+    item.mainInput === removed.recipe.mainInput && item.inputs.length === removed.recipe.inputs.length &&
+    item.inputs.every((input, index) => {
+      const old = removed.recipe.inputs[index];
+      return old.name === input.name && old.unit === input.unit && old.qty === (input.qty === null ? null : input.qty * removed.scale);
+    }));
+  const active = Boolean(batch || template || removed || selected?.type === "new");
   const close = () => { store.setFailure(null); setChoice(null); };
   const page = notebook?.[spread ? "right" : "left"].body;
   useLayoutEffect(() => { page?.scrollTo({ top: 0 }); }, [page, choice]);
@@ -340,8 +347,23 @@ export function Prep() {
       )}
       <RecordView open={active} title="Prep" heading={false}>
         {batch && (batch.status === "planned"
-          ? <PlannedBatch key={batch.id} store={store} batch={batch} close={close} startMaking={selected?.type === "batch" && !!selected.make} />
+          ? <PlannedBatch key={batch.id} store={store} batch={batch} close={close} removed={() => setChoice({ type: "removed", batch })} startMaking={selected?.type === "batch" && !!selected.make} />
           : <MadeBatch key={batch.id} store={store} batch={batch} close={close} />)}
+        {removed && <>
+          <PageHead kicker="Prep" title="Batch removed" dish={painting(removed.recipe.kind)} />
+          <Notice tone="good">{removed.recipe.name} removed.</Notice>
+          {original && <>
+            <button type="button" className="link" disabled={store.disabled} onClick={() => {
+              const body = { recipeId: original.id, day: removed.prepDate, scale: removed.scale };
+              void store.send("POST", `/api/prep/batches?week=${removed.week}`, body, "Restoring batch…", close);
+            }}>Undo</button>
+            <button type="button" className="row" onClick={() => setChoice({ type: "template", id: original.id })}>
+              <span className="main">Plan this batch</span><Icon name="next" />
+            </button>
+          </>}
+          <ActionBar><button className="link" type="button" onClick={close} disabled={store.disabled}>Prep</button></ActionBar>
+          <Status store={store} />
+        </>}
         {template && <Template key={template.id} store={store} template={template} close={close} />}
         {selected?.type === "new" && <><Editor store={store} onClose={close} /><Status store={store} /></>}
       </RecordView>
