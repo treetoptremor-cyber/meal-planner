@@ -37,7 +37,11 @@ export function PlanStoreProvider({ children }: { children: ReactNode }) {
   // Next renders the destination before window.location changes during client navigation.
   const week = useSearchParams().get("week");
   const firstWeek = mondayOf(week && isDate(week) ? week : localToday());
-  return <WeekStore key={firstWeek} firstWeek={firstWeek}>{children}</WeekStore>;
+  return (
+    <WeekStore key={firstWeek} firstWeek={firstWeek}>
+      {children}
+    </WeekStore>
+  );
 }
 
 function WeekStore({ firstWeek, children }: { firstWeek: string; children: ReactNode }) {
@@ -134,6 +138,7 @@ function DayRow({
   const dinner = day.meals.find((meal) => meal.slot === "dinner");
   const lunch = day.meals.find((meal) => meal.slot === "lunch");
   const name = dayName(day.date);
+  const past = plan.week < mondayOf(localToday());
   const note = dinner?.locked
     ? "Dinner locked"
     : dinner?.status === "skipped"
@@ -154,18 +159,37 @@ function DayRow({
         aria-expanded={selected}
         onClick={onToggle}
       >
-        <span className="sr-only">{name}, {formatDate(day.date)}: </span>
-        <span className="week-stamp" aria-hidden="true">
-          <b>{name.slice(0, 3)}</b>
-          {Number(day.date.slice(-2))}
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block font-serif text-[20px] leading-[1.15] text-[var(--green)]">
-            {dinner?.title ?? "Needs a pick"}
-          </span>
-          {!selected && <span className="quiet block truncate">{note}</span>}
-        </span>
-        <Icon name="down" size={16} className={selected ? "rotate-180" : ""} />
+        {past ? (
+          <>
+            <span className="min-w-0 flex-1">
+              <span className="block font-semibold">
+                {name}
+                <span className="sr-only">, {formatDate(day.date)}</span>
+              </span>
+              <span className="quiet block">{dinner?.title ?? "Needs a pick"}</span>
+            </span>
+            <span className="font-serif text-[20px]" aria-hidden="true">
+              {Number(day.date.slice(-2))}
+            </span>
+          </>
+        ) : (
+          <>
+            <span className="sr-only">
+              {name}, {formatDate(day.date)}:{" "}
+            </span>
+            <span className="week-stamp" aria-hidden="true">
+              <b>{name.slice(0, 3)}</b>
+              {Number(day.date.slice(-2))}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-serif text-[20px] leading-[1.15] text-[var(--green)]">
+                {dinner?.title ?? "Needs a pick"}
+              </span>
+              {!selected && <span className="quiet block truncate">{note}</span>}
+            </span>
+            <Icon name="down" size={16} className={selected ? "rotate-180" : ""} />
+          </>
+        )}
       </button>
       {selected && (
         <div className="pl-[55px] text-[13px] leading-[1.8]">
@@ -213,6 +237,8 @@ function WeekRecord({ plan }: { plan: PlanState }) {
   const leaf = useNotebook()?.[side].body;
   const savedScroll = useRef(0);
   const index = view === "index";
+  const thisWeek = mondayOf(localToday());
+  const past = plan.week < thisWeek;
   const full = view === "meals";
   const shopping = `/shopping?week=${plan.week}`;
   const planner = `/plan?week=${plan.week}`;
@@ -407,10 +433,14 @@ function WeekRecord({ plan }: { plan: PlanState }) {
     <>
       {index ? (
         <>
-          <div className="week-scene">
-            <SceneStrip />
-          </div>
-          <WeekArrows plan={plan} tabs />
+          {past ? (
+            <PageHead kicker="This Week" title="Previous week" dish={1} />
+          ) : (
+            <div className="week-scene">
+              <SceneStrip />
+            </div>
+          )}
+          <WeekArrows plan={plan} tabs={!past} />
           {plan.noBreakfasts && (
             <button type="button" className="row" onClick={() => show("before")}>
               Before breakfasts
@@ -433,6 +463,11 @@ function WeekRecord({ plan }: { plan: PlanState }) {
             ))}
           </ul>
           {tools}
+          {past && (
+            <Link href={shopping} className="link">
+              Shopping List
+            </Link>
+          )}
           <PlanNotes plan={plan} />
         </>
       ) : (
@@ -459,21 +494,37 @@ function WeekRecord({ plan }: { plan: PlanState }) {
           {tools}
         </>
       )}
-      <ActionBar>
-        {full ? (
-          <button className="link" type="button" onClick={() => show("index")}>
+      {past && index ? (
+        <ActionBar>
+          <button
+            type="button"
+            className="link"
+            disabled={store.disabled}
+            onClick={() => void store.send("GET", `/api/plan?week=${thisWeek}`, undefined, "Loading…")}
+          >
             This Week
           </button>
-        ) : (
           <Link href={planner} className={buttonClass.primary}>
-            Plan my week <Icon name="arrow" size={18} />
+            Plan my week
           </Link>
-        )}
-        <Link href={shopping} className="link">
-          <Icon name="basket" size={21} />
-          Shopping List
-        </Link>
-      </ActionBar>
+        </ActionBar>
+      ) : (
+        <ActionBar>
+          {full ? (
+            <button className="link" type="button" onClick={() => show("index")}>
+              This Week
+            </button>
+          ) : (
+            <Link href={planner} className={buttonClass.primary}>
+              Plan my week <Icon name="arrow" size={18} />
+            </Link>
+          )}
+          <Link href={shopping} className="link">
+            <Icon name="basket" size={21} />
+            Shopping List
+          </Link>
+        </ActionBar>
+      )}
     </>
   );
 }

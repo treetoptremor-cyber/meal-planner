@@ -29,7 +29,7 @@
   text-transform: uppercase;
   letter-spacing: 1.5px;
 }
-.week-stamp[aria-current] {
+.week-summary[aria-current="date"] .week-stamp {
   color: var(--green);
   background: rgb(67 103 64 / 12%);
   border-radius: 60% 40% 55% 45%;

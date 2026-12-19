@@ -9,7 +9,7 @@ import { ActionBar } from "@/components/shell/ActionBar";
 import { useNotebook } from "@/components/shell/context";
 import { Icon } from "@/components/shell/Icons";
 import { Status } from "@/components/Status";
-import { buttonClass, LoadFailed, Notice, PageHead, Sheet } from "@/components/ui";
+import { buttonClass, LoadFailed, PageHead, Sheet } from "@/components/ui";
 import { useServerState } from "@/components/useServerState";
 import { COURSE_LABELS, type LibraryState } from "@/lib/library/types";
 import { formatDate, localToday } from "@/lib/pantry/amounts";
@@ -181,13 +181,8 @@ function PlanningProgress() {
           <button type="button" className="link" onClick={() => store.setFailure(null)}>
             Back
           </button>
-          {store.failure.retry && (
-            <button type="button" className={buttonClass.primary} onClick={store.failure.retry}>
-              Try again
-            </button>
-          )}
         </ActionBar>
-        <Notice tone="bad">{store.failure.message}</Notice>
+        <Status store={store} notice />
       </>
     );
   return (

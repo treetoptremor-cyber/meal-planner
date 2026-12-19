@@ -255,6 +255,7 @@ test("Today & meal actions", async ({ page }) => {
     for (const day of plan.days) {
       for (const entry of day.meals) {
         if (day.date === todayDate() && entry.slot === "dinner") {
+          entry.ingredients = entry.ingredients.slice(0, 3);
           Object.assign(entry, { source: "library", kind: "idea", sourceUrl: "https://videos.example.com/watch?v=abc", sourceType: "youtube", checkLabels: true });
         }
       }
@@ -412,6 +413,7 @@ test("This Week", async ({ page }) => {
   expect(prior.ok(), await prior.text()).toBe(true);
   await button(page, "Previous week").click();
   await expect(page.getByRole("list", { name: "Dinners this week" }).getByRole("listitem")).toHaveCount(7);
+  await expect(page.getByRole("heading", { name: "Previous week" })).toBeVisible();
   await shot(page, "previousWeek.png");
   await button(page, "Next week").click();
   await button(page, "Re-plan unlocked").click();
@@ -605,6 +607,7 @@ test("Plan my week: a plan that fails", async ({ page }) => {
   await button(page, "Make the plan").click();
   await expect(button(page, "Try again")).toBeVisible();
   await expect(button(page, "Back")).toBeVisible();
+  await expect(button(page, "Dismiss")).toBeVisible();
   await shot(page, "planFailure.png");
   await button(page, "Back").click();
   await expect(button(page, "Make the plan")).toBeVisible();

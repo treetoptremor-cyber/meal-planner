@@ -1,6 +1,9 @@
 "use client";
 
 import { useRef, useState } from "react";
+import Link from "next/link";
+import { ActionBar } from "@/components/shell/ActionBar";
+import { readNumber } from "@/lib/number-input";
 import { Status } from "@/components/Status";
 import {
   buttonClass,
@@ -23,7 +26,7 @@ import type { Failure } from "@/components/useServerState";
 export function Controls() {
   const form = useRef<HTMLFormElement>(null);
   const [name, setName] = useState("Alex");
-  const [guests, setGuests] = useState("");
+  const [guests, setGuests] = useState("0");
   const [errors, setErrors] = useState<{ name?: string; guests?: string }>({});
   const [day, setDay] = useState(1);
   const [strip, setStrip] = useState<"idle" | "busy" | "failed">("idle");
@@ -35,7 +38,8 @@ export function Controls() {
   const submit = () => {
     const next: typeof errors = {};
     if (!name.trim()) next.name = "Enter a name.";
-    if (!/^\d+([.,]\d+)?$/.test(guests.trim())) next.guests = "Enter a number of guests, such as 2.";
+    const count = readNumber(guests, { what: "the number of guests", allowZero: true, max: 20, whole: true });
+    if ("error" in count) next.guests = count.error;
     setErrors(next);
     // Focus moves once the errors have drawn.
     if (Object.keys(next).length) setTimeout(() => focusFirstInvalid(form.current), 0);
@@ -56,17 +60,42 @@ export function Controls() {
         <Field label="Name" error={errors.name}>
           <input className={inputClass} value={name} onChange={(event) => setName(event.target.value)} />
         </Field>
-        <Field label="Guests" hint="A whole number, from 0 to 20." error={errors.guests}>
-          <input
-            className={inputClass}
-            inputMode="decimal"
-            value={guests}
-            onChange={(event) => setGuests(event.target.value)}
-          />
-        </Field>
         <Field label="Your note">
           <textarea className={inputClass} rows={3} value={note} onChange={(event) => setNote(event.target.value)} />
         </Field>
+        <Field label="Search">
+          <input type="search" className={inputClass} placeholder="Name, ingredient or tag" />
+        </Field>
+        <div className="flex items-end gap-2">
+          <div className="min-w-0 flex-1">
+            <Field label="Guests" hint="A whole number, from 0 to 20." error={errors.guests}>
+              <input
+                className={inputClass}
+                inputMode="numeric"
+                value={guests}
+                onChange={(event) => setGuests(event.target.value)}
+              />
+            </Field>
+          </div>
+          {[-1, 1].map((step) => {
+            const next = Number(guests) + step;
+            return (
+              <button
+                type="button"
+                key={step}
+                className="counter-button"
+                aria-label={step < 0 ? "Subtract one" : "Add one"}
+                disabled={!Number.isInteger(next) || next < 0 || next > 20}
+                onClick={() => {
+                  setGuests(String(next));
+                  setErrors({ ...errors, guests: undefined });
+                }}
+              >
+                {step < 0 ? "−" : "+"}
+              </button>
+            );
+          })}
+        </div>
         <div role="group" aria-label="Day" className="flex flex-wrap gap-2">
           {["Monday", "Tuesday", "Wednesday"].map((label, index) => (
             <Toggle key={label} pressed={day === index} onClick={() => setDay(index)}>
@@ -81,7 +110,7 @@ export function Controls() {
         </div>
       </form>
 
-      <section className="flex min-h-[80svh] flex-col gap-4" aria-label="Warnings and errors">
+      <section className="flex min-h-[100svh] flex-col gap-4" aria-label="Warnings and errors">
         <PageHead kicker="This Week" title="Warnings and errors" dish={1} />
         <Notice tone="warning">Not counted: lemon dressing.</Notice>
         <Notice tone="bad">Something went wrong. Please try again.</Notice>
@@ -154,6 +183,14 @@ export function Controls() {
         </div>
       </Sheet>
 
+      <ActionBar>
+        <Link className="link" href="/">
+          This Week
+        </Link>
+        <Link className="link" href="/plan">
+          Plan my week
+        </Link>
+      </ActionBar>
       <Status
         store={{
           busy: strip === "busy" ? "Saving…" : null,
