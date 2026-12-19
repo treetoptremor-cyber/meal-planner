@@ -239,3 +239,55 @@ test("barcode amount is validated and a decimal comma is used in the grams conve
   await button(page, "Grams").click();
   await expect(page.getByLabel("Grams", { exact: true })).toHaveValue("60");
 });
+
+test("failed planning keeps the week and draft through retry, Back and Dismiss", async ({ page }) => {
+  await logIn(page);
+  await ensurePerson(page, "Verifier Twelveb");
+  const week = "2031-01-06";
+  const requests: string[] = [];
+  await page.route("**/api/plan", async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    requests.push(route.request().postData()!);
+    await route.fulfill({ status: 503, json: { error: "Verifier planning interruption " + requests.length } });
+  });
+  await page.goto("/plan?week=" + week);
+  const draft = page.getByLabel("What do you have?");
+  await draft.fill("A bunch of kale");
+  await button(page, "Make the plan").click();
+  await expect(page.getByRole("heading", { name: "Something went wrong" })).toBeVisible();
+  await expect(page.getByText("Verifier planning interruption 1")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Anything new?" })).toBeHidden();
+  await button(page, "Try again").click();
+  await expect(page.getByText("Verifier planning interruption 2")).toBeVisible();
+  expect(JSON.parse(requests[0]).week).toBe(week);
+  expect(requests).toEqual([requests[0], requests[0]]);
+  await button(page, "Back").click();
+  await expect(draft).toHaveValue("A bunch of kale");
+  await button(page, "Make the plan").click();
+  await expect(page.getByText("Verifier planning interruption 3")).toBeVisible();
+  await button(page, "Dismiss").click();
+  await expect(draft).toHaveValue("A bunch of kale");
+  await expect(button(page, "Try again")).toHaveCount(0);
+  expect(requests).toHaveLength(3);
+  const state = await page.request.get("/api/plan?week=" + week);
+  expect(state.ok()).toBe(true);
+  expect((await state.json()).planned).toBe(false);
+});
+
+test("a missing barcode preserves the typed number and opens the quick log without a stale error", async ({ page }) => {
+  await logIn(page);
+  await ensurePerson(page, "Verifier Twelveb");
+  await page.goto("/notes");
+  await button(page, "Scan a barcode").click();
+  const number = page.getByLabel("Or type the number under it");
+  await number.fill("4006381333931");
+  await button(page, "Look up").click();
+  await expect(page.getByRole("heading", { name: "Barcode · No match" })).toBeVisible();
+  await expect(number).toHaveValue("4006381333931");
+  await expect(number).toBeEditable();
+  await expect(page.getByText(/isn't in the USDA database/)).toBeVisible();
+  await button(page, "Quick log").click();
+  await expect(page.getByLabel(/^Quick log/)).toBeEditable();
+  await expect(page.getByText(/isn't in the USDA database/)).toHaveCount(0);
+  await expect(button(page, "Try again")).toHaveCount(0);
+});

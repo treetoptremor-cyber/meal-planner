@@ -1,59 +1,53 @@
-VERDICT: FAIL
+VERDICT: PASS
 
-# Phase 12b, independent verification, round 2
+# Phase 12b independent verification, round 3
 
-I checked builder commit `0b391a7` on the local branch `phase-12-dejeuner` against 12a PASS `95b665f`, the first report (`43724d8`), the design guide and the phone proof index. Verification used Codex independently because the requested Claude verifier was unavailable. No app or builder tests were edited. The report includes all completed round 2 runs. Later app changes are outside this verdict.
+I verified builder commit `a7969d0` against the build plan, the Déjeuner guide and proofs, and both earlier reports (`43724d8` and `a85dedd`). The seven round-two fixes pass. No open Phase 12b fixes remain. The next three parts still own portion size, the library swap list, and units and dry-weight explanations.
 
-## Checks and evidence
+I used an independent Codex verification pass because the requested Claude model was unavailable. I cloned the named branch into `/private/tmp/verify12br3.yysR1Kkf/repo` and verified the clone's HEAD before installing. All app checks ran on that commit with mock services, external keys cleared, Chromium and a fresh in-memory database on port 3113. No app or builder tests were changed. Logs named below are local to the clone's parent directory.
 
-I cloned the named branch into `/private/tmp/verify12b.YJh4x7S4/repo`, ran `npm ci`, cleared external keys and used only fixture services, an in-memory database, Chromium and port 3113. The logs below are local scratch evidence in that clone's parent directory. Navigation changes are in `tests/verifier`, including both acceptance journeys. The tests still compare library hrefs, breakfast rotation, servings, pantry effects, diary totals and the actual source of the prep bowl. An earlier Phase 8 journey's obsolete pre-breakfast meal count remains outside the suites, per the handoff.
+## Clean run and acceptance
 
-| Requirement | Result | Evidence |
+| Command or configuration | Result | Evidence |
 | --- | --- | --- |
-| Every applicable selector has a 390×844 screenshot | PASS | Parsed 243 phone entries. 210 matched case-sensitive filenames. The 33 exclusions match BUILD_NOTES, covering later portions and swaps, dry weights, yield units, proposed photos and the guide. All 211 PNGs including usdaLabel have the requested dimensions and distinct SHA-256 hashes. |
-| Every state matches the proof apart from documented differences | FAIL | I inspected all 210 proof and app pairs in index order, in six 35-pair sheets (`sheet0.jpg` through `sheet5.jpg`). See fixes below. |
-| Form refusals, decimal commas and saved drafts | PASS | The independent daily-target test verifies mixed separators, negatives and text, an announced error below the field, focus, retention and reload of 1800,5. The intercepted pantry POST retains the name and 1,5. Both passed in `full.log`. The prep batch, ingredient and barcode checks also passed in `focus.log`, including the conversion of 1,5 bars to 60 g. Source inspection shows the same readNumber/Field pattern in the breakfast review, prep, barcode, cooking and kitchen forms. |
-| Slow and failed saves | PASS | The slow-save test showed elapsed time past eight seconds and a single request despite a repeat tap. Independent retry and Dismiss tests also passed in `full.log`. Two request bodies match, the stock count changes once, and Dismiss restores In in the UI and on the server. |
-| Login and pending save | PASS | Wrong credentials returned focus to Password, repeated attempts showed Too many tries, and the unavailable and unconfigured cases were distinct. A pending save completed in the original tab. All passed in `full.log`. |
-| No additional external calls, §3.2–4, 6–7 | PASS | `git diff 95b665f..0b391a7 -- src/lib src/app/api` changes only the 37-line local number parser. No schema, adapter, hard-rule filter, AI validation or persistence change. Unit tests including mock call counters, repeat-input budgets, schema failures, hard rules and directions passed. Client grep for API, session, password, blob and database names and e2e secret values in .next/static returned zero files. The §5 fixture separately checks sesame exclusion, planted instructions and secrets. |
-| Clean suite, §3.1 and phone layout §3.5 | FAIL | Typecheck and lint passed, as did 2,443 unit tests with one skipped (`npm test -- --maxWorkers=3`). The 375×812 app sweep passed. Three browser regressions remain on this build. See fixes 1, 6 and 7 and the completed run below. |
-| §5 | PASS for 13 applicable steps | `E2E_PORT=3113 npx playwright test --config tests/verifier/final-v1-journey.config.ts` passed in 19.6 s (`final-v1-journey.log`). Wednesday lunch was a prep bowl using cooked farro and cooked chickpeas. The screenshots are in the clone's `verification/final/`. The empty-app spread config passed in 10.8 s. Step 14 depends on 12c–e. |
+| `npm ci --no-audit --no-fund`, `npm run typecheck`, `npm run lint` | PASS | All exited 0. See `results.log`. |
+| `npm test -- --maxWorkers=3` | PASS | 2,443 passed in 57 files, 56.52 s. The one conditional Phase 10 migration test skipped because its external Phase 9 `LEGACY_DIR` fixture was absent. |
+| `E2E_PORT=3113 npm run e2e` | PASS | 164 passed in 7.6 minutes in `full.log`, including the prior regressions and both updated verifier selectors. |
+| `E2E_PORT=3113 npm run e2e:journey` | PASS | 1 passed in 20.8 s, from empty app to complete week. |
+| `tests/verifier/final-v1-journey.config.ts` | PASS | 1 passed in 19.4 s. All 13 applicable §5 steps passed. Wednesday lunch used cooked farro and cooked chickpeas from the prepared batches. |
+| `tests/verifier/final-journey.config.ts` | PASS | 5 passed in 18.6 s, including the 11-step journey and four Phase 11 checks. |
+| `tests/verifier/phase12a-empty.config.ts` | PASS | 1 passed in 10.8 s. All empty two-page destinations showed their expected content. |
+| `tests/verifier/phase12b-states.spec.ts` | PASS | 9 passed in 8.7 s in `states.log`. I added two adverse cases after starting the full run, then ran this entire file against the same build. Typecheck and scoped lint also passed with these additions. |
 
-## Cross-check of the thirteen first-round issues
+The three standalone configs ran with `E2E_PORT=3113 npx playwright test --config <path>`. The §5 step captures are in the clone's `verification/final/`. Step 14 depends on 12c–e. The obsolete standalone Phase 8 journey expecting 14 meals remains outside these suites as specified in the handoff.
 
-1. **PASS.** All eight missing proofs are present. They show the prep summary, unsafe breakfast, substitution, ready ferment, paused import, opening card, synthetic camera and Check these sheet.
-2. **FAIL.** The duplicates are gone. Some distinct captures still represent different states from their proofs. See fixes 2–4.
-3. **PASS for the previously inline actions.** The meal, ratings, breakfast, batch, prep picker, intake, extra and recipe-note sheets now visibly cover a dimmed page. Independent journeys exercise the diner's dialog, cooking and own-meal choice. The single existing planner choice and the synthetic camera are explained in BUILD_NOTES.
-4. **FAIL overall.** Compact week, expanded day and one-day review are present, but the unplanned week loses a warning and the failed review returns to intake.
-5. **FAIL overall.** The index/record split and bars now appear throughout Profile, Prep, Library, Pantry, Notes, Foods and Shopping. The remaining script and planning states are below.
-6. **PASS for the named failures.** Copy, camera, key and barcode failures use explicit words and a madder notice. The distinct allergy-notice issue is in fix 4.
-7. **PASS for the daily-target regression.** The original test passed. More form checks are in `phase12b-states.spec.ts`.
-8. **PASS.** Independent label checks pass on the person, rules, card and ingredient forms. The extras sheet shows Add to and Search.
-9. **PASS.** Breakfasts and PrepPicker now render LoadFailed and retry their GETs. The breakfast capture explicitly retries and checks the search action re-enables.
-10. **PASS.** The nutrient record now names Calories, Protein, Fat, Carbs and Fiber. The match page places the information button beside the nutrition.
-11. **PASS for the named tools.** The open meal shows the source and nutrition tools and Add an extra. The needs-pick view has the reason and Find a meal. The allergy presentation remains a separate difference.
-12. **PASS.** The four table choices show full-colour artwork.
-13. **PASS for the reported navigation break.** Both journeys now open Who's eating from Saturday dinner, check Alex's pressed state, close the dialog and verify servings and the updated people list.
+## Done when and the seven round-two issues
 
-## Numbered fixes for round 3
+| Requirement | Result | Independent evidence |
+| --- | --- | --- |
+| Phone states and matching proofs | PASS | Parsed the 243 phone selectors. All 210 in scope match exact filenames, plus `usdaLabel.png`. All 211 PNGs in this directory are 390×844 and have distinct SHA-256 hashes. The 33 excluded entries cover 18 portion/swap states, 6 dry-weight states, 4 yield-unit states, 4 proposed photo-log states and the guide. I compared every one of the 30 revised captures to its proof side by side (`sheet0.jpg`, `sheet1.jpg`, `proofs.log`). The other images are unchanged from the full round-two comparison. |
+| 1. Unplanned-week warning | PASS | `phase5-week.spec.ts` checks the Keto Kay warning before and after planning, then changes a previously usable recipe to contain tahini and verifies the meal and shopping views exclude it. |
+| 2. Previous week and failed save | PASS | `previousWeek.png` shows seven planned dates and This Week. `notSaved.png` shows the failed connection, Try again and the library link. The capture fixture interrupts a valid request and retries it. |
+| 3. Review and failure states | PASS | `noFood.png`, `reviewFood.png` and `planFailure.png` show the separate records and actions. The new independent test forced three 503 responses, verified the original week and identical retry bodies, preserved the typed draft after Back and Dismiss, and checked that no plan was saved. |
+| 4. Allergy notice | PASS | `watch.png` pairs the red Always check labels notice with the video link on a library meal. The AI disclosure is retained for AI meals. |
+| 5. Script and barcode records | PASS | `script.png`, `copied.png` and `copyError.png` show the dedicated script record with Back, copy and feedback. `barcodeMissing.png` shows the no-match record and Quick log. The new test verifies the number remains editable and the quick log opens without the old failure or its retry action. |
+| 6. Accessible day names | PASS | The full axe, contrast, overflow and 44 px sweep passed at 375×812, 390×844 and 780×844. Week rows now expose the date, dinner and detail in their accessible names. |
+| 7. Unused scene | PASS | The independent cold-browser image sweep passed for both widths, including `/library/save-button`. Its right page is reserved before mounting the record. |
+| Validation, labels and retained drafts | PASS | On the pantry, daily targets, batch size, prep ingredients and barcode, test coverage includes mixed separators, negative and nonnumeric strings, field-local alerts, keyboard focus, unchanged refusal text and decimal commas. The scanner converted 1,5 bars to 60 g. The target 1800,5 survived reload. The failed pantry POST retained the name and 1,5. The card, ingredient, person and rules label checks passed. |
+| Slow save, retry, dismissal | PASS | The slow response showed elapsed time after eight seconds and only one request. The rejected pantry save retried with the same body and added one item. Dismiss left the saved stock status unchanged in both UI and API. |
+| Login and pending save | PASS | Wrong credentials returned focus to Password. Repetition showed Too many tries with the retry window. The unconfigured and unreachable server checks passed separately. A pending recipe completed in the original tab. |
+| No additional external calls, regressions and §5 | PASS | The clean run and all journey results above passed. The client and adapter checks below cover the call budget. |
 
-1. **Restore the unplanned-week hard-rule warning.** `src/components/plan/Week.tsx:384–401` leaves out PlanNotes on an empty week. Run `tests/verifier/phase5-week.spec.ts` with the Keto Kay fixture. The rule with no blocked foods must be disclosed before Plan my week as well as afterwards. The verifier still asserts this before planning.
-2. **Capture the actual previous-week and recoverable-save states.** In `tests/shots/phase12b.shots.ts:408–410` the previous week is deliberately empty. Seed a planned previous week and show its seven day rows. At lines 854–856 an invalid URL produces a permanent failure. Intercept a valid save with a connection failure instead and show the retry and library actions in `notSaved.png`.
-3. **Keep failed planning on Review meals.** `planFailure.png` shows Anything new? and Make the plan after the failure. Reproduce by failing POST /api/plan. Keep the previous plan intact and show the failed review with Back and retry. The same comparison shows `noFood.png` still headed Check before saving and `reviewFood.png` nested in the intake view. Show the intended titles and actions for those states.
-4. **Match the allergy notice.** In `watch.png` the video meal has ordinary red text and a green AI disclosure. Render Always check labels in a madder notice as in the proof. See `src/components/plan/MealCard.tsx:506–508`. Keep any required source facts.
-5. **Finish the remaining records or explain specific guide/plan conflicts.** In `script.png`, `copied.png` and `copyError.png`, script actions remain mixed with the device steps. Show the script record with Back, Copy and the applicable result. In `barcodeMissing.png` the scanner retains the original heading and lacks the proof's Quick log fallback. The guide permits typed entry after camera failure. It does not require withholding the fallback after a failed lookup. The import form retained alongside progress and results, mock source notes, real recipe data, and existing planner choices are explicitly explained in BUILD_NOTES and are accepted where the intended state and its actions remain clear.
+The earlier first-round findings also remain closed. The eight missing captures are present, including `prepSummary.png`, `breakfastAllergy.png`, `substitute.png`, `fermentReady.png`, `paused.png`, `opening.png`, `camera.png` and `Check-these.png`. The actions now open sheets, the week is compact, review shows one day, and the five record lists preserve scroll. The failure notices, field feedback, visible labels, initial-read retries, named food nutrients, open-meal nutrition and extra tools, full-colour scene choices and both Alex selections in the independent journeys were checked against their evidence and tests.
 
-6. **Repair accessible day names.** The independent axe sweep in phase12a-look.spec.ts:275 on / at 375 px reports label-content-name-mismatch for .week-summary. Preserve all visible day and dinner text in the accessible names. Rerun the sweep at all sizes.
-7. **Avoid the unused table scene at 780 px on /library/save-button.** The independent painting test in `phase12a-look.spec.ts:832` recorded a request for scene-12 even though only dish-4 was shown. A separate cold-browser check reproduced the unnecessary request twice at 780×844, with scene-13 then scene-12. At 390×844 only dish-4 loaded (`scene.log`). The save setup opens its first record by default on the right, but `src/components/shell/nav.ts` omits this route from `fillsRightPage`. The fallback in `Notebook.tsx:96–99` therefore requests an eager scene before the record claims its page. Reserve the right page for the record on this route and rerun the image sweep.
+I accepted the documented use of actual household data, dates and units, fallback paintings, mock disclosures, synthetic camera, placeholder script key, and actual planning progress. Import keeps its file picker with results, the planner retains the available choices and the shared examples keep editable controls. These differences preserve the existing behavior required for 12b. I found no remaining unexplained state differences in the revised comparisons.
 
-## Completed browser runs
+## Global invariants
 
-| Check at port 3113, all services mocked | Result |
-| --- | --- |
-| `npm run e2e` (`full.log`) | 157 passed, 5 failed in 6.2 minutes. All nine builder Phase 12b checks passed. Three app failures remain, listed above. |
-| Focused independent checks after updating two selectors (`focus.log`) | 4 passed in 15.3 seconds. The five-page test now reads only the record title, excluding the secondary description. The Notes test verifies both the exact Estimate badge and the Includes AI estimates notice. The two additional validation tests also passed. |
-| `npm run e2e:journey` (`bj.log`) | 1 passed in 21.4 seconds. |
-| `tests/verifier/final-v1-journey.config.ts` (`final-v1-journey.log`) | 1 passed in 19.6 seconds, all 13 applicable steps. |
-| `tests/verifier/final-journey.config.ts` (`final-journey.log`) | 5 passed in 17.9 seconds, including the 11-step journey and the four Phase 11 screen checks. |
-
-The focused reruns used the same app commit. They account for two verifier failures in the original full run. No full-suite rerun or round 3 app changes are included in these results. TypeScript and lint passed again for the adjusted verification checks.
+1. **PASS.** Clean typecheck, lint, unit and browser runs are recorded above.
+2. **PASS.** The unsafe-card, prep, breakfast and extra regressions and §5 sesame checks passed. No server planner or hard-rule logic changed.
+3. **PASS.** The production `.next/static` scan returned zero files matching the app's API, database, blob, password or session secret names and e2e secret values. The route and unauthenticated-page checks passed.
+4. **PASS.** The existing AI schema, invalid-response retry and failure tests passed. No AI validation or adapter code changed.
+5. **PASS.** Independent target, layout, accessibility and contrast checks passed across all three sizes. The phone proofs are in this directory.
+6. **PASS.** No storage or schema change. The independent save and file-import fixtures also confirm the planted recipe directions do not enter the library.
+7. **PASS.** Mock adapter counters and repeat-input tests passed, including the cache-budget suite. The only change under `src/lib` or `src/app/api` since 12a PASS `95b665f` is the local number parser.
