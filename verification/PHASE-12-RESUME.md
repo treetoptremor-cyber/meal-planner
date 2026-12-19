@@ -8,11 +8,15 @@ The user asked to continue across usage resets. There is a recurring follow-up i
 
 The user has the local loopback link on port 3120. Leave the running preview and user edits in its ignored .data/preview/db alone. It uses a production snapshot from before the final camera, planning and cooking sheet changes, plus mock services and sample data. The command for a stopped preview is bash .data/preview/serve.sh in the worktree. Do not run the seed again. Browser tests must use separate in-memory stores and ports.
 
-## Progress at 13:47 ET, December 19
+## Progress at 14:04 ET, December 19
 
 The first automatic continuation worked after the usage reset. 12a passed at 95b665f. 12b passed its third independent review at 3d38e58 on builder commit a7969d0. The verifier ran the full 164 browser tests, 2,443 unit tests (one skipped), builder journey, both independent journeys, fresh startup and two more failure checks. All 210 applicable phone proofs are present. See verification/phase-12b/REPORT.md. No further 12b work is pending.
 
-The active builder is builder12c. Resume that agent if its build is unfinished at the usage limit. Check git status, recent log, agent list and verification/phase-12c/BUILD_NOTES.md before proceeding. The next step after its build is a separate independent verifier for 12c. Continue with 12d, 12e, and then final §5 with step 14. Each of 12c–e depends on 12b only. Follow the three-failure stopping rule per part, continuing to any independent work. Always tell agents to follow the handoff and avoid the parent checkout. Never edit tests/verifier as a builder. No push or merge.
+The builder12c agent completed 12c at 91583a4. All 167 browser tests and 2,449 unit tests passed with one skip, the fresh journey passed, and 13 phone captures are in verification/phase-12c. The implementation stores a measured per-serving yield on the scheduled meal. See the build notes. Next, start a separate independent verifier for phase 12c after the usage reset. It must check all Phase 12c requirements, adversarial cases, the hard rules, whole shopping amounts, after-eating undo and no new calls, and run the suites in a fresh clone. If it fails send the fixes to builder12c and use the same verifier to recheck. Continue with 12d, 12e, and then final §5 with step 14. Each of 12c–e depends on 12b only. Follow the three-failure stopping rule per part, continuing to any independent work. Always tell agents to follow the handoff and avoid the parent checkout. Never edit tests/verifier as a builder. No push or merge.
+
+## Second preview
+
+The updated local test link is http://localhost:3121/today using a separate sample database in ignored .data/preview12c and a snapshot of 91583a4. Login and the dinner portion dialog were verified. Preserve both test databases. Restart this second preview only if needed with bash .data/preview12c/serve.sh. Do not seed it twice.
 
 ## Local checks
 
