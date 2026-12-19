@@ -168,10 +168,29 @@ function ReviewDay({ plan }: { plan: PlanState }) {
   );
 }
 
+const planningMessage = "Planning your meals…";
+
+function PlanningProgress() {
+  const { store } = usePlanStore();
+  return (
+    <>
+      <PageHead title={planningMessage} kicker="Review meals" dish={4} />
+      <Status store={store} inline />
+      <ActionBar>
+        <span className="quiet">Making the plan…</span>
+        <button type="button" className={buttonClass.primary} disabled>
+          Save my week
+        </button>
+      </ActionBar>
+    </>
+  );
+}
+
 export function ReviewPage() {
   const { store } = usePlanStore();
   const plan = store.plan;
   if (!plan) return <PlanLoading />;
+  if (store.busy === planningMessage) return <PlanningProgress />;
   return (
     <>
       {plan.planned ? (
@@ -207,8 +226,10 @@ function PlanForm({ plan, pantry, spread }: { plan: PlanState; pantry: PantrySta
         preps: picker.selection(),
         today: localToday(),
       },
-      "Planning your meals…",
+      planningMessage,
     );
+  const planning = store.busy === planningMessage;
+  if (planning && !spread && view !== "new") return <PlanningProgress />;
   if (view === "breakfasts")
     return (
       <MyBreakfasts plan={plan} disabled={store.disabled} onChanged={() => {}}>
@@ -278,37 +299,40 @@ function PlanForm({ plan, pantry, spread }: { plan: PlanState; pantry: PantrySta
       </>
     );
   return (
-    <div className="flex flex-col gap-3">
-      <PageHead kicker="Plan my week" title="Anything new?" dish={3} />
-      <p>Add food you&apos;ve bought since last time, or go straight to the plan.</p>
-      <Intake store={food} initialMode="type" onReviewing={setReviewing} />
-      {!reviewing && (
-        <>
-          <div>
-            <button type="button" className="row" onClick={() => setView("preps")}>
-              <span className="main">
-                This week&apos;s preps<span className="quiet block">Choose your batch preps</span>
-              </span>
-              <Icon name="next" />
-            </button>
-            <button type="button" className="row" onClick={() => setView("breakfasts")}>
-              <span className="main">My breakfasts</span>
-              <Icon name="next" />
-            </button>
-          </div>
-          {!spread && <WeekArrows plan={plan} />}
-          <ActionBar>
-            <Link className="link" href={back}>
-              Cancel
-            </Link>
-            <button type="button" className={buttonClass.primary} disabled={disabled} onClick={planNow}>
-              Make the plan
-            </button>
-          </ActionBar>
-        </>
-      )}
-      <Status store={food} />
-    </div>
+    <>
+      {planning && !spread && <PlanningProgress />}
+      <div className={planning && !spread ? "hidden" : "flex flex-col gap-3"}>
+        <PageHead kicker="Plan my week" title="Anything new?" dish={3} />
+        <p>Add food you&apos;ve bought since last time, or go straight to the plan.</p>
+        <Intake store={food} initialMode="type" onReviewing={setReviewing} />
+        {!reviewing && (!planning || spread) && (
+          <>
+            <div>
+              <button type="button" className="row" onClick={() => setView("preps")}>
+                <span className="main">
+                  This week&apos;s preps<span className="quiet block">Choose your batch preps</span>
+                </span>
+                <Icon name="next" />
+              </button>
+              <button type="button" className="row" onClick={() => setView("breakfasts")}>
+                <span className="main">My breakfasts</span>
+                <Icon name="next" />
+              </button>
+            </div>
+            {!spread && <WeekArrows plan={plan} />}
+            <ActionBar>
+              <Link className="link" href={back}>
+                Cancel
+              </Link>
+              <button type="button" className={buttonClass.primary} disabled={disabled} onClick={planNow}>
+                Make the plan
+              </button>
+            </ActionBar>
+          </>
+        )}
+        <Status store={food} />
+      </div>
+    </>
   );
 }
 
@@ -333,7 +357,7 @@ export function PlanStep({ pantry }: { pantry: PantryState }) {
       ) : (
         <ReviewDay key={plan.week} plan={plan} />
       )}
-      {(!spread || !plan.planned) && <Status store={store} />}
+      {store.busy !== planningMessage && (!spread || !plan.planned) && <Status store={store} />}
     </>
   );
 }

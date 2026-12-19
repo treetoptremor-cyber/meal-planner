@@ -571,6 +571,7 @@ test("Plan my week", async ({ page }) => {
   });
   await button(page, "Plan my meals").click();
   await expect(page.getByText(/Still working \(\d+ s\)/)).toBeVisible({ timeout: 20_000 });
+  await expect(button(page, "Save my week")).toBeDisabled();
   await shot(page, "planning.png");
   await expect(button(page, /^Check these/)).toBeVisible({ timeout: 30_000 });
   await shot(page, "review.png");
