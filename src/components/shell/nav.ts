@@ -26,5 +26,5 @@ export function pageTitle(pathname: string): string {
  * when there is none). They show no default painting there, so none is loaded before the page says so.
  */
 export function fillsRightPage(pathname: string): boolean {
-  return DESTINATIONS.some((place) => place.href === pathname);
+  return pathname === "/library/save-button" || DESTINATIONS.some((place) => place.href === pathname);
 }

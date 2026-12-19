@@ -19,11 +19,13 @@ export function Intake({
   store,
   initialMode,
   onReviewing,
+  planAction,
   inSheet = false,
   onClose,
 }: {
   store: PantryStore;
   inSheet?: boolean;
+  planAction?: { run: () => void; disabled: boolean };
   onClose?: () => void;
   initialMode: IntakeMode | null;
   /** Lets the page hide the list while items are being reviewed. */
@@ -82,6 +84,12 @@ export function Intake({
       <Review
         store={store}
         result={result}
+        planAction={planAction}
+        onManual={() => {
+          setMode("manual");
+          setFiles([]);
+          show(null);
+        }}
         onDone={(saved) => {
           // After saving, start the next entry clean. After cancelling, keep what was typed.
           if (saved) setText("");

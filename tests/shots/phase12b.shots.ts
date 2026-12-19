@@ -532,12 +532,16 @@ test("Plan my week", async ({ page }) => {
   await page.getByLabel("What do you have?").fill("3 carrots, bunch of kale, cumin");
   await button(page, "Read items").click();
   await expect(page.getByRole("list", { name: "Items to save" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Check before saving" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Anything new?" })).toHaveCount(0);
   await shot(page, "reviewFood.png");
   await page.getByRole("button", { name: "Cancel" }).first().click();
   await page.route("**/api/pantry/parse", async (route) => route.fulfill({ json: { items: [], note: null } }));
   await page.getByLabel("What do you have?").fill("hello there");
   await button(page, "Read items").click();
   await expect(page.getByText(/No food found/)).toBeVisible();
+  await expect(button(page, "By hand")).toBeVisible();
+  await expect(button(page, "Make the plan")).toBeVisible();
   await shot(page, "noFood.png");
   await page.unrouteAll();
   await page.getByRole("button", { name: "Cancel" }).first().click();

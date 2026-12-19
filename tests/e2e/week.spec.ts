@@ -142,7 +142,21 @@ test("plan a week, change meals, and shop", async ({ page }) => {
     // "Anything new?" reuses the pantry's typed input.
     await page.getByRole("link", { name: "Plan my week", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Anything new?" })).toBeVisible();
-    await page.getByLabel("What do you have?").fill("3 carrots, cumin");
+    // An empty reading preserves the typed list, whether the user returns directly or tries manual entry.
+    await page.route("**/api/pantry/parse", (route) => route.fulfill({ json: { items: [], note: null } }), { times: 2 });
+    const typed = page.getByLabel("What do you have?");
+    await typed.fill("3 carrots, cumin");
+    for (const action of ["Cancel", "By hand"]) {
+      await button(page, "Read items").click();
+      await expect(page.getByRole("heading", { name: "No food found" })).toBeVisible();
+      await expect(button(page, "Make the plan")).toBeVisible();
+      await button(page, action).click();
+      if (action === "By hand") {
+        await expect(button(page, "Add item")).toBeVisible();
+        await button(page, "Type").click();
+      }
+      await expect(typed).toHaveValue("3 carrots, cumin");
+    }
     await checkPhoneLayout(page, "week-2-anything-new");
     await button(page, "Read items").click();
     await expect(page.getByRole("heading", { name: "Check before saving" })).toBeVisible();

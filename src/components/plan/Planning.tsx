@@ -320,9 +320,13 @@ function PlanForm({ plan, pantry, spread }: { plan: PlanState; pantry: PantrySta
     <>
       {planning && !spread && <PlanningProgress />}
       <div className={planning && !spread ? "hidden" : "flex flex-col gap-3"}>
-        <PageHead kicker="Plan my week" title="Anything new?" dish={3} />
-        <p>Add food you&apos;ve bought since last time, or go straight to the plan.</p>
-        <Intake store={food} initialMode="type" onReviewing={setReviewing} />
+        {!reviewing && (
+          <>
+            <PageHead kicker="Plan my week" title="Anything new?" dish={3} />
+            <p>Add food you&apos;ve bought since last time, or go straight to the plan.</p>
+          </>
+        )}
+        <Intake store={food} initialMode="type" onReviewing={setReviewing} planAction={{ run: planNow, disabled }} />
         {!reviewing && (!planning || spread) && (
           <>
             <div>
