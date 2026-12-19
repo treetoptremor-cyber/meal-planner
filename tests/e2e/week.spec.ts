@@ -100,7 +100,7 @@ test("plan a week, change meals, and shop", async ({ page }) => {
   const household = await (await page.request.get("/api/household")).json();
   const people = household.people as { id: number; name: string }[];
   // Earlier tests may have changed this; the flow below is about leftovers.
-  const settings = { ...household.settings, leftoversDefault: true };
+  const settings = { ...household.settings, leftoversDefault: true, packedLunchDays: [], maxCookMinutesWeekday: 30 };
   expect((await page.request.put("/api/settings", { data: settings })).ok()).toBe(true);
   const pat = people.find((person) => person.name === "Peanut Pat")!;
   expect((await page.request.post(`/api/people/${pat.id}/rules`, { data: { text: "peanut", kind: "allergy" } })).ok()).toBe(
@@ -225,8 +225,11 @@ test("plan a week, change meals, and shop", async ({ page }) => {
     await expect(dinner.getByRole("heading", { name: `For ${eaters * 2 + 1} servings` })).toBeVisible();
 
     // This AI dinner now swaps only from the library.
-    expect((await page.request.post("/api/library", {
-      data: { links: "https://blog.example.com/weeknight-tofu" },
+    expect((await page.request.post("/api/save", {
+      data: { confirmed: true, d: {
+        title: "Garden rice", url: "https://recipes.example.test/garden-rice", keywords: "Dinner, Main",
+        total_time: "15 minutes", yield: "2", ingredients: ["200 g rice", "100 g carrots"],
+      } },
     })).ok()).toBe(true);
     const first = (await title(page, "Tuesday dinner").textContent())!;
     await dinner.getByRole("button", { name: "Swap" }).click();
