@@ -143,7 +143,9 @@ test("diary at phone size: who ate, ate it, totals = sum, estimates labeled, no-
     await expect(page.getByRole("list", { name: "Breakdown" })).toContainText("(estimate)");
     await open("Notes");
     await open(/^Totals/);
-    await expect(page.getByRole("region", { name: "Daily totals" }).getByText("Estimate")).toBeVisible();
+    const dailyTotals = page.getByRole("region", { name: "Daily totals" });
+    await expect(dailyTotals.getByText("Estimate", { exact: true })).toBeVisible();
+    await expect(dailyTotals.getByText("Includes AI estimates.", { exact: true })).toBeVisible();
     await open("Notes");
     await open("Quick log");
     await page.getByLabel(/^Quick log/).fill("a banana");
