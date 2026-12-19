@@ -1,0 +1,139 @@
+import { eq, sql } from "drizzle-orm";
+import { beforeEach, expect, it } from "vitest";
+import { callCounters, resetCallCounters } from "@/lib/adapters/counter";
+import { getDb } from "@/lib/db";
+import { libraryCards, mealSwaps, people, planMeals, plans, settings, shoppingItems } from "@/lib/db/schema";
+import { addPerson, addRules, listPeople, updateSettings } from "@/lib/household/store";
+import { blankRow } from "@/lib/plan/board";
+import { dishFromCard } from "@/lib/plan/dish";
+import { editPortion } from "@/lib/plan/portion-edit";
+import { findMeal, getPlanState, listSwaps, loadContext, somethingNew, swapMeal } from "@/lib/plan/store";
+import { rankSwaps } from "@/lib/plan/swap";
+import type { Dish } from "@/lib/plan/types";
+
+const week = "2032-02-02";
+const line = (name: string) => ({ name, query: name, qty: 100, grams: 100, unit: "g" as const });
+const original: Dish = {
+  title: "Garden salad", ingredients: [line("radish")], extra: [], cuisine: null, cookMinutes: 10,
+  partial: false, sourceType: null, sourceUrl: null, summary: "",
+};
+async function card(title: string, food: string, cookMinutes = 10) {
+  const [result] = await (await getDb()).insert(libraryCards).values({
+    title, cookMinutes, sourceType: "manual", sourceLines: [], tags: [], ingredients: [line(food)], mealTypes: ["dinner"],
+  }).returning();
+  return result;
+}
+
+beforeEach(async () => {
+  const db = await getDb();
+  for (const table of [mealSwaps, shoppingItems, planMeals, plans, libraryCards, people, settings]) await db.delete(table);
+  await addPerson("Bea");
+  await updateSettings({ maxCookMinutesWeekday: 30 });
+  const [plan] = await db.insert(plans).values({ weekStart: week }).returning();
+  await db.insert(planMeals).values({ ...blankRow(1, week, "dinner", "idea"), idea: original, source: "ai", planId: plan.id });
+  await db.insert(planMeals).values({ ...blankRow(2, "2032-02-03", "lunch", "leftover", 1), planId: plan.id });
+  resetCallCounters();
+});
+
+it("rechecks leftover eaters, rejects stale choices, updates only the linked pair and honors eaten lunches", async () => {
+  const db = await getDb();
+  const peanuts = await card("Noodles", "peanuts");
+  await card("Slow roast", "potatoes", 90);
+  await card("Bean stew", "beans", 20);
+  const first = (await listSwaps(1)).eligible[0];
+  expect(first.key).toBe(`card:${peanuts.id}`);
+  await editPortion(1, { action: "set", unit: "g", amount: 250 });
+  await addPerson("Alex");
+  const [bea, alex] = await listPeople();
+  await db.update(planMeals).set({ attendees: [bea.id] }).where(eq(planMeals.id, 1));
+  await addRules(alex.id, "peanut", "allergy");
+  const before = await getPlanState(week);
+  await expect(swapMeal(1, first.key)).rejects.toMatchObject({ status: 409 });
+  expect(await getPlanState(week)).toEqual(before);
+  const fresh = await listSwaps(1);
+  expect(fresh.excluded).toEqual([
+    { title: "Noodles", reason: "Contains peanuts · Household allergy" },
+    { title: "Slow roast", reason: "90 min · Weekday limit 30 min" },
+  ]);
+  expect(fresh.eligible.map(c => c.title)).toEqual(["Bean stew"]);
+  const next = await swapMeal(2, undefined, true);
+  expect(next.days[0].meals[0]).toMatchObject({ title: "Bean stew", eaters: [bea.id], portion: { current: null } });
+  expect(next.days[1].meals[0].title).toBe("Bean stew");
+  expect(next.shopping).not.toEqual(before.shopping);
+  expect(callCounters.ai.count()).toBe(0);
+  await db.update(planMeals).set({ status: "eaten" }).where(eq(planMeals.id, 2));
+  await expect(swapMeal(1)).rejects.toThrow("leftovers have been eaten");
+});
+
+it("rolls back the replacement and shopping when a derived write fails", async () => {
+  const db = await getDb();
+  await card("Pear salad", "pears");
+  const before = await editPortion(1, { action: "set", unit: "g", amount: 180 });
+  await db.execute(sql`CREATE FUNCTION reject_purchase() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'test'; END; $$`);
+  await db.execute(sql`CREATE TRIGGER bad_purchase BEFORE INSERT ON shopping_items FOR EACH ROW EXECUTE FUNCTION reject_purchase()`);
+  try {
+    await expect(swapMeal(1)).rejects.toThrow();
+  } finally {
+    await db.execute(sql`DROP TRIGGER bad_purchase ON shopping_items`);
+    await db.execute(sql`DROP FUNCTION reject_purchase()`);
+  }
+  expect(await getPlanState(week)).toEqual(before);
+  expect(await db.select().from(mealSwaps)).toEqual([]);
+});
+
+it("orders picks, prep use, coverage, taste, time, title and id deterministically", async () => {
+  const pick = await card("Stored", "corn", 29);
+  await card("Uses prep", "rice", 25);
+  await card("In stock", "peas", 22);
+  const loved = await card("Loved", "barley", 21);
+  const a = await card("Alpha", "lemons");
+  const b = await card("Alpha", "kiwi");
+  await card("Beta", "mangoes");
+  await card("Fast", "onions", 6);
+  const ctx = await loadContext();
+  const { board, row } = await findMeal(1);
+  row.altCards = [pick.id];
+  ctx.history = { meals: [{ id: 7, status: "cooked", date: "2032-01-01", dish: dishFromCard(loved),
+    slot: "dinner", rating: "loved", cardId: loved.id }], swaps: [] };
+  const stock = { id: 1, name: "peas", kind: "tracked", category: "produce", status: "in", qty: 500,
+    grams: 500, unit: "g", useBy: null, source: "manual", addedAt: week } as const;
+  ctx.pantry = [stock, { ...stock, id: 2, name: "rice", useBy: week, madeFrom: {
+    recipeName: "Rice", mainInput: "rice", batchId: 1, kind: "grain", contents: ["rice"],
+    stockKind: null, ratio: 2, yieldGrams: 500, inputs: [],
+  } }];
+  const ranked = rankSwaps(row, board, ctx).list;
+  expect(ranked.eligible.map(c => c.title)).toEqual(["Stored", "Uses prep", "In stock", "Loved", "Fast", "Alpha", "Alpha", "Beta"]);
+  expect(ranked.eligible.slice(5, 7).map(c => c.key)).toEqual([`card:${a.id}`, `card:${b.id}`]);
+  ctx.cards = new Map([...ctx.cards].reverse());
+  expect(rankSwaps(row, board, ctx).list).toEqual(ranked);
+});
+
+it("makes 50 seeded random selections safely, including a prep under an alias, with no AI", async () => {
+  const [person] = await listPeople();
+  for (const rule of ["peanut", "sesame", "shellfish", "vegetarian"]) await addRules(person.id, rule, "avoid");
+  for (const food of ["peanut butter", "tahini", "shrimp", "beef", "house dressing", "beans", "oats", "peas", "corn"]) {
+    await card(`Dish with ${food}`, food);
+  }
+  const { board, row } = await findMeal(1);
+  const ctx = await loadContext();
+  ctx.preps.sources.push({ names: ["house dressing"], contents: ["tahini"], covers: [] });
+  let seed = 18392;
+  for (let i = 0; i < 50; i++) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    const { eligible } = rankSwaps(row, board, ctx);
+    const options = [...eligible.values()];
+    expect(options.length).toBe(i ? 3 : 4);
+    const next = options[seed % options.length];
+    expect(next.dish.ingredients[0].name).toMatch(/^(beans|oats|peas|corn)$/);
+    row.cardId = next.card!.id;
+    row.idea = next.dish;
+  }
+  expect(callCounters.ai.count()).toBe(0);
+});
+
+it("never writes AI meals through Swap, even with no choices", async () => {
+  await expect(swapMeal(1)).rejects.toThrow("Something new");
+  expect(callCounters.ai.count()).toBe(0);
+  await somethingNew(1);
+  expect(callCounters.ai.count()).toBe(1);
+});

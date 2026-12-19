@@ -77,9 +77,10 @@ function Details({
   const change = (patch: object, working = "Saving…") => void store.send("PATCH", url, patch, working);
   const leftover = meal.kind === "leftover";
   const open = meal.status === "planned";
-  const [panel, setPanel] = useState<"swap" | "portion" | "cook" | "rating" | "ate" | "diners" | "breakfast" | "idea" | "own" | "notes" | null>(
+  const [panel, setPanel] = useState<"swap" | "dinnerIdea" | "portion" | "cook" | "rating" | "ate" | "diners" | "breakfast" | "idea" | "own" | "notes" | null>(
     null,
   );
+  const [swapping, setSwapping] = useState(false);
   const close = () => setPanel(null);
   // Leftovers were counted when their dinner was cooked, so they are only eaten.
   const canCook = !leftover && meal.state === "ready";
@@ -264,6 +265,7 @@ function Details({
           }
           title={
             {
+              dinnerIdea: "Something new",
               swap: "Swap",
               portion: "Portion size",
               notes: meal.title ?? "Recipe notes",
@@ -276,9 +278,9 @@ function Details({
               own: "Give it its own meal",
             }[panel]
           }
-          onClose={close}
+          onClose={() => { if (!swapping) close(); }}
         >
-          {panel === "swap" && <SwapPicker store={store} meal={meal} close={close} somethingNew={() => setPanel("idea")} />}
+          {panel === "swap" && <SwapPicker store={store} meal={meal} close={close} onSaving={setSwapping} somethingNew={() => setPanel(leftover ? "dinnerIdea" : "idea")} />}
           {panel === "portion" && <PortionForm meal={meal} store={store} onClose={close} />}
           {panel === "notes" && (
             <div className="flex flex-col gap-2 text-sm">
@@ -316,15 +318,15 @@ function Details({
               </button>
             </>
           )}
-          {panel === "idea" && (
+          {(panel === "idea" || panel === "dinnerIdea") && (
             <>
-              <p className="quiet">Replace this {meal.slot} with one new AI idea that fits your household.</p>
+              <p className="quiet">Replace this {panel === "dinnerIdea" ? "dinner" : meal.slot} with one new AI idea that fits your household.</p>
               {plan.aiMock && <Notice tone="good">No AI key is set, so this will be a made-up example.</Notice>}
               <button
                 type="button"
                 className="row"
                 disabled={store.disabled}
-                onClick={() => void store.send("POST", `${url}/new`, undefined, "Writing a new idea…", close)}
+                onClick={() => void store.send("POST", `${url}/new${panel === "dinnerIdea" ? "?dinner=1" : ""}`, undefined, "Writing a new idea…", close)}
               >
                 <Dish kind={meal.slot} size={64} />
                 <span className="main font-serif text-[18px]">Write a new idea</span>

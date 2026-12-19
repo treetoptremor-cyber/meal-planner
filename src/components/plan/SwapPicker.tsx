@@ -11,10 +11,11 @@ import type { PlanStore } from "./Week";
 
 const PAGE = 20;
 
-export function SwapPicker({ store, meal, close, somethingNew }: {
+export function SwapPicker({ store, meal, close, onSaving, somethingNew }: {
   store: PlanStore;
   meal: MealView;
   close: () => void;
+  onSaving: (busy: boolean) => void;
   somethingNew: () => void;
 }) {
   const dinner = meal.kind === "leftover";
@@ -50,6 +51,7 @@ export function SwapPicker({ store, meal, close, somethingNew }: {
     if (pending.current || store.disabled) return;
     pending.current = true;
     setSaving(true);
+    onSaving(true);
     setFailed(null);
     setStale(false);
     top.current?.closest(".sheet")?.scrollTo(0, 0);
@@ -65,6 +67,7 @@ export function SwapPicker({ store, meal, close, somethingNew }: {
     } finally {
       pending.current = false;
       setSaving(false);
+      onSaving(false);
     }
   }
 

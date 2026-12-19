@@ -6,4 +6,5 @@ export const maxDuration = 300;
 
 type Context = { params: Promise<{ id: string }> };
 
-export const POST = apiRoute<Context>(async (_request, { params }) => somethingNew(mealId.parse((await params).id)));
+export const POST = apiRoute<Context>(async (request, { params }) =>
+  somethingNew(mealId.parse((await params).id), new URL(request.url).searchParams.get("dinner") === "1"));

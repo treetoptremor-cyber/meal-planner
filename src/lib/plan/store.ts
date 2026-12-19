@@ -657,19 +657,24 @@ async function writeFor(row: MealRow, board: Board, ctx: Context, avoid: string[
   row.alternates = row.slot === "breakfast" ? found.spares.slice(0, OPTIONS_PER_SLOT - 1) : [];
 }
 
-async function swapChoices(id: number, fromLunch: boolean) {
+async function swapTarget(id: number, fromLunch: boolean) {
   const origin = await findMeal(id);
   requirePlanned(origin.row);
   if (fromLunch && (origin.row.kind !== "leftover" || !origin.row.leftoverOf)) {
     throw new UserError("This lunch no longer uses leftovers.", 409);
   }
-  const { row, board } = fromLunch ? await findMeal(origin.row.leftoverOf!) : origin;
+  const target = fromLunch ? await findMeal(origin.row.leftoverOf!) : origin;
+  return { ...target, week: origin.week };
+}
+
+async function swapChoices(id: number, fromLunch: boolean) {
+  const { week, row, board } = await swapTarget(id, fromLunch);
   requirePlanned(row);
   if (row.kind !== "idea") throw new UserError("Swap the dinner these leftovers come from.");
   if (row.locked) throw new UserError("Unlock this meal to swap it.");
   if (leftoversEaten(row, board)) throw new UserError("Its leftovers have been eaten, so this meal can't be swapped.");
   const ctx = await loadContext();
-  return { week: origin.week, row, board, ctx, ...rankSwaps(row, board, ctx) };
+  return { week, row, board, ctx, ...rankSwaps(row, board, ctx) };
 }
 
 export const listSwaps = (id: number, fromLunch = false) =>
@@ -700,9 +705,9 @@ export const swapMeal = (id: number, choice?: string, fromLunch = false) =>
   }));
 
 /** A new meal the AI writes for this slot, whatever is there: one call for one meal. */
-export const somethingNew = (id: number) =>
+export const somethingNew = (id: number, fromLunch = false) =>
   inTurn(async () => {
-    const { week, board, row } = await findMeal(id);
+    const { week, board, row } = await swapTarget(id, fromLunch);
     requirePlanned(row);
     if (row.kind === "idea" && row.locked) throw new UserError("Unlock this meal to change it.");
     if (leftoversEaten(row, board)) throw new UserError("Its leftovers have been eaten, so this meal can't be changed.");
