@@ -6,6 +6,7 @@ import type { CardCheck, Course, ImportCounts, ImportRead, MealType, RecipeData,
 import type { FoodNutrient, FoodPortion } from "@/lib/adapters/nutrition/types";
 import type { MacroResult, Per100g } from "@/lib/nutrition/types";
 import type { Category, ItemKind, ItemSource, StockLevel, Unit } from "@/lib/pantry/types";
+import type { MealPortion } from "@/lib/plan/portion";
 import type { Deductions, Dish, ExtraStatus, LunchPick, MealKind, MealSource, MealStatus, PantryChange, Rating, Slot } from "@/lib/plan/types";
 import type { MadeFrom, Method, PrepKind, PrepRecipe, Storage } from "@/lib/prep/types";
 
@@ -224,6 +225,7 @@ export const planMeals = pgTable(
     servings: integer("servings").notNull().default(0),
     locked: boolean("locked").notNull().default(false),
     status: text("status").$type<MealStatus>().notNull().default("planned"),
+    portion: jsonb("portion").$type<MealPortion>(),
     /** How it went, once cooked. Null until the user says. */
     rating: text("rating").$type<Rating>(),
     macrosPerServing: jsonb("macros_per_serving").$type<MacroResult>(),

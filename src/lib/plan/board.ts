@@ -73,6 +73,7 @@ export const blankRow = (
   status: "planned",
   rating: null,
   macrosPerServing: null,
+  portion: null,
   alternates: [],
   seen: [],
   asks: 0,

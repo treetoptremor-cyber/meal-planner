@@ -28,7 +28,7 @@ function parse(label: string): { amount: number; rest: string } {
 }
 
 /** What one `unit` weighs according to each portion that measures it. */
-function weightsOfOne(unit: Unit, portions: readonly FoodPortion[]): number[] {
+export function weightsOfOne(unit: Unit, portions: readonly FoodPortion[]): number[] {
   const volume = ML_PER_VOLUME_UNIT[unit];
   return portions.flatMap(({ label, grams }) => {
     const { amount, rest } = parse(label);

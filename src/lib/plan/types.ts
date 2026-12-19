@@ -30,6 +30,8 @@ export const slotOrder = (slot: Slot) => SLOTS.indexOf(slot);
 
 /** A meal that could fill a slot. Ingredient amounts are for one serving. Never holds steps. */
 export interface Dish {
+  /** Nutrition only. The diary keeps the original quantities to avoid compounding edits. */
+  portionFactor?: number;
   title: string;
   summary: string;
   cuisine: string | null;
@@ -46,6 +48,7 @@ export interface Dish {
 }
 
 export interface MealView {
+  portion: import("./portion").PortionView | null;
   id: number;
   date: string;
   slot: Slot;
