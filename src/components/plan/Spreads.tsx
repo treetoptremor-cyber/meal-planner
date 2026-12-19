@@ -44,18 +44,21 @@ export function PlanReview({ pantry, onboarded }: WeekProps) {
   if (!onboarded) return <HomeSetUp />;
   return (
     <PlanStoreProvider>
-      <Pair
-        primary="left"
-        rightTitle="Review meals"
-        left={<PlanStep pantry={pantry} />}
-        right={<ReviewPage />}
-      />
+      <Pair primary="left" rightTitle="Review meals" left={<PlanStep pantry={pantry} />} right={<ReviewPage />} />
     </PlanStoreProvider>
   );
 }
 
 /** The pantry beside the shopping list. */
-export function PantryShopping({ primary, pantry, initialMode }: { primary: "left" | "right"; pantry: PantryState; initialMode: "type" | null }) {
+export function PantryShopping({
+  primary,
+  pantry,
+  initialMode,
+}: {
+  primary: "left" | "right";
+  pantry: PantryState;
+  initialMode: "type" | null;
+}) {
   return (
     <PlanStoreProvider>
       <Pair

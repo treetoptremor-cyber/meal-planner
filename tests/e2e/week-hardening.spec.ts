@@ -1,3 +1,4 @@
+import { finishReview } from "./plan-navigation";
 // Phase 8 in the browser: progress while planning, errors with a retry, empty states,
 // limits and headers.
 import path from "node:path";
@@ -125,7 +126,7 @@ test("planning shows how far it has got", async ({ page }) => {
   await logIn(page);
   await withPerson(page, async () => {
     await page.goto("/");
-    await button(page, "Plan my week").click();
+    await page.getByRole("link", { name: "Plan my week", exact: true }).click();
     await button(page, "Make the plan").click();
     await expect(page.getByRole("status").filter({ hasText: "Planning your meals…" })).toBeVisible();
     await expect(page.getByTestId("spinner")).toBeVisible();
@@ -135,13 +136,17 @@ test("planning shows how far it has got", async ({ page }) => {
     await checkPhoneLayout(page, "hardening-2-planning");
     expect(await page.evaluate(() => (window as unknown as { asked: string }).asked)).toBe(PROGRESS);
     await page.evaluate(() => (window as unknown as { release: () => void }).release());
+    await finishReview(page);
     await expect(meals(page)).toHaveCount(14);
     await expect(page.getByTestId("spinner")).toHaveCount(0);
 
     // The server really does answer line by line.
     const again = await page.request.post("/api/plan/replan", { data: { week: WEEK }, headers: { Accept: PROGRESS } });
     expect(again.headers()["content-type"]).toBe(PROGRESS);
-    const lines = (await again.text()).trim().split("\n").map((line) => JSON.parse(line));
+    const lines = (await again.text())
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
     expect(lines.filter((line) => line.type === "step").length).toBeGreaterThanOrEqual(3);
     expect(lines.at(-1)).toMatchObject({ type: "done", data: { week: WEEK, planned: true } });
   });
@@ -153,7 +158,7 @@ test("a failed or cut-off request offers to try again", async ({ page }) => {
   await logIn(page);
   await withPerson(page, async () => {
     await page.goto("/");
-    await button(page, "Plan my week").click();
+    await page.getByRole("link", { name: "Plan my week", exact: true }).click();
 
     const step = { type: "step", progress: { step: 2, steps: 5, label: "Asking the AI" } };
     await page.route("**/api/plan", (route) =>
@@ -177,6 +182,7 @@ test("a failed or cut-off request offers to try again", async ({ page }) => {
 
     await page.unroute("**/api/plan");
     await button(page, "Try again").click();
+    await finishReview(page);
     await expect(meals(page)).toHaveCount(14);
   });
 });
@@ -185,9 +191,11 @@ test("a screen that didn't load can be loaded again", async ({ page }) => {
   await logIn(page);
   for (const [url, pattern, message, loaded] of [
     ["/", "**/api/plan?**", "The plan didn't load.", /^Week of /],
-    ["/diary", "**/api/intake?**", "Your notes didn't load.", /^Last 7 days$/],
+    ["/diary", "**/api/intake?**", "Your notes didn't load.", /^Eaten$/],
   ] as const) {
-    await page.route(pattern, (route) => route.fulfill({ status: 500, json: { error: "Something went wrong. Please try again." } }));
+    await page.route(pattern, (route) =>
+      route.fulfill({ status: 500, json: { error: "Something went wrong. Please try again." } }),
+    );
     await page.goto(url);
     await expect(page.getByText(message)).toBeVisible();
     await button(page, "Dismiss").click();

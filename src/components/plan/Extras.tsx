@@ -49,53 +49,81 @@ function Servings({ store, extra }: { store: PlanStore; extra: ExtraView }) {
   );
 }
 
-function Details({ store, plan, extra, onClose }: { store: PlanStore; plan: PlanState; extra: ExtraView; onClose: () => void }) {
+function Details({
+  store,
+  plan,
+  extra,
+  onClose,
+}: {
+  store: PlanStore;
+  plan: PlanState;
+  extra: ExtraView;
+  onClose: () => void;
+}) {
   const [making, setMaking] = useState(false);
   const url = `/api/plan/extras/${extra.id}`;
   const { macros } = extra;
   const uncounted = macros ? [...macros.unmatched, ...macros.unknownGrams] : [];
 
   return (
-    <Sheet open kicker={making ? extra.title : "Extra"} title={making ? "Take from the pantry" : extra.title}
-      focusKey={making ? "take" : "detail"} onClose={onClose}>
+    <Sheet
+      open
+      kicker={making ? extra.title : "Extra"}
+      title={making ? "Take from the pantry" : extra.title}
+      focusKey={making ? "take" : "detail"}
+      onClose={onClose}
+    >
       {making ? (
         <CookPanel store={store} url={`${url}/made`} confirm="Confirm made" onClose={() => setMaking(false)} />
-      ) : <div className="more">
-      {extra.status === "made" && <Notice tone="good">Made</Notice>}
-      {extra.status === "eaten" && <Notice tone="good">Eaten by {plan.people.filter(person => extra.ate.includes(person.id)).map(person => person.name).join(" and ") || "your household"}</Notice>}
-      {extra.slot === null ? (
-        extra.status === "planned" && <Servings store={store} extra={extra} />
       ) : (
-        <p className="quiet">Made for as many servings as the meal, and counted with it when the meal is cooked or eaten.</p>
-      )}
-      {extra.ingredients.length > 0 && (
-        <>
-          <h4>For {servingsText(extra.servings)}</h4>
-          <ul aria-label="Ingredients" className="rows">
-            {extra.ingredients.map((item, index) => (
-              <li key={index} className="row">
-                <span className="main first-letter:uppercase">{item.name}</span>
-                <span className="qty">{amount(item, plan.units)}</span>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-      {macros && (
-        <div className="mt-2 flex flex-col">
-          <div className="flex items-center">
-            <b className="text-[14px] font-bold">Per serving</b>
-            {macros.totals.kcal !== null && <UsdaNote />}
-          </div>
-          <p className="macros">{macros.totals.kcal === null ? "No nutrition values yet." : describeNutrients(macros.totals)}</p>
-          {uncounted.length > 0 && <Notice tone="warning">Not counted: {uncounted.join(", ")}.</Notice>}
-        </div>
-      )}
-      {extra.checkLabels && (
-        <Notice tone="bad" role="note">
-          Always check labels
-        </Notice>
-      )}
+        <div className="more">
+          {extra.status === "made" && <Notice tone="good">Made</Notice>}
+          {extra.status === "eaten" && (
+            <Notice tone="good">
+              Eaten by{" "}
+              {plan.people
+                .filter((person) => extra.ate.includes(person.id))
+                .map((person) => person.name)
+                .join(" and ") || "your household"}
+            </Notice>
+          )}
+          {extra.slot === null ? (
+            extra.status === "planned" && <Servings store={store} extra={extra} />
+          ) : (
+            <p className="quiet">
+              Made for as many servings as the meal, and counted with it when the meal is cooked or eaten.
+            </p>
+          )}
+          {extra.ingredients.length > 0 && (
+            <>
+              <h4>For {servingsText(extra.servings)}</h4>
+              <ul aria-label="Ingredients" className="rows">
+                {extra.ingredients.map((item, index) => (
+                  <li key={index} className="row">
+                    <span className="main first-letter:uppercase">{item.name}</span>
+                    <span className="qty">{amount(item, plan.units)}</span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {macros && (
+            <div className="mt-2 flex flex-col">
+              <div className="flex items-center">
+                <b className="text-[14px] font-bold">Per serving</b>
+                {macros.totals.kcal !== null && <UsdaNote />}
+              </div>
+              <p className="macros">
+                {macros.totals.kcal === null ? "No nutrition values yet." : describeNutrients(macros.totals)}
+              </p>
+              {uncounted.length > 0 && <Notice tone="warning">Not counted: {uncounted.join(", ")}.</Notice>}
+            </div>
+          )}
+          {extra.checkLabels && (
+            <Notice tone="bad" role="note">
+              Always check labels
+            </Notice>
+          )}
 
           <div className="tools">
             {extra.sourceUrl && (
@@ -104,7 +132,11 @@ function Details({ store, plan, extra, onClose }: { store: PlanStore; plan: Plan
               </a>
             )}
             {extra.status === "planned" && (
-              <ConfirmButton label="Remove" confirm="Tap to remove" onConfirm={() => void store.send("DELETE", url, undefined, "Removing…")} />
+              <ConfirmButton
+                label="Remove"
+                confirm="Tap to remove"
+                onConfirm={() => void store.send("DELETE", url, undefined, "Removing…")}
+              />
             )}
             {extra.status === "made" && (
               <button
@@ -127,19 +159,30 @@ function Details({ store, plan, extra, onClose }: { store: PlanStore; plan: Plan
               </button>
             )}
             {extra.status === "eaten" && (
-              <button type="button" className="link" disabled={store.disabled} onClick={() => void store.send("DELETE", `${url}/eaten`)}>
+              <button
+                type="button"
+                className="link"
+                disabled={store.disabled}
+                onClick={() => void store.send("DELETE", `${url}/eaten`)}
+              >
                 Not eaten after all
               </button>
             )}
           </div>
           {extra.status === "planned" && (
             <div className="flex justify-center pt-1">
-              <button type="button" className={buttonClass.primary} disabled={store.disabled} onClick={() => setMaking(true)}>
+              <button
+                type="button"
+                className={buttonClass.primary}
+                disabled={store.disabled}
+                onClick={() => setMaking(true)}
+              >
                 Made it
               </button>
             </div>
           )}
-      </div>}
+        </div>
+      )}
       <Status store={store} inline />
     </Sheet>
   );
@@ -155,7 +198,13 @@ function Extra({ store, plan, extra }: { store: PlanStore; plan: PlanState; extr
   ].filter(Boolean);
   return (
     <li aria-label={`Extra: ${extra.title}`} className="meal-row min-w-0 [overflow-wrap:anywhere]">
-      <button type="button" className="row !border-b-0" aria-expanded={open} disabled={store.disabled} onClick={() => setOpen(!open)}>
+      <button
+        type="button"
+        className="row !border-b-0"
+        aria-expanded={open}
+        disabled={store.disabled}
+        onClick={() => setOpen(!open)}
+      >
         <Dish kind="extra" size={44} />
         <span className="main">
           <span className="kicker !text-[var(--muted)]">Extra</span>
@@ -185,23 +234,47 @@ function List({ store, plan, extras }: { store: PlanStore; plan: PlanState; extr
 const SHOWN = 30;
 
 const searchable = (card: LibraryCard) =>
-  [card.title, card.summary, card.cuisine ?? "", COURSE_LABELS[card.course], ...card.tags, ...card.ingredients.map((item) => item.name), ...card.lines]
+  [
+    card.title,
+    card.summary,
+    card.cuisine ?? "",
+    COURSE_LABELS[card.course],
+    ...card.tags,
+    ...card.ingredients.map((item) => item.name),
+    ...card.lines,
+  ]
     .join(" ")
     .toLowerCase();
 
 /** A button that opens the library's extras, to put one on a meal, a day or the week. */
-export function AddExtra({ store, plan, date, slot, label }: { store: PlanStore; plan: PlanState; date: string | null; slot: Slot | null; label: string }) {
+export function AddExtra({
+  store,
+  plan,
+  date,
+  slot,
+  label,
+}: {
+  store: PlanStore;
+  plan: PlanState;
+  date: string | null;
+  slot: Slot | null;
+  label: string;
+}) {
   const [open, setOpen] = useState(false);
   const [cards, setCards] = useState<LibraryCard[] | null>(null);
   const [search, setSearch] = useState("");
   const [target, setTarget] = useState("");
   const destinations = [
     { date: null, slot: null, label: "For the week" },
-    ...plan.days.flatMap(day => [
+    ...plan.days.flatMap((day) => [
       { date: day.date, slot: null, label: dayName(day.date) },
-      ...day.meals.filter(meal => meal.status === "planned" && meal.state === "ready").map(meal => ({
-        date: day.date, slot: meal.slot, label: `${dayName(day.date)} ${meal.slot}`,
-      })),
+      ...day.meals
+        .filter((meal) => meal.status === "planned" && meal.state === "ready")
+        .map((meal) => ({
+          date: day.date,
+          slot: meal.slot,
+          label: `${dayName(day.date)} ${meal.slot}`,
+        })),
     ]),
   ];
   const key = (day: string | null, meal: Slot | null) => `${day ?? "week"}:${meal ?? "all"}`;
@@ -210,51 +283,85 @@ export function AddExtra({ store, plan, date, slot, label }: { store: PlanStore;
     setCards(null);
     setSearch("");
     setTarget(key(date, slot));
-    void store.run("Loading your extras…", async () => setCards((await store.request<LibraryState>("GET", "/api/library")).cards));
+    void store.run("Loading your extras…", async () =>
+      setCards((await store.request<LibraryState>("GET", "/api/library")).cards),
+    );
   }
-  const destination = destinations.find(item => key(item.date, item.slot) === target);
+  const destination = destinations.find((item) => key(item.date, item.slot) === target);
   function choose(card: LibraryCard) {
     if (!destination) return;
     const body = { week: plan.week, cardId: card.id, date: destination.date, slot: destination.slot };
-    void store.send("POST", "/api/plan/extras", body, card.state === "unread" ? "Reading the recipe…" : "Adding…", () => setOpen(false));
+    void store.send("POST", "/api/plan/extras", body, card.state === "unread" ? "Reading the recipe…" : "Adding…", () =>
+      setOpen(false),
+    );
   }
   const words = search.trim().toLowerCase();
   const extras = (cards ?? []).filter((card) => isExtraCourse(card.course) && card.state !== "blank");
   const found = extras.filter((card) => !words || searchable(card).includes(words));
   return (
     <>
-      <button type="button" aria-haspopup="dialog" className="link" disabled={store.disabled} onClick={show}>{label}</button>
+      <button type="button" aria-haspopup="dialog" className="link" disabled={store.disabled} onClick={show}>
+        {label}
+      </button>
       <Sheet open={open} onClose={() => setOpen(false)} title="Add an extra" kicker="Extras">
         <div className="flex flex-col gap-2 [overflow-wrap:anywhere]">
           <Field label="Add to">
-            <select className={inputClass} value={target} onChange={event => setTarget(event.target.value)}>
-              {destinations.map(item => <option key={key(item.date, item.slot)} value={key(item.date, item.slot)}>{item.label}</option>)}
+            <select className={inputClass} value={target} onChange={(event) => setTarget(event.target.value)}>
+              {destinations.map((item) => (
+                <option key={key(item.date, item.slot)} value={key(item.date, item.slot)}>
+                  {item.label}
+                </option>
+              ))}
             </select>
           </Field>
           <Field label="Search">
-            <input className={inputClass} type="search" aria-label="Search extras" value={search} onChange={event => setSearch(event.target.value)} />
+            <input
+              className={inputClass}
+              type="search"
+              aria-label="Search extras"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
           </Field>
-          {cards && (!extras.length ? (
-            <p className="quiet">No extras in your library yet. Sides, sauces, dressings, breads, snacks and desserts you save or import show up here.</p>
-          ) : found.length ? (
-            <ul aria-label="Extras to add" className="rows">
-              {found.slice(0, SHOWN).map(card => (
-                <li key={card.id}>
-                  <button type="button" className="row" aria-label={`Add ${card.title}`} disabled={store.disabled || !destination} onClick={() => choose(card)}>
-                    <span className="main">{card.title}
-                      <span className="block quiet">{COURSE_LABELS[card.course]}
-                        {card.state === "unread" ? " · read when you add it" : card.ingredients[0] && ` · Adds ${card.ingredients[0].name}`}
+          {cards &&
+            (!extras.length ? (
+              <p className="quiet">
+                No extras in your library yet. Sides, sauces, dressings, breads, snacks and desserts you save or import show
+                up here.
+              </p>
+            ) : found.length ? (
+              <ul aria-label="Extras to add" className="rows">
+                {found.slice(0, SHOWN).map((card) => (
+                  <li key={card.id}>
+                    <button
+                      type="button"
+                      className="row"
+                      aria-label={`Add ${card.title}`}
+                      disabled={store.disabled || !destination}
+                      onClick={() => choose(card)}
+                    >
+                      <span className="main">
+                        {card.title}
+                        <span className="block quiet">
+                          {COURSE_LABELS[card.course]}
+                          {card.state === "unread"
+                            ? " · read when you add it"
+                            : card.ingredients[0] && ` · Adds ${card.ingredients[0].name}`}
+                        </span>
                       </span>
-                    </span>
-                    <Icon name="next" size={16} />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : <p className="quiet">No extras match that.</p>)}
+                      <Icon name="next" size={16} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="quiet">No extras match that.</p>
+            ))}
           {found.length > SHOWN && <p className="quiet">And {found.length - SHOWN} more. Search to narrow them down.</p>}
           <Status store={store} inline />
-          <button type="button" className="link self-start" onClick={() => setOpen(false)}>Cancel</button>
+          <button type="button" className="link self-start" onClick={() => setOpen(false)}>
+            Cancel
+          </button>
         </div>
       </Sheet>
     </>

@@ -79,19 +79,30 @@ function draftsOf(reviews: Review[]): Omit<BreakfastDraft, "breaks">[] | Refusal
       const weight = draftAmount(row);
       const grams = weight.trim() ? readNumber(weight, { what: "the weight in grams" }) : { value: null };
       if ("error" in grams) return { field: `grams-${row.key}`, message: grams.error };
-      ingredients.push({ name, qty: qty.value, unit: qty.value === null ? null : row.unit, grams: grams.value, query: row.query });
+      ingredients.push({
+        name,
+        qty: qty.value,
+        unit: qty.value === null ? null : row.unit,
+        grams: grams.value,
+        query: row.query,
+      });
     }
-    if (!ingredients.length) return {
-      field: review.rows.length ? `name-${review.rows[0].key}` : `title-${review.key}`,
-      message: `${title} needs at least one ingredient.`,
-    };
+    if (!ingredients.length)
+      return {
+        field: review.rows.length ? `name-${review.rows[0].key}` : `title-${review.key}`,
+        message: `${title} needs at least one ingredient.`,
+      };
     drafts.push({ title, cuisine: null, ingredients });
   }
   return drafts;
 }
 
 function Actions({ sheet, children }: { sheet?: boolean; children: ReactNode }) {
-  return sheet ? <div className="flex items-center justify-between gap-3">{children}</div> : <ActionBar>{children}</ActionBar>;
+  return sheet ? (
+    <div className="flex items-center justify-between gap-3">{children}</div>
+  ) : (
+    <ActionBar>{children}</ActionBar>
+  );
 }
 
 function ReviewForm({
@@ -118,7 +129,7 @@ function ReviewForm({
 
   const root = useRef<HTMLDivElement>(null);
   const [failure, setFailure] = useState<Refusal | null>(null);
-  const error = (field: string) => failure?.field === field ? failure.message : null;
+  const error = (field: string) => (failure?.field === field ? failure.message : null);
 
   function save() {
     const drafts = draftsOf(reviews);
@@ -132,7 +143,13 @@ function ReviewForm({
   }
 
   return (
-    <div ref={root} onChange={() => setFailure(null)} className="flex flex-col gap-3" role="region" aria-label="Review your breakfasts">
+    <div
+      ref={root}
+      onChange={() => setFailure(null)}
+      className="flex flex-col gap-3"
+      role="region"
+      aria-label="Review your breakfasts"
+    >
       {!sheet && <PageHead kicker="This Week" title="Review breakfasts" dish={1} />}
       <p className="text-sm text-stone-600">
         Check these. The amounts are for one serving. Nothing is saved until you tap {saveLabel}.
@@ -141,13 +158,13 @@ function ReviewForm({
         <fieldset key={review.key} className="flex min-w-0 flex-col gap-2 rounded-lg border border-stone-300 p-3">
           <legend className="sr-only">Breakfast {number + 1}</legend>
           <Field label="Breakfast" error={error(`title-${review.key}`)}>
-              <input
-                className={inputClass}
-                aria-label={`Breakfast ${number + 1} name`}
-                value={review.title}
-                maxLength={120}
-                onChange={(event) => change(review.key, { title: event.target.value })}
-              />
+            <input
+              className={inputClass}
+              aria-label={`Breakfast ${number + 1} name`}
+              value={review.title}
+              maxLength={120}
+              onChange={(event) => change(review.key, { title: event.target.value })}
+            />
           </Field>
           {review.breaks.length > 0 && (
             <p className="text-sm text-red-700">
@@ -158,14 +175,14 @@ function ReviewForm({
           {review.rows.map((row, index) => (
             <div key={row.key} className="flex flex-col gap-2 rounded-lg border border-stone-200 p-2">
               <Field label="Name" error={error(`name-${row.key}`)}>
-              <input
-                className={inputClass}
-                aria-label={`Breakfast ${number + 1} ingredient ${index + 1} name`}
-                placeholder="Ingredient"
-                value={row.name}
-                maxLength={PANTRY_LIMITS.nameLength}
-                onChange={(event) => changeRow(review, row.key, { name: event.target.value })}
-              />
+                <input
+                  className={inputClass}
+                  aria-label={`Breakfast ${number + 1} ingredient ${index + 1} name`}
+                  placeholder="Ingredient"
+                  value={row.name}
+                  maxLength={PANTRY_LIMITS.nameLength}
+                  onChange={(event) => changeRow(review, row.key, { name: event.target.value })}
+                />
               </Field>
               <div className="grid grid-cols-3 gap-2">
                 <Field label="Amount" error={error(`qty-${row.key}`)}>
@@ -238,7 +255,9 @@ function ReviewForm({
         </fieldset>
       ))}
       <Actions sheet={sheet}>
-        <button type="button" className="link" onClick={onCancel}>Cancel</button>
+        <button type="button" className="link" onClick={onCancel}>
+          Cancel
+        </button>
         <button type="button" className={buttonClass.primary} disabled={store.disabled || !reviews.length} onClick={save}>
           {saveLabel}
         </button>
@@ -292,7 +311,9 @@ export function Finder({
 
   const read = () =>
     void store.run("Reading your breakfasts…", async () => {
-      const { drafts } = await store.request<{ drafts: BreakfastDraft[] }>("POST", "/api/breakfasts/parse", { text: typing });
+      const { drafts } = await store.request<{ drafts: BreakfastDraft[] }>("POST", "/api/breakfasts/parse", {
+        text: typing,
+      });
       setReviews(drafts.map(reviewOf));
     });
 
@@ -316,29 +337,58 @@ export function Finder({
   return (
     <div className="flex flex-col gap-3">
       {reviews ? (
-        <ReviewForm sheet={mineToo} store={store} reviews={reviews} setReviews={setReviews} onSave={save}
-          onCancel={() => setReviews(null)} saveLabel="Save breakfasts" />
+        <ReviewForm
+          sheet={mineToo}
+          store={store}
+          reviews={reviews}
+          setReviews={setReviews}
+          onSave={save}
+          onCancel={() => setReviews(null)}
+          saveLabel="Save breakfasts"
+        />
       ) : mode === "library" ? (
         <>
           {!mineToo && <PageHead kicker="This Week" title="Search your library" dish={1} />}
           <Field label="Search your library">
-            <input className={inputClass} type="search" placeholder="Any card, such as “oatmeal”" value={search}
-              onChange={event => setSearch(event.target.value)} />
+            <input
+              className={inputClass}
+              type="search"
+              placeholder="Any card, such as “oatmeal”"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
           </Field>
-          {mineToo && <div><Toggle pressed={also} onClick={() => setAlso(!also)}>Also add it to My breakfasts</Toggle></div>}
+          {mineToo && (
+            <div>
+              <Toggle pressed={also} onClick={() => setAlso(!also)}>
+                Also add it to My breakfasts
+              </Toggle>
+            </div>
+          )}
           {state && found.length === 0 && <p className="quiet">No cards match.</p>}
-          {!state && store.ready && <LoadFailed what="My breakfasts" disabled={store.disabled}
-            onRetry={() => void store.send("GET", "/api/breakfasts", undefined, "Loading breakfasts…")} />}
+          {!state && store.ready && (
+            <LoadFailed
+              what="My breakfasts"
+              disabled={store.disabled}
+              onRetry={() => void store.send("GET", "/api/breakfasts", undefined, "Loading breakfasts…")}
+            />
+          )}
           <ul className="rows" aria-label="Library cards">
-            {found.map(choice => (
+            {found.map((choice) => (
               <li key={choice.id}>
-                <button type="button" className="row" aria-label={`${chooseLabel} ${choice.title}`}
+                <button
+                  type="button"
+                  className="row"
+                  aria-label={`${chooseLabel} ${choice.title}`}
                   disabled={store.disabled || (!mineToo && choice.mine)}
-                  onClick={() => void onChoose(choice.id, mineToo ? also : true)}>
+                  onClick={() => void onChoose(choice.id, mineToo ? also : true)}
+                >
                   <Dish kind="breakfast" size={64} />
                   <span className="main [overflow-wrap:anywhere]">
                     <span className="font-serif text-[18px] text-[var(--green)]">{choice.title}</span>
-                    <span className="block quiet">{choice.mine ? "In My breakfasts" : choice.breakfast ? "Breakfast" : choice.keyIngredients.join(", ")}</span>
+                    <span className="block quiet">
+                      {choice.mine ? "In My breakfasts" : choice.breakfast ? "Breakfast" : choice.keyIngredients.join(", ")}
+                    </span>
                     <Why choice={choice} />
                   </span>
                   <Icon name="next" size={16} />
@@ -347,22 +397,36 @@ export function Finder({
             ))}
           </ul>
           <Actions sheet={mineToo}>
-            <button type="button" className="link" onClick={onClose}>{mineToo ? "Cancel" : "My breakfasts"}</button>
-            <button type="button" className="link" onClick={() => setMode("type")}>Type breakfasts in</button>
+            <button type="button" className="link" onClick={onClose}>
+              {mineToo ? "Cancel" : "My breakfasts"}
+            </button>
+            <button type="button" className="link" onClick={() => setMode("type")}>
+              Type breakfasts in
+            </button>
           </Actions>
         </>
       ) : (
         <>
           {!mineToo && <PageHead kicker="This Week" title="Type breakfasts in" dish={1} />}
           <Field label="Type breakfasts in">
-            <textarea className={`${inputClass} py-2`} rows={3} maxLength={BREAKFAST_LIMITS.text}
-              placeholder={"oatmeal with banana\neggs and toast"} value={typing} onChange={event => setTyping(event.target.value)} />
+            <textarea
+              className={`${inputClass} py-2`}
+              rows={3}
+              maxLength={BREAKFAST_LIMITS.text}
+              placeholder={"oatmeal with banana\neggs and toast"}
+              value={typing}
+              onChange={(event) => setTyping(event.target.value)}
+            />
           </Field>
           <p className="quiet">One to a line. The AI reads them all at once. You check them before anything is saved.</p>
           {state?.aiMock && <Notice>No AI key is set, so typed breakfasts are read by a simple placeholder.</Notice>}
           <Actions sheet={mineToo}>
-            <button type="button" className="link" onClick={onClose}>{mineToo ? "Cancel" : "Close"}</button>
-            <button type="button" className={buttonClass.primary} disabled={store.disabled || !typing.trim()} onClick={read}>Read my breakfasts</button>
+            <button type="button" className="link" onClick={onClose}>
+              {mineToo ? "Cancel" : "Close"}
+            </button>
+            <button type="button" className={buttonClass.primary} disabled={store.disabled || !typing.trim()} onClick={read}>
+              Read my breakfasts
+            </button>
           </Actions>
         </>
       )}
@@ -372,8 +436,16 @@ export function Finder({
 }
 
 /** The breakfasts the household rotates through, kept from week to week. */
-export function MyBreakfasts({ onChanged, disabled, plan, children }: {
-  onChanged: () => void; disabled?: boolean; plan: PlanState; children: ReactNode;
+export function MyBreakfasts({
+  onChanged,
+  disabled,
+  plan,
+  children,
+}: {
+  onChanged: () => void;
+  disabled?: boolean;
+  plan: PlanState;
+  children: ReactNode;
 }) {
   const store = useBreakfasts();
   const [adding, setAdding] = useState<"type" | "library" | null>(null);
@@ -385,55 +457,101 @@ export function MyBreakfasts({ onChanged, disabled, plan, children }: {
       onChanged();
       setAdding(null);
     });
-  if (adding) return <Finder store={store} chooseLabel="Add" initial={adding}
-    onChoose={async id => {
-      if (store.latest.current?.mine.some(choice => choice.id === id)) {
-        onChanged();
-        setAdding(null);
-      } else await change({ add: [id] });
-    }}
-    onClose={() => setAdding(null)} />;
+  if (adding)
+    return (
+      <Finder
+        store={store}
+        chooseLabel="Add"
+        initial={adding}
+        onChoose={async (id) => {
+          if (store.latest.current?.mine.some((choice) => choice.id === id)) {
+            onChanged();
+            setAdding(null);
+          } else await change({ add: [id] });
+        }}
+        onClose={() => setAdding(null)}
+      />
+    );
   return (
     <section className="flex flex-col gap-3" aria-label="My breakfasts">
-      <PageHead kicker="This Week" title={store.value && !mine.length ? "My breakfasts · Empty" : "My breakfasts"} dish={1} />
+      <PageHead
+        kicker="This Week"
+        title={store.value && !mine.length ? "My breakfasts · Empty" : "My breakfasts"}
+        dish={1}
+      />
       {store.value ? (
         mine.length ? (
           <>
             <p>The week rotates through these, so you don&apos;t eat the same one two mornings running.</p>
             <ul className="rows" aria-label="My breakfasts">
-              {mine.map(choice => {
-                const rotation = plan.days.filter(day => day.meals.some(meal => meal.slot === "breakfast" && meal.title === choice.title))
-                  .map(day => dayName(day.date));
+              {mine.map((choice) => {
+                const rotation = plan.days
+                  .filter((day) => day.meals.some((meal) => meal.slot === "breakfast" && meal.title === choice.title))
+                  .map((day) => dayName(day.date));
                 return (
                   <li key={choice.id}>
-                    <button type="button" className="row" aria-expanded={detail === choice.id} onClick={() => setDetail(detail === choice.id ? null : choice.id)}>
+                    <button
+                      type="button"
+                      className="row"
+                      aria-expanded={detail === choice.id}
+                      onClick={() => setDetail(detail === choice.id ? null : choice.id)}
+                    >
                       <Dish kind="breakfast" size={64} />
                       <span className="main [overflow-wrap:anywhere]">
                         <span className="font-serif text-[18px] text-[var(--green)]">{choice.title}</span>
-                        <span className="block quiet">{rotation.length ? rotation.join(" · ") : choice.keyIngredients.join(", ")}</span>
+                        <span className="block quiet">
+                          {rotation.length ? rotation.join(" · ") : choice.keyIngredients.join(", ")}
+                        </span>
                       </span>
                       <Icon name="next" size={16} />
                     </button>
-                    {choice.breaks.length > 0 && <Notice tone="bad" role="note">
-                      Not safe for {[...new Set(choice.breaks.map(line => line.split(":")[0]))].join(" and ")} (
-                      {choice.breaks.map(line => line.split(": ")[1] ?? line).join("; ")}): never planned on mornings they eat.
-                    </Notice>}
-                    {detail === choice.id && <button type="button" className="link danger"
-                      aria-label={`Remove ${choice.title} from My breakfasts`} disabled={store.disabled || disabled}
-                      onClick={() => void change({ remove: [choice.id] })}>Remove</button>}
+                    {choice.breaks.length > 0 && (
+                      <Notice tone="bad" role="note">
+                        Not safe for {[...new Set(choice.breaks.map((line) => line.split(":")[0]))].join(" and ")} (
+                        {choice.breaks.map((line) => line.split(": ")[1] ?? line).join("; ")}): never planned on mornings
+                        they eat.
+                      </Notice>
+                    )}
+                    {detail === choice.id && (
+                      <button
+                        type="button"
+                        className="link danger"
+                        aria-label={`Remove ${choice.title} from My breakfasts`}
+                        disabled={store.disabled || disabled}
+                        onClick={() => void change({ remove: [choice.id] })}
+                      >
+                        Remove
+                      </button>
+                    )}
                   </li>
                 );
               })}
             </ul>
             <h2 className="section-head">Add a breakfast</h2>
           </>
-        ) : <p>None yet. Without any, the plan picks a few breakfasts for you.</p>
-      ) : store.ready ? <LoadFailed what="My breakfasts" disabled={store.disabled}
-        onRetry={() => void store.send("GET", "/api/breakfasts", undefined, "Loading breakfasts…")} /> : <p>Loading breakfasts…</p>}
+        ) : (
+          <p>None yet. Without any, the plan picks a few breakfasts for you.</p>
+        )
+      ) : store.ready ? (
+        <LoadFailed
+          what="My breakfasts"
+          disabled={store.disabled}
+          onRetry={() => void store.send("GET", "/api/breakfasts", undefined, "Loading breakfasts…")}
+        />
+      ) : (
+        <p>Loading breakfasts…</p>
+      )}
       <div>
-        {(["type", "library"] as const).map(mode => (
-          <button key={mode} type="button" className="row" disabled={store.disabled || disabled || !store.value} onClick={() => setAdding(mode)}>
-            <span className="main">{mode === "type" ? "Type breakfasts in" : "Search your library"}</span><Icon name="next" size={16} />
+        {(["type", "library"] as const).map((mode) => (
+          <button
+            key={mode}
+            type="button"
+            className="row"
+            disabled={store.disabled || disabled || !store.value}
+            onClick={() => setAdding(mode)}
+          >
+            <span className="main">{mode === "type" ? "Type breakfasts in" : "Search your library"}</span>
+            <Icon name="next" size={16} />
           </button>
         ))}
       </div>
@@ -450,7 +568,9 @@ export function MorningPicker({
   onClose,
 }: {
   meal: { id: number };
-  planStore: { send: (method: string, target: string, body?: unknown, working?: string, then?: () => void) => Promise<unknown> };
+  planStore: {
+    send: (method: string, target: string, body?: unknown, working?: string, then?: () => void) => Promise<unknown>;
+  };
   onClose: () => void;
 }) {
   const store = useBreakfasts();
@@ -462,7 +582,9 @@ export function MorningPicker({
       onClose={onClose}
       onChoose={async (id, also) => {
         if (also && !store.latest.current?.mine.some((choice) => choice.id === id)) {
-          await store.run("Saving…", async () => store.accept(await store.request<BreakfastsState>("PUT", "/api/breakfasts", { add: [id] })));
+          await store.run("Saving…", async () =>
+            store.accept(await store.request<BreakfastsState>("PUT", "/api/breakfasts", { add: [id] })),
+          );
         }
         await planStore.send("PATCH", `/api/plan/meals/${meal.id}`, { cardId: id }, "Saving…", onClose);
       }}
