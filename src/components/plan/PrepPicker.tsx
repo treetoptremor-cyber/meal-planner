@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { Status } from "@/components/Status";
 import { Icon } from "@/components/shell/Icons";
-import { buttonClass, Field, inputClass, Notice } from "@/components/ui";
+import { buttonClass, Field, inputClass, LoadFailed, Notice, Sheet } from "@/components/ui";
 import { useServerState } from "@/components/useServerState";
 import { addDays, formatDate, formatWeight, localToday } from "@/lib/pantry/amounts";
 import { PREP_KIND_LABELS, PREP_KINDS, type PrepChoice, type PrepChoices } from "@/lib/prep/types";
@@ -86,7 +86,7 @@ function DaySelect({ picker, label, value, onChange }: { picker: Picker; label: 
   );
 }
 
-function Choice({ picker, choice }: { picker: Picker; choice: PrepChoice }) {
+function Choice({ picker, choice, details }: { picker: Picker; choice: PrepChoice; details: boolean }) {
   const on = picker.chosen(choice);
   const units = picker.store.value!.units;
   const facts =
@@ -102,7 +102,8 @@ function Choice({ picker, choice }: { picker: Picker; choice: PrepChoice }) {
           choice.readyDays > 0 && `ready ${choice.readyDays} days after you start it`,
         ];
   return (
-    <li className="flex flex-col gap-1 border-b border-stone-200 pb-2">
+    <li className="flex flex-col gap-1 border-b border-stone-200">
+      <div className="flex items-center justify-between gap-2">
       <button type="button" className="row !border-b-0" aria-pressed={on} onClick={() => picker.toggle(choice)}>
         <span className="check-box" aria-hidden="true" data-checked={on}>
           {on && <Icon name="check" size={14} />}
@@ -115,7 +116,13 @@ function Choice({ picker, choice }: { picker: Picker; choice: PrepChoice }) {
           )}
         </span>
       </button>
-      {on && choice.status === "planned" && (
+        {choice.status === "planned" && (
+          <Link className="link shrink-0 !text-[13px]" href={`/prep?batch=${choice.batchId}&make=1&week=${picker.week}`}>
+            {choice.readyDays ? "Started it" : "Made it"}
+          </Link>
+        )}
+      </div>
+      {details && on && choice.status === "planned" && (
         <DaySelect
           picker={picker}
           label={`Day to make ${choice.name}`}
@@ -128,88 +135,93 @@ function Choice({ picker, choice }: { picker: Picker; choice: PrepChoice }) {
 }
 
 function AddPrep({ picker }: { picker: Picker }) {
-  const [recipe, setRecipe] = useState("");
-  const [day, setDay] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  const [recipe, setRecipe] = useState<number | null>(null);
+  const [day, setDay] = useState(picker.soonest);
   const { templates } = picker.store.value!;
-  const template = templates.find((entry) => String(entry.id) === recipe);
-  const when = day ?? picker.soonest;
+  const template = templates.find(entry => entry.id === recipe);
+  const close = () => {
+    setOpen(false);
+    setRecipe(null);
+    setDay(picker.soonest);
+  };
   return (
-    <div className="flex flex-col gap-2">
-      <Field label="Add another prep">
-        <select className={inputClass} value={recipe} onChange={(event) => setRecipe(event.target.value)}>
-          <option value="">Choose one…</option>
-          {PREP_KINDS.map((kind) => {
-            const group = templates.filter((entry) => entry.kind === kind);
-            return group.length ? (
-              <optgroup key={kind} label={PREP_KIND_LABELS[kind]}>
-                {group.map((entry) => (
-                  <option key={entry.id} value={entry.id}>
+    <>
+      <button type="button" className="link self-start" onClick={() => setOpen(true)}>
+        <span aria-hidden="true">＋</span> Add a batch prep
+      </button>
+      <Sheet open={open} onClose={close} title={template?.name ?? "Add another prep"} kicker="Plan my week" focusKey={String(recipe)}>
+        {template ? (
+          <div className="flex flex-col gap-3">
+            {template.breaks.length > 0 && <Notice tone="bad">Not safe for {template.breaks.join(" and ")}.</Notice>}
+            {template.warning && <Notice>{template.warning}</Notice>}
+            {template.readyDays > 0 && <Notice>Meals can use it {template.readyDays} days after you start it.</Notice>}
+            <DaySelect picker={picker} label="Day to make it" value={day} onChange={setDay} />
+            <div className="flex justify-between">
+              <button type="button" className="link" onClick={() => setRecipe(null)}>Back</button>
+              <button type="button" className={buttonClass.primary} disabled={picker.store.disabled} onClick={() => picker.add(template.id, day, close)}>
+                Add prep
+              </button>
+            </div>
+          </div>
+        ) : PREP_KINDS.map(kind => {
+          const group = templates.filter(entry => entry.kind === kind);
+          return group.length ? (
+            <section key={kind}>
+              <h3 className="section-head">{PREP_KIND_LABELS[kind]}</h3>
+              {group.map(entry => (
+                <button key={entry.id} type="button" className="row" onClick={() => setRecipe(entry.id)}>
+                  <span className="main">
                     {entry.name}
-                  </option>
-                ))}
-              </optgroup>
-            ) : null;
-          })}
-        </select>
-      </Field>
-      {template && (
-        <>
-          {template.breaks.length > 0 && (
-            <Notice tone="bad">Not safe for {template.breaks.join(" and ")}.</Notice>
-          )}
-          {template.warning && (
-            <Notice tone="warning">{template.warning}</Notice>
-          )}
-          {template.readyDays > 0 && (
-            <p className="text-sm text-stone-600">Meals can use it {template.readyDays} days after you start it.</p>
-          )}
-          <DaySelect picker={picker} label="Day to make it" value={when} onChange={setDay} />
-          <button
-            type="button"
-            className={buttonClass.secondary}
-            disabled={picker.store.disabled}
-            onClick={() => picker.add(template.id, when, () => setRecipe(""))}
-          >
-            Add prep
-          </button>
-        </>
-      )}
-    </div>
+                    <span className="quiet block">{entry.readyDays > 0 ? `Ready in ${entry.readyDays} days` : "Ready the same day"}</span>
+                    {entry.breaks.length > 0 && <span className="block text-sm text-red-700">Not safe for {entry.breaks.join(" and ")}.</span>}
+                  </span>
+                  <Icon name="next" size={16} />
+                </button>
+              ))}
+            </section>
+          ) : null;
+        })}
+        {!templates.length && <Link className="link" href="/prep">Create a prep</Link>}
+        <Status store={picker.store} inline />
+      </Sheet>
+    </>
   );
 }
 
-/** The first part of planning a week: preps are chosen, and the meals are planned to use them. */
-export function PrepPicker({ picker }: { picker: Picker }) {
+export function PrepPicker({ picker, details, onDetails }: { picker: Picker; details: boolean; onDetails: () => void }) {
   const choices = picker.store.value;
-  const all = choices ? [...choices.made, ...choices.planned] : [];
   return (
-    <section className="flex flex-col gap-3 border-t border-stone-200 pt-2" aria-labelledby="preps-heading">
-      <div>
-        <h3 id="preps-heading" className="section-head !mt-1">
-          This week&apos;s preps
-        </h3>
-        <p className="text-stone-600">Meals are planned to use up the ones you tick, while they keep.</p>
-      </div>
+    <section className="flex flex-col gap-2" aria-label="This week's preps">
+      {!details && <h2 className="section-head">Choose your batch preps</h2>}
       {choices ? (
         <>
-          {all.length > 0 ? (
-            <ul className="flex flex-col gap-3" aria-label="Preps to plan around">
-              {all.map((choice) => (
-                <Choice key={choice.batchId} picker={picker} choice={choice} />
-              ))}
-            </ul>
-          ) : (
-            <p className="text-sm text-stone-600">None yet.</p>
-          )}
-          <AddPrep picker={picker} />
-          <Link href="/prep" className="link self-start">
-            Edit preps
-          </Link>
+          {!choices.made.length && !choices.planned.length && <p className="quiet">None yet.</p>}
+          <div aria-label="Preps to plan around" role="group">
+            {([
+              ["In the pantry", choices.made.filter(choice => !choice.frozen)],
+              ["In your freezer", choices.made.filter(choice => choice.frozen)],
+              [details ? "To make" : "Already planned", choices.planned],
+            ] as const).map(([heading, group]) => group.length > 0 && (
+              <section key={heading}>
+                <h3 className="kicker mt-4">{heading}</h3>
+                <ul className="rows" aria-label={heading}>
+                  {group.map(choice => <Choice key={choice.batchId} picker={picker} choice={choice} details={details} />)}
+                </ul>
+              </section>
+            ))}
+          </div>
+          {!details && <AddPrep picker={picker} />}
+          <div className="tools">
+            {!details && <button className="link" type="button" onClick={onDetails}>Prep details</button>}
+            <Link href="/prep" className="link">Edit preps</Link>
+          </div>
+          <Status store={picker.store} />
         </>
-      ) : (
-        <p className="text-sm text-stone-600">{picker.store.ready ? "Your preps didn't load." : "Loading preps…"}</p>
-      )}
-      <Status store={picker.store} />
+      ) : picker.store.ready ? (
+        <LoadFailed what="Your preps" disabled={picker.store.disabled}
+          onRetry={() => void picker.store.send("GET", `/api/plan/preps?week=${picker.week}`, undefined, "Loading preps…")} />
+      ) : <p className="quiet">Loading preps…</p>}
     </section>
   );
 }

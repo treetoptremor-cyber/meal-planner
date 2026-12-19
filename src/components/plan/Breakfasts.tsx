@@ -1,13 +1,18 @@
 "use client";
 
 import { readNumber } from "@/lib/number-input";
-import { useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
+import { ActionBar } from "@/components/shell/ActionBar";
+import { Icon } from "@/components/shell/Icons";
+import { Dish } from "@/components/Painting";
+import type { PlanState } from "@/lib/plan/types";
+import { dayName } from "@/lib/plan/week";
 import { Status } from "@/components/Status";
-import { buttonClass, Field, inputClass, Toggle } from "@/components/ui";
+import { buttonClass, Field, focusFirstInvalid, inputClass, LoadFailed, Notice, PageHead, Toggle } from "@/components/ui";
 import { useServerState } from "@/components/useServerState";
 import type { BreakfastsState } from "@/lib/breakfast/store";
 import { BREAKFAST_LIMITS, type BreakfastChoice, type BreakfastDraft } from "@/lib/breakfast/types";
-import { isWeightUnit } from "@/lib/pantry/amounts";
+import { isWeightUnit, gramsFor } from "@/lib/pantry/amounts";
 import { PANTRY_LIMITS, UNITS, type Unit } from "@/lib/pantry/types";
 
 export function useBreakfasts() {
@@ -48,32 +53,45 @@ const reviewOf = (draft: BreakfastDraft): Review => ({
   })),
 });
 
-/** A number above zero, `null` if the box is empty, or NaN if it holds something else. */
-function amount(value: string): number | null {
-  if (!value.trim()) return null;
-  const read = readNumber(value, { what: "an amount" });
-  return "value" in read ? read.value : NaN;
+interface Refusal {
+  field: string;
+  message: string;
 }
 
-function draftsOf(reviews: Review[]): Omit<BreakfastDraft, "breaks">[] | string {
+function draftAmount(row: Row) {
+  const qty = readNumber(row.qty, { what: "an amount" });
+  if (!isWeightUnit(row.unit) || !row.qty.trim()) return row.grams;
+  return "value" in qty ? text(gramsFor({ qty: qty.value, unit: row.unit })) : "";
+}
+
+function draftsOf(reviews: Review[]): Omit<BreakfastDraft, "breaks">[] | Refusal {
   const drafts: Omit<BreakfastDraft, "breaks">[] = [];
   for (const review of reviews) {
     const title = review.title.trim();
-    if (!title) return "Give every breakfast a name.";
+    if (!title) return { field: `title-${review.key}`, message: "Give every breakfast a name." };
     const ingredients: BreakfastDraft["ingredients"] = [];
     for (const row of review.rows) {
       const name = row.name.trim();
       if (!name && !row.qty.trim() && !row.grams.trim()) continue;
-      if (!name) return `Every ingredient of ${title} needs a name.`;
-      const qty = amount(row.qty);
-      const grams = amount(row.grams);
-      if (Number.isNaN(qty) || Number.isNaN(grams)) return `The amounts for ${name} must be numbers above zero, or empty.`;
-      ingredients.push({ name, qty, unit: qty === null ? null : row.unit, grams, query: row.query });
+      if (!name) return { field: `name-${row.key}`, message: `Every ingredient of ${title} needs a name.` };
+      const qty = row.qty.trim() ? readNumber(row.qty, { what: "an amount" }) : { value: null };
+      if ("error" in qty) return { field: `qty-${row.key}`, message: qty.error };
+      const weight = draftAmount(row);
+      const grams = weight.trim() ? readNumber(weight, { what: "the weight in grams" }) : { value: null };
+      if ("error" in grams) return { field: `grams-${row.key}`, message: grams.error };
+      ingredients.push({ name, qty: qty.value, unit: qty.value === null ? null : row.unit, grams: grams.value, query: row.query });
     }
-    if (!ingredients.length) return `${title} needs at least one ingredient.`;
+    if (!ingredients.length) return {
+      field: review.rows.length ? `name-${review.rows[0].key}` : `title-${review.key}`,
+      message: `${title} needs at least one ingredient.`,
+    };
     drafts.push({ title, cuisine: null, ingredients });
   }
   return drafts;
+}
+
+function Actions({ sheet, children }: { sheet?: boolean; children: ReactNode }) {
+  return sheet ? <div className="flex items-center justify-between gap-3">{children}</div> : <ActionBar>{children}</ActionBar>;
 }
 
 function ReviewForm({
@@ -83,6 +101,7 @@ function ReviewForm({
   onSave,
   onCancel,
   saveLabel,
+  sheet,
 }: {
   store: BreakfastStore;
   reviews: Review[];
@@ -90,33 +109,46 @@ function ReviewForm({
   onSave: (drafts: Omit<BreakfastDraft, "breaks">[]) => void;
   onCancel: () => void;
   saveLabel: string;
+  sheet?: boolean;
 }) {
   const change = (key: number, patch: Partial<Review>) =>
     setReviews(reviews.map((review) => (review.key === key ? { ...review, ...patch } : review)));
   const changeRow = (review: Review, key: number, patch: Partial<Row>) =>
     change(review.key, { rows: review.rows.map((row) => (row.key === key ? { ...row, ...patch } : row)) });
 
+  const root = useRef<HTMLDivElement>(null);
+  const [failure, setFailure] = useState<Refusal | null>(null);
+  const error = (field: string) => failure?.field === field ? failure.message : null;
+
   function save() {
     const drafts = draftsOf(reviews);
-    if (typeof drafts === "string") return store.setFailure({ message: drafts });
+    if ("field" in drafts) {
+      setFailure(drafts);
+      setTimeout(() => focusFirstInvalid(root.current), 0);
+      return;
+    }
+    setFailure(null);
     onSave(drafts);
   }
 
   return (
-    <div className="flex flex-col gap-3" aria-label="Review your breakfasts">
+    <div ref={root} onChange={() => setFailure(null)} className="flex flex-col gap-3" role="region" aria-label="Review your breakfasts">
+      {!sheet && <PageHead kicker="This Week" title="Review breakfasts" dish={1} />}
       <p className="text-sm text-stone-600">
         Check these. The amounts are for one serving. Nothing is saved until you tap {saveLabel}.
       </p>
       {reviews.map((review, number) => (
         <fieldset key={review.key} className="flex min-w-0 flex-col gap-2 rounded-lg border border-stone-300 p-3">
-          <legend className="px-1 font-medium">Breakfast {number + 1}</legend>
-          <input
-            className={inputClass}
-            aria-label={`Breakfast ${number + 1} name`}
-            value={review.title}
-            maxLength={120}
-            onChange={(event) => change(review.key, { title: event.target.value })}
-          />
+          <legend className="sr-only">Breakfast {number + 1}</legend>
+          <Field label="Breakfast" error={error(`title-${review.key}`)}>
+              <input
+                className={inputClass}
+                aria-label={`Breakfast ${number + 1} name`}
+                value={review.title}
+                maxLength={120}
+                onChange={(event) => change(review.key, { title: event.target.value })}
+              />
+          </Field>
           {review.breaks.length > 0 && (
             <p className="text-sm text-red-700">
               Not safe for {[...new Set(review.breaks.map((line) => line.split(":")[0]))].join(" and ")}: it won&apos;t be
@@ -125,6 +157,7 @@ function ReviewForm({
           )}
           {review.rows.map((row, index) => (
             <div key={row.key} className="flex flex-col gap-2 rounded-lg border border-stone-200 p-2">
+              <Field label="Name" error={error(`name-${row.key}`)}>
               <input
                 className={inputClass}
                 aria-label={`Breakfast ${number + 1} ingredient ${index + 1} name`}
@@ -133,36 +166,43 @@ function ReviewForm({
                 maxLength={PANTRY_LIMITS.nameLength}
                 onChange={(event) => changeRow(review, row.key, { name: event.target.value })}
               />
+              </Field>
               <div className="grid grid-cols-3 gap-2">
-                <input
-                  className={inputClass}
-                  aria-label={`Breakfast ${number + 1} ingredient ${index + 1} amount`}
-                  placeholder="Amount"
-                  inputMode="decimal"
-                  value={row.qty}
-                  onChange={(event) => changeRow(review, row.key, { qty: event.target.value })}
-                />
-                <select
-                  className={inputClass}
-                  aria-label={`Breakfast ${number + 1} ingredient ${index + 1} unit`}
-                  value={row.unit}
-                  onChange={(event) => changeRow(review, row.key, { unit: event.target.value as Unit })}
-                >
-                  {UNITS.map((unit) => (
-                    <option key={unit} value={unit}>
-                      {unit}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  className={`${inputClass} read-only:bg-stone-100`}
-                  aria-label={`Breakfast ${number + 1} ingredient ${index + 1} grams`}
-                  placeholder="Grams"
-                  inputMode="decimal"
-                  readOnly={isWeightUnit(row.unit) && !!row.qty.trim()}
-                  value={isWeightUnit(row.unit) && amount(row.qty) ? row.qty : row.grams}
-                  onChange={(event) => changeRow(review, row.key, { grams: event.target.value })}
-                />
+                <Field label="Amount" error={error(`qty-${row.key}`)}>
+                  <input
+                    className={inputClass}
+                    aria-label={`Breakfast ${number + 1} ingredient ${index + 1} amount`}
+                    placeholder="Amount"
+                    inputMode="decimal"
+                    value={row.qty}
+                    onChange={(event) => changeRow(review, row.key, { qty: event.target.value })}
+                  />
+                </Field>
+                <Field label="Unit">
+                  <select
+                    className={inputClass}
+                    aria-label={`Breakfast ${number + 1} ingredient ${index + 1} unit`}
+                    value={row.unit}
+                    onChange={(event) => changeRow(review, row.key, { unit: event.target.value as Unit })}
+                  >
+                    {UNITS.map((unit) => (
+                      <option key={unit} value={unit}>
+                        {unit}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Grams" error={error(`grams-${row.key}`)}>
+                  <input
+                    className={`${inputClass} read-only:bg-stone-100`}
+                    aria-label={`Breakfast ${number + 1} ingredient ${index + 1} grams`}
+                    placeholder="Grams"
+                    inputMode="decimal"
+                    readOnly={isWeightUnit(row.unit) && !!row.qty.trim()}
+                    value={draftAmount(row)}
+                    onChange={(event) => changeRow(review, row.key, { grams: event.target.value })}
+                  />
+                </Field>
               </div>
               <button
                 type="button"
@@ -197,14 +237,12 @@ function ReviewForm({
           </div>
         </fieldset>
       ))}
-      <div className="flex flex-wrap gap-2">
+      <Actions sheet={sheet}>
+        <button type="button" className="link" onClick={onCancel}>Cancel</button>
         <button type="button" className={buttonClass.primary} disabled={store.disabled || !reviews.length} onClick={save}>
           {saveLabel}
         </button>
-        <button type="button" className={buttonClass.secondary} onClick={onCancel}>
-          Cancel
-        </button>
-      </div>
+      </Actions>
     </div>
   );
 }
@@ -228,6 +266,7 @@ export function Finder({
   chooseLabel,
   onChoose,
   mineToo,
+  initial = "library",
   onClose,
 }: {
   store: BreakfastStore;
@@ -236,8 +275,10 @@ export function Finder({
   onChoose: (id: number, alsoMine: boolean) => void | Promise<void>;
   /** Offers to add what is picked to My breakfasts as well. */
   mineToo?: boolean;
+  initial?: "type" | "library";
   onClose: () => void;
 }) {
+  const [mode, setMode] = useState(initial);
   const [search, setSearch] = useState("");
   const [typing, setTyping] = useState("");
   const [reviews, setReviews] = useState<Review[] | null>(null);
@@ -246,6 +287,7 @@ export function Finder({
   const words = search.trim().toLowerCase();
   const found = (state?.library ?? [])
     .filter((choice) => !words || `${choice.title} ${choice.keyIngredients.join(" ")}`.toLowerCase().includes(words))
+    .sort((a, b) => Number(b.mine) - Number(a.mine) || Number(b.breakfast) - Number(a.breakfast))
     .slice(0, 8);
 
   const read = () =>
@@ -272,157 +314,131 @@ export function Finder({
   };
 
   return (
-    <div className="flex flex-col gap-4 rounded-lg border border-stone-300 bg-stone-50 p-3">
+    <div className="flex flex-col gap-3">
       {reviews ? (
-        <ReviewForm
-          store={store}
-          reviews={reviews}
-          setReviews={setReviews}
-          onSave={save}
-          onCancel={() => setReviews(null)}
-          saveLabel="Save breakfasts"
-        />
+        <ReviewForm sheet={mineToo} store={store} reviews={reviews} setReviews={setReviews} onSave={save}
+          onCancel={() => setReviews(null)} saveLabel="Save breakfasts" />
+      ) : mode === "library" ? (
+        <>
+          {!mineToo && <PageHead kicker="This Week" title="Search your library" dish={1} />}
+          <Field label="Search your library">
+            <input className={inputClass} type="search" placeholder="Any card, such as “oatmeal”" value={search}
+              onChange={event => setSearch(event.target.value)} />
+          </Field>
+          {mineToo && <div><Toggle pressed={also} onClick={() => setAlso(!also)}>Also add it to My breakfasts</Toggle></div>}
+          {state && found.length === 0 && <p className="quiet">No cards match.</p>}
+          {!state && store.ready && <LoadFailed what="My breakfasts" disabled={store.disabled}
+            onRetry={() => void store.send("GET", "/api/breakfasts", undefined, "Loading breakfasts…")} />}
+          <ul className="rows" aria-label="Library cards">
+            {found.map(choice => (
+              <li key={choice.id}>
+                <button type="button" className="row" aria-label={`${chooseLabel} ${choice.title}`}
+                  disabled={store.disabled || (!mineToo && choice.mine)}
+                  onClick={() => void onChoose(choice.id, mineToo ? also : true)}>
+                  <Dish kind="breakfast" size={64} />
+                  <span className="main [overflow-wrap:anywhere]">
+                    <span className="font-serif text-[18px] text-[var(--green)]">{choice.title}</span>
+                    <span className="block quiet">{choice.mine ? "In My breakfasts" : choice.breakfast ? "Breakfast" : choice.keyIngredients.join(", ")}</span>
+                    <Why choice={choice} />
+                  </span>
+                  <Icon name="next" size={16} />
+                </button>
+              </li>
+            ))}
+          </ul>
+          <Actions sheet={mineToo}>
+            <button type="button" className="link" onClick={onClose}>{mineToo ? "Cancel" : "My breakfasts"}</button>
+            <button type="button" className="link" onClick={() => setMode("type")}>Type breakfasts in</button>
+          </Actions>
+        </>
       ) : (
         <>
-          <section className="flex flex-col gap-2" aria-label="Choose from the library">
-            <Field label="Search your library">
-              <input
-                className={inputClass}
-                type="search"
-                placeholder="Any card, such as “oatmeal”"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-              />
-            </Field>
-            {mineToo && (
-              <Toggle pressed={also} onClick={() => setAlso(!also)}>
-                Also add it to My breakfasts
-              </Toggle>
-            )}
-            {state && found.length === 0 && <p className="text-sm text-stone-600">No cards match.</p>}
-            <ul className="flex flex-col gap-2" aria-label="Library cards">
-              {found.map((choice) => (
-                <li key={choice.id} className="flex flex-col gap-2 rounded-lg border border-stone-200 bg-white p-2 [overflow-wrap:anywhere]">
-                  <span className="font-serif text-[17px] leading-[1.25]">{choice.title}</span>
-                  <span className="text-sm text-stone-600">
-                    {choice.keyIngredients.join(", ")}
-                    {choice.breakfast ? " · Breakfast" : ""}
-                    {choice.mine ? " · In My breakfasts" : ""}
-                  </span>
-                  <Why choice={choice} />
-                  <button
-                    type="button"
-                    className={`${buttonClass.secondary} self-start`}
-                    aria-label={`${chooseLabel} ${choice.title}`}
-                    disabled={store.disabled || (!mineToo && choice.mine)}
-                    onClick={() => void onChoose(choice.id, mineToo ? also : true)}
-                  >
-                    {chooseLabel}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
-          <section className="flex flex-col gap-2 border-t border-stone-200 pt-3" aria-label="Type them in">
-            <Field label="Type breakfasts in" hint="One to a line. The AI reads them all at once; you check them before anything is saved.">
-              <textarea
-                className={`${inputClass} py-2`}
-                rows={3}
-                maxLength={BREAKFAST_LIMITS.text}
-                placeholder={"oatmeal with banana\neggs and toast"}
-                value={typing}
-                onChange={(event) => setTyping(event.target.value)}
-              />
-            </Field>
-            {state?.aiMock && (
-              <p className="text-sm text-amber-800">No AI key is set, so typed breakfasts are read by a simple placeholder.</p>
-            )}
-            <button type="button" className={`${buttonClass.secondary} self-start`} disabled={store.disabled || !typing.trim()} onClick={read}>
-              Read my breakfasts
-            </button>
-          </section>
-          <button type="button" className={`${buttonClass.secondary} self-start`} onClick={onClose}>
-            Close
-          </button>
+          {!mineToo && <PageHead kicker="This Week" title="Type breakfasts in" dish={1} />}
+          <Field label="Type breakfasts in">
+            <textarea className={`${inputClass} py-2`} rows={3} maxLength={BREAKFAST_LIMITS.text}
+              placeholder={"oatmeal with banana\neggs and toast"} value={typing} onChange={event => setTyping(event.target.value)} />
+          </Field>
+          <p className="quiet">One to a line. The AI reads them all at once. You check them before anything is saved.</p>
+          {state?.aiMock && <Notice>No AI key is set, so typed breakfasts are read by a simple placeholder.</Notice>}
+          <Actions sheet={mineToo}>
+            <button type="button" className="link" onClick={onClose}>{mineToo ? "Cancel" : "Close"}</button>
+            <button type="button" className={buttonClass.primary} disabled={store.disabled || !typing.trim()} onClick={read}>Read my breakfasts</button>
+          </Actions>
         </>
       )}
-      <Status store={store} />
+      <Status store={store} inline={mineToo} />
     </div>
   );
 }
 
 /** The breakfasts the household rotates through, kept from week to week. */
-export function MyBreakfasts({ onChanged, disabled }: { onChanged: () => void; disabled?: boolean }) {
+export function MyBreakfasts({ onChanged, disabled, plan, children }: {
+  onChanged: () => void; disabled?: boolean; plan: PlanState; children: ReactNode;
+}) {
   const store = useBreakfasts();
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState<"type" | "library" | null>(null);
+  const [detail, setDetail] = useState<number | null>(null);
   const mine = store.value?.mine ?? [];
-
   const change = (body: { add?: number[]; remove?: number[] }) =>
     store.run("Saving…", async () => {
       store.accept(await store.request<BreakfastsState>("PUT", "/api/breakfasts", body));
       onChanged();
+      setAdding(null);
     });
-
+  if (adding) return <Finder store={store} chooseLabel="Add" initial={adding}
+    onChoose={async id => {
+      if (store.latest.current?.mine.some(choice => choice.id === id)) {
+        onChanged();
+        setAdding(null);
+      } else await change({ add: [id] });
+    }}
+    onClose={() => setAdding(null)} />;
   return (
-    <section className="flex flex-col gap-2" aria-labelledby="my-breakfasts">
-      <h3 id="my-breakfasts" className="section-head !mt-1">
-        My breakfasts
-      </h3>
-      <p className="text-sm text-stone-600">
-        The week rotates through these, so you don&apos;t eat the same one two mornings running.
-      </p>
+    <section className="flex flex-col gap-3" aria-label="My breakfasts">
+      <PageHead kicker="This Week" title={store.value && !mine.length ? "My breakfasts · Empty" : "My breakfasts"} dish={1} />
       {store.value ? (
         mine.length ? (
-          <ul className="flex flex-col gap-2" aria-label="My breakfasts">
-            {mine.map((choice) => (
-              <li key={choice.id} className="flex flex-col gap-2 rounded-lg border border-stone-300 bg-white p-3 [overflow-wrap:anywhere]">
-                <span className="font-serif text-[18px] leading-[1.25]">{choice.title}</span>
-                <span className="text-sm text-stone-600">{choice.keyIngredients.join(", ")}</span>
-                {choice.breaks.length > 0 && (
-                  <span className="text-sm text-red-700">
-                    Not safe for {[...new Set(choice.breaks.map((line) => line.split(":")[0]))].join(" and ")} (
-                    {choice.breaks.map((line) => line.split(": ")[1] ?? line).join("; ")}): never planned on mornings they eat.
-                  </span>
-                )}
-                <button
-                  type="button"
-                  className={`${buttonClass.secondary} self-start`}
-                  aria-label={`Remove ${choice.title} from My breakfasts`}
-                  disabled={store.disabled || disabled}
-                  onClick={() => void change({ remove: [choice.id] })}
-                >
-                  Remove
-                </button>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-sm text-stone-600">None yet. Without any, the plan picks a few breakfasts for you.</p>
-        )
-      ) : (
-        <p className="text-sm text-stone-600">{store.ready ? "My breakfasts didn't load." : "Loading breakfasts…"}</p>
-      )}
-      {adding ? (
-        <Finder
-          store={store}
-          chooseLabel="Add"
-          onChoose={async (id) => {
-            await change({ add: [id] });
-            setAdding(false);
-          }}
-          onClose={() => setAdding(false)}
-        />
-      ) : (
-        <button
-          type="button"
-          className={`${buttonClass.secondary} self-start`}
-          disabled={store.disabled || disabled || !store.value}
-          onClick={() => setAdding(true)}
-        >
-          Add a breakfast
-        </button>
-      )}
-      {!adding && <Status store={store} />}
+          <>
+            <p>The week rotates through these, so you don&apos;t eat the same one two mornings running.</p>
+            <ul className="rows" aria-label="My breakfasts">
+              {mine.map(choice => {
+                const rotation = plan.days.filter(day => day.meals.some(meal => meal.slot === "breakfast" && meal.title === choice.title))
+                  .map(day => dayName(day.date));
+                return (
+                  <li key={choice.id}>
+                    <button type="button" className="row" aria-expanded={detail === choice.id} onClick={() => setDetail(detail === choice.id ? null : choice.id)}>
+                      <Dish kind="breakfast" size={64} />
+                      <span className="main [overflow-wrap:anywhere]">
+                        <span className="font-serif text-[18px] text-[var(--green)]">{choice.title}</span>
+                        <span className="block quiet">{rotation.length ? rotation.join(" · ") : choice.keyIngredients.join(", ")}</span>
+                      </span>
+                      <Icon name="next" size={16} />
+                    </button>
+                    {choice.breaks.length > 0 && <Notice tone="bad" role="note">
+                      Not safe for {[...new Set(choice.breaks.map(line => line.split(":")[0]))].join(" and ")} (
+                      {choice.breaks.map(line => line.split(": ")[1] ?? line).join("; ")}): never planned on mornings they eat.
+                    </Notice>}
+                    {detail === choice.id && <button type="button" className="link danger"
+                      aria-label={`Remove ${choice.title} from My breakfasts`} disabled={store.disabled || disabled}
+                      onClick={() => void change({ remove: [choice.id] })}>Remove</button>}
+                  </li>
+                );
+              })}
+            </ul>
+            <h2 className="section-head">Add a breakfast</h2>
+          </>
+        ) : <p>None yet. Without any, the plan picks a few breakfasts for you.</p>
+      ) : store.ready ? <LoadFailed what="My breakfasts" disabled={store.disabled}
+        onRetry={() => void store.send("GET", "/api/breakfasts", undefined, "Loading breakfasts…")} /> : <p>Loading breakfasts…</p>}
+      <div>
+        {(["type", "library"] as const).map(mode => (
+          <button key={mode} type="button" className="row" disabled={store.disabled || disabled || !store.value} onClick={() => setAdding(mode)}>
+            <span className="main">{mode === "type" ? "Type breakfasts in" : "Search your library"}</span><Icon name="next" size={16} />
+          </button>
+        ))}
+      </div>
+      {store.value && <Status store={store} />}
+      {children}
     </section>
   );
 }

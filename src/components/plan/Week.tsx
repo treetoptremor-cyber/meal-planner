@@ -1,23 +1,22 @@
 "use client";
 
 import Link from "next/link";
-import { createContext, useContext, useState, type ReactNode } from "react";
-import { Intake } from "@/components/pantry/Intake";
-import { usePantry } from "@/components/pantry/usePantry";
+import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { SceneStrip } from "@/components/Painting";
+import { ActionBar } from "@/components/shell/ActionBar";
+import { useLeafSide, useNotebook } from "@/components/shell/context";
 import { useRefreshWhenSaved } from "@/components/shell/sync";
 import { Status } from "@/components/Status";
 import { Icon } from "@/components/shell/Icons";
-import { buttonClass, LoadFailed, Notice, Toggle } from "@/components/ui";
+import { buttonClass, LoadFailed, Notice, PageHead } from "@/components/ui";
 import { useServerState } from "@/components/useServerState";
-import { addDays, formatDate, localToday } from "@/lib/pantry/amounts";
-import type { PantryState } from "@/lib/pantry/types";
-import type { PlanState } from "@/lib/plan/types";
+import { addDays, formatDate, isDate, localToday } from "@/lib/pantry/amounts";
+import { SLOT_LABELS, type PlanState } from "@/lib/plan/types";
 import { dayName, mondayOf } from "@/lib/plan/week";
 import { MyBreakfasts } from "./Breakfasts";
-import { DayExtras, ExtraNotes, WeekExtras } from "./Extras";
+import { AddExtra, DayExtras, ExtraNotes, WeekExtras } from "./Extras";
 import { MealCard } from "./MealCard";
-import { PrepPicker, usePrepPicker, type PrepSelection } from "./PrepPicker";
-import { ShoppingList } from "./ShoppingList";
+import "./week.css";
 import { WeekPreps } from "./WeekPreps";
 
 function usePlan(firstWeek: string) {
@@ -35,7 +34,10 @@ const PlanContext = createContext<{ store: PlanStore; firstWeek: string } | null
  */
 export function PlanStoreProvider({ children }: { children: ReactNode }) {
   // The week of the phone's own date.
-  const [firstWeek] = useState(() => mondayOf(localToday()));
+  const [firstWeek] = useState(() => {
+    const week = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("week");
+    return week && isDate(week) ? mondayOf(week) : mondayOf(localToday());
+  });
   const store = usePlan(firstWeek);
   // Food added to the pantry beside the shopping list leaves the list.
   useRefreshWhenSaved("/api/pantry", () => {
@@ -51,253 +53,255 @@ export function usePlanStore() {
   return context;
 }
 
-/** "Anything new?": the pantry's own typed, photo and by-hand input, the week's preps, then the plan. */
-export function AnythingNew({
-  week,
-  initial,
-  disabled,
-  onPlan,
-  onCancel,
-}: {
-  week: string;
-  initial: PantryState;
-  disabled: boolean;
-  onPlan: (preps: PrepSelection | undefined) => void;
-  /** Without this there is no Cancel: planning is all this page is for. */
-  onCancel?: () => void;
-}) {
-  const store = usePantry(initial);
-  const picker = usePrepPicker(week);
-  const [reviewing, setReviewing] = useState(false);
+type WeekView = "index" | "meals" | "notes" | "preps" | "breakfasts" | "extras" | "replan" | "before";
+
+export function PlanLoading() {
+  const { store, firstWeek } = usePlanStore();
+  return store.ready ? <LoadFailed what="The plan" disabled={store.disabled}
+    onRetry={() => void store.send("GET", `/api/plan?week=${firstWeek}`, undefined, "Loading…")} />
+    : <p className="quiet">Loading the plan…</p>;
+}
+
+export function WeekArrows({ plan, tabs }: { plan: PlanState; tabs?: boolean }) {
+  const { store } = usePlanStore();
+  const go = (offset: number) => void store.send("GET", `/api/plan?week=${addDays(plan.week, offset)}`, undefined, "Loading…");
+  const start = new Date(plan.week + "T00:00:00Z");
+  const end = new Date(addDays(plan.week, 6) + "T00:00:00Z");
+  const format = (date: Date, month: boolean) => date.toLocaleDateString("en-US", {
+    month: month ? "long" : undefined, day: "numeric", timeZone: "UTC",
+  });
   return (
-    <section className="flex flex-col gap-4" aria-labelledby="new-heading">
-      <div>
-        <h2 id="new-heading" className="text-xl font-semibold">
-          Anything new?
-        </h2>
-        <p className="text-stone-600">Add food you&apos;ve bought since last time, or go straight to the plan.</p>
-      </div>
-      <Intake store={store} initialMode={null} onReviewing={setReviewing} />
-      {!reviewing && (
-        <div className="border-t border-stone-200 pt-4">
-          <MyBreakfasts onChanged={() => {}} />
+    <div className="day-tabs">
+      <button type="button" className="counter-button" aria-label="Previous week" disabled={store.disabled} onClick={() => go(-7)}>
+        <Icon name="prev" size={16} />
+      </button>
+      {tabs ? (
+        <div className="tab-center">
+          <Link href="/today">Today</Link><span aria-current="page">This Week</span>
         </div>
-      )}
-      {!reviewing && <PrepPicker picker={picker} />}
-      {!reviewing && (
-        <div className="flex flex-col gap-2 border-t border-stone-200 pt-4">
-          <button
-            type="button"
-            className={buttonClass.primary}
-            // Not until the preps have loaded or failed to, so a choice isn't lost.
-            disabled={disabled || store.disabled || !picker.store.ready || picker.store.busy !== null}
-            onClick={() => onPlan(picker.selection())}
-          >
-            Make the plan
-          </button>
-          {onCancel && (
-            <button type="button" className={buttonClass.secondary} onClick={onCancel}>
-              Cancel
-            </button>
-          )}
-        </div>
-      )}
-      <Status store={store} />
-    </section>
+      ) : <h2 className="text-[20px]">{format(start, true)} – {format(end, start.getUTCMonth() !== end.getUTCMonth())}</h2>}
+      <button type="button" className="counter-button" aria-label="Next week" disabled={store.disabled} onClick={() => go(7)}>
+        <Icon name="next" size={16} />
+      </button>
+    </div>
   );
 }
 
-/**
- * The week of the phone's own date, with the weeks either side a tap away. `plan` opens on
- * "Anything new?" while nothing is planned, `shopping` shows only the shopping list, and `review` is
- * the meals alone: planning and the week's preps are on the page beside it.
- */
-export function Week({ pantry, mode = "week" }: { pantry: PantryState; mode?: "week" | "plan" | "shopping" | "review" }) {
-  const { store, firstWeek } = usePlanStore();
-  const [asking, setAsking] = useState(mode === "plan");
-  const [view, setView] = useState<"meals" | "shopping">(mode === "shopping" ? "shopping" : "meals");
-  const [breakfasts, setBreakfasts] = useState(false);
-  const { plan } = store;
-
-  function go(week: string) {
-    setAsking(false);
-    void store.send("GET", `/api/plan?week=${week}`, undefined, "Loading…");
-  }
-
-  const generate = (week: string, preps: PrepSelection | undefined) => {
-    const body = { week, preps, today: localToday() };
-    void store.sendWithProgress("POST", "/api/plan", body, "Planning your meals…", () => {
-      setAsking(false);
-      setView(mode === "shopping" ? "shopping" : "meals");
-    });
-  };
-
+function DayRow({ day, selected, onToggle, onView, plan }: {
+  day: PlanState["days"][number]; selected: boolean; onToggle: () => void; onView: () => void; plan: PlanState;
+}) {
+  const { store } = usePlanStore();
+  const dinner = day.meals.find(meal => meal.slot === "dinner");
+  const lunch = day.meals.find(meal => meal.slot === "lunch");
+  const name = dayName(day.date);
+  const note = dinner?.locked ? "Dinner locked" : dinner?.status === "skipped" ? "Dinner skipped"
+    : dinner?.status === "cooked" ? "Dinner cooked" : dinner?.preps.length ? `Uses ${dinner.preps.join(", ")}`
+    : lunch?.title ? `${lunch.kind === "leftover" ? "Leftover " : ""}${lunch.title} for lunch` : "Lunch needs a pick";
   return (
-    <div className="flex flex-col gap-4 pb-4">
-      {!plan ? (
-        store.ready ? (
-          <LoadFailed
-            what="The plan"
-            disabled={store.disabled}
-            onRetry={() => void store.send("GET", `/api/plan?week=${firstWeek}`, undefined, "Loading…")}
-          />
-        ) : (
-          <p className="text-stone-600">Loading the plan…</p>
-        )
-      ) : (
-        <>
-          <div className="flex items-center justify-between gap-2 border-b border-stone-200">
-            <button
-              type="button"
-              aria-label="Previous week"
-              className="counter-button"
-              disabled={store.disabled}
-              onClick={() => go(addDays(plan.week, -7))}
-            >
-              <Icon name="prev" size={16} />
-            </button>
-            <h2 className="text-center text-[21px]">Week of {formatDate(plan.week)}</h2>
-            <button
-              type="button"
-              aria-label="Next week"
-              className="counter-button"
-              disabled={store.disabled}
-              onClick={() => go(addDays(plan.week, 7))}
-            >
-              <Icon name="next" size={16} />
-            </button>
-          </div>
-
-          {plan.warnings.map((warning) => (
-            <Notice key={warning} tone="warning">
-              {warning}
-            </Notice>
+    <li className="week-day">
+      <button type="button" className="week-summary" aria-expanded={selected} aria-label={`${name}, ${formatDate(day.date)}: ${dinner?.title ?? "Needs a pick"}`} onClick={onToggle}>
+        <span className="week-stamp" aria-current={day.date === localToday() ? "date" : undefined}>
+          <b>{name.slice(0, 3)}</b>{Number(day.date.slice(-2))}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-serif text-[20px] leading-[1.15] text-[var(--green)]">{dinner?.title ?? "Needs a pick"}</span>
+          {!selected && <span className="quiet block truncate">{note}</span>}
+        </span>
+        <Icon name="down" size={16} className={selected ? "rotate-180" : ""} />
+      </button>
+      {selected && (
+        <div className="pl-[55px] text-[13px] leading-[1.8]">
+          {day.meals.map(meal => (
+            <p key={meal.id} data-slot={meal.slot}>
+              <b className="text-[var(--pigment)]">{SLOT_LABELS[meal.slot]}</b> · {meal.title ?? "Needs a pick"}
+            </p>
           ))}
+          <div className="tools">
+            <button className="link" type="button" onClick={onView}>View meals &amp; notes</button>
+            <AddExtra store={store} plan={plan} date={day.date} slot={null} label="Add an extra" />
+          </div>
+        </div>
+      )}
+    </li>
+  );
+}
 
-          {!plan.planned && !asking && (
-            <>
-              <p className="text-stone-600">Nothing planned for this week yet.</p>
-              {mode === "review" ? (
-                <p className="text-stone-600">Choose its batch preps and make the plan on the facing page.</p>
-              ) : mode === "shopping" ? (
-                <Link href="/plan" className={buttonClass.primary}>
-                  Plan my week
-                </Link>
-              ) : (
-                <button type="button" className={buttonClass.primary} disabled={store.disabled} onClick={() => setAsking(true)}>
-                  Plan my week
-                </button>
-              )}
-              {pantry.items.length === 0 && (
-                <Link
-                  href="/pantry"
-                  className="flex min-h-12 items-center justify-center rounded-lg border border-stone-300 bg-white px-4 font-medium"
-                >
-                  Fill your pantry
-                </Link>
-              )}
-            </>
-          )}
-          {!plan.planned && !asking && plan.shopping.length > 0 && (
-            <section aria-labelledby="batch-shopping" className="flex flex-col gap-2">
-              <h3 id="batch-shopping" className="text-lg font-semibold">
-                Shopping for batch prep
-              </h3>
-              <ShoppingList store={store} plan={plan} />
-            </section>
-          )}
-          {!plan.planned && asking && (
-            <AnythingNew
-              key={plan.week}
-              week={plan.week}
-              initial={pantry}
-              disabled={store.disabled}
-              onPlan={(preps) => generate(plan.week, preps)}
-              onCancel={() => setAsking(false)}
-            />
-          )}
+export function PlanNotes({ plan }: { plan: PlanState }) {
+  const { store } = usePlanStore();
+  return (
+    <>
+      {plan.warnings.map(warning => <Notice key={warning}>{warning}</Notice>)}
+      {plan.note && <Notice>{plan.note}</Notice>}
+      <ExtraNotes store={store} plan={plan} />
+      {plan.aiMock && plan.days.some(day => day.meals.some(meal => meal.source === "ai")) && (
+        <Notice tone="good" role="note"><b>AI</b> · No AI key is set, so meals marked AI are made-up examples.</Notice>
+      )}
+    </>
+  );
+}
 
-          {plan.planned && (
-            <>
-              {mode !== "shopping" && (
-                <div role="group" aria-label="Show" className="segment">
-                  <button type="button" aria-pressed={view === "meals"} onClick={() => setView("meals")}>
-                    Meals
-                  </button>
-                  <button type="button" aria-pressed={view === "shopping"} onClick={() => setView("shopping")}>
-                    Shopping list ({plan.shopping.filter((item) => !item.checked).length})
-                  </button>
-                </div>
-              )}
-              {view === "shopping" ? (
-                <ShoppingList store={store} plan={plan} />
-              ) : (
-                <>
-                  {plan.note && <Notice tone="warning">{plan.note}</Notice>}
-                  <ExtraNotes store={store} plan={plan} />
-                  {plan.aiMock && plan.days.some((day) => day.meals.some((meal) => meal.source === "ai")) && (
-                    <Notice tone="good" role="note">
-                      <b>AI</b> · No AI key is set, so meals marked AI are made-up examples.
-                    </Notice>
-                  )}
-                  {plan.noBreakfasts && (
-                    <Notice tone="warning">
-                      This week was planned before breakfasts. Tap Re-plan unlocked to add them: meals you have locked,
-                      cooked, eaten or skipped stay as they are.
-                    </Notice>
-                  )}
-                  <div>
-                    <Toggle pressed={breakfasts} onClick={() => setBreakfasts(!breakfasts)}>
-                      My breakfasts ({plan.myBreakfasts.length})
-                    </Toggle>
-                  </div>
-                  {breakfasts && (
-                    <MyBreakfasts
-                      disabled={store.disabled}
-                      onChanged={() => void store.send("GET", `/api/plan?week=${plan.week}`, undefined, "")}
-                    />
-                  )}
-                  {mode !== "review" && <WeekPreps store={store} plan={plan} />}
-                  {plan.days.map((day) => (
-                    <section key={day.date} className="flex flex-col">
-                      <div className="day-head">
-                        <h3>
-                          {dayName(day.date)}, {formatDate(day.date).replace(/, \d{4}$/, "")}
-                        </h3>
-                        {day.date === localToday() && <span className="kicker !text-[var(--green)]">Today</span>}
-                      </div>
-                      <ul className="flex flex-col">
-                        {day.meals.map((meal) => (
-                          <MealCard key={meal.id} store={store} plan={plan} meal={meal} />
-                        ))}
-                      </ul>
-                      <DayExtras store={store} plan={plan} date={day.date} />
-                    </section>
-                  ))}
-                  <WeekExtras store={store} plan={plan} />
-                  <div className="flex flex-col border-t border-stone-200 pt-1">
-                    <div className="tools">
-                      <button
-                        type="button"
-                        className="link"
-                        disabled={store.disabled}
-                        onClick={() => {
-                          const body = { week: plan.week, today: localToday() };
-                          void store.sendWithProgress("POST", "/api/plan/replan", body, "Planning again…");
-                        }}
-                      >
-                        Re-plan unlocked
-                      </button>
-                    </div>
-                    <p className="quiet">Locked meals stay as they are.</p>
-                  </div>
-                </>
-              )}
-            </>
-          )}
+function WeekRecord({ plan }: { plan: PlanState }) {
+  const { store } = usePlanStore();
+  const [view, setView] = useState<WeekView>("index");
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const [previous, setPrevious] = useState<WeekView>("index");
+  const side = useLeafSide();
+  const leaf = useNotebook()?.[side].body;
+  const savedScroll = useRef(0);
+  const index = view === "index";
+  const full = view === "meals";
+  const shopping = `/shopping?week=${plan.week}`;
+  const planner = `/plan?week=${plan.week}`;
+  const show = (next: WeekView) => {
+    if (index) savedScroll.current = leaf?.scrollTop ?? 0;
+    if (next === "replan") setPrevious(view);
+    setView(next);
+  };
+  useLayoutEffect(() => {
+    if (!leaf) return;
+    if (view === "meals" && expanded) {
+      leaf.querySelector(`[data-week-date="${expanded}"]`)?.scrollIntoView({ block: "start" });
+    } else leaf.scrollTop = view === "index" ? savedScroll.current : 0;
+  }, [view, leaf, expanded]);
+  const bar = (
+    <ActionBar>
+      <button className="link" type="button" onClick={() => show("index")}>This Week</button>
+      <Link className="link" href={planner}>Plan my week</Link>
+    </ActionBar>
+  );
+  const tools = (
+    <div className="tools">
+      <button type="button" className="link" onClick={() => show("notes")}>Planning notes</button>
+      <button type="button" className="link" onClick={() => show("breakfasts")}>My breakfasts</button>
+      <button type="button" className="link" onClick={() => show("preps")}>This week&apos;s preps</button>
+      <button type="button" className="link" onClick={() => show("extras")}>Extras for the week</button>
+      <button type="button" className="link" onClick={() => show("replan")}>Re-plan unlocked</button>
+    </div>
+  );
+  if (view === "breakfasts") return (
+    <MyBreakfasts plan={plan} disabled={store.disabled}
+      onChanged={() => void store.send("GET", `/api/plan?week=${plan.week}`, undefined, "")}>{bar}</MyBreakfasts>
+  );
+  if (view === "replan") return (
+    <div className="flex flex-col gap-3">
+      <PageHead kicker="This Week" title="Re-plan unlocked" dish={1} />
+      <p>Locked meals stay as they are. Cooked, eaten and skipped meals stay too.</p>
+      <ul className="rows">
+        {plan.days.map(day => (
+          <li key={day.date} className="border-b border-[var(--rule)] py-2">
+            <h2 className="text-lg">{dayName(day.date)}</h2>
+            {day.meals.map(meal => (
+              <div key={meal.id} className="quiet flex justify-between gap-3">
+                <span>{meal.title ?? "Needs a pick"}</span>
+                <span className="shrink-0">{meal.locked || meal.status !== "planned" || meal.leftoversEaten ? "Locked" : "Unlocked"}</span>
+              </div>
+            ))}
+          </li>
+        ))}
+      </ul>
+      <ActionBar>
+        <button className="link" type="button" onClick={() => show(previous)} disabled={store.disabled}>Cancel</button>
+        <button type="button" className={buttonClass.primary} disabled={store.disabled}
+          onClick={() => void store.sendWithProgress("POST", "/api/plan/replan", { week: plan.week, today: localToday() }, "Planning again…",
+            () => show(previous === "meals" ? "meals" : "index"))}>Re-plan unlocked</button>
+      </ActionBar>
+    </div>
+  );
+  if (!index && !full) return (
+    <div className="flex flex-col gap-3">
+      <PageHead kicker="This Week" dish={1} title={{
+        notes: "Planning notes", preps: "This week's preps", extras: "Extras for the week", before: "Before breakfasts",
+      }[view]} />
+      {view === "notes" && (
+        <>
+          <PlanNotes plan={plan} />
+          {plan.days.flatMap(day => day.meals.filter(meal => meal.state === "needs_pick").map(meal => (
+            <button key={meal.id} type="button" className="row" onClick={() => { setExpanded(day.date); show("meals"); }}>
+              <span className="main">Find a meal<span className="quiet block">{dayName(day.date)} · {SLOT_LABELS[meal.slot]}</span></span><Icon name="next" />
+            </button>
+          )))}
+          <WeekPreps store={store} plan={plan} />
+          {tools}
         </>
       )}
-      <Status store={store} />
+      {view === "extras" && <WeekExtras store={store} plan={plan} />}
+      {view === "preps" && (plan.preps.length ? <WeekPreps store={store} plan={plan} /> : <Link className="link" href="/prep">Plan a batch prep</Link>)}
+      {view === "before" && (
+        <>
+          <Notice>This week was planned before breakfasts. Tap Re-plan unlocked to add them: meals you have locked, cooked, eaten or skipped stay as they are.</Notice>
+          <button type="button" className="row" onClick={() => show("breakfasts")}>My breakfasts</button>
+          <button type="button" className="row" onClick={() => show("replan")}>Re-plan unlocked</button>
+        </>
+      )}
+      {bar}
     </div>
+  );
+  if (!plan.planned) return (
+    <div className="flex flex-col gap-3">
+      <PageHead kicker="This Week" title="Nothing planned yet" dish={1} />
+      <WeekArrows plan={plan} />
+      <p>Nothing planned for this week yet.</p>
+      <Link className="row" href="/pantry"><span className="main">Fill your pantry</span><Icon name="next" /></Link>
+      <Link className="row" href={shopping}><span className="main">Shopping for batch prep</span><Icon name="next" /></Link>
+      <ActionBar><span /><Link href={planner} className={buttonClass.primary}>Plan my week <Icon name="arrow" /></Link></ActionBar>
+    </div>
+  );
+  return (
+    <>
+      {index ? (
+        <>
+          <div className="week-scene"><SceneStrip /></div>
+          <WeekArrows plan={plan} tabs />
+          {plan.noBreakfasts && <button type="button" className="row" onClick={() => show("before")}>Before breakfasts<Icon name="next" /></button>}
+          <ul aria-label="Dinners this week" className="rows">
+            {plan.days.map(day => (
+              <DayRow key={day.date} day={day} plan={plan} selected={expanded === day.date}
+                onToggle={() => setExpanded(expanded === day.date ? null : day.date)} onView={() => show("meals")} />
+            ))}
+          </ul>
+          {tools}
+          <PlanNotes plan={plan} />
+        </>
+      ) : (
+        <>
+          <PageHead kicker="This Week" title="Meals & notes" dish={1} />
+          <WeekArrows plan={plan} />
+          <PlanNotes plan={plan} />
+          {plan.days.map(day => (
+            <section key={day.date} data-week-date={day.date} className="flex flex-col">
+              <div className="day-head"><h3>{dayName(day.date)}, {formatDate(day.date).replace(/, \d{4}$/, "")}</h3></div>
+              <ul className="rows">
+                {day.meals.map(meal => <MealCard key={meal.id} store={store} plan={plan} meal={meal} />)}
+              </ul>
+              <DayExtras store={store} plan={plan} date={day.date} />
+            </section>
+          ))}
+          <WeekExtras store={store} plan={plan} />
+          {tools}
+        </>
+      )}
+      <ActionBar>
+        {full ? <button className="link" type="button" onClick={() => show("index")}>This Week</button>
+          : <Link href={planner} className={buttonClass.primary}>Plan my week <Icon name="arrow" size={18} /></Link>}
+        <Link href={shopping} className="link"><Icon name="basket" size={21} />Shopping List</Link>
+      </ActionBar>
+    </>
+  );
+}
+
+export function Week({ names }: { names: string[] }) {
+  const { store } = usePlanStore();
+  return (
+    <section>
+      <h1 className="sr-only">Your week</h1>
+      <p className="sr-only">Cooking for {names.join(", ")}.</p>
+      {store.plan ? (
+        <>
+          <h2 className="sr-only">Week of {formatDate(store.plan.week)}</h2>
+          <WeekRecord plan={store.plan} key={store.plan.week} />
+          <Status store={store} />
+        </>
+      ) : <PlanLoading />}
+    </section>
   );
 }

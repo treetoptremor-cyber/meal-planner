@@ -1,0 +1,36 @@
+.week-scene .scene-slot {
+  margin: 0;
+  aspect-ratio: 2.08;
+}
+.week-day {
+  border-bottom: 1px solid var(--rule);
+  overflow-wrap: anywhere;
+}
+.week-summary {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 65px;
+  gap: 13px;
+  text-align: left;
+}
+.week-stamp {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 42px;
+  min-height: 54px;
+  color: var(--muted);
+  font: 450 20px/1.3 var(--serif);
+}
+.week-stamp b {
+  font: 700 12px/1.6 var(--sans, sans-serif);
+  text-transform: uppercase;
+  letter-spacing: 1.5px;
+}
+.week-stamp[aria-current] {
+  color: var(--green);
+  background: rgb(67 103 64 / 12%);
+  border-radius: 60% 40% 55% 45%;
+}
