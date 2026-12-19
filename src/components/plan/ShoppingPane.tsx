@@ -1,15 +1,53 @@
 "use client";
 
+import Image from "next/image";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { SCENE_PAINTINGS } from "@/art";
+import { Dish } from "@/components/Painting";
+import { ActionBar } from "@/components/shell/ActionBar";
+import { Icon } from "@/components/shell/Icons";
+import { useRefreshWhenSaved } from "@/components/shell/sync";
+import { Status } from "@/components/Status";
 import { PageHead } from "@/components/ui";
-import { Week } from "./Week";
 import type { PantryState } from "@/lib/pantry/types";
+import { ShoppingList } from "./ShoppingList";
+import { PlanLoading, usePlanStore, WeekArrows } from "./Week";
 
-/** The shopping list as its own page. */
 export function ShoppingPane({ pantry }: { pantry: PantryState }) {
+  const { store } = usePlanStore();
+  const { plan } = store;
+  const restock = useSearchParams().get("view") === "restock";
+  useRefreshWhenSaved("/api/prep/batches/", () => {
+    if (plan) void store.send("GET", `/api/plan?week=${plan.week}`, undefined, "");
+  });
+  if (!plan) return <><PlanLoading /><Status store={store} /></>;
+  const empty = !plan.shopping.length;
+  const title = restock ? "Restock" : !plan.planned ? (empty ? "Nothing planned yet" : "Shopping for batch prep") : empty ? "Nothing to buy" : null;
   return (
-    <section className="flex flex-col gap-1">
-      <PageHead kicker="This week" title="Shopping List" dish={10} />
-      <Week pantry={pantry} mode="shopping" />
+    <section>
+      <h1 className="sr-only">Shopping List</h1>
+      {title ? <PageHead kicker="Shopping List" title={title} level={2} dish={5} /> :
+        <Image src={SCENE_PAINTINGS[12]} alt="" unoptimized loading="eager" className="scene-front !mx-0 !h-[138px] !w-full object-cover" />}
+      {!plan.planned && <p className="text-stone-600">Nothing planned for this week yet.</p>}
+      {restock ? <>
+        {plan.shopping.some((item) => item.qty === null)
+          ? <ShoppingList store={store} plan={{ ...plan, shopping: plan.shopping.filter((item) => item.qty === null) }} />
+          : <p>No staples to restock.</p>}
+        <Link href={`/shopping?week=${plan.week}`} className="link">All sections</Link>
+      </> : <>
+        {(plan.planned || !empty) && <ShoppingList store={store} plan={plan} />}
+        {plan.planned && empty && <Dish n={5} size={170} className="mx-auto my-5" />}
+        {!plan.planned && <Link href={`/plan?week=${plan.week}`} className="row">{empty ? "Plan my week" : "Batch preps"}</Link>}
+        {!plan.planned && !pantry.items.length && <Link className="row" href="/pantry">Fill your pantry</Link>}
+        {plan.shopping.some((item) => item.qty === null) && <Link href={`/shopping?week=${plan.week}&view=restock`} className="link">Restock</Link>}
+      </>}
+      <WeekArrows plan={plan} />
+      <ActionBar>
+        <Link className="link" href={`/?week=${plan.week}`}>This Week</Link>
+        <Link className="link" href="/pantry">View pantry <Icon name="arrow" /></Link>
+      </ActionBar>
+      <Status store={store} />
     </section>
   );
 }

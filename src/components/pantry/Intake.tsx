@@ -19,13 +19,17 @@ export function Intake({
   store,
   initialMode,
   onReviewing,
+  inSheet = false,
+  onClose,
 }: {
   store: PantryStore;
+  inSheet?: boolean;
+  onClose?: () => void;
   initialMode: IntakeMode | null;
   /** Lets the page hide the list while items are being reviewed. */
   onReviewing: (reviewing: boolean) => void;
 }) {
-  const [mode, setMode] = useState(initialMode);
+  const [mode, setMode] = useState(initialMode ?? (inSheet ? "manual" : null));
   const [errors, setErrors] = useState<ItemErrors>({});
   const handRoot = useRef<HTMLDivElement>(null);
   const [text, setText] = useState("");
@@ -84,21 +88,22 @@ export function Intake({
           // The file box is new after the review, so it has no photos in it.
           setFiles([]);
           show(null);
+          if (saved) onClose?.();
         }}
       />
     );
   }
 
   const choose = (next: IntakeMode) => {
-    setMode(mode === next ? null : next);
+    setMode(mode === next && !inSheet ? null : next);
     // The file box starts empty each time it is shown.
     setFiles([]);
     setAdded("");
   };
 
   return (
-    <section className="flex flex-col gap-3" aria-labelledby="add-heading">
-      <h2 id="add-heading" className="section-head !mt-0">
+    <section className="flex flex-col gap-3" aria-labelledby={inSheet ? undefined : "add-heading"}>
+      <h2 hidden={inSheet} id="add-heading" className="section-head !mt-0">
         Add food
       </h2>
       <div className="flex flex-wrap gap-2">

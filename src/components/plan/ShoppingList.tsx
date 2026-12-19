@@ -23,8 +23,8 @@ export function ShoppingList({ store, plan }: { store: PlanStore; plan: PlanStat
     });
 
   return (
-    <div className="flex flex-col gap-4">
-      <p className="text-sm text-stone-600">Tick what you&apos;ve bought and it goes into your pantry.</p>
+    <div className="flex flex-col gap-1">
+      <p className="quiet text-center border-b border-stone-200 pb-2">{plan.shopping.filter((item) => !item.checked).length} of {plan.shopping.length} left to pick up</p>
       {CATEGORIES.map((section) => {
         const items = plan.shopping.filter((item) => item.section === section);
         if (!items.length) return null;
@@ -64,6 +64,7 @@ export function ShoppingList({ store, plan }: { store: PlanStore; plan: PlanStat
           </section>
         );
       })}
+      <p className="quiet">Tick what you&apos;ve bought and it goes into your pantry.</p>
     </div>
   );
 }
