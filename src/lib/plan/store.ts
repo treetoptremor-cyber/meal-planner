@@ -198,6 +198,7 @@ function viewOf(
   foods: Map<string, FoodRow>,
   ate: MealView["ate"],
   extras: Dish[],
+  logged?: Pick<typeof intakeLogs.$inferSelect, "dish" | "macros">,
 ): MealView {
   const servings = servingsOf(row, board, ctx);
   const dinner = row.kind === "leftover" ? findRow(board, row.leftoverOf) : null;
@@ -245,7 +246,7 @@ function viewOf(
   return {
     ...base,
     portion: {
-      ...basisFor(dish, foods, row.portion?.measured),
+      ...basisFor(row.portion?.cookedDish ?? logged?.dish ?? dish, foods, row.portion?.measured),
       measured: row.portion?.measured,
       current: currentServing(row.portion),
       canUndo: row.portion?.previous !== undefined,
@@ -348,7 +349,10 @@ async function stateOf(week: string): Promise<PlanState> {
     db,
   );
   const logged = await db
-    .select({ mealId: intakeLogs.planMealId, personId: intakeLogs.personId, servings: intakeLogs.servings })
+    .select({
+      mealId: intakeLogs.planMealId, personId: intakeLogs.personId, servings: intakeLogs.servings,
+      dish: intakeLogs.dish, macros: intakeLogs.macros,
+    })
     .from(intakeLogs)
     .where(
       inArray(
@@ -360,8 +364,13 @@ async function stateOf(week: string): Promise<PlanState> {
   const views: MealView[] = [];
   for (const row of board.rows) {
     const outlook = outlooks.get(row)!;
-    const ate = logged.filter((entry) => entry.mealId === row.id).map(({ personId, servings }) => ({ personId, servings }));
-    const view = viewOf(row, board, ctx, outlook, foods, ate, extrasWith(row, board, ctx, around));
+    const entries = logged.filter((entry) => entry.mealId === row.id);
+    const ate = entries.map(({ personId, servings }) => ({ personId, servings }));
+    const view = viewOf(row, board, ctx, outlook, foods, ate, extrasWith(row, board, ctx, around), entries[0]);
+    // Corrections are based on the food actually logged (including preps and extras).
+    if (row.portion?.correction !== undefined && entries[0] && view.macros) {
+      view.macros.totals = entries[0].macros.totals;
+    }
     views.push(view);
     if (row.servings !== view.servings || !isDeepStrictEqual(row.macrosPerServing, view.macros)) {
       await db.update(planMeals).set({ servings: view.servings, macrosPerServing: view.macros }).where(eq(planMeals.id, row.id));

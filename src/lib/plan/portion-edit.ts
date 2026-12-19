@@ -26,8 +26,13 @@ export const editPortion = (id: number, edit: PortionEdit) =>
     const measured = edit.action === "set" && edit.measured ? edit.measured : old?.measured;
     let serving: Serving | null = null;
     if (edit.action === "set") {
-      const foods = await storedFoods(cupKeys(dish), getNutrition().mode, db);
-      const { baseGrams, cup } = basisFor(dish, foods, measured);
+      // Meals cooked before portion snapshots still have their original diary dish.
+      const [legacy] = done && !old?.cookedDish
+        ? await db.select({ dish: intakeLogs.dish }).from(intakeLogs).where(eq(intakeLogs.planMealId, id)).limit(1)
+        : [];
+      const recipe = legacy?.dish ?? dish;
+      const foods = await storedFoods(cupKeys(recipe), getNutrition().mode, db);
+      const { baseGrams, cup } = basisFor(recipe, foods, measured);
       if (!baseGrams) throw new UserError(UNKNOWN_BASE);
       const from = weightOf(edit.from ?? edit.unit, cup);
       const to = weightOf(edit.unit, cup);

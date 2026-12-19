@@ -150,3 +150,19 @@ it("prefers measured, then form-matched, then estimated cups and avoids borrowin
   expect(basisFor(estimate, cache).cup).toEqual({ source: "estimated", grams: 150 });
   expect(basisFor(salad, cache).cup).toBeNull();
 });
+
+it("uses the original logged serving for corrections on a meal cooked before snapshots", async () => {
+  const db = await getDb();
+  const [person] = await listPeople();
+  await cookMeal(1);
+  // Simulate a pre-migration meal whose available recipe has changed since cooking.
+  await db.update(planMeals).set({ portion: null, idea: { ...salad, ingredients: [item("radish", 160), item("beans", 340)] } });
+  expect(lunch(await getPlanState(week)).portion?.baseGrams).toBe(250);
+  const corrected = await set(200);
+  expect(lunch(corrected).macros?.totals.kcal).toBe(312);
+  expect((await getDiary(week, person.id)).day.totals.kcal).toBe(312);
+  const restored = await editPortion(1, { action: "undo" });
+  expect(lunch(restored).macros?.totals.kcal).toBe(390);
+  expect((await getDiary(week, person.id)).day.totals.kcal).toBe(390);
+  noCalls();
+});
