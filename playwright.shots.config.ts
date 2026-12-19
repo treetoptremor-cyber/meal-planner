@@ -16,6 +16,7 @@ export default defineConfig({
   use: {
     baseURL: url ?? `http://localhost:${E2E_PORT}`,
     browserName: "chromium",
+    launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] },
     viewport: { width: 390, height: 844 },
     deviceScaleFactor: 1,
     isMobile: true,

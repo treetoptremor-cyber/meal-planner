@@ -253,7 +253,16 @@ export function Wizard({ initial, initialStep }: { initial: Household; initialSt
         </>
       )}
 
-      {step === KITCHEN && <KitchenFields draft={kitchen} problem={kitchenError} onChange={(next) => { setKitchenError(undefined); setKitchen(next); }} />}
+      {step === KITCHEN && (
+        <KitchenFields
+          draft={kitchen}
+          problem={kitchenError}
+          onChange={(next) => {
+            setKitchenError(undefined);
+            setKitchen(next);
+          }}
+        />
+      )}
 
       <Status store={store} />
       <ActionBar>
@@ -264,7 +273,12 @@ export function Wizard({ initial, initialStep }: { initial: Household; initialSt
         ) : (
           <span />
         )}
-        <button type="button" className={buttonClass.primary} disabled={store.disabled || working} onClick={() => void next()}>
+        <button
+          type="button"
+          className={buttonClass.primary}
+          disabled={store.disabled || working}
+          onClick={() => void next()}
+        >
           {step === KITCHEN ? "Finish setup" : "Next"}
         </button>
       </ActionBar>

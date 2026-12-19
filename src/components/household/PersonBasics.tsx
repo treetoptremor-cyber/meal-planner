@@ -29,13 +29,13 @@ export function PersonBasics({
         }}
       >
         <Field label="Name">
-        <input
-          aria-label={`Name of ${person.name}`}
-          className={inputClass}
-          value={name}
-          maxLength={LIMITS.nameLength}
-          onChange={(event) => onDraft(event.target.value)}
-        />
+          <input
+            aria-label={`Name of ${person.name}`}
+            className={inputClass}
+            value={name}
+            maxLength={LIMITS.nameLength}
+            onChange={(event) => onDraft(event.target.value)}
+          />
         </Field>
         {name !== person.name && (
           <button type="submit" className="link shrink-0 min-w-14 justify-center">
@@ -62,11 +62,13 @@ export function PersonBasics({
 export function AddPerson({
   store,
   value,
-  onChange, heading = true,
+  onChange,
+  heading = true,
 }: {
   store: HouseholdStore;
   value: string;
-  onChange: (name: string) => void; heading?: boolean;
+  onChange: (name: string) => void;
+  heading?: boolean;
 }) {
   return (
     <form
@@ -78,7 +80,13 @@ export function AddPerson({
     >
       {heading && <h2 className="section-head">Add a person</h2>}
       <Field label="Name">
-        <input aria-label="Add a person" className={inputClass} value={value} maxLength={LIMITS.nameLength} onChange={(event) => onChange(event.target.value)} />
+        <input
+          aria-label="Add a person"
+          className={inputClass}
+          value={value}
+          maxLength={LIMITS.nameLength}
+          onChange={(event) => onChange(event.target.value)}
+        />
       </Field>
       <div className="tools mt-2">
         <button type="submit" className="link">

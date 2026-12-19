@@ -87,16 +87,16 @@ export function AddRules({
         </Field>
         <div className="flex flex-col items-start gap-1">
           <Field label="Kind of rule">
-          <select
-            aria-label="Kind of rule"
-            className={inputClass}
-            value={draft.kind}
-            onChange={(event) => onDraft({ ...draft, kind: event.target.value as RuleKind })}
-          >
-            <option value="avoid">{RULE_KIND_LABELS.avoid}</option>
-            <option value="allergy">{RULE_KIND_LABELS.allergy}</option>
-            <option value="diet">{RULE_KIND_LABELS.diet}</option>
-          </select>
+            <select
+              aria-label="Kind of rule"
+              className={inputClass}
+              value={draft.kind}
+              onChange={(event) => onDraft({ ...draft, kind: event.target.value as RuleKind })}
+            >
+              <option value="avoid">{RULE_KIND_LABELS.avoid}</option>
+              <option value="allergy">{RULE_KIND_LABELS.allergy}</option>
+              <option value="diet">{RULE_KIND_LABELS.diet}</option>
+            </select>
           </Field>
           <button type="submit" className="link shrink-0">
             Add rule
@@ -122,18 +122,21 @@ export function TermList({ store, person, rule }: { store: HouseholdStore; perso
         className="flex flex-col items-start gap-1"
         onSubmit={(event) => {
           event.preventDefault();
-          const add = text.split(",").map((term) => term.trim()).filter(Boolean);
+          const add = text
+            .split(",")
+            .map((term) => term.trim())
+            .filter(Boolean);
           if (add.length) void change({ add }, () => setText(""));
         }}
       >
         <Field label="Add a food">
-        <input
-          aria-label={`Add a food to ${rule.label}`}
-          className={inputClass}
-          value={text}
-          placeholder="Add a food"
-          onChange={(event) => setText(event.target.value)}
-        />
+          <input
+            aria-label={`Add a food to ${rule.label}`}
+            className={inputClass}
+            value={text}
+            placeholder="Add a food"
+            onChange={(event) => setText(event.target.value)}
+          />
         </Field>
         <button type="submit" className="link shrink-0">
           Add food
@@ -144,7 +147,9 @@ export function TermList({ store, person, rule }: { store: HouseholdStore; perso
         {terms.map((term) => (
           <li key={term}>
             {term === locked ? (
-              <span className="chip" aria-label={`${term} (always blocked)`}>{term}</span>
+              <span className="chip" aria-label={`${term} (always blocked)`}>
+                {term}
+              </span>
             ) : (
               <button
                 type="button"
@@ -214,7 +219,12 @@ export function RuleList({
           {review && (
             <>
               <div className="tools">
-                <button type="button" aria-expanded={open === rule.key} className="link" onClick={() => onReview ? onReview(rule.key) : setOpen(open === rule.key ? null : rule.key)}>
+                <button
+                  type="button"
+                  aria-expanded={open === rule.key}
+                  className="link"
+                  onClick={() => (onReview ? onReview(rule.key) : setOpen(open === rule.key ? null : rule.key))}
+                >
                   {open === rule.key ? "Hide" : "Review"} {rule.label} list
                 </button>
               </div>
@@ -233,8 +243,7 @@ export function PendingSuggestions({ store }: { store: HouseholdStore }) {
   return (
     <div className="flex flex-col gap-1">
       <p>
-        {count === 1 ? "1 rule hasn't" : `${count} rules haven't`} had AI suggestions yet. The built-in lists already
-        apply.
+        {count === 1 ? "1 rule hasn't" : `${count} rules haven't`} had AI suggestions yet. The built-in lists already apply.
       </p>
       <div className="tools">
         <button type="button" className="link" onClick={() => void store.suggest()}>

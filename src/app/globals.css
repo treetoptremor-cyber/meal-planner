@@ -1125,3 +1125,17 @@
   font-size: 21px;
   overflow-wrap: anywhere;
 }
+
+.target-bar {
+  display: block;
+  appearance: none;
+  width: 100%;
+  height: 5px;
+  margin: 6px 0;
+  border: none;
+  background: rgb(84 70 46 / 0.12);
+  color: var(--iris);
+}
+.target-bar::-webkit-progress-bar { background: transparent; }
+.target-bar::-webkit-progress-value { background: var(--iris); border-radius: 0 4px 4px 0; }
+.target-bar::-moz-progress-bar { background: var(--iris); border-radius: 0 4px 4px 0; }

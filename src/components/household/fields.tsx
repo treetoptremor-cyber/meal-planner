@@ -17,7 +17,11 @@ import {
 
 // Editable drafts of the saved values, so inputs can hold half-typed text.
 
-const splitList = (text: string) => text.split(",").map((item) => item.trim()).filter(Boolean);
+const splitList = (text: string) =>
+  text
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
 
 const toggled = (items: string[], item: string) =>
   items.includes(item) ? items.filter((existing) => existing !== item) : [...items, item];
@@ -67,7 +71,15 @@ export function tastePatch(draft: TasteDraft) {
 
 export type TargetError = { field: MacroKey; error: string };
 
-export function TasteFields({ draft, onChange, problem }: { draft: TasteDraft; problem?: TargetError; onChange: (draft: TasteDraft) => void }) {
+export function TasteFields({
+  draft,
+  onChange,
+  problem,
+}: {
+  draft: TasteDraft;
+  problem?: TargetError;
+  onChange: (draft: TasteDraft) => void;
+}) {
   const set = (patch: Partial<TasteDraft>) => onChange({ ...draft, ...patch });
   return (
     <div className="flex flex-col gap-4">
@@ -164,7 +176,15 @@ export function kitchenProblem(draft: KitchenDraft) {
   }
 }
 
-export function KitchenFields({ draft, onChange, problem }: { draft: KitchenDraft; problem?: ReturnType<typeof kitchenProblem>; onChange: (draft: KitchenDraft) => void }) {
+export function KitchenFields({
+  draft,
+  onChange,
+  problem,
+}: {
+  draft: KitchenDraft;
+  problem?: ReturnType<typeof kitchenProblem>;
+  onChange: (draft: KitchenDraft) => void;
+}) {
   const set = (patch: Partial<KitchenDraft>) => onChange({ ...draft, ...patch });
   return (
     <div className="flex flex-col gap-4">

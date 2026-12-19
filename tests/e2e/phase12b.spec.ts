@@ -74,7 +74,7 @@ test("amounts accept a decimal comma and refuse mixed separators, negatives and 
   expect(added.ok()).toBe(true);
   await page.goto("/pantry");
   const row = page.getByRole("listitem").filter({ hasText: "Validation beans" });
-  await row.getByRole("button", { expanded: false }).first().click();
+  await row.getByRole("button").first().click();
   const amount = page.getByLabel("Amount");
   for (const [typed, message] of [
     ["1,234.5", /one decimal point or one comma/],
@@ -93,7 +93,7 @@ test("amounts accept a decimal comma and refuse mixed separators, negatives and 
   await amount.fill("1,5");
   await button(page, "Save changes").click();
   await expect(row.getByText(/1\.5/).first()).toBeVisible();
-  await row.getByRole("button", { expanded: false }).first().click();
+  await row.getByRole("button").first().click();
   await page.getByRole("button", { name: "Delete" }).click();
   await page.getByRole("button", { name: "Tap again to delete" }).click();
 });

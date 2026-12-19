@@ -2,6 +2,7 @@
 
 import { readNumber } from "@/lib/number-input";
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Status } from "@/components/Status";
 import { ActionBar } from "@/components/shell/ActionBar";
 import { buttonClass, Field, inputClass, focusFirstInvalid, Notice, PageHead, Toggle } from "@/components/ui";
 import type { useServerState } from "@/components/useServerState";
@@ -78,7 +79,14 @@ function Camera({ onCode }: { onCode: (code: string) => void }) {
     <Notice tone="bad">{problem}</Notice>
   ) : (
     <div className="flex flex-col gap-1">
-      <video ref={video} className="aspect-[4/3] w-full rounded-lg bg-stone-900 object-cover" muted playsInline aria-label="Camera" />
+      <video
+        autoPlay
+        ref={video}
+        className="aspect-[4/3] w-full rounded-lg bg-stone-900 object-cover"
+        muted
+        playsInline
+        aria-label="Camera"
+      />
       <p className="text-sm text-stone-600">Point the camera at the barcode.</p>
     </div>
   );
@@ -87,7 +95,19 @@ function Camera({ onCode }: { onCode: (code: string) => void }) {
 const BY_WEIGHT = "grams";
 
 /** How much of the product was eaten: in its own measures, or in grams. */
-function Amount({ store, product, person, date, onDone }: { store: Store; product: ProductView; person: number; date: string; onDone: () => void }) {
+function Amount({
+  store,
+  product,
+  person,
+  date,
+  onDone,
+}: {
+  store: Store;
+  product: ProductView;
+  person: number;
+  date: string;
+  onDone: () => void;
+}) {
   const [measure, setMeasure] = useState(product.portions.length ? "0" : BY_WEIGHT);
   const [count, setCount] = useState(product.portions.length ? "1" : "100");
   const portion = measure === BY_WEIGHT ? null : product.portions[Number(measure)];
@@ -120,32 +140,52 @@ function Amount({ store, product, person, date, onDone }: { store: Store; produc
           <legend className="section-head">Measure</legend>
           <div className="flex flex-wrap gap-2">
             {product.portions.map((option, index) => (
-              <Toggle key={index} pressed={measure === String(index)} onClick={() => {
-                setMeasure(String(index));
-                setCount("1");
-                setError(undefined);
-              }}>{option.label} ({Math.round(option.grams * 10) / 10} g)</Toggle>
+              <Toggle
+                key={index}
+                pressed={measure === String(index)}
+                onClick={() => {
+                  setMeasure(String(index));
+                  setCount("1");
+                  setError(undefined);
+                }}
+              >
+                {option.label} ({Math.round(option.grams * 10) / 10} g)
+              </Toggle>
             ))}
-            <Toggle pressed={!portion} onClick={() => {
-              setMeasure(BY_WEIGHT);
-              if (valid) setCount(String(grams));
-              setError(undefined);
-            }}>Grams</Toggle>
+            <Toggle
+              pressed={!portion}
+              onClick={() => {
+                setMeasure(BY_WEIGHT);
+                if (valid) setCount(String(grams));
+                setError(undefined);
+              }}
+            >
+              Grams
+            </Toggle>
           </div>
         </fieldset>
       )}
       <Field label={portion ? "How many" : "Grams"} error={error}>
-        <input className={inputClass} inputMode="decimal" value={count} disabled={store.disabled}
-          onChange={(event) => { setCount(event.target.value); setError(undefined); }} />
+        <input
+          className={inputClass}
+          inputMode="decimal"
+          value={count}
+          disabled={store.disabled}
+          onChange={(event) => {
+            setCount(event.target.value);
+            setError(undefined);
+          }}
+        />
       </Field>
       {valid && (
         <p className="text-sm text-stone-600" data-testid="scan-amount">
-          {grams} g
-          {product.per100g.kcal !== null && ` · ${Math.round((product.per100g.kcal * grams) / 100)} kcal`}
+          {grams} g{product.per100g.kcal !== null && ` · ${Math.round((product.per100g.kcal * grams) / 100)} kcal`}
         </p>
       )}
       <ActionBar>
-        <button type="button" className="link" onClick={onDone} disabled={store.disabled}>Cancel</button>
+        <button type="button" className="link" onClick={onDone} disabled={store.disabled}>
+          Cancel
+        </button>
         <button type="submit" form="barcode-amount" className={buttonClass.primary} disabled={store.disabled}>
           Add to notes
         </button>
@@ -154,8 +194,18 @@ function Amount({ store, product, person, date, onDone }: { store: Store; produc
   );
 }
 
-export function Scanner({ store, person, date, kicker, onClose }: {
-  store: Store; person: number; date: string; kicker: string; onClose: () => void;
+export function Scanner({
+  store,
+  person,
+  date,
+  kicker,
+  onClose,
+}: {
+  store: Store;
+  person: number;
+  date: string;
+  kicker: string;
+  onClose: () => void;
 }) {
   const [error, setError] = useState<string>();
   const [camera, setCamera] = useState(false);
@@ -186,6 +236,7 @@ export function Scanner({ store, person, date, kicker, onClose }: {
       <PageHead kicker={kicker} title={product ? "Scan · Amount" : camera ? "Barcode camera" : "Scan a barcode"} dish={4} />
       {product ? (
         <>
+          <Status store={store} />
           <Amount store={store} product={product} person={person} date={date} onDone={close} />
           <button type="button" className={buttonClass.secondary} disabled={store.disabled} onClick={() => setProduct(null)}>
             Not this one
@@ -193,11 +244,16 @@ export function Scanner({ store, person, date, kicker, onClose }: {
         </>
       ) : (
         <>
-          {store.failure && <Notice tone="bad">{store.failure.message}</Notice>}
+          <Status store={store} inline notice />
           {camera ? (
             <Camera onCode={lookUp} />
           ) : (
-            <button type="button" className={buttonClass.secondary} disabled={store.disabled} onClick={() => setCamera(true)}>
+            <button
+              type="button"
+              className={`${buttonClass.primary} self-center`}
+              disabled={store.disabled}
+              onClick={() => setCamera(true)}
+            >
               Use the camera
             </button>
           )}
@@ -209,14 +265,29 @@ export function Scanner({ store, person, date, kicker, onClose }: {
             }}
           >
             <Field label="Or type the number under it" error={error}>
-              <input className={inputClass} inputMode="numeric" value={typed} maxLength={32} onChange={(event) => { setTyped(event.target.value); setError(undefined); }} />
+              <input
+                className={inputClass}
+                inputMode="numeric"
+                value={typed}
+                maxLength={32}
+                onChange={(event) => {
+                  setTyped(event.target.value);
+                  setError(undefined);
+                }}
+              />
             </Field>
-            <button type="submit" className={buttonClass.secondary} disabled={store.disabled}>
+            <button type="submit" className={`${buttonClass.primary} self-center`} disabled={store.disabled}>
               Look up
             </button>
           </form>
-          <button type="button" className="link self-start" disabled={store.disabled} onClick={close}>Cancel</button>
-          <ActionBar><button type="button" className="link" disabled={store.disabled} onClick={close}>Notes</button></ActionBar>
+          <button type="button" className="link self-start" disabled={store.disabled} onClick={close}>
+            Cancel
+          </button>
+          <ActionBar>
+            <button type="button" className="link" disabled={store.disabled} onClick={close}>
+              Notes
+            </button>
+          </ActionBar>
         </>
       )}
     </section>

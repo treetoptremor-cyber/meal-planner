@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useLeafSide, useNotebook } from "@/components/shell/context";
-import { buttonClass } from "@/components/ui";
+import { buttonClass, Notice } from "@/components/ui";
 import type { Failure } from "@/components/useServerState";
 import type { Progress } from "@/lib/progress";
 
@@ -62,7 +62,15 @@ function Working({ busy, progress }: { busy: string; progress: Progress | null }
  * and the page above it shrinks to fit. On failure it keeps the actions in view: Try again repeats
  * the same request, Dismiss closes the message and leaves the last saved values as they were.
  */
-export function Status({ store, inline = false }: { store: StatusStore; inline?: boolean }) {
+export function Status({
+  store,
+  inline = false,
+  notice = false,
+}: {
+  store: StatusStore;
+  inline?: boolean;
+  notice?: boolean;
+}) {
   const { busy, progress, failure, setFailure } = store;
   const notebook = useNotebook();
   const side = useLeafSide();
@@ -72,9 +80,13 @@ export function Status({ store, inline = false }: { store: StatusStore; inline?:
     <Working busy={busy} progress={progress} />
   ) : (
     <div className="flex flex-col gap-3">
-      <p role="alert" className="text-red-700 font-semibold">
-        {failure!.message}
-      </p>
+      {notice ? (
+        <Notice tone="bad">{failure!.message}</Notice>
+      ) : (
+        <p role="alert" className="text-red-700 font-semibold">
+          {failure!.message}
+        </p>
+      )}
       <div className="flex gap-3">
         {failure!.retry && (
           <button type="button" className={buttonClass.secondary} onClick={failure!.retry}>
