@@ -111,6 +111,7 @@ test("Foods screen: unmatched foods are flagged (never 0 kcal), corrections stic
   await expect(results.first()).toContainText("Banana, raw");
   await phoneLayout(page, "foods-search-results");
   await results.first().click();
+  await button(page, "This is right").click();
   const fixed = rows(page, "Matched").filter({ hasText: "dragon fruit powder" });
   await expect(fixed).toContainText("Banana, raw");
   await expect(fixed).toContainText("Checked by you");

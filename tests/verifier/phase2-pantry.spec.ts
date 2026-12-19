@@ -76,6 +76,7 @@ test("typed list: review, cancel saves nothing, repeat is cached, save groups an
   await phoneLayout(page, "pantry-empty");
 
   const sentence = "3 carrots, bunch of kale, 1 lb ground turkey, cumin";
+  await button(page, "Add food").click();
   await page.getByLabel("What do you have?").fill(sentence);
   const first = page.waitForResponse("**/api/pantry/parse");
   await button(page, "Read items").click();
@@ -89,11 +90,13 @@ test("typed list: review, cancel saves nothing, repeat is cached, save groups an
   await page.reload();
   expect(await saved(page)).toEqual([]);
 
+  await button(page, "Add food").click();
   await page.getByLabel("What do you have?").fill(sentence.toUpperCase());
   const again = page.waitForResponse("**/api/pantry/parse");
   await button(page, "Read items").click();
   expect((await (await again).json()).cached).toBe(true);
   await button(page, "Save 4 items").click();
+  await button(page, "Edit item").click();
   await expect(group(page, "Produce")).toHaveCount(2);
   const items = await saved(page);
   expect(items.map((i) => [i.name, i.kind, i.source]).sort()).toEqual([
@@ -103,6 +106,8 @@ test("typed list: review, cancel saves nothing, repeat is cached, save groups an
     ["kale", "tracked", "typed"],
   ]);
   // Staples show In / Low / Out.
+  await button(page, "Pantry").click();
+  await button(page, "Staples").click();
   await expect(page.getByRole("group", { name: "Stock of cumin" }).getByRole("button")).toHaveCount(3);
   await page.getByRole("group", { name: "Stock of cumin" }).getByRole("button", { name: "Low" }).click();
   await expect.poll(async () => (await saved(page)).find((i) => i.name === "cumin")?.status).toBe("low");
@@ -124,6 +129,7 @@ test("items sort by use-by date within each group, and the API list is sorted", 
   expect(dates.slice(dated.length).every((d) => d === null)).toBe(true);
 
   await page.goto("/pantry");
+  await button(page, "Edit item").click();
   const names = await group(page, "Produce").evaluateAll((rows) => rows.map((row) => row.querySelector("span")?.textContent));
   const mine = names.filter((n) => n?.startsWith("v-"));
   expect(mine).toEqual(["v-early", "v-mid", "v-late", "v-none"]);
@@ -133,6 +139,7 @@ test("photos: 3 large photos make one shrunk upload, an editable list, and a rep
   await logIn(page);
   await emptyPantry(page);
   await page.goto("/pantry");
+  await button(page, "Add food").click();
   await button(page, "Photo").click();
   await page.getByLabel("Photos").setInputFiles(bigPhotos(1, 2, 3));
   let uploads = 0;
@@ -156,12 +163,16 @@ test("photos: 3 large photos make one shrunk upload, an editable list, and a rep
   await expect(reviewRows(page)).toHaveCount(3);
   expect(await saved(page)).toEqual([]);
   await button(page, "Save 3 items").click();
+  await button(page, "Edit item").click();
   await expect(group(page, "Dairy & eggs").filter({ hasText: "skyr" })).toHaveCount(1);
   const items = await saved(page);
   expect(items.map((i) => i.name).sort()).toEqual(["baby spinach", "olive oil", "skyr"]);
   expect(items.find((i) => i.name === "skyr")).toMatchObject({ useBy: "2030-02-02", source: "photo" });
 
   // The same photos again, in another order: answered from the cache.
+  await button(page, "Pantry").click();
+  await button(page, "Add food").click();
+  await button(page, "Photo").click();
   await page.getByLabel("Photos").setInputFiles(bigPhotos(3, 1, 2));
   const again = page.waitForResponse("**/api/pantry/parse");
   await button(page, "Read photos").click();
@@ -173,6 +184,7 @@ test("photos: 3 large photos make one shrunk upload, an editable list, and a rep
 test("by hand, edit and delete through the UI", async ({ page }) => {
   await logIn(page);
   await page.goto("/pantry");
+  await button(page, "Add food").click();
   await button(page, "By hand").click();
   await page.getByLabel("Name").fill("v-parsnips");
   await page.getByLabel("Amount").fill("4");
@@ -185,21 +197,25 @@ test("by hand, edit and delete through the UI", async ({ page }) => {
   expect(added).toHaveLength(1);
   expect(added[0]).toMatchObject({ qty: 4, useBy: "2026-12-30", source: "manual" });
 
-  await button(page, "By hand").click();
+  await button(page, "Close").click();
+  await button(page, "Edit item").click();
   await page.getByRole("button", { name: /v-parsnips/ }).click();
   await page.getByLabel("Name").fill("v-golden parsnips");
   await page.getByLabel("Amount").fill("6");
   await phoneLayout(page, "pantry-edit");
   await button(page, "Save changes").click();
+  await button(page, "Edit item").click();
   await expect(page.getByRole("button", { name: /v-golden parsnips/ })).toBeVisible();
   const edited = (await saved(page)).find((i) => i.id === added[0].id);
   expect(edited).toMatchObject({ name: "v-golden parsnips", qty: 6 });
   await page.reload();
+  await button(page, "Edit item").click();
   await expect(page.getByRole("button", { name: /v-golden parsnips/ })).toBeVisible();
 
   await page.getByRole("button", { name: /v-golden parsnips/ }).click();
   await button(page, "Delete").click();
   await button(page, "Tap again to delete").click();
+  await button(page, "Edit item").click();
   await expect(page.getByRole("button", { name: /v-golden parsnips/ })).toHaveCount(0);
   expect((await saved(page)).some((i) => i.id === added[0].id)).toBe(false);
 });
@@ -214,6 +230,7 @@ test("a failed read shows a clear error at phone size, and Try again recovers", 
       ? route.fulfill({ status: 502, json: { error: "The AI returned an answer the app could not use. Please try again." } })
       : route.continue(),
   );
+  await button(page, "Add food").click();
   if (!(await page.getByLabel("What do you have?").isVisible())) await button(page, "Type").click();
   await page.getByLabel("What do you have?").fill("2 onions, oregano");
   await button(page, "Read items").click();
@@ -235,6 +252,7 @@ test("phase 1 regression: after a successful Try again, Add person clears the bo
     );
   try {
     await page.goto("/profile");
+    await button(page, "Add a person").click();
     let aborted = false;
     await page.route("**/api/people", (route) => {
       if (!aborted && route.request().method() === "POST") {

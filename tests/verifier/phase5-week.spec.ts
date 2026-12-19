@@ -1,3 +1,4 @@
+import { openWeekMeals, finishReview, returnFromShopping } from "../e2e/plan-navigation";
 // Verifier (phase 5): auth on every plan route, and the week screen at 375x812 with a
 // library card that turns unsafe after planning. VERIFIER_SCREENSHOTS=verification/phase-5
 // saves the screens.
@@ -111,10 +112,11 @@ test("week screen: an unsafe card after planning is never shown; warning for a r
     await page.goto("/");
     await toTestWeek(page);
     await expect(page.getByText(/Keto Kay's .Keto. rule lists no foods/)).toBeVisible();
-    await button(page, "Plan my week").click();
+    await page.getByRole("link", { name: "Plan my week" }).click();
     await expect(page.getByRole("heading", { name: "Anything new?" })).toBeVisible();
     await phoneLayout(page, "week-anything-new");
     await button(page, "Make the plan").click();
+    await finishReview(page);
     await expect(page.getByRole("listitem", { name: /(lunch|dinner)$/ })).toHaveCount(14);
     await expect(page.getByText("Verifier noodle bowl").first()).toBeVisible();
     await expect(page.getByText("Always check labels").first()).toBeVisible();
@@ -124,7 +126,7 @@ test("week screen: an unsafe card after planning is never shown; warning for a r
     const unsafe = { ...draft, ingredients: [...draft.ingredients, { name: "tahini", qty: 15, unit: "g", grams: 15 }] };
     expect((await page.request.put(`/api/library/${card.id}`, { data: unsafe })).ok()).toBe(true);
     await page.reload();
-    await toTestWeek(page);
+    await openWeekMeals(page);
     await expect(page.getByRole("listitem", { name: /(lunch|dinner)$/ })).toHaveCount(14);
     await expect(page.getByText(/Needs a pick/).first()).toBeVisible();
     await expect(page.locator("body")).not.toContainText(/tahini|Verifier noodle bowl/i);
@@ -132,16 +134,17 @@ test("week screen: an unsafe card after planning is never shown; warning for a r
     expect(week).not.toMatch(/tahini/i);
     await phoneLayout(page, "week-needs-pick");
 
-    await page.getByRole("button", { name: /^Shopping list \(\d+\)$/ }).click();
+    const displayedWeek = await currentWeek(page);
+    await page.getByRole("link", { name: "Shopping List", exact: true }).click();
     await expect(page.locator("main")).not.toContainText(/tahini/i);
     await phoneLayout(page, "week-shopping");
 
     // The API says the same.
     const monday = (await page.locator("main").textContent()) ?? "";
     void monday;
-    const { days } = await (await page.request.get("/api/plan?week=" + (await currentWeek(page)))).json();
+    const { days } = await (await page.request.get("/api/plan?week=" + displayedWeek)).json();
     expect(JSON.stringify(days)).not.toMatch(/tahini|alternates|"query"/i);
-    await button(page, "Meals").click();
+    await returnFromShopping(page);
     const first = meal(page, "Monday dinner");
     await expect(first).toBeVisible();
   } finally {

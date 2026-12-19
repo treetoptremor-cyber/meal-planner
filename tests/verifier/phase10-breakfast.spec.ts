@@ -1,3 +1,4 @@
+import { openWeekMeals } from "../e2e/plan-navigation";
 // Verifier (phase 10): breakfast screens at 375x812, My breakfasts persisting over HTTP (including
 // PUT /api/settings sending myBreakfasts), typed-breakfast cancel, rule-breaking picks, and auth
 // on the new routes. VERIFIER_SCREENSHOTS=verification/phase-10 saves screenshots.
@@ -73,10 +74,11 @@ test("breakfast screens at phone size; My breakfasts persists; cancel saves noth
   try {
     await page.goto("/");
     // Plan my week: the My breakfasts step.
-    await page.getByRole("button", { name: "Plan my week" }).click();
-    await page.getByRole("button", { name: "Add a breakfast" }).click();
+    await page.getByRole("link", { name: "Plan my week" }).click();
+    await page.getByRole("button", { name: "My breakfasts" }).click();
     await phoneLayout(page, "p10-add-breakfast-picker");
 
+    await page.getByRole("button", { name: "Type breakfasts in" }).click();
     // Typed: review, then cancel -> nothing saved.
     await page.getByLabel("Type breakfasts in").fill("tahini toast\nbanana oats with raisins");
     await page.getByRole("button", { name: "Read my breakfasts" }).click();
@@ -84,12 +86,12 @@ test("breakfast screens at phone size; My breakfasts persists; cancel saves noth
     await expect(page.getByLabel("Breakfast 2 name")).toHaveValue("Banana oats with raisins");
     await expect(page.getByText(/P10 Sesame/).first()).toBeVisible();
     await phoneLayout(page, "p10-typed-review-with-warning");
-    await page.locator('[aria-label="Review your breakfasts"]').getByRole("button", { name: "Cancel", exact: true }).click();
+    await page.getByRole("button", { name: "Cancel", exact: true }).click();
     expect((await cardIds(page)).map((entry) => entry.id).sort()).toEqual([...cardsBefore].sort());
     expect((await mine(page)).map((entry) => entry.id)).toEqual(mineBefore);
 
     // Typed again (cached), edited, saved.
-    await page.getByRole("button", { name: "Add a breakfast" }).click().catch(() => {});
+    if (!await page.getByLabel("Type breakfasts in").count()) await page.getByRole("button", { name: "Type breakfasts in" }).click();
     await page.getByLabel("Type breakfasts in").fill("tahini toast\nbanana oats with raisins");
     await page.getByRole("button", { name: "Read my breakfasts" }).click();
     await page.getByLabel("Breakfast 2 name").fill("P10 Banana oats");
@@ -108,7 +110,7 @@ test("breakfast screens at phone size; My breakfasts persists; cancel saves noth
     // Search the library: add a card that is not tagged breakfast.
     const other = (await cardIds(page)).find((entry) => !created.includes(entry.id) && !mineBefore.includes(entry.id));
     if (other) {
-      await page.getByRole("button", { name: "Add a breakfast" }).click();
+      await page.getByRole("button", { name: "Search your library" }).click();
       await page.getByLabel("Search your library").fill(other.title.slice(0, 12));
       await page.getByRole("button", { name: `Add ${other.title}` }).first().click();
       await expect(list).toContainText(other.title);
@@ -143,6 +145,7 @@ test("breakfast screens at phone size; My breakfasts persists; cancel saves noth
     // The week view at phone size: a breakfast card, open; no leftovers controls on it.
     await page.clock.setFixedTime(new Date(`${WEEK}T08:00:00`));
     await page.goto("/");
+    await openWeekMeals(page);
     const wednesday = page.getByRole("listitem", { name: "Wednesday breakfast", exact: true });
     await expect(wednesday).toBeVisible();
     await phoneLayout(page, "p10-week-with-breakfasts");
@@ -155,9 +158,9 @@ test("breakfast screens at phone size; My breakfasts persists; cancel saves noth
     // Choose a breakfast for one morning: tahini toast is refused, naming the person.
     await wednesday.getByRole("button", { name: "Choose a breakfast" }).click();
     await phoneLayout(page, "p10-choose-a-breakfast");
-    await wednesday.getByLabel("Search your library").fill("Tahini");
-    await wednesday.getByRole("button", { name: /Tahini toast$/ }).first().click();
-    await expect(wednesday.getByText(/P10 Sesame/).first()).toBeVisible();
+    await page.getByRole("dialog").getByLabel("Search your library").fill("Tahini");
+    await page.getByRole("dialog").getByRole("button", { name: /Tahini toast$/ }).first().click();
+    await expect(page.getByRole("dialog").getByText(/P10 Sesame/).first()).toBeVisible();
     await phoneLayout(page, "p10-choose-refused");
     const wed = (await planOf(page, WEEK)).days[2].meals.find((meal) => meal.slot === "breakfast")!;
     expect(words(wed)).not.toMatch(/tahini/i);
@@ -174,10 +177,10 @@ test("breakfast screens at phone size; My breakfasts persists; cancel saves noth
 
     // Prep editor: Baked oatmeal shows it is a breakfast with portions.
     await page.goto("/prep");
-    const oatmeal = page.getByRole("listitem").filter({ has: page.getByRole("button", { name: /^Baked oatmeal\s*Makes/ }) });
-    await oatmeal.getByRole("button", { name: /^Baked oatmeal\s*Makes/ }).click();
-    await oatmeal.getByRole("button", { name: "Edit", exact: true }).click();
-    await expect(oatmeal.getByText(/breakfast/i).first()).toBeVisible();
+    const oatmeal = page.getByRole("listitem").filter({ has: page.getByRole("button", { name: /^Baked oatmeal/ }) });
+    await oatmeal.getByRole("button", { name: /^Baked oatmeal/ }).click();
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await expect(page.getByText(/breakfast/i).first()).toBeVisible();
     await phoneLayout(page, "p10-prep-breakfast-template");
   } finally {
     page.setDefaultTimeout(10_000);

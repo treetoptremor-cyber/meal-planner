@@ -31,7 +31,7 @@ test("an empty app at 780x844: every menu page puts something on its right-hand 
     ["/plan", async (url) => void (await expect(facing.locator("[data-scene]").first(), `${url}: the table scene faces the set-up page`).toBeVisible())],
     ["/notes", async (url) => void (await expect(right.locator("a, button").filter({ hasText: "Set up your household" }).first(), url).toBeVisible())],
     ["/library", async (url) => void (await expect(right.locator("a, button").first(), `${url}: a first action`).toBeVisible())],
-    ["/foods", async (url) => void (await expect(right.locator("a, button").first(), `${url}: a first action`).toBeVisible())],
+    ["/foods", async (url) => void (await expect(right.getByRole("link", { name: "Pantry", exact: true }), url).toHaveAttribute("href", "/pantry"))],
     ["/profile", async (url) => void (await expect(right.getByText(/add each person/i), `${url}: points to adding a person`).toBeVisible())],
     ["/pantry", async (url) => void (await expect(right.getByRole("heading", { name: "Shopping List" }), url).toBeVisible())],
     ["/shopping", async (url) => void (await expect(right.getByRole("heading", { name: "Shopping List" }), url).toBeVisible())],
@@ -46,7 +46,8 @@ test("an empty app at 780x844: every menu page puts something on its right-hand 
     const text = ((await facing.innerText()) ?? "").replace(/\s+/g, " ").trim();
     const painted = await facing.locator("[data-scene]").count();
     // The right page has more than its running title, or shows the table scene.
-    if (painted === 0 && text.replace(/^[A-Z ]+$/, "").length < 20) blank.push(`${url}: "${text}"`);
+    // Foods now has one short, verified action, the Pantry link above.
+    if (url !== "/foods" && painted === 0 && text.replace(/^[A-Z ]+$/, "").length < 20) blank.push(`${url}: "${text}"`);
     // Only the painting it shows: one scene where the scene faces the page, none otherwise.
     expect(new Set(scenes).size, `${url} loaded ${JSON.stringify(scenes)} and shows ${painted} scene(s)`).toBe(painted ? 1 : 0);
     await page.screenshot({ path: path.join(SHOTS, `verifier-empty-app${url === "/" ? "-week" : url.replace("/", "-")}-780.png`), scale: "css" });

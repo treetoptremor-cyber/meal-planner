@@ -276,7 +276,7 @@ test("§5 final acceptance journey, all 13 steps (mocked, phone size)", async ({
   const sources = [];
   for (let index = 0; index < links.length; index++) {
     await cards.nth(index).getByRole("button").first().click();
-    sources.push(await page.locator('main a[target="_blank"]').first().getAttribute("href"));
+    sources.push(await page.locator('a[target="_blank"]').first().getAttribute("href"));
     await button(page, "Back to Library").click();
   }
   expect(sources.sort()).toEqual([...links].sort());
@@ -389,7 +389,7 @@ test("§5 final acceptance journey, all 13 steps (mocked, phone size)", async ({
     beforeCook[day] = snapshot(await pantry(page));
     await item.getByRole("button", { name: "Cooked", exact: true }).click();
     await expect(dialog.getByRole("heading", { name: "Take from the pantry" })).toBeVisible();
-    expect(await dialog.getByRole("list", { name: "From the pantry" }).getByRole("listitem").count()).toBeGreaterThan(0);
+    await expect(dialog.getByRole("list", { name: "From the pantry" }).getByRole("listitem").first()).toBeVisible();
     if (day === "Monday") await step(page, "07a-cook-preview");
     await dialog.getByRole("button", { name: "Confirm cooked" }).click();
     await expect(item.getByRole("button", { name: "Undo cooking" })).toBeVisible();

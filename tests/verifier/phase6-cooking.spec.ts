@@ -1,3 +1,4 @@
+import { openWeekMeals } from "../e2e/plan-navigation";
 // Verifier (phase 6): auth on every page and API route, and the cooking, undo, skip and
 // shopping tick-off screens at 375x812. VERIFIER_SCREENSHOTS=verification/phase-6 saves them.
 import path from "node:path";
@@ -120,20 +121,26 @@ test("cook with preview, mixed units, staples, undo, skip and tick off at phone 
 
     await page.clock.setFixedTime(new Date(`${WEEK}T12:00:00`));
     await page.goto("/");
+    await openWeekMeals(page);
+    const dialog = page.getByRole("dialog");
     const dinner = meal(page, "Thursday dinner");
     await dinner.locator("button[aria-expanded]").click();
     await dinner.getByRole("button", { name: "Cooked", exact: true }).click();
-    await expect(dinner.getByLabel(`Amount of ${main.name} to take`)).toHaveValue(String(take));
-    await expect(dinner.getByRole("heading", { name: "Running low?" })).toBeVisible();
-    await expect(dinner.getByText(`For ${thursday.servings} servings. Change anything`)).toBeVisible();
+    await expect(dialog.getByLabel(`Amount of ${main.name} to take`)).toHaveValue(String(take));
+    await expect(dialog.getByRole("heading", { name: "Running low?" })).toBeVisible();
+    await expect(dialog.getByText(`For ${thursday.servings} servings. Change anything`)).toBeVisible();
     await phoneLayout(page, "cook-preview");
 
     // Add something that wasn't suggested, mark the staple out, confirm.
-    await dinner.getByLabel("Add another pantry item").selectOption({ label: "verifier lemons (4)" });
-    await dinner.getByLabel("Amount of verifier lemons to take").fill("1");
+    await dialog.getByRole("button", { name: "Used something else?" }).click();
+    const substitute = page.getByRole("dialog", { name: "Used something else?" });
+    await substitute.getByLabel("Add another pantry item").selectOption({ label: "verifier lemons (4)" });
+    await substitute.getByRole("textbox").fill("1");
+    await substitute.getByRole("button", { name: "Add", exact: true }).click();
+    await expect(dialog.getByLabel("Amount of verifier lemons to take")).toHaveValue("1");
     await phoneLayout(page, "cook-preview-edited");
-    await dinner.getByRole("button", { name: "Out" }).click();
-    await dinner.getByRole("button", { name: "Confirm cooked" }).click();
+    await dialog.getByRole("button", { name: "Out" }).click();
+    await dialog.getByRole("button", { name: "Confirm cooked" }).click();
     await expect(dinner.getByRole("button", { name: "Undo cooking" })).toBeVisible();
     const cooked = await pantry(page);
     const mainAfter = cooked.find((i) => i.name === main.name);
@@ -145,6 +152,7 @@ test("cook with preview, mixed units, staples, undo, skip and tick off at phone 
 
     // Reload: the cooked state survives.
     await page.reload();
+    await openWeekMeals(page);
     await expect(meal(page, "Thursday dinner")).toContainText("Cooked");
     await meal(page, "Thursday dinner").locator("button[aria-expanded]").click();
     await meal(page, "Thursday dinner").getByRole("button", { name: "Undo cooking" }).click();
@@ -164,8 +172,8 @@ test("cook with preview, mixed units, staples, undo, skip and tick off at phone 
     await friday.getByRole("button", { name: "Not skipped" }).click();
 
     // Tick off every line: each goes into the pantry with a use-by date.
-    const toggle = page.getByRole("button", { name: /^Shopping list \(\d+\)$/ });
-    await toggle.click();
+    await page.getByRole("link", { name: "Shopping List", exact: true }).click();
+    await expect(page.getByText(/\d+ of \d+ left to pick up/)).toBeVisible();
     const boxes = page.getByRole("checkbox");
     const lines = await boxes.count();
     expect(lines).toBeGreaterThan(0);

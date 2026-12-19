@@ -184,7 +184,7 @@ test("§5 final acceptance with stricter checks", async ({ page }) => {
   const sources = [];
   for (let index = 0; index < links.length; index++) {
     await cards.nth(index).getByRole("button").first().click();
-    sources.push(await page.locator('main a[target="_blank"]').first().getAttribute("href"));
+    sources.push(await page.locator('a[target="_blank"]').first().getAttribute("href"));
     await button(page, "Back to Library").click();
   }
   expect(sources.sort()).toEqual([...links].sort());

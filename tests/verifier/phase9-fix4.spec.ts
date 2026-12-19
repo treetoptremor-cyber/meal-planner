@@ -27,7 +27,7 @@ async function phoneLayout(page: Page, name: string) {
 
 const group = (page: Page, name: string) => page.getByRole("list", { name, exact: true });
 const template = (page: Page, name: string) =>
-  page.getByRole("listitem").filter({ has: page.getByRole("button", { name: new RegExp(`^${name}\\s*Makes`) }) });
+  page.getByRole("listitem").filter({ has: page.getByRole("button", { name: new RegExp(`^${name}`) }) });
 type PantryRow = { id: number; name: string; qty: number; unit: string; grams: number | null; status: string; madeFrom?: { ratio: number | null; inputs: { name: string; grams: number | null }[] } | null };
 const pantry = async (page: Page) => ((await (await page.request.get("/api/pantry")).json()).items as PantryRow[]);
 const snap = async (page: Page) => (await pantry(page)).map((row) => [row.name, row.qty, row.unit, row.grams, row.status]).sort();
@@ -44,15 +44,16 @@ test("Already cooked switch at phone size: labelled, keyboard operable, changes 
   const start = await snap(page);
   expect((await page.request.post("/api/pantry", { data: { source: "manual", items: [entry("white rice (made Sunday)", 1000), entry("black beans, tin", 460), entry("salt", 100)] } })).ok()).toBe(true);
   const before = await snap(page);
-  const planned = group(page, "Planned batches");
+  const planned = page.getByRole("dialog");
   const weight = async () => Number(await planned.getByLabel("How much did it make? (grams)").inputValue());
   try {
     await page.goto("/prep");
 
     // 1. Rice whose name says nothing: guessed dry, really cooked.
-    await template(page, "White rice").getByRole("button", { name: /^White rice\s*Makes/ }).click();
-    await template(page, "White rice").getByRole("button", { name: "Plan this batch" }).click();
-    await planned.getByRole("button", { name: "Made it" }).first().click();
+    await template(page, "White rice").getByRole("button", { name: /^White rice/ }).click();
+    await page.getByRole("button", { name: "Plan this batch" }).click();
+    await group(page, "Planned batches").getByRole("button", { name: /^White rice/ }).click();
+    await page.getByRole("button", { name: "Made it" }).click();
     const rice = planned.getByRole("group", { name: "Is white rice (made Sunday) already cooked?" });
     await expect(rice).toBeVisible();
     const riceCooked = rice.getByRole("button", { name: "Already cooked" });
@@ -92,16 +93,23 @@ test("Already cooked switch at phone size: labelled, keyboard operable, changes 
     expect(made.grams).toBe(555);
     expect(made.madeFrom!.ratio).toBeCloseTo(3, 5);
     expect(made.madeFrom!.inputs.find((input) => input.name === "white rice")!.grams).toBeCloseTo(185, 3);
+    await group(page, "Made batches").getByRole("button", { name: /^White rice/ }).click();
     await page.getByRole("button", { name: "Undo making White rice" }).click();
-    await expect(planned.getByRole("button", { name: "Made it" })).toHaveCount(1);
+    await group(page, "Planned batches").getByRole("button", { name: /^White rice/ }).click();
+    await expect(page.getByRole("button", { name: "Made it" })).toHaveCount(1);
     expect(await snap(page)).toEqual(before);
-    await planned.getByRole("button", { name: "Remove batch" }).first().click();
-    await expect(planned.getByRole("button", { name: "Remove batch" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Remove batch" }).click();
+    await expect(page.getByRole("heading", { name: "Remove batch" })).toBeVisible();
+    await page.getByRole("button", { name: "Remove batch" }).click();
+    await expect(page.getByRole("heading", { name: "Batch removed" })).toBeVisible();
+    await page.getByRole("button", { name: "Prep", exact: true }).click();
+    await expect(group(page, "Planned batches").getByRole("button")).toHaveCount(0);
 
     // 2. Dry beans kept in a tin: guessed cooked, really dry.
-    await template(page, "Black beans").getByRole("button", { name: /^Black beans\s*Makes/ }).click();
-    await template(page, "Black beans").getByRole("button", { name: "Plan this batch" }).click();
-    await planned.getByRole("button", { name: "Made it" }).first().click();
+    await template(page, "Black beans").getByRole("button", { name: /^Black beans/ }).click();
+    await page.getByRole("button", { name: "Plan this batch" }).click();
+    await group(page, "Planned batches").getByRole("button", { name: /^Black beans/ }).click();
+    await page.getByRole("button", { name: "Made it" }).click();
     const beans = planned.getByRole("group", { name: "Is black beans, tin already cooked?" });
     await expect(beans.getByRole("button", { name: "Already cooked" })).toHaveAttribute("aria-pressed", "true");
     const guessed = await weight();
@@ -146,8 +154,12 @@ test("Already cooked switch at phone size: labelled, keyboard operable, changes 
     expect((await page.request.delete(`/api/prep/batches/${batch.id}/make?week=${W}`)).status()).toBe(200);
     expect(await snap(page)).toEqual(before);
     await page.reload();
-    await planned.getByRole("button", { name: "Remove batch" }).first().click();
-    await expect(planned.getByRole("button", { name: "Remove batch" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Remove batch" }).click();
+    await expect(page.getByRole("heading", { name: "Remove batch" })).toBeVisible();
+    await page.getByRole("button", { name: "Remove batch" }).click();
+    await expect(page.getByRole("heading", { name: "Batch removed" })).toBeVisible();
+    await page.getByRole("button", { name: "Prep", exact: true }).click();
+    await expect(group(page, "Planned batches").getByRole("button")).toHaveCount(0);
   } finally {
     for (const row of (await pantry(page)).filter((one) => names.includes(one.name))) await page.request.delete(`/api/pantry/${row.id}`);
   }

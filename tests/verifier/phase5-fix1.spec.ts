@@ -49,6 +49,7 @@ test("profile: the vegan list (hundreds of foods) is usable at phone size; remov
 
   await page.goto("/profile");
   await page.getByRole("button", { name: new RegExp(`^${name}`) }).click();
+  await page.getByRole("button", { name: /^Hard rules/ }).click();
   await expect(page.getByText(new RegExp(`${vegan.terms.length} foods blocked`))).toBeVisible();
   await phoneLayout(page, "fix1-profile-vegan-rule");
   const started = Date.now();
@@ -66,6 +67,7 @@ test("profile: the vegan list (hundreds of foods) is usable at phone size; remov
   expect(after.terms).not.toContain("goat");
   expect(after.terms.length).toBe(vegan.terms.length - 1);
   await page.getByRole("button", { name: new RegExp(`^${name}`) }).click();
+  await page.getByRole("button", { name: /^Hard rules/ }).click();
   await button(page, "Review Vegan list").click();
   await expect(list.getByRole("button", { name: "Remove merguez", exact: true })).toBeVisible();
   await expect(list.getByRole("button", { name: "Remove goat", exact: true })).toHaveCount(0);

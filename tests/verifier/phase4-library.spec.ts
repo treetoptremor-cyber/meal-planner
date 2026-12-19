@@ -76,36 +76,41 @@ test("Library screen: add 5 links, cards, blank card, filters, edit, delete", as
   await expect(page.getByText("Your library is empty")).toBeVisible();
   await phoneLayout(page, "library-empty");
 
+  await button(page, "Add recipes by link").click();
   await page.getByLabel("Add recipes by link").fill([SKILLET, TOFU, VIDEO, GONE, "file:///etc/passwd"].join("\n"));
   await button(page, "Add to library").click();
-  await expect(cards(page)).toHaveCount(4);
   const results = page.getByRole("list", { name: "Added links" });
   await expect(results).toContainText("file:///etc/passwd");
   await expect(results.getByRole("listitem")).toHaveCount(5);
   await phoneLayout(page, "library-added");
+  await button(page, "Back to Library").click();
+  await expect(cards(page)).toHaveCount(4);
 
   // JSON-LD card: fields, source link and per-serving amounts.
   const skillet = card(page, "Lemon Chickpea Skillet");
   await expect(skillet).toContainText("30 min");
   await expect(skillet).toContainText("Mediterranean");
-  await expect(skillet.getByRole("link", { name: "Open the recipe" })).toHaveAttribute("href", SKILLET);
   await skillet.getByRole("button", { name: /^Lemon Chickpea Skillet/ }).click();
-  await expect(skillet.getByRole("list", { name: "Ingredients" }).getByRole("listitem")).toHaveCount(4);
-  await expect(skillet).toContainText("Per serving");
-  await expect(skillet).not.toContainText("FIXTURE-STEP");
+  await expect(page.getByRole("link", { name: "Open the recipe" })).toHaveAttribute("href", SKILLET);
+  await expect(page.getByRole("list", { name: "Ingredients" }).getByRole("listitem")).toHaveCount(4);
+  await expect(page.locator("main")).toContainText("Per serving");
+  await expect(page.locator("main")).not.toContainText("FIXTURE-STEP");
   await phoneLayout(page, "library-card-open");
-  await skillet.getByRole("button", { name: /^Lemon Chickpea Skillet/ }).click();
+  await button(page, "Back to Library").click();
 
   // AI-extracted card and video card.
   await expect(card(page, "Weeknight Tofu")).toBeVisible();
   const video = card(page, "Sheet Pan Sausage and Peppers");
   await expect(video).toContainText("Fixture Kitchen");
-  await expect(video.getByRole("link", { name: "Watch the video" })).toHaveAttribute(
+  await video.getByRole("button").first().click();
+  await expect(page.getByRole("link", { name: "Watch the video" })).toHaveAttribute(
     "href",
     "https://www.youtube.com/watch?v=fixtureVid1",
   );
 
   // Filters.
+  await button(page, "Back to Library").click();
+  await button(page, "Meal · Cuisine · Time").click();
   await page.getByLabel("From").selectOption("youtube");
   await expect(cards(page)).toHaveCount(1);
   await page.getByLabel("From").selectOption("");
@@ -121,29 +126,31 @@ test("Library screen: add 5 links, cards, blank card, filters, edit, delete", as
   // Blank card keeps the link and can be edited.
   const blank = cards(page).filter({ hasText: "Blank card" });
   await expect(blank).toHaveCount(1);
-  await expect(blank.getByRole("link", { name: "Open the recipe" })).toHaveAttribute("href", GONE);
   await blank.getByRole("button").first().click();
-  await expect(blank).toContainText("Couldn't read this link");
+  await expect(page.getByRole("link", { name: "Open the recipe" })).toHaveAttribute("href", GONE);
+  await expect(page.locator("main")).toContainText("Couldn't read this link");
   await phoneLayout(page, "library-blank-open");
-  await blank.getByRole("button", { name: "Edit", exact: true }).click();
-  const editing = cards(page).filter({ has: page.getByRole("button", { name: "Save card" }) });
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  const editing = page;
   await editing.getByLabel("Title").fill("Verifier Oat Bake");
+  await page.getByRole("button", { name: /^Ingredients for one serving/ }).click();
   await button(page, "Add ingredient").click();
   await editing.getByLabel("Ingredient 1 name").fill("rolled oats");
   await editing.getByLabel("Ingredient 1 amount").fill("80");
   await editing.getByLabel("Ingredient 1 unit").selectOption("g");
   await phoneLayout(page, "library-edit");
   await button(page, "Save card").click();
+  await button(page, "Back to Library").click();
   const oat = card(page, "Verifier Oat Bake");
   await expect(oat).toBeVisible();
   await expect(oat).not.toContainText("Blank card");
   await page.reload();
-  await expect(oat.getByRole("link", { name: "Open the recipe" })).toHaveAttribute("href", GONE);
+  await oat.getByRole("button").first().click();
+  await expect(page.getByRole("link", { name: "Open the recipe" })).toHaveAttribute("href", GONE);
 
   // Delete.
-  await oat.getByRole("button").first().click();
-  await oat.getByRole("button", { name: "Delete", exact: true }).click();
-  await oat.getByRole("button", { name: "Tap again to delete" }).click();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await page.getByRole("button", { name: "Tap again to delete" }).click();
   await expect(cards(page)).toHaveCount(3);
   await page.reload();
   await expect(cards(page)).toHaveCount(3);
