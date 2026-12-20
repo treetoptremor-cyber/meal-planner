@@ -12,6 +12,9 @@ function Steps({ detail, rounded }: { detail: DryWeight; rounded: number }) {
   return (
     <div className="grid gap-1 pb-3 text-sm">
       {measuredYield && <p>Measured batch · {n(measuredYield)} g cooked ÷ {n(measuredYield / ratio)} g dry = {n(ratio)}</p>}
+      {detail.dryCover?.map((lot, i) => <p key={i}>
+        {n(lot.cooked)} g prepared ÷ {n(lot.ratio)} covers {n(lot.cooked / lot.ratio)} g dry.
+      </p>)}
       {prepared > 0 && <p>{n(cooked)} g cooked needed, less {n(prepared)} g prepared and in date. {n(left)} g cooked still needed.</p>}
       {left > 0 && <p>{n(left)} g cooked ÷ {n(ratio)} = {n(left / ratio)} g dry.</p>}
       {dry > 0 && <p>{n(dry)} g needed dry{left > 0 ? " as well" : ""}.</p>}

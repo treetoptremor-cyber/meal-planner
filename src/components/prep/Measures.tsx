@@ -18,7 +18,8 @@ export function measure(native: Unit, suggested: number | undefined, edit: Edit 
   const parsed = readNumber(text || "0", { what: "an amount", allowZero: true });
   const amount = "value" in parsed ? parsed.value : null;
   const weight = amount !== null && factor(source) ? amount * factor(source)! : null;
-  const warning = unit === "cup" && !cup ? noCup : unit !== native && !each ? noWeight : null;
+  const warning = (unit === "cup" || source === "cup") && !cup ? noCup :
+    (unit !== native || source !== native) && !each ? noWeight : null;
   const shown = source === unit || !text || weight === null || !factor(unit) ? text : displayAmount(weight / factor(unit)!);
   const qty = source === native ? amount : weight !== null && each ? weight / each : null;
   return { shown, qty, weight, warning, unit, cup };

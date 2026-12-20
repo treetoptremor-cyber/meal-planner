@@ -154,7 +154,7 @@ export function allocate(
   manual: readonly Stocked[] = [],
 ): Allocation {
   const soonest = (a: Stocked, b: Stocked) => (a.useBy ?? "9999").localeCompare(b.useBy ?? "9999");
-  const lots = [...[...made, ...coming].filter(isPrepped), ...manual].sort(soonest);
+  const lots = [...made, ...coming].filter(isPrepped).concat(manual).sort(soonest);
   const left = new Map(lots.map((lot) => [lot, lot.grams ?? Infinity]));
   const uses: Use[] = [];
 
@@ -215,9 +215,14 @@ export function shoppingList(
   const prepped = [...pantry.filter(isPrepped), ...batches.coming];
   // Allocate manually entered cooked stock alongside batches, sharing the same date
   // ordering and remaining quantity. A dry batch input can never draw from either.
-  const manual = pantry.filter((item) => item.kind === "tracked" && !isPrepped(item) &&
-    (formOfItem(item) === "cooked" || (formOfItem(item) === "canned" &&
-      conversion(matchKey(item.name), [...needs, ...batches.needs].filter((need) => matchKey(need.name) === matchKey(item.name)), [item]))));
+  const allNeeds = [...needs, ...batches.needs];
+  const manual = pantry.filter((item) => {
+    if (item.kind !== "tracked" || isPrepped(item)) return false;
+    if (formOfItem(item) === "cooked") return true;
+    if (formOfItem(item) !== "canned") return false;
+    const key = matchKey(item.name);
+    return !!conversion(key, allNeeds.filter((need) => matchKey(need.name) === key), [item]);
+  });
   const rest = pantry.filter((item) => !isPrepped(item) && !manual.includes(item));
   const after = allocate(
     needs.filter((need) => !isWater(need.name)),
@@ -256,15 +261,19 @@ export function shoppingList(
     const forBatches = wantedInputs.get(key) ?? [];
     const related = [...prepped, ...manual].filter((item) => keysOf(item).includes(key));
     const uses = after.uses.filter((use) => matchKey(use.need.name) === key);
-    const original = [...needs, ...batches.needs].filter((need) => matchKey(need.name) === key);
+    const original = allNeeds.filter((need) => matchKey(need.name) === key);
     const dry = conversion(key, original, related);
-    const measured = uses.find(({ lot }) => lot.madeFrom && !batches.coming.includes(lot) && batchRatio(lot))?.lot;
+    // Use the supplying lot, never an expired batch elsewhere in the pantry.
+    // A manual top-up uses the table even when an earlier measured lot ran out.
+    const last = uses.at(-1)?.lot;
+    const measured = last && !batches.coming.includes(last) && batchRatio(last) ? last : null;
     const ratio = measured ? batchRatio(measured)! : dry?.ratio;
     const raw = tracked;
     const remaining = [...forMeals, ...forBatches];
     const cooked = remaining.filter((need) => formOfNeed(need) !== "dry");
     const uncertain = cooked.some((need) => formOfNeed(need) === "cooked" && !ratio) ||
-      remaining.some((need) => need.grams === null && (ratio || !need.qty));
+      remaining.some((need) => need.grams === null && (ratio || !need.qty)) ||
+      (!!ratio && raw.some((item) => item.grams === null));
     if (uncertain) {
       const first = cooked[0] ?? remaining[0];
       const amount = amountFor(remaining);
@@ -292,7 +301,10 @@ export function shoppingList(
       const left = total(cooked.map((need) => need.grams));
       const onHand = total(raw.map((item) => item.grams));
       if (dry !== null && left !== null && onHand !== null) {
+        const dryCover = uses.flatMap(({ taken, lot, need }) =>
+          taken && formOfNeed(need) === "dry" ? [{ cooked: taken, ratio: batchRatio(lot) ?? ratio }] : []);
         entry.dryWeight = {
+          ...(dryCover.length ? { dryCover } : {}),
           cooked: left + prepared, prepared, ratio, dry, onHand,
           measuredYield: measured?.madeFrom?.yieldGrams ?? null,
           short: Math.max(0, dry + left / ratio - onHand),

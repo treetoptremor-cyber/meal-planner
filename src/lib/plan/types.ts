@@ -110,6 +110,7 @@ export interface WeekPrepView {
 }
 
 export interface DryWeight {
+  dryCover?: { cooked: number; ratio: number }[];
   cooked: number;
   prepared: number;
   /** Additional dry or raw demand, after any prepared food allocated to it. */

@@ -607,3 +607,43 @@ test("a ferment uses the local date and cannot borrow the raw cabbage cup weight
   await undo(page, "Sauerkraut");
   await removeBatch(page);
 });
+
+test("shopping keeps the last dry-weight row through a failure and offers editing for unknown amounts", async ({ page }) => {
+  await openPrep(page);
+  // Only the plan read is substituted. Arithmetic behind these fixed response examples
+  // is exercised directly in phase12e.test.ts.
+  const base = { id: 1, name: "pearled farro", qty: 40, unit: "g", section: "grains_pasta", checked: false };
+  let measured = false;
+  let fail = false;
+  await page.route("**/api/plan?week=*", async (route) => {
+    if (fail) return route.fulfill({ status: 503, json: { error: "Try later" } });
+    const response = await route.fetch();
+    const plan = await response.json();
+    const dryWeight = measured
+      ? { cooked: 500, prepared: 150, ratio: 2.5, dry: 0, measuredYield: 500, onHand: 100, short: 40 }
+      : { cooked: 480, prepared: 0, ratio: 2.4, dry: 0, measuredYield: null, onHand: 160, short: 40 };
+    const shopping = [{ ...base, dryWeight }, { ...base, id: 2, name: "cooked grain", qty: 1.5, unit: "cup", uncertain: true }];
+    await route.fulfill({ response, json: { ...plan, planned: true, units: "metric", shopping } });
+  });
+  await page.goto("/shopping");
+  const detail = button(page, "Dry weight for pearled farro");
+  await expect(detail).toBeEnabled();
+  await detail.click();
+  await expect(page.getByText("480 g cooked ÷ 2.4 = 200 g dry.")).toBeVisible();
+  await evidence(page, "usual-ratio");
+  await detail.click();
+  fail = true;
+  await detail.click();
+  await expect(page.getByRole("checkbox", { name: /pearled farro.*40 g/i })).toBeVisible();
+  await expect(button(page, "Load again")).toBeVisible();
+  await evidence(page, "shopping-retry");
+  fail = false;
+  measured = true;
+  await button(page, "Load again").click();
+  await expect(page.getByText(/Measured batch · 500 g cooked ÷ 200 g dry = 2.5/)).toBeVisible();
+  await expect(page.getByText("350 g cooked ÷ 2.5 = 140 g dry.")).toBeVisible();
+  await evidence(page, "measured-ratio");
+  await button(page, "Edit").click();
+  await expect(page.getByLabel("Weight in grams")).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: /cooked grain.*1.5 cup/i })).toBeVisible();
+});

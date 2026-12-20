@@ -175,7 +175,7 @@ export function useTakes(
                   inputMode="decimal"
                   aria-label={`Amount of ${line.name} to take`}
                   aria-invalid={errors[line.itemId] ? true : undefined}
-                  aria-describedby={errors[line.itemId] ? errorId : undefined}
+                  aria-describedby={errors[line.itemId] && !value?.warning ? errorId : undefined}
                   value={value?.shown ?? typed[line.itemId]?.text ?? String(line.take ?? "")}
                   onChange={(event) => {
                     setTyped({ ...typed, [line.itemId]: { unit, text: event.target.value } });
