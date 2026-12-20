@@ -27,7 +27,7 @@ import { sortByKeywords, saysQuick } from "@/lib/library/keywords";
 import type { Course, MealType } from "@/lib/library/types";
 import { addDays } from "@/lib/pantry/amounts";
 import { addExtra } from "@/lib/plan/extra-actions";
-import { generatePlan, getPlanState, replanWeek, swapMeal, updateMeal } from "@/lib/plan/store";
+import { generatePlan, getPlanState, replanWeek, somethingNew, swapMeal, updateMeal } from "@/lib/plan/store";
 import type { MealView, PlanState, Slot } from "@/lib/plan/types";
 
 const WEEK = "2027-02-01";
@@ -275,7 +275,7 @@ describe("Done when: library weeks, swaps and code's checks", () => {
     expect(calls()).toBe(0);
   });
 
-  it("swapping an AI-written dinner makes 1 call and returns 1 meal (no stored alternates)", async () => {
+  it("an AI dinner swaps from the library for free and Something new writes one meal", async () => {
     await household(["Ana"]);
     const state = await generatePlan(WEEK); // empty library: everything written
     const dinner = at(state, 2, "dinner");
@@ -283,7 +283,11 @@ describe("Done when: library weeks, swaps and code's checks", () => {
     const [row] = await (await getDb()).select().from(planMeals).where(eq(planMeals.id, dinner.id));
     expect(row.alternates).toEqual([]);
     resetCallCounters();
-    const next = await swapMeal(dinner.id);
+    await card({ title: "Friday beans", foods: ["beans"] });
+    const swapped = await swapMeal(dinner.id);
+    expect(calls()).toBe(0);
+    expect(at(swapped, 2, "dinner")).toMatchObject({ title: "Friday beans", source: "library" });
+    const next = await somethingNew(dinner.id);
     expect(calls()).toBe(1);
     expect(at(next, 2, "dinner").title).not.toBe(dinner.title);
     expect(at(next, 2, "dinner").source).toBe("ai");

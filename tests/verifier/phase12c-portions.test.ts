@@ -37,7 +37,10 @@ beforeEach(async () => {
   const [plan] = await db.insert(plans).values({ weekStart: week }).returning();
   await db.insert(planMeals).values({
     ...blankRow(91, week, "lunch", "idea"), planId: plan.id, idea: plate, source: "ai",
-    alternates: [{ ...plate, title: "An apple", ingredients: [line("apple", 125)] }],
+  });
+  await db.insert(libraryCards).values({
+    title: "An apple", ingredients: [line("apple", 125)], sourceType: "manual", cookMinutes: 5,
+    tags: [], sourceLines: [], aiRead: true, mealTypes: ["lunch", "dinner"],
   });
   // Different foods make up 220 + 170 = 390 kcal. Both supply 10 mg of calcium per 100 g.
   for (const name of ["radish", "truffle"]) {

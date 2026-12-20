@@ -753,6 +753,8 @@ describe("Done when: swap, lock, re-plan on a breakfast", () => {
     let state = await generatePlan(WEEK);
     resetCallCounters();
     const before = titles(state);
+    await card("New morning porridge", ["oats"]);
+    await card("New morning fruit", ["apples"]);
     const one = await swapMeal(at(state, 3, "breakfast").id);
     const two = await swapMeal(at(one, 3, "breakfast").id);
     expect(ai()).toBe(0);

@@ -232,12 +232,14 @@ test("§5 final acceptance journey (mocked, phone size)", async ({ page }) => {
   const wedBefore = await mealAt(page, 2, "breakfast");
   await summary(page, "Wednesday breakfast").click();
   await meal(page, "Wednesday breakfast").getByRole("button", { name: "Swap" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Choose for me" }).click();
   await expect(meal(page, "Wednesday breakfast").getByTestId("meal-title")).not.toHaveText(wedBefore.title!);
   const wedAfter = await mealAt(page, 2, "breakfast");
   expect([wedAfter.title ?? "", ...wedAfter.ingredients.map((i) => i.name)].join(" ")).not.toMatch(SESAME);
   const thuBefore = await mealAt(page, 3, "dinner");
   await summary(page, "Thursday dinner").click();
   await meal(page, "Thursday dinner").getByRole("button", { name: "Swap" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Choose for me" }).click();
   await expect(meal(page, "Thursday dinner").getByTestId("meal-title")).not.toHaveText(thuBefore.title!);
   expect((await mealAt(page, 3, "dinner")).servings).toBe(4);
   const shopBefore = JSON.stringify((await planState(page)).shopping);

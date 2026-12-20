@@ -251,11 +251,11 @@ describe("hard rules follow prepped contents (verifier)", () => {
     expect(JSON.stringify(state.days)).toContain("Plain potatoes");
 
     const dinner = at(state, 2, "dinner");
-    // A swap may fail with a clear error when every new idea is unsafe; it must never show one.
+    // With no library choices even repeated swaps must not fall back to hostile AI.
     for (let n = 0; n < 3; n += 1) {
       resetCallCounters();
-      await swapMeal(dinner.id).catch((error: Error) => expect(error.message).toMatch(/No safe new idea/));
-      expect(callCounters.ai.count()).toBeLessThanOrEqual(1);
+      await expect(swapMeal(dinner.id)).rejects.toThrow(/No safe recipe.*Something new/);
+      expect(callCounters.ai.count()).toBe(0);
       noLeak(await getPlanState(WEEK));
     }
     await noLeakStored();

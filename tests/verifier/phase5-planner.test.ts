@@ -24,7 +24,7 @@ import type { MealType } from "@/lib/library/types";
 import { addDays } from "@/lib/pantry/amounts";
 import { addItems } from "@/lib/pantry/store";
 import type { Category, ItemDraft, Unit } from "@/lib/pantry/types";
-import { generatePlan, getPlanState, replanWeek, swapMeal, updateMeal } from "@/lib/plan/store";
+import { generatePlan, getPlanState, replanWeek, somethingNew, swapMeal, updateMeal } from "@/lib/plan/store";
 import type { MealView, PlanState } from "@/lib/plan/types";
 
 const WEEK = "2027-01-04";
@@ -189,9 +189,7 @@ describe("Done when: empty library", () => {
     expect(state.shopping).toEqual([]);
   });
 
-  // Phase 11: AI-written lunches and dinners no longer come with alternates; a swap of one makes
-  // 1 call that returns 1 meal. (The "first swaps cost 0" rule now applies to library meals.)
-  it("one bad option in a slot: still at most 2 calls, and each swap of an AI slot then costs exactly 1 call", async () => {
+  it("one bad option takes two calls, empty swaps cost zero and Something new costs one", async () => {
     await household(["Ana", "peanut"], ["Bo"]);
     mockAi.setResponse("plan-meals", (prompt: AiPrompt) => {
       const { slots, round } = slotsOf(prompt);
@@ -212,10 +210,10 @@ describe("Done when: empty library", () => {
       const seen = new Set([meal.title]);
       for (let swap = 0; swap < 2; swap++) {
         resetCallCounters();
-        const next = meals(await swapMeal(meal.id)).find((m) => m.id === meal.id)!;
-        // Breakfast options keep their 2 alternates (phase 10), so their first two swaps stay free.
-        const expected = meal.slot === "breakfast" ? 0 : 1;
-        expect(callCounters.ai.count(), `${meal.date} ${meal.slot} swap ${swap + 1}`).toBe(expected);
+        await expect(swapMeal(meal.id)).rejects.toThrow(/No safe recipe.*Something new/);
+        expect(callCounters.ai.count()).toBe(0);
+        const next = meals(await somethingNew(meal.id)).find((m) => m.id === meal.id)!;
+        expect(callCounters.ai.count(), `${meal.date} ${meal.slot} request ${swap + 1}`).toBe(1);
         expect(next.state).toBe("ready");
         expect(next.source).toBe("ai");
         seen.add(next.title);

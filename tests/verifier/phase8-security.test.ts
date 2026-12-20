@@ -283,7 +283,7 @@ describe("AI rate limit across AI routes", () => {
     for (const r of responses.filter((r) => r.status === 429)) expect(Number(r.headers.get("retry-after"))).toBeGreaterThan(0);
   });
 
-  it("rules/expand, replan (streamed), swap and library re-read answer 429, never 500, and call no AI", async () => {
+  it("rules/expand, replan (streamed), Something new and library re-read answer 429, never 500, and call no AI", async () => {
     vi.stubEnv("AI_LIMIT_PER_MINUTE", "1000");
     await addPerson("Sam");
     const [sam] = await listPeople();
@@ -308,8 +308,12 @@ describe("AI rate limit across AI routes", () => {
     const expandRes = await expand(new Request("http://localhost/api/rules/expand", { method: "POST" }), undefined);
     expect(expandRes.status).toBe(429);
     const swapRes = await swap(new Request("http://localhost/x", { method: "POST" }), { params: Promise.resolve({ id: String(meal.id) }) });
-    expect([429, 200]).toContain(swapRes.status);
-    if (swapRes.status === 200) throw new Error("swap with no alternates and no library should have needed the AI");
+    expect(swapRes.status).toBe(400);
+    expect(await swapRes.text()).toContain("Something new");
+    expect(callCounters.ai.count()).toBe(0);
+    const { POST: fresh } = await import("@/app/api/plan/meals/[id]/new/route");
+    const freshRes = await fresh(new Request("http://localhost/x", { method: "POST" }), { params: Promise.resolve({ id: String(meal.id) }) });
+    expect(freshRes.status).toBe(429);
     const replanRes = await replan(json("/api/plan/replan", { week: WEEK }, "POST", { accept: PROGRESS_TYPE }), undefined);
     const lines = (await replanRes.text()).trim().split("\n").map((l) => JSON.parse(l));
     expect(lines.at(-1)).toMatchObject({ type: "error", status: 429 });
