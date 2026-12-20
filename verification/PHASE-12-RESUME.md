@@ -16,11 +16,11 @@ The first automatic continuation worked after the usage reset. 12a passed at 95b
 
 Phase 12d passed independent round 2 at fed3fee. Builder fix 722844e removed all incidental nutrition requests when swapping or generating a replacement. All 2,479 unit cases passed with one conditional skip. All 168 browser tests, three journeys, 19 screenshot checks and 50 randomized safety cases passed. See verification/phase-12d/REPORT.md.
 
-Builder12e finished at 7c2c868. The next task after usage resets is independent round 1 verification of Phase 12e on a clean branch clone on 3113. Read verification/phase-12e/BUILD_NOTES.md. Builder reports 2,487 active unit passes, 170 browser passes, journey and additional shopping test pass. Rerun all on final tree because the full suite preceded refinements to partial dry demand, mixed lots and missing weights. Use builder12e for fixes. Each failure returns to the same builder and verifier, up to three failures per part. After 12e passes, run the separate final independent §5 journey through step 14 with screenshots and a PASS/FAIL table under verification/final. Use mock services. Never touch the parent checkout. Do not push or merge. The two previews predate these changes.
+Phase 12e reached independent round 2. The first review found six real calculation errors on 7c2c868 and recorded them in 74dce49 and 9f39c42. The fixes in 3c1f0ae passed 22 focused unit tests, 28 browser checks and the builder journey. Verifier12e is running round 2 in isolation. Check git log, agent status, verification/phase-12e/REPORT.md and BUILD_NOTES.md. On failure reuse builder12e and verifier12e. If three failures, record the blocker under §0. After 12e passes, run the separate final independent §5 journey through step 14 with screenshots and a PASS/FAIL table under verification/final. Mock services only. Never touch the parent checkout. Do not push or merge.
 
-## Second preview
+## Updated local test link
 
-The updated local test link is http://localhost:3121/today using a separate sample database in ignored .data/preview12c and a snapshot of 91583a4. Login and the dinner portion dialog were verified. Preserve both test databases. Restart this second preview only if needed with bash .data/preview12c/serve.sh. Do not seed it twice.
+The user has a third browser preview at http://127.0.0.1:3122/today using the corrected 3c1f0ae snapshot. Login, two 21-meal sample weeks, dinner portions, sesame exclusions and 480 g cooked farro → 40 g to buy were verified in Chromium. The earlier localhost:3121/today link has the initial 12c build. Leave all sample databases untouched. If port 3122 is stopped, restart using bash .data/phase12-preview/serve.sh in the worktree. Do not reseed.
 
 ## Local checks
 
