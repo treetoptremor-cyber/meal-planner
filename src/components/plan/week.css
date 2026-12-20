@@ -1,4 +1,5 @@
 .week-scene .scene-slot {
+  width: 100%;
   margin: 0;
   aspect-ratio: 2.08;
 }

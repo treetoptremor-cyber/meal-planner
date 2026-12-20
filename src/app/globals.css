@@ -885,13 +885,14 @@
   box-shadow: inset 8px 0 12px -11px rgb(84 77 53 / 0.5);
 }
 .leaf-scroll {
+  --leaf-padding: 22px;
   position: relative;
   min-height: 0;
   flex: 1 1 auto;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior-y: contain;
-  padding: 0 22px 24px;
+  padding: 0 var(--leaf-padding) 24px;
   scroll-padding-block: 8px;
   scrollbar-width: thin;
   scrollbar-color: rgb(84 70 46 / 0.27) transparent;
@@ -974,8 +975,8 @@
 }
 .painting-page img,
 .scene-slot > img,
+.scene-front,
 .painting {
-  mix-blend-mode: multiply;
   filter: url("#paper-lift");
 }
 .painting-page img {
@@ -997,7 +998,9 @@
 }
 .scene-slot {
   position: relative;
-  margin: 0 -22px;
+  /* Give WebKit a definite width so the square's height cap can't narrow a flex item. */
+  width: calc(100% + 2 * var(--leaf-padding));
+  margin-inline: calc(-1 * var(--leaf-padding));
   aspect-ratio: 1 / 1;
   max-height: 330px;
   overflow: hidden;
@@ -1037,7 +1040,7 @@
 
 @media (max-width: 378px), (min-width: 720px) and (max-width: 755px) {
   .leaf-scroll {
-    padding-inline: 16px;
+    --leaf-padding: 16px;
   }
   .leaf-end,
   .strip {

@@ -1,6 +1,7 @@
 import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import sharp from "sharp";
 import { E2E_PASSWORD } from "./env";
 import { goTo, logOut, openMenu } from "./nav";
 
@@ -215,6 +216,54 @@ test("one page under 720 px, two from 720, and a 780 px notebook centred above t
   expect(Math.abs(seen.book.x - (1200 - 780) / 2)).toBeLessThanOrEqual(1);
   expect(Math.abs(seen.leaves[0].width - seen.leaves[1].width)).toBeLessThanOrEqual(2);
   await shot(page, "780", "desktop");
+});
+
+test("table paintings stay centred in their own page on phones and tablets", async ({ page }) => {
+  for (const route of ["/login", "/today"]) {
+    if (route === "/today") await logIn(page);
+    await page.goto(route);
+    for (const width of [320, 375, 390, 402, 430, 507, 719, 720, 768, 820, 1024, 1366]) {
+      await page.setViewportSize({ width, height: 844 });
+      const spread = width >= 720;
+      const leaf = page.locator(".leaf").first();
+      const facing = spread && route === "/login";
+      await expect(page.locator(".leaf")).toHaveCount(spread ? 2 : 1);
+      const painting = leaf.getByTestId(facing ? "scene-page" : "scene-strip").locator("img");
+      await expect(painting).toBeVisible();
+      const bounds = await painting.evaluate((img) => {
+        const page = img.closest(".leaf")!.getBoundingClientRect();
+        const art = img.getBoundingClientRect();
+        return { left: art.left - page.left, right: page.right - art.right };
+      });
+      const label = `${route} at ${width}px`;
+      expect(Math.abs(bounds.left - bounds.right), label).toBeLessThan(1);
+      // A facing painting bleeds beyond both edges. A strip should fit exactly.
+      if (!facing) expect(Math.abs(bounds.left), label).toBeLessThan(1);
+    }
+  }
+});
+
+test("the table painting keeps its paper colour in an isolated scroll layer", async ({ page }) => {
+  await page.setViewportSize({ width: 402, height: 740 });
+  await page.addInitScript(() => localStorage.setItem("dejeuner.table.v2", JSON.stringify({ mode: 14 })));
+  await page.goto("/login");
+  // Simulate a phone compositing its scroller separately from the notebook background.
+  await page.addStyleTag({ content: ".leaf-scroll { isolation: isolate } .book::after { display: none }" });
+  const art = page.getByTestId("scene-strip").locator("img");
+  await art.evaluate((image: HTMLImageElement) => image.decode());
+  const pixels = await sharp(await art.screenshot({ scale: "css" })).removeAlpha().raw().toBuffer();
+  let white = 0;
+  let paper = 0;
+  let pigment = 0;
+  for (let i = 0; i < pixels.length; i += 3) {
+    const [r, g, b] = [pixels[i], pixels[i + 1], pixels[i + 2]];
+    if (Math.min(r, g, b) > 245) white++;
+    if (Math.abs(r - 230) + Math.abs(g - 225) + Math.abs(b - 214) < 8) paper++;
+    if (Math.max(r, g, b) < 150) pigment++;
+  }
+  expect(white).toBe(0);
+  expect(paper).toBeGreaterThan(1000);
+  expect(pigment).toBeGreaterThan(1000);
 });
 
 test("each partner pair sits side by side, and each page scrolls on its own", async ({ page }) => {

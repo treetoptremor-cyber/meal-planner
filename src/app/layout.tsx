@@ -35,11 +35,15 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" className={`${fraunces.variable} ${figtree.variable}`}>
       <body>
-        {/* The paintings are multiplied onto the paper, after this slight lift (from the handoff's lift.svg). */}
+        {/* Blend against the paper inside the filter. An iOS scroll layer can hide the page
+            background from mix-blend-mode, leaving a white rectangle around the painting. */}
         <svg width="0" height="0" style={{ position: "absolute" }} aria-hidden="true" focusable="false">
           <defs>
             <filter id="paper-lift" colorInterpolationFilters="sRGB">
-              <feColorMatrix type="matrix" values="1.17 0 0 0 -.048  0 1.22 0 0 .003  0 0 1.30 0 .027  0 0 0 1 0" />
+              <feColorMatrix type="matrix" values="1.17 0 0 0 -.048  0 1.22 0 0 .003  0 0 1.30 0 .027  0 0 0 1 0" result="lifted" />
+              <feFlood floodColor="var(--paper)" result="paper" />
+              <feBlend in="lifted" in2="paper" mode="multiply" />
+              <feComposite in2="SourceAlpha" operator="in" />
             </filter>
           </defs>
         </svg>
