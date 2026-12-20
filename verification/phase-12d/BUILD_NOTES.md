@@ -1,19 +1,42 @@
-# Phase 12d — swap from the library
+# Phase 12d — Swap from the library
 
-In progress. The ranked list and save endpoint share one eligibility check. POST accepts a choice key, a cardId, or no body for the first eligible recipe. The UI sends the displayed key even for Choose for me. A stale selection returns 409. A transaction covers replacement, linked portions, swap history and shopping refresh. The dinner=1 option explicitly targets the dinner from a leftover lunch, returning the viewed week even across a Sunday.
+The existing meal row opens a sheet. Choose for me uses the first displayed key, and each recipe button uses its own key. The sheet shows 20 at a time, ten exclusions with a count of any remainder, loading, saving, retry, stale and empty states. A leftover lunch offers Change the dinner or Give it its own meal.
 
-Next: finish the sheet and stale state, adapt builder fixtures for library-only swaps, run mock suites, capture both layouts and inventory obsolete verifier expectations. No changes to tests/verifier.
+## Server behavior
 
-Checkpoint — sheet and builder fixture updates. Typed My breakfasts have no time input and stay available with “Time unknown”. Other missing cooking times are excluded. Stored weekly card and bowl picks lead, losing priority after being shown. Matching titles with different ingredients remain distinct. The previous week's AI-written spare dishes are not library recipes. The “Find a meal” retry on a missing pick still requests a fresh idea through /new.
+- Authenticated GET /api/plan/meals/[id]/swap returns eligible rows and explanations. Exclusions have no key or ingredients. POST accepts a choice key, a cardId or an empty body for the first eligible choice. The server re-ranks from the current database before saving. A stale or forbidden selection returns 409 and the sheet reloads. Adding ?dinner=1 explicitly targets a linked dinner and returns the viewed week even across Sunday. Something new uses the separate /new endpoint, including from that dinner sheet.
+- A serializable transaction includes the save, dependent portion resets, swap history and recomputation of servings, nutrition and shopping. A forced shopping insert failure leaves the plan and purchases unchanged. A swap never asks AI for a meal. An imported card may still use the existing first-use nutrition lookup.
+- The current dish and repeated copies with a matching normalized title and ingredient names are omitted. Same-title dishes with distinct ingredients remain distinct. Unused stored picks lead per the plan pending design feedback, followed by available prep use, pantry coverage, preference and rating scores, variety, time, title and ID. Previously shown picks lose priority to avoid bouncing between two alternatives. Recipes elsewhere in the week lose variety points.
+- My breakfasts, breakfast cards and prepared breakfasts are supported. Typed My breakfasts have no cooking-time field and remain available with “Time unknown” when reviewed and saved by the household. Other unknown times are excluded. Phase 11 quick lunch cards and prep bowls remain available. Packed days also check any linked dinner. The explicit retry for a missing meal still requests a new idea through /new.
+- The sample guide's Restore original meal is not a Phase 12d requirement. Slot paintings use the Phase 12 fallback. Evidence shows a Thursday dinner and dependent lunch using real mock library data, so titles, counts and paintings differ from the sample lunch.
 
-Verifier updates expected: phase5-planner.test.ts AI-slot swap, phase8-security.test.ts swap 429, phase9-prep.test.ts empty-swap message, phase10-breakfast.test.ts empty-library AI spares, phase11-library.test.ts AI-written dinner call count, phase12c-portions.test.ts two apple swap cases (seed a matching library card), and final-acceptance.journey.ts plus final-v1-acceptance.journey.ts (click Choose for me in Swap). The pre-existing phase8-final.journey.ts has the old selector too. No verifier edits made.
+## Checks
 
-Next: add ranked safety fixtures and screenshot coverage, confirm typecheck/lint/test and collect /private/tmp/12d-{e2e,journey}.log.
+All external services were mocked. Browser checks used production builds, ephemeral databases and port 3112. The shots harness delays requests and injects a single failed save per size. The choices, stale rule change, retry, purchase rollback and linked meals use real application code.
 
-Checkpoint — five new unit tests pass, including the 50 seeded selections with a renamed dressing and a forced shopping insert error. Linked dinner “Something new” now targets the dinner, and the sheet ignores closing during save. Pending checks: /private/tmp/12d-{types3,lint3,test3,e2e,journey}.log. Once both browser runs finish, run SHOTS_DIR=verification/phase-12d E2E_PORT=3112 npx playwright test -c playwright.shots.config.ts phase12d. Verify phone, spread, list, stale, loading, empty, busy, failed and success captures. The first broad unit rerun passed all but one builder AI nutrition allowance (adjusted since) and 7 obsolete verifier cases. No key names or fixture secrets found in .next/static.
+| Check | Result |
+| --- | --- |
+| npm run typecheck and npm run lint | Passed |
+| npm run test | 2,458 passed, one skipped, seven outdated verifier expectations below. All builder checks passed. |
+| tests/unit/swap.test.ts | Six passed. Includes 50 seeded successful transactions with peanut, sesame, shellfish, vegetarian and renamed tahini dressing exclusions, a forced rollback, linked eater changes, eligibility, sorted ties and AI counters. |
+| E2E_PORT=3112 npm run e2e | All 168 passed in 7.8 minutes. The initial tofu fixture conflicted with a soy rule, skipped cleanup on timeout and prefilled food matches. The replacement garden rice fixture and isolated settings cleared all five earlier failures. |
+| E2E_PORT=3112 npm run e2e:journey | Passed from an empty database. The complete Phase 12 step 14 including dry weight still needs 12e and final verification. |
+| SHOTS_DIR=verification/phase-12d E2E_PORT=3112 npx playwright test -c playwright.shots.config.ts phase12d | Passed. Includes both HTTP selection formats refusing peanuts, a newly added sesame rule, protected repeated taps, 44 px controls, no sheet overflow, retry, Show more and selecting an item beyond 20. |
+| Client assets | No tested key names, mock password or mock secret in .next/static. |
 
-Resume here (94% of window) — latest npm run typecheck and lint clean. npm run test returned 2457 passed, 1 skipped, 7 failures all in the six verifier files listed above (/private/tmp/12d-test3.log). The full E2E run reached case 136/168. Case 90 week.spec.ts correctly excluded the sole tofu fixture under a soy allergy set earlier. Changed the fixture to Garden rice and pinned weekday/packing settings, restored on cleanup. Do not edit tests/verifier.
+The 19 PNGs here cover swapLoading, swapList, swapBusy, swapFailed, swapEmpty and Updated-meal at 375×812 (Phone-), 390×844 (unprefixed) and 780×844 (Notebook-), plus Phone-swapStale.
 
-Pending sequential local mock runs use port 3112. Session 87879 runs full E2E then journey, logging to /private/tmp/12d-e2e.log and /private/tmp/12d-journey.log. Session 84401 waits for the journey then runs SHOTS_DIR=verification/phase-12d E2E_PORT=3112 npx playwright test -c playwright.shots.config.ts phase12d and E2E_PORT=3112 npx playwright test tests/e2e/week.spec.ts, logging to /private/tmp/12d-shots.log and /private/tmp/12d-week.log. After reset inspect those four logs and verification/phase-12d, fix any remaining failures and rerun browser commands as needed, inspect and commit all captures, consolidate notes and finish with a phase-12d: commit. Keep user previews on 3120/3121 untouched. All work only on phase-12-dejeuner in .claude/worktrees/phase-12-dejeuner.
+## Independent verifier updates needed
 
-Resumed after reset. The first journey, screenshot run and isolated week test passed. The full rerun is in /private/tmp/12d-e2e-clean.log. The tofu fixture had populated two Phase 3 food matches before that test and the timeout stopped the household/library cleanup. The saved dinner now uses garden rice. The safety run now performs 50 committed selections against a persisted renamed tahini prep. All six targeted unit checks passed. Updated loading/saving to match the compact progress proofs. Rerun the expanded shots test for all three empty views, pagination and HTTP refusal.
+No files under tests/verifier were edited. Seven unit cases in six files depend on the removed AI fallback or stored free-text spares.
+
+| File and line | Changed expectation |
+| --- | --- |
+| phase5-planner.test.ts 215 | An empty library cannot swap. Something new is the one-call action. |
+| phase8-security.test.ts 310–312 | An empty swap returns 400 with zero calls even at the AI limit. Exercise 429 through /new. |
+| phase9-prep.test.ts 257 | Empty list reports “No safe recipe” and suggests Something new. |
+| phase10-breakfast.test.ts 756–757 | Seed eligible breakfast cards after AI fill for two zero-call swaps. |
+| phase11-library.test.ts 286 | Swap an AI dinner to an eligible library card with zero calls. Something new still makes one. |
+| phase12c-portions.test.ts 81 and 144 | Seed a read 125 g apple card eligible for lunch and dinner instead of using the old free-text spare. |
+
+The independent final-acceptance.journey.ts and final-v1-acceptance.journey.ts each need a click on Choose for me inside the Swap dialog after opening breakfast and dinner swaps. The separately obsolete phase8-final.journey.ts also assumes one tap.
