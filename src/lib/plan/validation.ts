@@ -111,6 +111,7 @@ export const eatExtraBody = z.strictObject({
 export const extraId = mealId;
 
 export const checkBody = z.strictObject({
+  purchasedGrams: z.number().positive().max(1_000_000).optional(),
   checked: z.boolean(),
   /** The phone's date, which use-by dates count from. */
   today: today.optional(),

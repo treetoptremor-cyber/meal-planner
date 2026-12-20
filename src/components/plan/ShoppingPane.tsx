@@ -41,8 +41,8 @@ export function ShoppingPane({ pantry }: { pantry: PantryState }) {
           : <p>Nothing to buy in these sections.</p>}
         <Link href={`/shopping?week=${plan.week}`} className="link">Shopping List</Link>
       </> : restock ? <>
-        {plan.shopping.some((item) => item.qty === null)
-          ? <ShoppingList store={store} plan={{ ...plan, shopping: plan.shopping.filter((item) => item.qty === null) }} />
+        {plan.shopping.some((item) => item.qty === null && !item.uncertain)
+          ? <ShoppingList store={store} plan={{ ...plan, shopping: plan.shopping.filter((item) => item.qty === null && !item.uncertain) }} />
           : <p>No staples to restock.</p>}
         <Link href={`/shopping?week=${plan.week}`} className="link">All sections</Link>
       </> : <>
@@ -57,7 +57,7 @@ export function ShoppingPane({ pantry }: { pantry: PantryState }) {
             ))}
           </div>
         )}
-        {plan.shopping.some((item) => item.qty === null) && <Link href={`/shopping?week=${plan.week}&view=restock`} className="link">Restock</Link>}
+        {plan.shopping.some((item) => item.qty === null && !item.uncertain) && <Link href={`/shopping?week=${plan.week}&view=restock`} className="link">Restock</Link>}
       </>}
       <WeekArrows plan={plan} />
       <ActionBar>

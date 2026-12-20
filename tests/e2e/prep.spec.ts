@@ -517,3 +517,93 @@ test("the week's prep choices are closed without a session", async ({ request })
     expect(response.status(), method).toBe(401);
   }
 });
+
+async function evidence(page: Page, state: string) {
+  await checkPhoneLayout(page, "prep-12e-" + state);
+  if (process.env.PREP_SHOTS) {
+    await page.screenshot({ path: path.join(process.env.PREP_SHOTS, state + ".png"), scale: "css", animations: "disabled" });
+  }
+}
+
+test("Made it checks first and recovers a lost response without repeating deductions", async ({ page }) => {
+  await openPrep(page);
+  const api = page.request;
+  const pantry = async () => (await (await api.get("/api/pantry")).json()).items as { id: number; name: string; grams: number }[];
+  const rice = { name: "farro", category: "grains_pasta", kind: "tracked", qty: 400, unit: "g", grams: 400, status: "in", useBy: null };
+  expect((await api.post("/api/pantry", { data: { source: "manual", items: [rice] } })).ok()).toBe(true);
+  await open(page, "Grains", "Farro");
+  await button(page, "Plan this batch").click();
+  await group(page, "Planned batches").getByRole("button", { name: /^Farro/ }).click();
+  const panel = page.getByRole("dialog");
+  await page.route("**/api/prep/batches/*/make", (route) => route.fulfill({ status: 503, json: { error: "Pantry unavailable" } }), { times: 1 });
+  await button(page, "Made it").click();
+  await expect(panel.getByText("Pantry unavailable")).toBeVisible();
+  await expect(panel.locator("input")).toHaveCount(0);
+  await evidence(page, "check-failed");
+  await panel.getByRole("button", { name: "Load again" }).click();
+  const take = panel.getByLabel("Amount of farro to take");
+  const unit = panel.getByLabel("Unit for farro taken");
+  await unit.selectOption("cup");
+  await take.fill("1");
+  await expect(panel.getByLabel("How much did it make? (grams)")).toHaveValue("432");
+  await panel.getByLabel("Yield unit").selectOption("oz");
+  const yieldField = panel.getByLabel("How much did it make? (ounces)");
+  await yieldField.fill("16");
+  await take.fill("1.25");
+  await expect(yieldField).toHaveValue("16");
+  await evidence(page, "cups-and-ounces");
+  await page.route("**/api/prep/batches/*/make?*", async (route) => {
+    const result = await route.fetch();
+    expect(result.ok()).toBe(true);
+    await route.abort("failed");
+  }, { times: 1 });
+  await panel.getByRole("button", { name: "Add to pantry" }).click();
+  await expect(panel.getByRole("button", { name: "Try again" })).toBeVisible();
+  await expect(take).toHaveValue("1.25");
+  await evidence(page, "lost-response");
+  await panel.getByRole("button", { name: "Try again" }).click();
+  await expect(group(page, "Made batches")).toContainText("Farro");
+  const saved = await pantry();
+  expect(saved.filter((item) => item.name === "cooked farro")).toHaveLength(1);
+  expect(saved.find((item) => item.name === "cooked farro")?.grams).toBeCloseTo(453.592, 2);
+  expect(saved.find((item) => item.name === "farro")?.grams).toBe(175);
+  await undo(page, "Farro");
+  await button(page, "Made it").click();
+  await unit.selectOption("oz");
+  await take.fill("4");
+  await panel.getByLabel("Yield unit").selectOption("cup");
+  await panel.getByLabel("How much did it make? (cups)").fill("2");
+  await expect(panel).toContainText("190 g per cup");
+  await evidence(page, "yield-cups");
+  await panel.getByRole("button", { name: "Add to pantry" }).click();
+  await expect(group(page, "Made batches")).toContainText("Farro");
+  expect((await pantry()).find((item) => item.name === "cooked farro")?.grams).toBe(380);
+  expect((await pantry()).find((item) => item.name === "farro")?.grams).toBeCloseTo(286.6, 1);
+  await undo(page, "Farro");
+  await removeBatch(page);
+  for (const row of (await pantry()).filter((item) => item.name === "farro")) await api.delete(`/api/pantry/${row.id}`);
+});
+
+test("a ferment uses the local date and cannot borrow the raw cabbage cup weight", async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 17, 12));
+  await openPrep(page);
+  await open(page, "Ferments", "Sauerkraut");
+  await button(page, "Plan this batch").click();
+  await group(page, "Planned batches").getByRole("button", { name: /^Sauerkraut/ }).click();
+  await button(page, "Started it").click();
+  const panel = page.getByRole("dialog");
+  await expect(panel).toContainText("Ready on Jan 7, 2027. Use by Mar 8, 2027.");
+  await expect(panel.getByRole("button", { name: "Freezer" })).toBeDisabled();
+  await panel.getByLabel("How much will it make? (grams)").fill("820");
+  await panel.getByLabel("Yield unit").selectOption("cup");
+  await panel.getByRole("button", { name: "Add to pantry" }).click();
+  await expect(panel).toContainText("Use grams or ounces");
+  await evidence(page, "missing-weight");
+  await panel.getByLabel("Yield unit").selectOption("g");
+  await expect(panel.getByLabel("How much will it make? (grams)")).toHaveValue("820");
+  await evidence(page, "ferment-dates");
+  await panel.getByRole("button", { name: "Add to pantry" }).click();
+  await expect(group(page, "Made batches")).toContainText("Started");
+  await undo(page, "Sauerkraut");
+  await removeBatch(page);
+});

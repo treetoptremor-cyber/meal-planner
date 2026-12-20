@@ -166,6 +166,7 @@ function MadeBatch({ store, batch, close }: RecordProps & { batch: BatchView }) 
         {recipe.kind === "ferment" ? "Started" : "Made"} {madeOn && formatDate(madeOn)}, in the {storage}.
         {readyOn && ` Ready on ${formatDate(readyOn)}.`}
       </p>
+      {readyOn && <p className="quiet">{readyOn <= localToday() ? "Ready. " : ""}These dates don’t certify that a batch is safe.</p>}
       <Warnings {...batch} />
       <Inputs inputs={recipe.inputs} store={store} name={recipe.name} />
       {madeOn && kept && (
@@ -241,6 +242,7 @@ function Template({ store, template, close }: RecordProps & { template: Template
 function batchCaption(batch: BatchView) {
   const { recipe, madeOn, readyOn, prepDate, storage } = batch;
   const ferment = recipe.kind === "ferment";
+  if (readyOn && readyOn <= localToday()) return `Ready · Started ${madeOn && shortDay(madeOn)} · Ready on ${shortDay(readyOn)}`;
   if (madeOn) return `${ferment ? "Started" : "Made"} ${shortDay(madeOn)} · ${readyOn ? `Ready on ${shortDay(readyOn)}` : `In the ${storage}`}`;
   const day = prepDate === localToday() ? "today" : shortDay(prepDate);
   return ferment ? `Start ${day} · Ready ${shortDay(addDays(prepDate, recipe.readyDays))}` : `${batches(batch.scale)} · Make ${day} · ${formatTime(recipe)}`;

@@ -104,6 +104,7 @@ function Details({ item, prep, today, edit, close }: {
         </div>
         <span className="qty">{describeAmount(item, prep.units)}</span>
       </div>
+      {from.readyOn && <p className="quiet">These dates don’t certify that a batch is safe.</p>}
       {ready && <Notice tone="good">Ready{batch?.storage && ` · In the ${batch.storage}`}{item.useBy && ` · Use by ${formatDate(item.useBy)}`}</Notice>}
       {from.inputs.map((input, index) => (
         <div className="row" key={index}>

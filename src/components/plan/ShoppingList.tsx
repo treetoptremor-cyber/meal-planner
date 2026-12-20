@@ -2,6 +2,7 @@ import { formatAmount, localToday } from "@/lib/pantry/amounts";
 import { sectionColor } from "@/lib/pantry/section-colors";
 import { CATEGORIES, CATEGORY_LABELS } from "@/lib/pantry/types";
 import type { PlanState, ShoppingView } from "@/lib/plan/types";
+import { DryDisclosure, EditPurchase } from "./DryWeight";
 import type { PlanStore } from "./Week";
 
 /** What the week needs that the pantry doesn't have, by store section. */
@@ -10,10 +11,10 @@ export function ShoppingList({ store, plan, full = true }: { store: PlanStore; p
     return <p className="text-stone-600">Nothing to buy: your pantry covers this week.</p>;
   }
 
-  const tick = (item: ShoppingView) =>
+  const tick = (item: ShoppingView, purchasedGrams?: number) =>
     void store.run("Saving…", async () => {
       try {
-        const body = { checked: !item.checked, today: localToday() };
+        const body = { checked: !item.checked, today: localToday(), purchasedGrams };
         store.accept(await store.request<PlanState>("PATCH", `/api/plan/shopping/${item.id}`, body));
       } catch (error) {
         // The list may have changed since it was shown.
@@ -35,12 +36,12 @@ export function ShoppingList({ store, plan, full = true }: { store: PlanStore; p
             </h3>
             <ul aria-label={CATEGORY_LABELS[section]} className="border-t border-stone-200">
               {items.map((item) => (
-                <li key={item.id} className="border-b border-stone-200 [overflow-wrap:anywhere] last:border-b-0">
+                <li key={item.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center border-b border-stone-200 [overflow-wrap:anywhere] last:border-b-0">
                   <button
                     type="button"
                     role="checkbox"
                     aria-checked={item.checked}
-                    disabled={store.disabled}
+                    disabled={store.disabled || (!!item.uncertain && item.qty === null)}
                     onClick={() => tick(item)}
                     className="flex min-h-12 w-full items-center gap-3 py-2 text-left"
                   >
@@ -55,9 +56,12 @@ export function ShoppingList({ store, plan, full = true }: { store: PlanStore; p
                       {item.name}
                     </span>
                     <span className="shrink-0 text-[14px] text-stone-600">
-                      {item.qty !== null && item.unit !== null ? formatAmount(item.qty, item.unit, plan.units) : "Restock"}
+                      {item.uncertain ? [item.qty ?? "Amount unknown", item.unit].join(" ") :
+                        item.qty !== null && item.unit !== null ? formatAmount(item.qty, item.unit, plan.units) : "Restock"}
                     </span>
                   </button>
+                  <DryDisclosure item={item} store={store} week={plan.week} />
+                  {item.uncertain && <EditPurchase disabled={store.disabled} onBuy={(grams) => tick(item, grams)} />}
                 </li>
               ))}
             </ul>
