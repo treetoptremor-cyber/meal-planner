@@ -2,7 +2,7 @@ import { eq, sql } from "drizzle-orm";
 import { beforeEach, expect, it } from "vitest";
 import { callCounters, resetCallCounters } from "@/lib/adapters/counter";
 import { getDb } from "@/lib/db";
-import { libraryCards, mealSwaps, people, planMeals, plans, settings, shoppingItems } from "@/lib/db/schema";
+import { libraryCards, mealSwaps, pantryItems, people, planMeals, plans, settings, shoppingItems } from "@/lib/db/schema";
 import { addPerson, addRules, listPeople, updateSettings } from "@/lib/household/store";
 import { blankRow } from "@/lib/plan/board";
 import { dishFromCard } from "@/lib/plan/dish";
@@ -26,7 +26,7 @@ async function card(title: string, food: string, cookMinutes = 10) {
 
 beforeEach(async () => {
   const db = await getDb();
-  for (const table of [mealSwaps, shoppingItems, planMeals, plans, libraryCards, people, settings]) await db.delete(table);
+  for (const table of [mealSwaps, shoppingItems, planMeals, plans, libraryCards, pantryItems, people, settings]) await db.delete(table);
   await addPerson("Bea");
   await updateSettings({ maxCookMinutesWeekday: 30 });
   const [plan] = await db.insert(plans).values({ weekStart: week }).returning();
@@ -114,19 +114,23 @@ it("makes 50 seeded random selections safely, including a prep under an alias, w
   for (const food of ["peanut butter", "tahini", "shrimp", "beef", "house dressing", "beans", "oats", "peas", "corn"]) {
     await card(`Dish with ${food}`, food);
   }
-  const { board, row } = await findMeal(1);
-  const ctx = await loadContext();
-  ctx.preps.sources.push({ names: ["house dressing"], contents: ["tahini"], covers: [] });
+  await (await getDb()).insert(pantryItems).values({
+    name: "house dressing", normalizedName: "house dressing", category: "oils_condiments", kind: "tracked",
+    unit: "g", qty: 1000, grams: 1000, source: "prep", madeFrom: {
+      recipeName: "Original tahini dressing", mainInput: "tahini", batchId: 91, kind: "dressing", contents: ["tahini"],
+      stockKind: null, ratio: null, yieldGrams: 1000, inputs: [],
+    },
+  });
   let seed = 18392;
   for (let i = 0; i < 50; i++) {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-    const { eligible } = rankSwaps(row, board, ctx);
-    const options = [...eligible.values()];
-    expect(options.length).toBe(i ? 3 : 4);
-    const next = options[seed % options.length];
-    expect(next.dish.ingredients[0].name).toMatch(/^(beans|oats|peas|corn)$/);
-    row.cardId = next.card!.id;
-    row.idea = next.dish;
+    const { eligible, excluded } = await listSwaps(1);
+    expect(excluded).toContainEqual({ title: "Dish with house dressing", reason: "Contains sesame · Household allergy" });
+    expect(eligible.length).toBe(i ? 3 : 4);
+    const next = eligible[seed % eligible.length];
+    const result = await swapMeal(1, next.key);
+    expect(result.days[0].meals[0].ingredients[0].name).toMatch(/^(beans|oats|peas|corn)$/);
+    expect(result.days[1].meals[0].title).toBe(next.title);
   }
   expect(callCounters.ai.count()).toBe(0);
 });
@@ -136,4 +140,30 @@ it("never writes AI meals through Swap, even with no choices", async () => {
   expect(callCounters.ai.count()).toBe(0);
   await somethingNew(1);
   expect(callCounters.ai.count()).toBe(1);
+});
+
+it("filters by readiness, duplicate recipes, course, review, meal type and packing before honoring stored picks", async () => {
+  const db = await getDb();
+  const [good, copy, unread, extra, review, breakfast, noTravel, spoils] = await Promise.all(
+    ["Packed", "Packed", "Unread", "Extra", "Review", "Breakfast", "Hot soup", "Soft eggs"].map(title => card(title, "pear")),
+  );
+  const sorting = { mealTypes: ["dinner" as const], course: "main" as const };
+  await db.update(libraryCards).set({ tags: ["packs well"] });
+  await db.update(libraryCards).set({ aiRead: false, sourceLines: ["1 pear"] }).where(eq(libraryCards.id, unread.id));
+  await db.update(libraryCards).set({ course: "side" }).where(eq(libraryCards.id, extra.id));
+  await db.update(libraryCards).set({ check: { reason: "unsorted", keywords: sorting, ai: sorting } }).where(eq(libraryCards.id, review.id));
+  await db.update(libraryCards).set({ mealTypes: ["breakfast"] }).where(eq(libraryCards.id, breakfast.id));
+  await db.update(libraryCards).set({ tags: [] }).where(eq(libraryCards.id, noTravel.id));
+  await db.update(libraryCards).set({ tags: ["doesn't keep", "packs well"] }).where(eq(libraryCards.id, spoils.id));
+  await updateSettings({ packedLunchDays: [1] });
+  await db.update(planMeals).set({ altCards: [spoils.id, noTravel.id, review.id] }).where(eq(planMeals.id, 1));
+  const result = await listSwaps(1);
+  expect(result.eligible.map(c => c.key)).toEqual([`card:${good.id}`]);
+  expect(result.excluded).toHaveLength(6);
+  for (const disallowed of [copy, unread, extra, review, breakfast, noTravel, spoils]) {
+    await expect(swapMeal(1, `card:${disallowed.id}`)).rejects.toMatchObject({ status: 409 });
+  }
+  expect((await swapMeal(1)).days[0].meals[0].title).toBe("Packed");
+  expect((await listSwaps(1)).eligible).toEqual([]);
+  expect(callCounters.ai.count()).toBe(0);
 });

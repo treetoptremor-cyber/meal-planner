@@ -17,7 +17,7 @@ test("Swap — real choices, exclusion, stale save, retry and linked leftovers",
   await rule("peanut");
   await post("/api/onboarding/complete");
   await api.put("/api/settings", { data: { maxCookMinutesWeekday: 30 } });
-  await ensurePlan(api);
+  const plan = await ensurePlan(api);
   async function add(title: string, ingredient: string, minutes: number) {
     await post("/api/save", { d: {
       title, url: `https://example.com/${title.replace(/\W+/g,"-")}`, ingredients: [`100 g ${ingredient}`, "100 g rice"],
@@ -37,7 +37,25 @@ test("Swap — real choices, exclusion, stale save, retry and linked leftovers",
   const dialog = page.getByRole("dialog", { name: "Swap" });
   const choose = button(dialog, "Choose for me");
   const titles = ["Lentil & radish bowl", "Warm farro salad", "Chard on toast"];
-  for (const [width, prefix] of [[375, "Phone-"], [390, ""], [780, "Notebook-"]] as const) {
+  const sizes = [[375, "Phone-"], [390, ""], [780, "Notebook-"]] as const;
+  const target = plan.days[3].meals.find((meal: { slot: string }) => meal.slot === "dinner");
+  const endpoint = `/api/plan/meals/${target.id}/swap`;
+  const cards = (await (await api.get("/api/library")).json()).cards;
+  const unsafe = cards.find((card: { title: string }) => card.title === "Peanut noodles");
+  for (const data of [{ cardId: unsafe.id }, { choice: `card:${unsafe.id}` }]) {
+    expect((await api.post(endpoint, { data })).status()).toBe(409);
+  }
+  for (const [width, prefix] of sizes) {
+    await page.setViewportSize({ width, height: width === 375 ? 812 : 844 });
+    await button(await open(), "Swap").click();
+    await expect(dialog).toContainText("No meals fit these rules.");
+    await expect(choose).toHaveCount(0);
+    await expect(button(dialog, "Something new")).toBeVisible();
+    await expect(dialog.getByRole("link", { name: "Recipe library" })).toBeVisible();
+    await shot(page, `${prefix}swapEmpty.png`);
+    await button(dialog, "Close").click();
+  }
+  for (const [width, prefix] of sizes) {
     await page.setViewportSize({ width, height: width === 375 ? 812 : 844 });
     const snap = (name: string) => shot(page, `${prefix}${name}.png`);
     const meal = await open();
@@ -59,8 +77,6 @@ test("Swap — real choices, exclusion, stale save, retry and linked leftovers",
     await expect(dialog).toContainText("90 min · Weekday limit 30 min");
     pause = false;
     if (width === 375) {
-      await expect(choose).toHaveCount(0);
-      await snap("swapEmpty");
       await button(dialog, "Close").click();
       for (const [index, food] of ["lentils", "farro", "chard"].entries()) await add(titles[index], food, 15 + index);
       await add("Sesame toast", "sesame", 10);
@@ -88,7 +104,7 @@ test("Swap — real choices, exclusion, stale save, retry and linked leftovers",
     const before = saves;
     await choose.click();
     await expect(dialog).toContainText("Finding another meal…");
-    await expect(choose).toBeDisabled();
+    await expect(choose).toHaveCount(0);
     await snap("swapBusy");
     await expect(button(dialog, "Try again")).toBeVisible();
     expect(saves).toBe(before + 1);
@@ -103,4 +119,19 @@ test("Swap — real choices, exclusion, stale save, retry and linked leftovers",
     await snap("Updated-meal");
     await page.unroute(route);
   }
+  // Exercise the limit and a specific choice beyond the first page on the real endpoint.
+  for (let n = 0; n < 21; n++) await add(`Garden plate ${n}`, "carrots", 20);
+  for (let n = 0; n < 10; n++) await add(`Slow plate ${n}`, "onions", 60);
+  await page.setViewportSize({ width: 375, height: 812 });
+  const meal = await open();
+  await button(meal, "Swap").click();
+  await expect(dialog.locator(".swap-title")).toHaveCount(20);
+  await expect(dialog.locator(".swap-exclusion")).toHaveCount(10);
+  await expect(dialog).toContainText("3 more excluded");
+  await button(dialog, "Show more").click();
+  await expect(dialog.locator(".swap-title")).toHaveCount(23);
+  const last = dialog.locator(".swap-title").last();
+  const title = (await last.textContent())!;
+  await last.click();
+  await expect(meal.getByTestId("meal-title")).toHaveText(title);
 });

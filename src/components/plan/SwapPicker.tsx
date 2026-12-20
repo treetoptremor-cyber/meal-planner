@@ -80,9 +80,11 @@ export function SwapPicker({ store, meal, close, onSaving, somethingNew }: {
         <button type="button" className="link" onClick={() => failed === "load" ? reload() : void choose(failed)}>Try again</button>
       </>}
       {stale && <Notice role="alert">That recipe no longer fits. Check the updated list and choose again.</Notice>}
-      {!list && !failed && <p role="status">Loading recipes…</p>}
-      {saving && <p role="status">Finding another meal…</p>}
-      {list && (first ? <>
+      {(saving || (!list && !failed)) && <div className="flex flex-col gap-4">
+        <p className="quiet" role="status">{saving ? "Finding another meal…" : "Loading recipes…"}</p>
+        <progress aria-label={saving ? "Saving" : "Loading"} />
+      </div>}
+      {list && !saving && (first ? <>
         <div className="flex justify-center py-2">
           <button type="button" className={buttonClass.primary} disabled={disabled} onClick={() => void choose(first.key)}>Choose for me</button>
         </div>
@@ -105,7 +107,7 @@ export function SwapPicker({ store, meal, close, onSaving, somethingNew }: {
           <Link className="link" href="/library">Recipe library</Link>
         </div>
       </>)}
-      {list && <section aria-label="Excluded">
+      {list && !saving && <section aria-label="Excluded">
         <h3>Excluded</h3>
         {list.excluded.map((item, index) => (
           <div key={index} className="swap-exclusion">

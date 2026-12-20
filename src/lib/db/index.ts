@@ -35,7 +35,6 @@ async function createPostgresDb(url: string): Promise<Db> {
 // Kept on globalThis so every Next.js route bundle and hot reload shares one connection.
 const globalDb = globalThis as typeof globalThis & { __mealPlannerDb?: Promise<Db> };
 
-/** Postgres when DATABASE_URL is set (run `npm run db:migrate` first), otherwise PGlite. */
 // A replacement and all derived writes (meals, history, purchases) must succeed together.
 // Scope the transaction to this async request so independent reads never see a half-saved swap.
 const active = new AsyncLocalStorage<Db>();
@@ -44,6 +43,7 @@ export async function atomic<T>(work: () => Promise<T>): Promise<T> {
   return (await getDb()).transaction(tx => active.run(tx, work), { isolationLevel: "serializable" });
 }
 
+/** Postgres when DATABASE_URL is set (run `npm run db:migrate` first), otherwise PGlite. */
 export function getDb(): Promise<Db> {
   const tx = active.getStore();
   if (tx) return Promise.resolve(tx);
