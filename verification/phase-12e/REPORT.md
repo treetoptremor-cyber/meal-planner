@@ -1,44 +1,44 @@
-VERDICT: FAIL
+VERDICT: PASS
 
-# Phase 12e independent verification, round 1
+# Phase 12e independent verification, round 2
 
-Checked `7c2c868` in a fresh local clone at `/private/tmp/verifier12e.U9ALa1/repo`. The branch tip at clone time was a documentation checkpoint, so I detached the scratch clone at the requested builder commit. I added verifier fixtures there and copied only the verifier tests and evidence to the worktree. The checks used mock adapters, in-memory databases, production builds, Chromium and port 3113. Codex performed the independent check while Claude was unavailable.
+I checked builder commit `3c1f0ae`, including fixes `a2f99f7` and `f2bf7a8`, in a fresh local clone at `/private/tmp/verifier12e-r2.kcGVuQ/repo`. The cloned tip was `622aafa`. Its application and builder tests were identical to `3c1f0ae`. The intervening commits added only the first verdict, phone checks, evidence and a progress note. This independent Codex run used mocked services, a local in-memory database and Chromium on port 3113. No earlier assertions were edited. [The first report](Round-1.md) records the six original failures.
 
-## Required fixes
+## All six corrections rechecked
 
-All six failures reproduce with `npm test -- tests/verifier/phase12e-prep.test.ts`. Locations describe the code at the tested commit.
+| First-round issue | Result from the unchanged regression tests |
+| --- | --- |
+| 1. Mixed ratios | PASS. The 120 g manual lot covers 50 g dry at 2.4. The 150 g measured lot covers another 60 g at 2.5. Both steps now match the remaining 90 g of a 200 g dry need. |
+| 2. Future batch affecting earlier demand | PASS. A measured batch ready Dec 18 covers that day's 500 g dinner only. Dec 17 still needs 200 g dry for 480 g cooked. A partial second day calculated its own 350 ÷ 2.5 independently. |
+| 3. Canned items as dry batch inputs | PASS. The one-cup dry Chickpeas starter requirement stayed on the real shopping list after adding a 400 g can. The separate cooked meal could still draw from that can. |
+| 4. Expired lot supplying a guessed ratio | PASS. Two cups of cooked freekeh stayed in cups with Edit, both alone and alongside an expired measured batch. A future lot was ignored too. |
+| 5. Unknown amount of prepared food | PASS. An eligible unweighed bag of cooked farro now keeps the original cooked demand and Edit. Expired unweighed stock did not change the calculation. |
+| 6. Switching a pantry cup from dry to cooked | PASS. One cup of farro switched to cooked [showed 190 g](screens/native-cup-switched.png), made 190 g and left 170 g from the starting 360 g. The recorded dry equivalent was 190 ÷ 2.4. |
 
-1. **Keep the ratios in the explanation consistent with the actual deductions.** For 200 g dry, a manual 120 g cooked lot covers 50 g at 2.4, then a measured 150 g lot covers 60 g at 2.5. The correct 90 g shortfall appears, but the first step uses 2.5 and explains only 48 g of cover. Use each supplying lot’s ratio in the disclosure. See `src/lib/plan/shopping.ts:304–305`.
-2. **Do not apply a later meal’s batch ratio to an earlier meal.** Dec 17 needs 480 g cooked with no usable batch. Dec 18 needs 500 g cooked and has exactly 500 g ready that day at 2.5. The code converts Dec 17 at 2.5 too and asks for 195 g (192 g rounded). It needs 200 g at 2.4. Associate the ratio with the actual remaining need before combining totals. See `src/lib/plan/shopping.ts:265–283`.
-3. **Keep cooked canned ingredients out of dry batch coverage.** Plan the Chickpeas starter and observe one cup on the list. Add one 400 g can of canned chickpeas. Only salt remains. The dry chickpeas must stay on the list. The manual-stock filter sends canned food to raw stock when the only need is dry. See `src/lib/plan/shopping.ts:219–226`.
-4. **Do not infer a food ratio from an expired lot.** Two cups of cooked freekeh weighing 480 g stay in cups with Edit in an empty pantry. An expired lot turns that row into 175 g dry by applying a guessed 2.8 ratio. An unusable lot gives no conversion for this meal. See `src/lib/plan/shopping.ts:262–270` and `src/lib/plan/cover.ts:52–60`.
-5. **Include unweighed eligible cooked stock in the uncertainty check.** With one bag of cooked farro of unknown weight and a 480 g cooked need, the app claims zero prepared cover and an exact 200 g dry shortfall. Retain the original need and offer Edit while the shortfall is unknown. See `src/lib/plan/shopping.ts:169–170,274–277`.
-6. **Save the same cup conversion the user sees after changing the cooked switch.** Start with two cups of farro weighing 360 g. Take one cup and select Already cooked. The conversion says 190 g, but the expected and saved output is 180 g. The native-unit shortcut skips the switched conversion and the server still uses 180 g per cup. Check both the resulting grams and dry equivalent. See `src/components/prep/Measures.tsx:15–24` and `src/lib/prep/store.ts:485–490`.
+The implementation now records each dry deduction's actual ratio, retains the source of each partial need and tracks unweighed eligible stock. The browser shows separate conversion steps for different ratios. Native cup submissions convert the displayed grams back to the pantry unit. I also added `tests/verifier/phase12e-matrix.test.ts` in `04a8e8c`. Its 96 combinations of two dates, manual and measured lot sizes, stock order and dry stock all matched an independent calculation, including disappearance at full coverage.
 
 ## Done when
 
-| Check | Result and evidence |
+| Requirement | Evidence |
 | --- | --- |
-| 480 g farro, 2.4, 160 g on hand, 40 g to buy | PASS for the worked example. A persisted dinner produced the expected row. Checking twice added one purchase and undo restored the calculation. The browser also checked the arithmetic and retry state. |
-| Measured 500 g from 200 g dry | PASS for the simple case. The real batch recorded 2.5. Against 600 g demand it covered 500 g, leaving 40 g to buy. **FAIL** for mixed and date-dependent coverage, fixes 1–3. |
-| Dec 17 ferment | PASS. The persisted 820 g batch was ready Jan 7, 2027 and due Mar 8. Of four 50 g requests on Jan 6, Jan 7, Mar 8 and Mar 9, only the two boundary dates drew stock. A cabbage request drew none. The browser checked Started, freezer disabled and the missing cup warning. See [dates](screens/ferment-dates.png). |
-| Grams, ounces, cups and missing weights | **FAIL**, fix 6. The two normal mixed-unit saves passed. One and a quarter cups used 225 g and 16 oz made 453.592 g. Four ounces used about 113.4 g and two cups made 380 g. A measured 225 g per cup overrode the cooked estimate, keeping 180 g for raw. An unsupported cup choice kept the 820 g draft. See [take and yield](screens/cups-and-ounces.png) and [warning](screens/missing-weight.png). |
-| Failed Add to pantry, then Try again | PASS. The browser dropped the actual POST response after the server committed. It retained the draft and recovered a single pantry entry. An independent concurrent replay with the same UUID also committed once, rejected another UUID and undid cleanly. See [retained draft](screens/lost-response.png). |
-| Unknown quantities and ratios | **FAIL**, fixes 4–5. Simple unknown meal weights and absent conversions without unrelated stock kept the original amount and unit. |
-| Phase 9 checks and §5 | PASS at this stage. All Phase 9 tests passed. `npm run e2e:journey` passed 1/1 in 22.5 s. Playwright with `tests/verifier/final-journey.config.ts` passed 5/5 in 19.3 s and `tests/verifier/final-v1-journey.config.ts` passed 1/1 in 20.0 s, covering all 13 prior steps. |
+| Worked farro examples | PASS. A persisted 480 g dinner at 2.4 with 160 g dry produced a 40 g shopping row. Checkoff twice added only one purchase and undo restored the row. A saved 500 g batch from 200 g dry had ratio 2.5. Against 600 g cooked demand, its 100 g remainder needed 40 g dry. The phone test also [opened a real calculated 40 g row](verifier-actual-farro.png), [kept it during refresh](verifier-loading.png) and saw it disappear after a 40 g top-up. |
+| Ferment dates and eligibility | PASS. Dec 17 plus 21 days gave Jan 7, 2027. Fridge use-by was Mar 8. Only Jan 7 and Mar 8 drew 50 g each from the saved 820 g batch. Jan 6, Mar 9 and a raw cabbage request drew none. The phone showed Started, [dates and safety note](screens/ferment-dates.png) and disabled freezer. |
+| Independent units and drafts | PASS. 1.25 cups dry took 225 g, and 16 oz made 453.592 g. Four ounces took about 113.4 g, and two cups made 380 g. A measured 225 g per cup overrode the cooked estimate only. The unsupported cup choice [kept the draft](screens/missing-weight.png). The form rejected a zero yield and a 527-cup farro yield above 100,000 g. The 100,000 g upper bound passed. |
+| Checking, saving and replay | PASS. [Checking](verifier-checking.png) offered no inputs. Failed checks required Load again. Cancel left stock unchanged. [Saving](verifier-adding.png) showed one progress note. After the committed POST response was [deliberately lost](screens/lost-response.png), Try again recovered one output and one set of deductions. Two concurrent saves with the same UUID also committed once and undid exactly. |
+| Unknowns and loading failures | PASS. Missing weights and absent or unusable ratios retain the original unit and offer Edit. A failed refresh [kept the last row](screens/shopping-retry.png) with Load again. |
+| Earlier Phase 9 and §5 checks | PASS for this phase. The complete earlier prep suites passed. `npm run e2e:journey` passed 1/1 in 22.4 s. Playwright with `tests/verifier/final-journey.config.ts` passed 5/5 in 19.3 s, and `tests/verifier/final-v1-journey.config.ts` passed 1/1 in 19.9 s for all 13 previous steps. Step 14 is reserved for the separate final acceptance run after this verdict. |
 
 ## Fresh-clone checks and §3
 
-| Check | Evidence |
+| Check | Result |
 | --- | --- |
-| Installation, types, lint | PASS. `npm ci --offline --no-audit --no-fund` installed 475 packages. `npm run typecheck` and `npm run lint` passed with the added verifier files. |
-| Full unit and integration suite | **FAIL**. `npm test -- --maxWorkers=4` gave 2,491 passed, six failed and one conditional skip in 49.69 s and again in 58.11 s. Every failure was in the new verifier file. All earlier tests, including the Phase 9 regressions, passed. |
-| Browser suite | PASS. `E2E_PORT=3113 npm run e2e` passed 171/171 in 8.2 min. |
-| Hard rules | PASS. Existing real-store tests covered renamed preparations and hidden allergens, rejected swaps, leftovers and changed household rules. |
-| Client secrets | PASS. Zero matches across 57 files in `.next/static` for AI, nutrition, YouTube, database, blob and session key names, the test session secret or the mock password. |
-| AI schema and retry | PASS. The adapter and library planning tests covered schema rejection, one retry and a clear error after repeated failure. |
-| Phone | PASS. `VERIFY_SHOTS=1 E2E_PORT=3113 npx playwright test -c tests/verifier/phase12e-phone.config.ts` passed 1/1 in 5.0 s with no horizontal overflow or targets below 44 px at 375×812. A real planned salad used cooked farro. The [40 g row stayed visible](verifier-loading.png), [explained its calculation](verifier-actual-farro.png), then disappeared after a 40 g top-up. [Checking](verifier-checking.png) showed no inputs. Cancel kept pantry records unchanged. Zero and 527 cups were rejected. [Saving](verifier-adding.png) displayed one progress message and stored 2.5 cups as 475 g. |
-| No full recipe instructions | PASS. Existing storage, import, recipe and instruction-rejection tests passed. The change adds request identity and arithmetic, with no new method or instruction storage. |
-| Call budgets | PASS. Mock counters showed zero AI calls on planning batches. All adapters remained at zero through the real save, replay, undo, plan reads, checkoff and repeated checkoff after fixture setup. |
+| Install and static checks | PASS. `npm ci --offline --no-audit --no-fund` installed 475 packages. `npm run typecheck`, `npm run lint` and `git diff --check` passed. |
+| Units and integrations | PASS. The unchanged ten independent regressions and twelve builder cases passed together in 1.44 s. `npm test -- --maxWorkers=4` passed 2,501 before the additional matrix and 2,502 with it (45.89 s). The one conditional skip requires an external Phase 9 database for the Phase 10 upgrade test. |
+| Browser and sizing | PASS. `E2E_PORT=3113 npm run e2e` passed all 172 in 7.8 min. `VERIFY_SHOTS=1 E2E_PORT=3113 npx playwright test -c tests/verifier/phase12e-phone.config.ts` passed in 4.9 s. The four regenerated screenshots were unchanged. No horizontal scrolling or targets below 44 px were found in the checked 375×812 states. |
+| Hard rules | PASS. The existing hidden allergen, renamed prep, changed household, swap, breakfast and linked-lunch checks passed. |
+| Client secrets | PASS. Zero matches among 57 files in `.next/static` for the tested API, database, blob, password and session key names, the mock password or the test session secret. |
+| AI response validation | PASS. Adapter and library planning tests covered schema rejection, one retry and a clear error on a second invalid answer. |
+| No full recipe instructions | PASS. The import and storage rejection suites passed. The fixes change arithmetic and display only. |
+| External calls | PASS. Mock counters showed no AI calls for batch planning and zero calls across all adapters for making, replaying, undoing, reading plans and repeated checkoff after setup. |
 
-The three requested decisions are recorded in USER_TODO.md. Full step 14 is a separate sign-off after 12e passes.
+The icon, photo logging and device checks remain recorded in USER_TODO.md. No further phase 12e fixes are required.
