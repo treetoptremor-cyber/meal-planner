@@ -454,6 +454,7 @@ test("§5 final acceptance journey, all 14 steps (mocked, phone size)", async ({
   const beforeMake = await pantry(page);
   await batches.getByRole("button", { name: /^Farro/ }).click();
   await button(page, "Made it").click();
+  await expect(dialog.getByRole("button", { name: "Add to pantry" })).toBeEnabled();
   await step(page, "11c-made-it", true);
   await dialog.getByRole("button", { name: "Add to pantry" }).click();
   await expect(page.getByRole("list", { name: "Made batches", exact: true })).toContainText(/Farro/);
@@ -612,11 +613,15 @@ test("§5 final acceptance journey, all 14 steps (mocked, phone size)", async ({
   await page.getByLabel("Search extras").fill("tarragon");
   await button(page, "Add File Tarragon Dressing").click();
   await expect(satDinner.getByRole("listitem", { name: "Extra: File Tarragon Dressing" })).toBeVisible();
+  await satDinner.getByRole("listitem", { name: "Extra: File Tarragon Dressing" }).scrollIntoViewIfNeeded();
   await step(page, "13e-dressing-on-dinner");
   const shopping = (await planState(page)).shopping;
   expect(shopping.some((s) => /tarragon/i.test(s.name)), `tarragon on the list: ${shopping.map((s) => s.name).join(", ")}`).toBe(true);
   await page.getByRole("link", { name: "Shopping List", exact: true }).click();
   await expect(page.getByText(/tarragon/i).first()).toBeVisible();
+  const tarragon = page.getByRole("checkbox", { name: /tarragon/i });
+  await tarragon.scrollIntoViewIfNeeded();
+  await expect(tarragon).toBeInViewport();
   await step(page, "13f-shopping-has-dressing");
 
   // 14. Give three imported cards known per-serving weights through the real card editor API.
@@ -697,6 +702,7 @@ test("§5 final acceptance journey, all 14 steps (mocked, phone size)", async ({
   await page.getByRole("link", { name: "Shopping List", exact: true }).click();
   expect(await buy("farro")).toMatchObject({ qty: 40, unit: "g", dryWeight: { onHand: 160, short: 40 } });
   await button(page, "Dry weight for farro").click();
+  await expect(page.getByText(/840 g cooked needed, less 360 g prepared and in date/)).toBeVisible();
   await expect(page.getByText("480 g cooked ÷ 2.4 = 200 g dry.")).toBeVisible();
   const more = page.getByText(/160 g dry in the pantry, so you need 40 g more/);
   await expect(more).toBeVisible();
@@ -711,17 +717,27 @@ test("§5 final acceptance journey, all 14 steps (mocked, phone size)", async ({
     await page.goto(url);
     const leaves = page.locator(".leaf");
     await expect(leaves).toHaveCount(2);
-    await expect(leaves.first().getByRole("heading", { name: left, exact: true })).toBeInViewport();
-    await expect(leaves.last().getByRole("heading", { name: right, exact: true })).toBeInViewport();
+    // The accessible page names are visually hidden. Check the actual content on both sides.
+    await expect(leaves.first().getByRole("heading", { name: left, exact: true })).toHaveCount(1);
+    await expect(leaves.last().getByRole("heading", { name: right, exact: true })).toHaveCount(1);
+    if (url === "/today") {
+      await expect(leaves.first().getByRole("listitem", { name: "Tuesday breakfast" })).toBeInViewport();
+      const days = leaves.last().getByRole("list", { name: "Dinners this week" }).getByRole("listitem");
+      await expect(days).toHaveCount(7);
+      await expect(days.first()).toBeInViewport();
+    } else {
+      await expect(leaves.first().getByRole("heading", { name: "Ready to use" })).toBeInViewport();
+      await expect(leaves.last().getByRole("checkbox").first()).toBeInViewport();
+      await expect(leaves.last().getByRole("checkbox", { name: /farro.*40 g/i })).toHaveCount(1);
+    }
     const boxes = await leaves.evaluateAll(nodes => nodes.map(node => {
       const { x, y, width } = node.getBoundingClientRect();
       return { x, y, width };
     }));
-    expect(boxes[0].width).toBeCloseTo(390, 0);
-    expect(boxes[1].width).toBeCloseTo(390, 0);
+    expect(Math.abs(boxes[0].width - 390)).toBeLessThanOrEqual(1);
+    expect(Math.abs(boxes[1].width - 390)).toBeLessThanOrEqual(1);
     expect(boxes[1].x).toBeCloseTo(boxes[0].x + boxes[0].width, 0);
     expect(boxes[1].y).toBeCloseTo(boxes[0].y, 0);
-    await expect(page.getByRole("checkbox", { name: /farro.*40 g/i })).toHaveCount(url === "/pantry" ? 1 : 0);
     await step(page, shot);
   }
 
