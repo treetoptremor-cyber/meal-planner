@@ -8,7 +8,7 @@ import type { Unit } from "@/lib/pantry/types";
 import { dryName, formOf, matchKey, type Form } from "./foods";
 
 export type PrepInfo = Pick<MadeFrom, "kind" | "mainInput" | "stockKind" | "recipeName" | "ratio"> &
-  Partial<Pick<MadeFrom, "batchId" | "inputs" | "readyOn">>;
+  Partial<Pick<MadeFrom, "batchId" | "inputs" | "readyOn" | "madeOn" | "yieldGrams">>;
 
 export interface Holding {
   name: string;
@@ -65,7 +65,7 @@ export function conversion(
   held: readonly Holding[],
 ): { ratio: number } | null {
   const ratio = ratioFor(key, held);
-  if (!ratio) return null;
+  if (!ratio || !Number.isFinite(ratio) || ratio <= 0) return null;
   const cooked =
     held.some((item) => formOfItem(item) === "cooked") || needs.some((need) => formOfNeed(need) === "cooked");
   return cooked ? { ratio } : null;

@@ -279,7 +279,10 @@ async function syncShopping(planId: number, needs: Need[], ctx: Context, batches
   // Ticked lines are history: they stay as they were, and more of that food is a new line.
   const byKey = new Map(existing.filter((row) => !row.checked).map((row) => [row.key, row]));
   const rows = existing.filter((row) => row.checked);
-  for (const entry of entries) {
+  // Disclosures describe this calculation, never a stale, checked-off purchase.
+  const details = new Map<string, Pick<ShoppingView, "dryWeight" | "uncertain">>();
+  for (const { dryWeight, uncertain, ...entry } of entries) {
+    if (dryWeight || uncertain) details.set(entry.key, { dryWeight, uncertain });
     const old = byKey.get(entry.key);
     byKey.delete(entry.key);
     if (!old) {
@@ -300,7 +303,7 @@ async function syncShopping(planId: number, needs: Need[], ctx: Context, batches
       (a, b) =>
         CATEGORIES.indexOf(a.section) - CATEGORIES.indexOf(b.section) || a.name.localeCompare(b.name) || a.id - b.id,
     )
-    .map(({ id, name, qty, unit, section, checked }) => ({ id, name, qty, unit, section, checked }));
+    .map(({ id, key, name, qty, unit, section, checked }) => ({ id, name, qty, unit, section, checked, ...(!checked && details.get(key)) }));
 }
 
 /** The week as the screen shows it. Also saves the servings, macros and shopping it works out. */

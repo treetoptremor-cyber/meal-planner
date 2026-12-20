@@ -109,7 +109,20 @@ export interface WeekPrepView {
   expires: boolean;
 }
 
+export interface DryWeight {
+  cooked: number;
+  prepared: number;
+  /** Additional dry or raw demand, after any prepared food allocated to it. */
+  dry: number;
+  ratio: number;
+  measuredYield: number | null;
+  onHand: number;
+  short: number;
+}
+
 export interface ShoppingView {
+  dryWeight?: DryWeight;
+  uncertain?: boolean;
   id: number;
   name: string;
   qty: number | null;

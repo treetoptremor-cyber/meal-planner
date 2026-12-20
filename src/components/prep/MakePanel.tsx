@@ -9,6 +9,8 @@ import { readNumber } from "@/lib/number-input";
 import { addDays, formatDate, localToday } from "@/lib/pantry/amounts";
 import type { BatchView, MadePreview, MainTake, PartTake, Storage } from "@/lib/prep/types";
 import { partUsed, takenOfMain, usualYield, type Takes } from "@/lib/prep/used";
+import type { Unit } from "@/lib/pantry/types";
+import { Conversion, measure, UnitSelect, type Edit } from "./Measures";
 import type { PrepStore } from "./usePrep";
 
 const grams = (value: number) => `${Math.round(value * 10) / 10} g`;
@@ -96,7 +98,8 @@ export function MakePanel({ store, batch, onClose, onSaved = onClose }: {
   const url = `/api/prep/batches/${batch.id}/make`;
   const [preview, setPreview] = useState<MadePreview | null>(null);
   const [storage, setStorage] = useState<Storage>("fridge");
-  const [weight, setWeight] = useState<string | null>(null);
+  const [weight, setWeight] = useState<Edit>();
+  const [unit, setUnit] = useState<Unit>("g");
   const [picking, setPicking] = useState(false);
   const [yieldError, setYieldError] = useState<string | null>(null);
   const yieldField = useRef<HTMLDivElement>(null);
@@ -130,6 +133,11 @@ export function MakePanel({ store, batch, onClose, onSaved = onClose }: {
       );
     },
     () => setPicking(true),
+    (line) => {
+      const info = preview?.measures[line.itemId];
+      const item = mainItems.find((one) => one.itemId === line.itemId);
+      return info && { ...info, cooked: choice[line.itemId] ?? item?.ready ?? info.cooked };
+    },
   );
 
   const load = () => void store.run("Checking your pantry…", async () => setPreview(await store.request<MadePreview>("GET", url)));
@@ -165,19 +173,24 @@ export function MakePanel({ store, batch, onClose, onSaved = onClose }: {
   // Until a weight is typed, it follows the amount of the main ingredient taken.
   const entered = takes.read();
   const expected = "error" in entered ? preview.yieldGrams : usualYield(preview.main, flagged(entered.takes), preview.yieldGrams, preview.parts);
-  const shown = weight ?? String(expected);
+  const output = measure("g", expected, weight, unit, 1, preview.yieldCup);
 
   function confirm() {
     const read = takes.read();
     if ("error" in read) return takes.fail(read);
-    const grams = readNumber(shown, { what: "how much it made, in grams", max: 100_000 });
+    const grams = readNumber(weight?.text ?? String(expected), { what: "how much it made, in grams" });
     if ("error" in grams) {
       setYieldError(grams.error);
       setTimeout(() => focusFirstInvalid(yieldField.current), 0);
       return;
     }
+    if (output.warning || !output.weight || output.weight > 100_000) {
+      setYieldError(output.warning ?? "Enter a yield above zero and up to 100,000 g.");
+      setTimeout(() => focusFirstInvalid(yieldField.current), 0);
+      return;
+    }
     setYieldError(null);
-    const body = { ...read, takes: flagged(read.takes), storage, yieldGrams: grams.value, today: localToday() };
+    const body = { ...read, takes: flagged(read.takes), storage, yieldGrams: output.weight, today: localToday(), requestId: crypto.randomUUID() };
     void store.send("POST", store.at(url), body, "Adding it to your pantry…", onSaved);
   }
 
@@ -229,17 +242,22 @@ export function MakePanel({ store, batch, onClose, onSaved = onClose }: {
         </p>
       </fieldset>
       <div ref={yieldField}>
-        <Field label={ferment ? "How much will it make? (grams)" : "How much did it make? (grams)"} error={yieldError}>
+        {ferment && <p className="quiet">These dates don’t certify that a batch is safe.</p>}
+        <div className="flex items-end gap-2">
+        <Field label={`${ferment ? "How much will it make?" : "How much did it make?"} (${unit === "g" ? "grams" : unit === "oz" ? "ounces" : "cups"})`} error={output.warning ? null : yieldError}>
           <input
             className={inputClass}
             inputMode="decimal"
-            value={shown}
+            value={output.shown}
             onChange={(event) => {
-              setWeight(event.target.value);
+              setWeight({ unit, text: event.target.value });
               setYieldError(null);
             }}
           />
         </Field>
+        <UnitSelect label="Yield unit" native="g" unit={unit} onChange={(next) => { setUnit(next); setYieldError(null); }} />
+        </div>
+        <Conversion value={output} />
       </div>
 
       <Status store={store} inline />
