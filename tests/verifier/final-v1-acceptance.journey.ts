@@ -1,11 +1,12 @@
 import { finishReview, openWeekMeals, returnFromShopping } from "../e2e/plan-navigation";
-// Verifier (final acceptance, all 13 steps of §5): the journey of V1_BUILD_PLAN.md from an empty
+// Verifier (final acceptance, all 14 steps of §5): the journey of V1_BUILD_PLAN.md from an empty
 // database at 375×812 with every service mocked. One or more screenshots per step in
-// verification/final/. Steps 1–11 follow final-acceptance.journey.ts; steps 12 and 13 (phase 11)
-// are new here. The recipe page and the recipe file are written by us inside this test.
-// Run: E2E_PORT=3221 npx playwright test --config tests/verifier/final-v1-journey.config.ts
+// verification/final/. Steps 1–11 follow final-acceptance.journey.ts; steps 12–14 use local recipe,
+// file and shopping fixtures. The last two captures use the 780×844 notebook.
+// Run: E2E_PORT=3113 npx playwright test --config tests/verifier/final-v1-journey.config.ts
 import path from "node:path";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import type { MealView, PlanState } from "@/lib/plan/types";
 import { E2E_PASSWORD, E2E_PORT } from "../e2e/env";
 import { goTo } from "../e2e/nav";
 import { shelfPhoto } from "../fixtures/photos";
@@ -18,20 +19,7 @@ const SITE = "https://final-journey-recipes.example.test";
 const SHOTS = path.resolve(process.cwd(), process.env.JOURNEY_SHOTS ?? "verification/final");
 const SESAME = /sesame|tahin|za.?atar|hummus|halva|gomasio|benne/i;
 
-interface Meal {
-  id: number;
-  slot: "breakfast" | "lunch" | "dinner";
-  date: string;
-  kind: string;
-  title: string | null;
-  eaters: number[];
-  guests: number;
-  servings: number;
-  source: string | null;
-  sourceUrl: string | null;
-  state: string;
-  ingredients: { name: string }[];
-}
+type Meal = MealView;
 interface Item {
   id: number;
   name: string;
@@ -66,10 +54,7 @@ const home = (page: Page) => page.getByRole("link", { name: "Déjeuner", exact: 
 const pantry = async (page: Page) => (await (await page.request.get("/api/pantry")).json()).items as Item[];
 const library = async (page: Page) => (await (await page.request.get("/api/library")).json()).cards as Card[];
 const planState = async (page: Page) =>
-  (await (await page.request.get(`/api/plan?week=${WEEK}`)).json()) as {
-    days: { date: string; meals: Meal[] }[];
-    shopping: { name: string; checked: boolean }[];
-  };
+  (await (await page.request.get(`/api/plan?week=${WEEK}`)).json()) as PlanState;
 const meals = async (page: Page) => (await planState(page)).days.flatMap((d) => d.meals);
 const mealAt = async (page: Page, day: number, slot: "breakfast" | "lunch" | "dinner") =>
   (await planState(page)).days[day].meals.find((m) => m.slot === slot)!;
@@ -102,9 +87,11 @@ async function step(page: Page, name: string, prepScreen = false) {
   expect(small, `${name}: tap targets under 44 px`).toEqual([]);
   // The Prep screen and Plan my week's prep picker name the starter "Lemon tahini dressing"
   // template (with a warning): that is a template, not a meal.
-  const text = (await page.locator("body").innerText()).replace(/Lemon tahini dressing/g, "");
+  let text = (await page.locator("body").innerText()).replace(/Lemon tahini dressing/g, "");
+  // Only the asserted, unselectable explanation may mention the allergy in this sheet.
+  if (name === "14d-excluded") text = text.replace("Contains sesame · Household allergy", "");
   if (!prepScreen) expect(text, `${name}: sesame on screen`).not.toMatch(/(?<!no )sesame(?! allergy)|tahin|za.?atar|hummus|halva/i);
-  await page.screenshot({ path: path.join(SHOTS, `${name}.png`), scale: "css", fullPage: true });
+  await page.screenshot({ path: path.join(SHOTS, `${name}.png`), scale: "css", fullPage: true, animations: "disabled" });
 }
 
 // A recipe page written by us, with directions planted where the save button must not look.
@@ -192,7 +179,7 @@ const FILE_TEXT = [
 ].join("\n");
 const recipeFile = { name: "final-journey.jsonl", mimeType: "application/x-ndjson", buffer: Buffer.from(FILE_TEXT) };
 
-test("§5 final acceptance journey, all 13 steps (mocked, phone size)", async ({ page, context }) => {
+test("§5 final acceptance journey, all 14 steps (mocked, phone size)", async ({ page, context }) => {
   test.setTimeout(420_000);
   const problems: string[] = [];
   page.on("pageerror", (e) => problems.push(e.message));
@@ -631,6 +618,112 @@ test("§5 final acceptance journey, all 13 steps (mocked, phone size)", async ({
   await page.getByRole("link", { name: "Shopping List", exact: true }).click();
   await expect(page.getByText(/tarragon/i).first()).toBeVisible();
   await step(page, "13f-shopping-has-dressing");
+
+  // 14. Give three imported cards known per-serving weights through the real card editor API.
+  // Only setup uses writes via the API. All portion, swap and shopping actions use the UI.
+  const api = page.request;
+  await expect(await api.put("/api/settings", { data: { units: "metric" } })).toBeOK();
+  const seed = async (original: string, title: string, slot: string, ingredients: [string, number][]) => {
+    const id = imported.find(c => c.title === original)!.id;
+    await expect(await api.put(`/api/library/${id}`, { data: {
+      title, summary: "", creator: null, cuisine: null, tags: [], note: "", course: "main",
+      mealTypes: [slot], cookMinutes: 10, servings: 1,
+      ingredients: ingredients.map(([name, grams]) => ({ name, qty: grams, unit: "g", grams })),
+    } })).toBeOK();
+  };
+  const salad = "Radish and fennel salad";
+  await seed("File Picnic Sandwich", salad, "lunch", [["radishes", 80], ["fennel", 170]]);
+  await returnFromShopping(page);
+  await summary(page, "Wednesday lunch").click();
+  await ownLunch.getByRole("button", { name: "Swap", exact: true }).click();
+  await dialog.getByRole("button", { name: /^Radish and fennel salad/ }).click();
+  await expect(ownLunch.getByTestId("meal-title")).toHaveText(salad);
+  const initialLunch = await mealAt(page, 2, "lunch");
+  expect(initialLunch.servings).toBe(2);
+  expect(initialLunch.portion?.baseGrams).toBe(250);
+  expect(initialLunch.ingredients.map(i => i.grams)).toEqual([160, 340]);
+  const buy = async (name: string) => (await planState(page)).shopping.find(s => s.name === name);
+  expect(await buy("radishes")).toMatchObject({ qty: 160, unit: "g", checked: false });
+  const radishes = ownLunch.getByRole("list", { name: "Ingredients" }).locator("li").filter({ hasText: /radishes/i });
+  await expect(radishes).toContainText("160 g");
+  await ownLunch.getByRole("button", { name: "Portion size" }).click();
+  await dialog.getByLabel("Amount per person").fill("300");
+  await step(page, "14a-portion-draft");
+  await dialog.getByRole("button", { name: "Save portion" }).click();
+  await expect(ownLunch).toContainText("Portion · 300 g");
+  await expect(radishes).toContainText("192 g");
+  await radishes.scrollIntoViewIfNeeded();
+  const resized = await mealAt(page, 2, "lunch");
+  expect(resized.portion?.current).toMatchObject({ amount: 300, unit: "g", grams: 300, baseGrams: 250 });
+  expect(resized.ingredients.map(i => i.grams)).toEqual([192, 408]);
+  await step(page, "14b-scaled-lunch");
+  await page.getByRole("link", { name: "Shopping List", exact: true }).click();
+  expect(await buy("radishes")).toMatchObject({ qty: 195, unit: "g", checked: false });
+  const purchase = page.getByRole("checkbox", { name: /radishes.*195 g/i });
+  await purchase.scrollIntoViewIfNeeded();
+  await expect(purchase).toBeVisible();
+  await step(page, "14c-scaled-shopping");
+
+  // The batch made in step 11 expires on Saturday. Sunday still needs its own 480 g
+  // cooked, with 160 g dry on hand. A neutral title tests the ingredient allergy check.
+  const sunday = await mealAt(page, 6, "dinner");
+  expect(sunday.eaters).toContain(sam.id);
+  expect(sunday.date).toBe("2027-06-13");
+  expect(cookedFarro).toMatchObject({ useBy: "2027-06-12" });
+  const alternative = "Farro with leeks";
+  await seed("File Tofu Stir", "Ginger noodles", "dinner", [["noodles", 200], ["sesame", 5]]);
+  await seed("File Barley Pilaf", alternative, "dinner", [["cooked farro", 480 / sunday.servings], ["leeks", 50]]);
+  await expect(await api.post("/api/pantry", { data: { source: "manual", items: [
+    { name: "farro", qty: 160, grams: 160, unit: "g", category: "grains_pasta", kind: "tracked", status: "in", useBy: null },
+  ] } })).toBeOK();
+  await returnFromShopping(page);
+  const dinner = meal(page, "Sunday dinner");
+  await summary(page, "Sunday dinner").click();
+  await dinner.getByRole("button", { name: "Swap", exact: true }).click();
+  const unsafe = dialog.getByRole("region", { name: "Excluded" }).locator(".swap-exclusion").filter({ hasText: "Ginger noodles" });
+  await expect(unsafe).toContainText("Contains sesame · Household allergy");
+  await expect(dialog.getByRole("button", { name: /Ginger noodles/ })).toHaveCount(0);
+  await unsafe.scrollIntoViewIfNeeded();
+  await step(page, "14d-excluded");
+  await dialog.getByRole("button", { name: /^Farro with leeks/ }).click();
+  await expect(dialog).toBeHidden();
+  await expect(dinner.getByTestId("meal-title")).toHaveText(alternative);
+  await dinner.getByTestId("meal-title").scrollIntoViewIfNeeded();
+  const swapped = await mealAt(page, 6, "dinner");
+  expect(swapped).toMatchObject({ id: sunday.id, date: sunday.date, eaters: sunday.eaters, title: alternative, source: "library" });
+  expect(swapped.ingredients).toContainEqual(expect.objectContaining({ name: "cooked farro", grams: 480 }));
+  for (const m of await meals(page)) noSesame(m);
+  await step(page, "14e-chosen-dinner");
+  await page.getByRole("link", { name: "Shopping List", exact: true }).click();
+  expect(await buy("farro")).toMatchObject({ qty: 40, unit: "g", dryWeight: { onHand: 160, short: 40 } });
+  await button(page, "Dry weight for farro").click();
+  await expect(page.getByText("480 g cooked ÷ 2.4 = 200 g dry.")).toBeVisible();
+  const more = page.getByText(/160 g dry in the pantry, so you need 40 g more/);
+  await expect(more).toBeVisible();
+  await more.scrollIntoViewIfNeeded();
+  await step(page, "14f-dry-farro");
+
+  await page.setViewportSize({ width: 780, height: 844 });
+  for (const [url, left, right, shot] of [
+    ["/today", /Tuesday, June 8/, "Your week", "14g-today-week"],
+    ["/pantry", "Pantry", "Shopping List", "14h-pantry-shopping"],
+  ] as const) {
+    await page.goto(url);
+    const leaves = page.locator(".leaf");
+    await expect(leaves).toHaveCount(2);
+    await expect(leaves.first().getByRole("heading", { name: left, exact: true })).toBeInViewport();
+    await expect(leaves.last().getByRole("heading", { name: right, exact: true })).toBeInViewport();
+    const boxes = await leaves.evaluateAll(nodes => nodes.map(node => {
+      const { x, y, width } = node.getBoundingClientRect();
+      return { x, y, width };
+    }));
+    expect(boxes[0].width).toBeCloseTo(390, 0);
+    expect(boxes[1].width).toBeCloseTo(390, 0);
+    expect(boxes[1].x).toBeCloseTo(boxes[0].x + boxes[0].width, 0);
+    expect(boxes[1].y).toBeCloseTo(boxes[0].y, 0);
+    await expect(page.getByRole("checkbox", { name: /farro.*40 g/i })).toHaveCount(url === "/pantry" ? 1 : 0);
+    await step(page, shot);
+  }
 
   expect(await page.content()).not.toMatch(/e2e-test-session-secret|e2e-test-password|AI_API_KEY|FDC_API_KEY/);
   expect(problems).toEqual([]);
