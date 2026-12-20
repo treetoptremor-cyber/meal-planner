@@ -21,7 +21,10 @@ export function measure(native: Unit, suggested: number | undefined, edit: Edit 
   const warning = (unit === "cup" || source === "cup") && !cup ? noCup :
     (unit !== native || source !== native) && !each ? noWeight : null;
   const shown = source === unit || !text || weight === null || !factor(unit) ? text : displayAmount(weight / factor(unit)!);
-  const qty = source === native ? amount : weight !== null && each ? weight / each : null;
+  // A cup in a dry pantry entry need not weigh the same as a cup selected
+  // after switching to cooked. Always send the equivalent in the stored unit.
+  const qty = source === native && (source !== "cup" || cup === each)
+    ? amount : weight !== null && each ? weight / each : null;
   return { shown, qty, weight, warning, unit, cup };
 }
 

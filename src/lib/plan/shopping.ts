@@ -221,7 +221,10 @@ export function shoppingList(
     if (formOfItem(item) === "cooked") return true;
     if (formOfItem(item) !== "canned") return false;
     const key = matchKey(item.name);
-    return !!conversion(key, allNeeds.filter((need) => matchKey(need.name) === key), [item]);
+    // Canned beans still compare can-for-can in ordinary recipes. When a batch
+    // needs the dry ingredient, never leave the can among the raw pantry rows.
+    return batches.needs.some((need) => matchKey(need.name) === key && formOfNeed(need) === "dry") ||
+      !!conversion(key, allNeeds.filter((need) => matchKey(need.name) === key), [item]);
   });
   const rest = pantry.filter((item) => !isPrepped(item) && !manual.includes(item));
   const after = allocate(
@@ -259,10 +262,11 @@ export function shoppingList(
 
     const forMeals = wantedMeals.get(key) ?? [];
     const forBatches = wantedInputs.get(key) ?? [];
-    const related = [...prepped, ...manual].filter((item) => keysOf(item).includes(key));
     const uses = after.uses.filter((use) => matchKey(use.need.name) === key);
     const original = allNeeds.filter((need) => matchKey(need.name) === key);
-    const dry = conversion(key, original, related);
+    // Unused lots (including expired or not-yet-ready batches) cannot supply
+    // a conversion. A measured lot can only explain the food it contributed.
+    const dry = conversion(key, original, uses.map(({ lot }) => lot));
     // Use the supplying lot, never an expired batch elsewhere in the pantry.
     // A manual top-up uses the table even when an earlier measured lot ran out.
     const last = uses.at(-1)?.lot;

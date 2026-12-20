@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { measure } from "@/components/prep/Measures";
+import { measure, takeMeasure } from "@/components/prep/Measures";
 import { shoppingList, type Stocked, type Need, allocate } from "@/lib/plan/shopping";
 import { cupWeight } from "@/lib/prep/measure";
 import { makeBody } from "@/lib/prep/validation";
@@ -49,6 +49,25 @@ describe("shopping arithmetic and its explanation", () => {
       { needs: [need(180, undefined, "farro")], coming: [] })).toMatchObject([{ qty: 180 }]);
   });
 
+  it("separates canned beans from a dry batch input, including when a meal wants the same beans", () => {
+    const can = { ...stock(400, "canned chickpeas"), qty: 1, unit: "can" as const };
+    const batch = { needs: [need(200, undefined, "chickpeas")], coming: [] };
+    expect(shoppingList([], [can], batch)).toMatchObject([{ name: "chickpeas", qty: 200, unit: "g" }]);
+    expect(shoppingList([need(250, undefined, "cooked chickpeas")], [can, stock(100, "chickpeas")], batch))
+      .toMatchObject([{ name: "chickpeas", qty: 100, unit: "g" }]);
+  });
+
+  it("never borrows an ineligible lot's kind to infer a ratio for an unknown grain", () => {
+    const farro = lot(100, "2026-12-16");
+    const freekeh = { ...farro, name: "cooked freekeh",
+      madeFrom: { ...farro.madeFrom!, recipeName: "Freekeh", mainInput: "freekeh" } };
+    for (const item of [freekeh, { ...freekeh, useBy: null, from: "2026-12-18" }]) {
+      const [row] = shoppingList([need(480, undefined, "cooked freekeh")], [item]);
+      expect(row).toMatchObject({ name: "cooked freekeh", qty: 480, unit: "g", uncertain: true });
+      expect(row.dryWeight).toBeUndefined();
+    }
+  });
+
   it("preserves cups when the weight or ratio is unknown", () => {
     for (const name of ["cooked farro", "cooked mystery grain"]) {
       const unknown = { name, grams: null, qty: 1.5, unit: "cup" as const };
@@ -73,6 +92,16 @@ describe("independent pantry and yield units", () => {
     expect(measure("g", 10, undefined, "cup", 1, null).warning).toMatch(/grams or ounces/);
     expect(measure("g", 10, { text: "-2", unit: "cup" }, "cup", 1, 190).qty).toBeNull();
   });
+  it("submits the displayed cooked grams even for a pantry entry stored in dry cups", () => {
+    const info = { each: 180, cooked: false, rawCup: 180, cookedCup: 190, measuredCup: 180 };
+    for (const edit of [undefined, { unit: "cup" as const, text: "1" }]) {
+      const result = takeMeasure("cup", 1, edit, "cup", info, true);
+      expect(result.weight).toBe(190);
+      expect(result.qty! * info.each).toBeCloseTo(190, 8);
+      expect(takeMeasure("cup", 1, edit, "cup", info, false).qty).toBe(1);
+    }
+  });
+
   it("bounds the converted yield", () => {
     for (const yieldGrams of [0, -1, Infinity, NaN, 100_000.1, 100_000]) {
       expect(makeBody.safeParse({ storage: "fridge", today: "2026-12-17", yieldGrams }).success).toBe(yieldGrams === 100_000);

@@ -23,3 +23,7 @@ Built on the local phase-12-dejeuner branch after the 12d PASS. Codex filled the
 All services mocked, Chromium 375×812. The batch tests use the real local API, including a deliberately lost POST response. The shopping screen test substitutes the plan response for reproducible sample rows. tests/unit/phase12e.test.ts exercises the real calculation separately. The full browser run preceded the final refinements for partial dry demand, mixed lots and missing weights. The verifier should rerun the complete suite from the committed tree.
 
 Phone evidence in screens/ includes cups-and-ounces, yield-cups, check-failed, lost-response, missing-weight, ferment-dates, usual-ratio, measured-ratio and shopping-retry. Captures check width and tap sizes. Generate them with PREP_SHOTS=verification/phase-12e/screens E2E_PORT=3112 npm run e2e -- tests/e2e/household.spec.ts tests/e2e/prep.spec.ts.
+
+## Round 2 checkpoint
+
+Reproduced all three initial findings in tests/unit/phase12e.test.ts before changing the implementation. All eleven checks now pass. The shopping allocator separates canned stock from dry batch inputs and excludes unused batches from conversion lookup. A cup take now converts through the displayed weight even if the entry itself is stored in cups. Next, confirm the saved value with the real phone form and run the wider mocked checks after the build directory is available.
