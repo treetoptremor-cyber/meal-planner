@@ -110,6 +110,8 @@ export interface WeekPrepView {
 }
 
 export interface DryWeight {
+  /** Separate conversions when different meals have different supplying batches. */
+  steps?: { cooked: number; ratio: number; measuredYield: number | null }[];
   dryCover?: { cooked: number; ratio: number }[];
   cooked: number;
   prepared: number;

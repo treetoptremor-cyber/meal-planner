@@ -11,12 +11,16 @@ function Steps({ detail, rounded }: { detail: DryWeight; rounded: number }) {
   const left = cooked - prepared;
   return (
     <div className="grid gap-1 pb-3 text-sm">
-      {measuredYield && <p>Measured batch · {n(measuredYield)} g cooked ÷ {n(measuredYield / ratio)} g dry = {n(ratio)}</p>}
       {detail.dryCover?.map((lot, i) => <p key={i}>
         {n(lot.cooked)} g prepared ÷ {n(lot.ratio)} covers {n(lot.cooked / lot.ratio)} g dry.
       </p>)}
       {prepared > 0 && <p>{n(cooked)} g cooked needed, less {n(prepared)} g prepared and in date. {n(left)} g cooked still needed.</p>}
-      {left > 0 && <p>{n(left)} g cooked ÷ {n(ratio)} = {n(left / ratio)} g dry.</p>}
+      {left > 0 && (detail.steps ?? [{ cooked: left, ratio, measuredYield }]).map((step, index) => (
+        <div key={index}>
+          {step.measuredYield && <p>Measured batch · {n(step.measuredYield)} g cooked ÷ {n(step.measuredYield / step.ratio)} g dry = {n(step.ratio)}</p>}
+          <p>{n(step.cooked)} g cooked ÷ {n(step.ratio)} = {n(step.cooked / step.ratio)} g dry.</p>
+        </div>
+      ))}
       {dry > 0 && <p>{n(dry)} g needed dry{left > 0 ? " as well" : ""}.</p>}
       <p>You have {n(onHand)} g dry in the pantry, so you need {n(short)} g more.
         {Math.abs(short - rounded) > 0.001 && ` Rounded up to ${n(rounded)} g.`}</p>

@@ -44,6 +44,17 @@ describe("shopping arithmetic and its explanation", () => {
     expect(shoppingList([need(480)], [future], { needs: [need(200, undefined, "farro")], coming: [] })).toMatchObject([{ qty: 400 }]);
   });
 
+  it("keeps separate shortfalls when only the later meal can use a measured lot", () => {
+    const meals = [need(480), need(500, "2026-12-18")];
+    const batch = lot(150, "2026-12-20", "2026-12-18");
+    const expired = { ...stock(1, "cooked farro"), unit: "bag" as const, grams: null, useBy: "2026-12-16" };
+    const [row] = shoppingList(meals, [batch, expired, stock(160)]);
+    expect(row).toMatchObject({ qty: 180, dryWeight: { cooked: 980, prepared: 150, short: 180, steps: [
+      { cooked: 480, ratio: 2.4, measuredYield: null },
+      { cooked: 350, ratio: 2.5, measuredYield: 500 },
+    ] } });
+  });
+
   it("never meets a dry batch input from either kind of cooked stock", () => {
     expect(shoppingList([], [stock(1000, "cooked farro"), lot(500, "2026-12-21")],
       { needs: [need(180, undefined, "farro")], coming: [] })).toMatchObject([{ qty: 180 }]);

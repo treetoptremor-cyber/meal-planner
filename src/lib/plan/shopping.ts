@@ -131,6 +131,8 @@ export interface Use {
   lot: Stocked;
   need: Need;
   taken: number | null;
+  /** The ratio actually used for this lot, if it was weighed against a dry need. */
+  ratio: number | null;
 }
 
 export interface Allocation {
@@ -138,6 +140,10 @@ export interface Allocation {
   meals: Need[];
   inputs: Need[];
   uses: Use[];
+  /** Last lot partially meeting each remaining need. Never reuse another meal's ratio. */
+  source: Map<Need, Stocked>;
+  /** Needs where eligible stock may cover more than we can measure. */
+  unweighed: Set<Need>;
   /** Grams of each prepped food that nothing takes: Infinity if its weight is unknown. */
   left: Map<Stocked, number>;
 }
@@ -157,36 +163,44 @@ export function allocate(
   const lots = [...made, ...coming].filter(isPrepped).concat(manual).sort(soonest);
   const left = new Map(lots.map((lot) => [lot, lot.grams ?? Infinity]));
   const uses: Use[] = [];
+  const source = new Map<Need, Stocked>();
+  const unweighed = new Set<Need>();
 
   const draw = (need: Need, from: readonly Stocked[]): Need | null => {
     const key = matchKey(need.name);
     let open = need;
+    let supplied: Stocked | undefined;
+    let unknown = false;
     for (const lot of from) {
       const supply = left.get(lot)!;
       if (supply <= 0 || !keysOf(lot).includes(key) || !eatableOn(lot, need.date)) continue;
       const ratio = conversion(key, [open], [lot])?.ratio;
       if (manual.includes(lot) && !ratio && formOfNeed(open) === "dry") continue;
       // An unknown cooked amount cannot be covered by an arbitrary quantity of stock.
-      if ((open.grams === null || lot.grams === null) && (ratio || formOfNeed(open) === "cooked")) continue;
+      if ((open.grams === null || lot.grams === null) && (ratio || formOfNeed(open) === "cooked")) {
+        unknown = true;
+        continue;
+      }
       // A dry amount is met by what the batch's own cooked weight stands for. A cooked one,
       // gram for gram.
-      const wanted =
-        open.grams === null || !ratio || formOfNeed(open) !== "dry"
-          ? open.grams
-          : open.grams * (batchRatio(lot) ?? ratio);
+      const dryRatio = ratio && formOfNeed(open) === "dry" ? batchRatio(lot) ?? ratio : null;
+      const wanted = open.grams !== null && dryRatio ? open.grams * dryRatio : open.grams;
       // With no weight to go by, there is enough of it.
       if (wanted === null) {
-        uses.push({ lot, need, taken: null });
+        uses.push({ lot, need, taken: null, ratio: null });
         return null;
       }
       const taken = Math.min(wanted, supply);
       if (taken <= 0) continue;
       left.set(lot, supply - taken);
-      uses.push({ lot, need, taken });
+      uses.push({ lot, need, taken, ratio: dryRatio });
+      supplied = lot;
       if (wanted - taken <= 0.5) return null;
       const share = (wanted - taken) / wanted;
       open = { ...open, qty: open.qty === null ? null : open.qty * share, grams: open.grams! * share };
     }
+    if (supplied) source.set(open, supplied);
+    if (unknown) unweighed.add(open);
     return open;
   };
 
@@ -199,7 +213,7 @@ export function allocate(
   const mealsLeft = [...meals]
     .sort((a, b) => (a.date ?? "").localeCompare(b.date ?? ""))
     .flatMap((need) => draw(need, lots) ?? []);
-  return { meals: mealsLeft, inputs: inputsLeft, uses, left };
+  return { meals: mealsLeft, inputs: inputsLeft, uses, left, source, unweighed };
 }
 
 function batchRatio(lot: Stocked) {
@@ -263,23 +277,35 @@ export function shoppingList(
     const forMeals = wantedMeals.get(key) ?? [];
     const forBatches = wantedInputs.get(key) ?? [];
     const uses = after.uses.filter((use) => matchKey(use.need.name) === key);
-    const original = allNeeds.filter((need) => matchKey(need.name) === key);
-    // Unused lots (including expired or not-yet-ready batches) cannot supply
-    // a conversion. A measured lot can only explain the food it contributed.
-    const dry = conversion(key, original, uses.map(({ lot }) => lot));
-    // Use the supplying lot, never an expired batch elsewhere in the pantry.
-    // A manual top-up uses the table even when an earlier measured lot ran out.
-    const last = uses.at(-1)?.lot;
-    const measured = last && !batches.coming.includes(last) && batchRatio(last) ? last : null;
-    const ratio = measured ? batchRatio(measured)! : dry?.ratio;
     const raw = tracked;
     const remaining = [...forMeals, ...forBatches];
-    const cooked = remaining.filter((need) => formOfNeed(need) !== "dry");
-    const uncertain = cooked.some((need) => formOfNeed(need) === "cooked" && !ratio) ||
-      remaining.some((need) => need.grams === null && (ratio || !need.qty)) ||
-      (!!ratio && raw.some((item) => item.grams === null));
+    const original = allNeeds.filter((need) => matchKey(need.name) === key);
+    const usual = conversion(key, original, [])?.ratio;
+    const dryCover = uses.flatMap(({ taken, ratio }) => taken && ratio ? [{ cooked: taken, ratio }] : []);
+    const steps: NonNullable<DryWeight["steps"]> = [];
+    let uncertain = remaining.some((need) => after.unweighed.has(need) || (need.grams === null && !need.qty));
+    const wanted = remaining.map((need) => {
+      const form = formOfNeed(need);
+      if (form === "dry") return need;
+      const source = after.source.get(need);
+      const measured = source && !batches.coming.includes(source) ? batchRatio(source) : null;
+      // A can bought as a can needs no dry conversion. A cooked shortfall
+      // uses the lot that partly supplied this need, otherwise the food table.
+      const ratio = measured ?? usual;
+      if (!ratio || need.grams === null) {
+        if (form === "cooked" || ratio) uncertain = true;
+        return need;
+      }
+      const measuredYield = measured ? source?.madeFrom?.yieldGrams ?? null : null;
+      const step = steps.find((part) => part.ratio === ratio && part.measuredYield === measuredYield);
+      if (step) step.cooked += need.grams;
+      else steps.push({ cooked: need.grams, ratio, measuredYield });
+      return asDry(need, ratio);
+    });
+    const ratio = steps[0]?.ratio ?? dryCover[0]?.ratio ?? usual;
+    if (ratio && [...remaining, ...raw].some((item) => item.grams === null)) uncertain = true;
     if (uncertain) {
-      const first = cooked[0] ?? remaining[0];
+      const first = remaining.find((need) => formOfNeed(need) !== "dry") ?? remaining[0];
       const amount = amountFor(remaining);
       // Preserve the original unit. Unknown amounts are not staples.
       add(key, first.name, amount, sectionOf(first.name));
@@ -288,7 +314,6 @@ export function shoppingList(
       if (!amount) entry.unit = first.unit;
       continue;
     }
-    const wanted = ratio ? remaining.map((need) => asDry(need, ratio)) : remaining;
     if (!wanted.length) continue;
     if (raw.length) {
       const short = shortfall(wanted, raw);
@@ -302,16 +327,16 @@ export function shoppingList(
     if (entry && ratio && entry.grams !== null) {
       const prepared = uses.reduce((n, use) => n + (formOfNeed(use.need) === "dry" ? 0 : use.taken ?? 0), 0);
       const dry = total(remaining.filter((need) => formOfNeed(need) === "dry").map((need) => need.grams));
-      const left = total(cooked.map((need) => need.grams));
+      const left = steps.reduce((sum, step) => sum + step.cooked, 0);
+      const converted = steps.reduce((sum, step) => sum + step.cooked / step.ratio, 0);
       const onHand = total(raw.map((item) => item.grams));
-      if (dry !== null && left !== null && onHand !== null) {
-        const dryCover = uses.flatMap(({ taken, lot, need }) =>
-          taken && formOfNeed(need) === "dry" ? [{ cooked: taken, ratio: batchRatio(lot) ?? ratio }] : []);
+      if (dry !== null && onHand !== null) {
         entry.dryWeight = {
+          ...(steps.length > 1 ? { steps } : {}),
           ...(dryCover.length ? { dryCover } : {}),
           cooked: left + prepared, prepared, ratio, dry, onHand,
-          measuredYield: measured?.madeFrom?.yieldGrams ?? null,
-          short: Math.max(0, dry + left / ratio - onHand),
+          measuredYield: steps[0]?.measuredYield ?? null,
+          short: Math.max(0, dry + converted - onHand),
         };
       }
     }

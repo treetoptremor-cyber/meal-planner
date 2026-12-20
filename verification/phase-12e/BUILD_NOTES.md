@@ -27,3 +27,5 @@ Phone evidence in screens/ includes cups-and-ounces, yield-cups, check-failed, l
 ## Round 2 checkpoint
 
 Reproduced all three initial findings in tests/unit/phase12e.test.ts before changing the implementation. All eleven checks now pass. The shopping allocator separates canned stock from dry batch inputs and excludes unused batches from conversion lookup. A cup take now converts through the displayed weight even if the entry itself is stored in cups. Next, confirm the saved value with the real phone form and run the wider mocked checks after the build directory is available.
+
+Round 2 follow-up. The three additional failures from 9f39c42 were reproduced before the fix. Each remaining amount now keeps the lot that supplied it, so one meal cannot borrow a later meal's measured ratio. Each prepared lot covering dry demand reports the ratio actually applied during allocation. Eligible unweighed lots flag unresolved quantities for Edit. The mixed-day regression covers both ratios in a single row. All 22 focused tests and five phone checks passed. A wider phase 9 browser run and journey are running on 3112.

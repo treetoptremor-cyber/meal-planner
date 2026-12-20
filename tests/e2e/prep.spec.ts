@@ -647,3 +647,30 @@ test("shopping keeps the last dry-weight row through a failure and offers editin
   await expect(page.getByLabel("Weight in grams")).toBeVisible();
   await expect(page.getByRole("checkbox", { name: /cooked grain.*1.5 cup/i })).toBeVisible();
 });
+
+test("a native dry cup switched to cooked saves the same 190 g shown in the sheet", async ({ page }) => {
+  await openPrep(page);
+  const api = page.request;
+  const rice = { name: "farro", category: "grains_pasta", kind: "tracked", qty: 2, unit: "cup", grams: 360, status: "in", useBy: null };
+  expect((await api.post("/api/pantry", { data: { source: "manual", items: [rice] } })).ok()).toBe(true);
+  await open(page, "Grains", "Farro");
+  await button(page, "Plan this batch").click();
+  await group(page, "Planned batches").getByRole("button", { name: /^Farro/ }).click();
+  await button(page, "Made it").click();
+  const panel = page.getByRole("dialog");
+  await panel.getByLabel("Amount of farro to take").fill("1");
+  await expect(panel).toContainText("180 g per cup");
+  await panel.getByRole("button", { name: "Already cooked" }).click();
+  await expect(panel).toContainText("190 g per cup");
+  await expect(panel.getByLabel("How much did it make? (grams)")).toHaveValue("190");
+  await evidence(page, "native-cup-switched");
+  await panel.getByRole("button", { name: "Add to pantry" }).click();
+  await expect(group(page, "Made batches")).toContainText("Farro");
+  const pantry = async () => (await (await api.get("/api/pantry")).json()).items as { id: number; name: string; grams: number }[];
+  const saved = await pantry();
+  expect(saved.find((row) => row.name === "cooked farro")?.grams).toBe(190);
+  expect(saved.find((row) => row.name === "farro")?.grams).toBe(170);
+  await undo(page, "Farro");
+  await removeBatch(page);
+  for (const row of (await pantry()).filter((item) => item.name === "farro")) await api.delete(`/api/pantry/${row.id}`);
+});
