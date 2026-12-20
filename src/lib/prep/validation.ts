@@ -121,6 +121,7 @@ export const batchBody = z
   .refine((body) => (body.scale === undefined) !== (body.day === undefined), "Change the size or the day.");
 
 export const makeBody = cookBody.extend({
+  requestId: z.uuid().optional(),
   /**
    * `cooked` is the "Already cooked" switch for an item taken as the main ingredient: true for
    * cooked weight, false for dry or raw. Left out, the code's guess from the name and unit.
