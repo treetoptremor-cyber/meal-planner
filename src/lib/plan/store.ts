@@ -40,7 +40,7 @@ import { bowlStillFits, isBowlRow } from "./bowl";
 import { whyNot, whyNotFor } from "./breakfast";
 import { dishFromCard, dishKey, isSafe, needsFor } from "./dish";
 import { extraNeeds, extrasWith, extraView, extraDish, loadExtras, loadExtrasWith, withExtras } from "./extras";
-import { fillLunch, fillWeek, lookUpNewFoods, putCard, putIdea, writeMeal } from "./fill";
+import { fillLunch, fillWeek, putCard, putIdea, writeMeal } from "./fill";
 import { rankSwaps } from "./swap";
 import { putPrep } from "./put";
 import { sectionOf, matchKey } from "./foods";
@@ -694,10 +694,10 @@ export const swapMeal = (id: number, choice?: string, fromLunch = false) =>
     const before = { cardId: row.cardId, source: row.source };
     if (current) row.seen = [...new Set([...row.seen, dishKey(current, row.cardId)])];
     const { card, dish } = picked;
-    if (card) {
-      putCard(row, { id: card.id, dish });
-      if (card.sourceType === "import" && card.macrosPerServing === null) await lookUpNewFoods([dish], ctx.preps);
-    } else putPrep(row, dish);
+    // Both replacement actions rely on refreshAround's stored nutrition only.
+    // Missing matches stay visible until the user requests Look up nutrition.
+    if (card) putCard(row, { id: card.id, dish });
+    else putPrep(row, dish);
     row.alternates = [];
     await saveReplacement(row);
     if (shown) await recordSwap(row, before, shown);
@@ -722,7 +722,6 @@ export const somethingNew = (id: number, fromLunch = false) =>
     }
     row.fallback = false;
     await writeFor(row, board, ctx, shown ? [shown.title] : []);
-    if (row.idea) await lookUpNewFoods([row.idea, ...row.alternates], ctx.preps);
     await saveReplacement(row);
     // Leftovers given a meal of their own weren't turned down.
     if (own && shown) await recordSwap(row, before, shown);

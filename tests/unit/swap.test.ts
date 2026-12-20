@@ -1,13 +1,14 @@
 import { eq, sql } from "drizzle-orm";
 import { beforeEach, expect, it } from "vitest";
+import { mockAi, type AiPrompt } from "@/lib/adapters/ai";
 import { callCounters, resetCallCounters } from "@/lib/adapters/counter";
 import { getDb } from "@/lib/db";
-import { libraryCards, mealSwaps, pantryItems, people, planMeals, plans, settings, shoppingItems } from "@/lib/db/schema";
+import { aiCalls, apiCache, ingredientFoods, libraryCards, mealSwaps, pantryItems, people, planMeals, plans, settings, shoppingItems } from "@/lib/db/schema";
 import { addPerson, addRules, listPeople, updateSettings } from "@/lib/household/store";
 import { blankRow } from "@/lib/plan/board";
 import { dishFromCard } from "@/lib/plan/dish";
 import { editPortion } from "@/lib/plan/portion-edit";
-import { findMeal, getPlanState, listSwaps, loadContext, somethingNew, swapMeal } from "@/lib/plan/store";
+import { findMeal, getPlanState, listSwaps, loadContext, lookUpMeal, somethingNew, swapMeal } from "@/lib/plan/store";
 import { rankSwaps } from "@/lib/plan/swap";
 import type { Dish } from "@/lib/plan/types";
 
@@ -26,7 +27,8 @@ async function card(title: string, food: string, cookMinutes = 10) {
 
 beforeEach(async () => {
   const db = await getDb();
-  for (const table of [mealSwaps, shoppingItems, planMeals, plans, libraryCards, pantryItems, people, settings]) await db.delete(table);
+  mockAi.reset();
+  for (const table of [apiCache, aiCalls, ingredientFoods, mealSwaps, shoppingItems, planMeals, plans, libraryCards, pantryItems, people, settings]) await db.delete(table);
   await addPerson("Bea");
   await updateSettings({ maxCookMinutesWeekday: 30 });
   const [plan] = await db.insert(plans).values({ weekStart: week }).returning();
@@ -166,4 +168,42 @@ it("filters by readiness, duplicate recipes, course, review, meal type and packi
   expect((await swapMeal(1)).days[0].meals[0].title).toBe("Packed");
   expect((await listSwaps(1)).eligible).toEqual([]);
   expect(callCounters.ai.count()).toBe(0);
+});
+
+it.each([
+  ["Swap", false], ["Swap", true], ["Something new", false], ["Something new", true],
+] as const)("%s uses only local nutrition (already matched: %s)", async (action, matched) => {
+  const db = await getDb();
+  const imported = await card("Imported apple", "apple");
+  await db.update(libraryCards).set({ sourceType: "import" }).where(eq(libraryCards.id, imported.id));
+  if (matched) {
+    // A different value from the mock provider proves we retained the local correction.
+    await db.insert(ingredientFoods).values({
+      name: "apple", normalizedName: "apple", query: "apple", source: "mock", matchedAt: new Date(), fdcId: 100,
+      userConfirmed: true, nutrients: { kcal: 63, fat: 0, protein: 1, carbs: 15, fiber: 3 },
+    });
+  }
+  if (action === "Something new") {
+    mockAi.queueResponses("plan-meals", (prompt: AiPrompt) => ({
+      slots: (JSON.parse(prompt.input) as { slots: { index: number }[] }).slots.map(({ index }) => ({
+        index, options: [{ title: "Fresh apple", summary: "Fruit.", cuisine: null, cook_minutes: 5, ingredients: [line("apple")] }],
+      })),
+    }));
+  }
+  resetCallCounters();
+  const state = action === "Swap" ? await swapMeal(1, (await listSwaps(1)).eligible[0].key) : await somethingNew(1);
+  for (const [name, counter] of Object.entries(callCounters)) {
+    expect(counter.count(), name).toBe(name === "ai" && action === "Something new" ? 1 : 0);
+  }
+  for (const meal of [state.days[0].meals[0], state.days[1].meals[0]]) {
+    expect(meal.needsLookup).toBe(!matched);
+    expect(meal.macros?.totals.kcal).toBe(matched ? 63 : null);
+    expect(meal.macros?.unmatched).toEqual(matched ? [] : ["apple"]);
+  }
+  if (!matched) {
+    const lookedUp = await lookUpMeal(1);
+    expect(callCounters.nutrition.count()).toBeGreaterThan(0);
+    expect(lookedUp.days[0].meals[0].needsLookup).toBe(false);
+    expect(lookedUp.days[1].meals[0].macros?.totals.kcal).toBe(52);
+  }
 });
