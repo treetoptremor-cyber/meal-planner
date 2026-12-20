@@ -1,11 +1,25 @@
-# Phase 12e · Builder checkpoint
+# Phase 12e · Made it, Started it and shopping
 
-The make preview now supplies separate cooked and raw cup weights and the native pantry weight. Request IDs recover a lost response without another deduction. Planning still looks up nutrition, while making a batch stays local.
+Built on the local phase-12-dejeuner branch after the 12d PASS. Codex filled the builder role because Claude was unavailable. No changes to tests/verifier and no outdated verifier assertions found.
 
-Next steps are to wire these values into the sheet, track allocation and explain dry weights, check the ferment states, then add tests and capture phone evidence. No verifier files changed.
+## Implementation
 
-Checkpoint 2 adds the native-unit conversion controls, keeps unrounded edits when switching units and calculates disclosures from shopping allocation. Typecheck passed. The first unit run lacked local socket access, so a new run is in progress. Remaining work is shopping UI and unknown editing, ferment status, tests, screenshots and checks.
+- Each take and the yield have their own unit. Switching units keeps the original edit and converts only for display. Pantry deductions use the entry’s native quantity, with gram equivalents for batch math. Existing non-weight units remain available for jars, cans and other tracked items. Unknown unit weights give a warning. An actual cup weight on the prepared pantry entry wins over the table. A yield in grams alone does not establish grams per cup.
+- Preserved the existing expected-yield, substitution, cooked switch, salt, freezer and date rules. Added a safety disclaimer and ready status. The saved batch records the request UUID, so retrying after a dropped response recovers the result. The transaction still checks the locked batch and saves the deductions and output together. Planning already looks up nutrition, so making a batch no longer repeats that lookup.
+- Shopping allocates cooked pantry entries and preps together in expiry order, including readiness and batch input dates. The calculation travels with the current unchecked row. Where multiple lots contribute, the last supplying lot determines the conversion of the remaining cooked shortfall. The disclosure refreshes the plan locally, keeping the previous row on failure. Unknown conversions retain their units and Edit offers a weight for the actual purchase. Fully covered needs disappear. No migration.
+- The three Phase 12 USER_TODO.md entries were already present.
 
-Checkpoint 3 adds dry-weight disclosure and purchase editing for unknown amounts, ferment date notes, browser checks and eight passing focused unit checks. Full suite with sockets passed 2,479 before the eight new tests. Phone suite and journey are queued on 3112 in /private/tmp/mp12e-e2e.log and /private/tmp/mp12e-j.log. Remaining work is to check results, add shopping states to the evidence, review any failures, and rerun final checks.
+## Checks
 
-Checkpoint 4 covers partial dry demand, the most recent supplying lot and the shopping UI test. Typecheck, lint, diff whitespace, client secret scan and all 2,487 active unit tests pass with this code. Six new batch screenshots are captured. Full browser run passed the batch tests and continues in session 21721. Once the full run and its queued journey finish, run PREP_SHOTS=verification/phase-12e/screens E2E_PORT=3112 npm run e2e -- tests/e2e/household.spec.ts tests/e2e/prep.spec.ts for shopping captures. Review evidence, replace these checkpoints with final notes and commit.
+| Check | Result |
+| --- | --- |
+| npm run typecheck, npm run lint, git diff --check | Passed |
+| npm test | 2,487 passed, 1 skipped. Reran with local sockets after restricted socket errors |
+| E2E_PORT=3112 npm run e2e | 170 passed in 7.8 minutes, including the two new batch tests |
+| E2E_PORT=3112 npm run e2e:journey | 1 passed from empty. Independent §5 step 14 remains with the verifier |
+| Focused phone setup plus shopping test on 3112 | Both passed after the final coverage adjustments and addition of the shopping test |
+| .next/static | No matching API key names, session secret, test secret or test password |
+
+All services mocked, Chromium 375×812. The batch tests use the real local API, including a deliberately lost POST response. The shopping screen test substitutes the plan response for reproducible sample rows. tests/unit/phase12e.test.ts exercises the real calculation separately. The full browser run preceded the final refinements for partial dry demand, mixed lots and missing weights. The verifier should rerun the complete suite from the committed tree.
+
+Phone evidence in screens/ includes cups-and-ounces, yield-cups, check-failed, lost-response, missing-weight, ferment-dates, usual-ratio, measured-ratio and shopping-retry. Captures check width and tap sizes. Generate them with PREP_SHOTS=verification/phase-12e/screens E2E_PORT=3112 npm run e2e -- tests/e2e/household.spec.ts tests/e2e/prep.spec.ts.
