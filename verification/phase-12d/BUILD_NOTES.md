@@ -17,18 +17,18 @@ All external services were mocked. Browser checks used production builds, epheme
 | Check | Result |
 | --- | --- |
 | npm run typecheck and npm run lint | Passed |
-| npm run test | 2,458 passed, one skipped, seven outdated verifier expectations below. All builder checks passed. |
-| tests/unit/swap.test.ts | Six passed. Includes 50 seeded successful transactions with peanut, sesame, shellfish, vegetarian and renamed tahini dressing exclusions, a forced rollback, linked eater changes, eligibility, sorted ties and AI counters. |
-| E2E_PORT=3112 npm run e2e | All 168 passed in 7.8 minutes. The initial tofu fixture conflicted with a soy rule, skipped cleanup on timeout and prefilled food matches. The replacement garden rice fixture and isolated settings cleared all five earlier failures. |
-| E2E_PORT=3112 npm run e2e:journey | Passed from an empty database. The complete Phase 12 step 14 including dry weight still needs 12e and final verification. |
+| npm run test | Round two passed 2,479 tests with one skipped, including the new independent regressions from d63b581. |
+| tests/unit/swap.test.ts | All ten passed. Includes 50 seeded successful transactions with peanut, sesame, shellfish, vegetarian and renamed tahini dressing exclusions, a forced rollback, linked eater changes, eligibility, sorted ties and AI counters. |
+| E2E_PORT=3112 npm run e2e | Round one passed all 168 in 7.8 minutes. The initial tofu fixture conflicted with a soy rule, skipped cleanup on timeout and prefilled food matches. The replacement garden rice fixture and isolated settings cleared all five earlier failures. |
+| E2E_PORT=3112 npm run e2e:journey | Passed from an empty database in both rounds. The complete Phase 12 step 14 including dry weight still needs 12e and final verification. |
 | SHOTS_DIR=verification/phase-12d E2E_PORT=3112 npx playwright test -c playwright.shots.config.ts phase12d | Passed. Includes both HTTP selection formats refusing peanuts, a newly added sesame rule, protected repeated taps, 44 px controls, no sheet overflow, retry, Show more and selecting an item beyond 20. |
 | Client assets | No tested key names, mock password or mock secret in .next/static. |
 
 The 19 PNGs here cover swapLoading, swapList, swapBusy, swapFailed, swapEmpty and Updated-meal at 375×812 (Phone-), 390×844 (unprefixed) and 780×844 (Notebook-), plus Phone-swapStale.
 
-## Independent verifier updates needed
+## Verifier updates from the first round
 
-No files under tests/verifier were edited. Seven unit cases in six files depend on the removed AI fallback or stored free-text spares.
+The builder did not edit tests/verifier. The independent verifier updated the seven obsolete cases below and the two final journey selectors in 4bb3bfc.
 
 | File and line | Changed expectation |
 | --- | --- |
@@ -39,8 +39,8 @@ No files under tests/verifier were edited. Seven unit cases in six files depend 
 | phase11-library.test.ts 286 | Swap an AI dinner to an eligible library card with zero calls. Something new still makes one. |
 | phase12c-portions.test.ts 81 and 144 | Seed a read 125 g apple card eligible for lunch and dinner instead of using the old free-text spare. |
 
-The independent final-acceptance.journey.ts and final-v1-acceptance.journey.ts each need a click on Choose for me inside the Swap dialog after opening breakfast and dinner swaps. The separately obsolete phase8-final.journey.ts also assumes one tap.
+The independent final-acceptance.journey.ts and final-v1-acceptance.journey.ts each now click Choose for me inside the Swap dialog after opening breakfast and dinner swaps. The separately obsolete phase8-final.journey.ts also assumes one tap.
 
 ## Round 2 — external call budgets
 
-The first build kept automatic nutrition calls for a new imported choice and a newly written meal. Both were removed to satisfy §2a. Four fresh and cached apple cases verify local totals, explicit unknowns and linked lunch macros. Only an explicit Look up nutrition fills missing matches. The narrower planner, library-planning and swap suites passed all 89 tests. Full tests including the independent d63b581 regressions are running.
+The first build kept automatic nutrition calls for a new imported choice and a newly written meal. Both were removed to satisfy §2a. Four fresh and cached apple cases verify local totals, explicit unknowns and linked lunch macros. Only an explicit Look up nutrition fills missing matches. The narrower planner, library-planning and swap suites passed all 89 tests. The full unit suite, typecheck and lint passed with the independent d63b581 regressions. E2E_PORT=3112 npm run e2e:journey passed. The targeted Phase 11 import test initially stopped at first login because the subset lacked its prior onboarding step. Including the normal household setup, all eight targeted browser cases passed on port 3112, covering the import, weekly plan, lunch switch and Something new. The verifier uses 3113 for independent browser checks.
