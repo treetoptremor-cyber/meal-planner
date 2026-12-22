@@ -70,6 +70,8 @@ export const settings = pgTable("settings", {
   /** What the save button in the user's browser carries, so other sites can't add cards. */
   saveKey: text("save_key"),
   onboardedAt: timestamp("onboarded_at", { withTimezone: true }),
+  /** When the user was asked which kitchen basics they already have. Asked once, answered or skipped. */
+  basicsAskedAt: timestamp("basics_asked_at", { withTimezone: true }),
 });
 
 export const pantryItems = pgTable(

@@ -1,4 +1,4 @@
-import { asc, eq, ne } from "drizzle-orm";
+import { and, asc, eq, isNull, ne } from "drizzle-orm";
 import { adapterMode } from "@/lib/adapters/mode";
 import { getDb, type Db } from "@/lib/db";
 import { people, settings } from "@/lib/db/schema";
@@ -49,9 +49,10 @@ async function settingsRow() {
 
 export async function getHousehold(): Promise<Household> {
   // The save key has its own request, and is never sent with the rest of the settings.
-  const { id: _id, onboardedAt, saveKey: _key, ...current } = await settingsRow();
+  const { id: _id, onboardedAt, saveKey: _key, basicsAskedAt: _asked, ...current } = await settingsRow();
   void _id;
   void _key;
+  void _asked;
   const members = await listPeople();
   const mode = adapterMode("ai");
   return {
@@ -168,6 +169,24 @@ export async function updateSettings(patch: Partial<Settings>): Promise<void> {
   await settingsRow();
   if (!Object.keys(patch).length) return;
   await (await getDb()).update(settings).set(patch).where(eq(settings.id, 1));
+}
+
+/** Whether the user has already been asked which kitchen basics they have, answered or skipped. */
+export async function basicsAsked(): Promise<boolean> {
+  return (await settingsRow()).basicsAskedAt !== null;
+}
+
+/**
+ * Remembers the question was asked, so it isn't asked again. Asking twice changes nothing.
+ * Inside a transaction (`within`) the settings row must already exist: reading it here would
+ * wait on the transaction's own connection. `basicsAsked` makes sure of it.
+ */
+export async function markBasicsAsked(within?: Db): Promise<void> {
+  if (!within) await settingsRow();
+  await (within ?? (await getDb()))
+    .update(settings)
+    .set({ basicsAskedAt: new Date() })
+    .where(and(eq(settings.id, 1), isNull(settings.basicsAskedAt)));
 }
 
 export async function completeOnboarding(): Promise<void> {

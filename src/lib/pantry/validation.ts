@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { isDate } from "./amounts";
+import { BASICS } from "./basics";
 import { CATEGORIES, PANTRY_LIMITS, STOCK_LEVELS, UNITS } from "./types";
 
 // Request body shapes for the pantry API.
@@ -44,3 +45,10 @@ export const itemPatchBody = z.strictObject(fields).partial();
 export const itemId = z.coerce.number().int().positive().max(2_147_483_647);
 
 export const today = date;
+
+/** The kitchen basics the user already has. Empty means none of them, or skipped. */
+export const basicsBody = z.strictObject({
+  have: z
+    .array(z.string().refine((name) => BASICS.some((basic) => basic.name === name), "That isn't one of the basics."))
+    .max(BASICS.length, "That is more than the basics listed."),
+});
