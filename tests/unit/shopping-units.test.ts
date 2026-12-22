@@ -68,3 +68,12 @@ describe("solid food in volume units", () => {
     }
   });
 });
+
+describe("buying the lines as worded", () => {
+  it("covers the week, so none comes back", () => {
+    const needs = [need("eggs", 130, "g", 130), need("bell pepper", 300, "g", 300), need("onion", 1, "cup", 160), need("green beans", 1.5, "cup", 150)];
+    const bought = shoppingList(needs, []).map((line) => tracked(line.name, line.qty!, line.unit!, line.grams));
+    expect(bought).toHaveLength(4);
+    expect(shoppingList(needs, bought)).toEqual([]);
+  });
+});

@@ -53,6 +53,13 @@ const item = (name: string, qty: number, unit: string, grams: number, category =
 const addItems = async (page: Page, items: ReturnType<typeof item>[]) =>
   expect((await page.request.post("/api/pantry", { data: { source: "manual", items } })).ok()).toBe(true);
 
+/** No sideways scrolling; with REVIEW_SHOTS set to a folder, a picture for the notes. */
+async function look(page: Page, name: string) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), name).toBeLessThanOrEqual(0);
+  const folder = process.env.REVIEW_SHOTS;
+  if (folder) await page.screenshot({ path: `${folder}/${name}.png`, scale: "css", animations: "disabled" });
+}
+
 /** The field is marked, and the message tied to it says why. */
 async function refused(field: Locator, message: RegExp) {
   await expect(field).toHaveAttribute("aria-invalid", "true");
@@ -110,6 +117,7 @@ test("item 3: the dry-weight steps and Edit purchase are written in ounces in US
     await button(page, "Dry weight for pearled farro").click();
     await expect(page.getByText(/so you need 2\.3 oz more\. Rounded up to 2\.5 oz\./)).toBeVisible();
 
+    await look(page, "dry-weight-ounces");
     await button(page, "Edit").click();
     const weight = page.getByLabel("Weight in ounces");
     await weight.fill("1,000");
@@ -189,6 +197,7 @@ test("items 8 and 10: setup and kitchen settings mark every invalid field, with 
     await refused(calories, /Write 1000 without the comma/);
     await refused(protein, /as a number/);
     await expect(calories).toBeFocused();
+    await look(page, "setup-targets-invalid");
     // Correcting one leaves the other marked.
     await calories.fill("1000");
     await expect(calories).not.toHaveAttribute("aria-invalid", "true");
@@ -209,6 +218,7 @@ test("items 8 and 10: setup and kitchen settings mark every invalid field, with 
       await expect(weekday).not.toHaveAccessibleDescription(/\d[.,]\d/);
       await refused(weekend, /can't be negative/);
       await expect(weekday).toBeFocused();
+      await look(page, path === "/profile" ? "profile-kitchen-invalid" : "setup-kitchen-invalid");
     }
   } finally {
     await leave();
@@ -275,6 +285,7 @@ test("item 8: pantry item fields, the review list and the card editor mark every
     await refused(minutes, /Write 1000 without the comma/);
     await expect(title).toBeFocused();
     await expect(page.getByText("Check the ingredients.")).toBeVisible();
+    await look(page, "card-editor-invalid");
     await button(page, "Ingredients for one serving").click();
     await refused(page.getByLabel("Ingredient 1 amount"), /amount/i);
     await refused(page.getByLabel("Ingredient 2 name"), /needs a name/);
@@ -352,6 +363,7 @@ test("item 8: Made it marks every invalid field at once", async ({ page }) => {
     await refused(sugar, /can't be negative/);
     await refused(yielded, /as a number/);
     await expect(sheet.locator('[aria-invalid="true"]').first()).toBeFocused();
+    await look(page, "made-it-invalid");
     await cucumbers.fill("400");
     await refused(sugar, /can't be negative/);
     await sugar.fill("10");
@@ -404,6 +416,7 @@ test("items 9 and 8: the portion sheet starts in the household's unit and marks 
     await refused(sheet.getByLabel("Grams per serving"), /negative/);
     await refused(sheet.getByLabel("Cups per serving"), /as a number/);
     await expect(amount).toBeFocused();
+    await look(page, "portion-invalid");
 
     // A meal with a portion keeps its unit, whatever the household's.
     const patch = `/api/plan/meals/${lunch.id}/portion`;
@@ -480,10 +493,19 @@ test("item 12: two pages hide links to the page beside, and the Pantry page is l
     await expect(right.getByRole("button", { name: "Save kitchen settings" })).toBeVisible();
     await expect(button(right, "Profile")).toHaveCount(0);
 
+    if (process.env.REVIEW_SHOTS) {
+      await page.goto("/pantry");
+      await expect(page.locator(".leaf-scroll .kicker").filter({ hasText: /^Pantry$/ })).toBeVisible();
+      await expect(right.getByText("Loading the plan...")).toHaveCount(0);
+      await page.waitForLoadState("networkidle");
+      await page.screenshot({ path: `${process.env.REVIEW_SHOTS}/two-pages-pantry.png`, scale: "css", animations: "disabled" });
+    }
+
     // The phone keeps its links.
     await page.setViewportSize({ width: 375, height: 812 });
     await page.goto("/pantry");
     await expect(link("Shopping List")).toBeVisible();
+    await look(page, "phone-pantry");
     await expect(page.locator(".leaf-scroll .kicker").filter({ hasText: /^Pantry$/ })).toHaveCount(0);
     await page.goto("/shopping");
     await expect(link(/^View pantry/)).toBeVisible();
