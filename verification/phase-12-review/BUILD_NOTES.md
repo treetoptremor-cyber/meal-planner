@@ -13,7 +13,7 @@ Fixes for the 12 items in `REPORT.md`. Branch `phase-12-dejeuner`. Phase 12f is 
 | 5 | Of copies with the same title and ingredients, an eligible one is kept. | `tests/unit/swap.test.ts` |
 | 6 | A POST to swap with an empty body is "Choose for me". | item 6 |
 | 7 | Counted foods are listed by the item and solid foods are never listed by volume (`src/lib/plan/buying.ts`). | `tests/unit/shopping-units.test.ts` |
-| 8 | Every invalid field is marked at once and focus goes to the first: setup (names, targets for every person, kitchen), Profile, pantry item fields, the review list, Made it and cooking amounts, the portion sheet and the card editor. Editing one field clears only its message. | items 8 |
+| 8 | Every invalid field is marked at once and focus goes to the first: setup (names, targets for every person, kitchen), Profile, pantry item fields, the review list, Made it and cooking amounts, the portion sheet, the card editor, and (round 2) the prep template editor and typed breakfasts review. Editing one field clears only its message. | items 8 |
 | 9 | The portion sheet starts on ounces in US units and grams in metric; a meal with a portion keeps its unit. The serving line follows the unit, with grams beside it. | items 9 and 8 |
 | 10 | Whole-number fields give whole-number examples. | `number-input.test.ts`, items 8 and 10 |
 | 11 | `newRequestId()` falls back to `crypto.getRandomValues`. It was the only `randomUUID` call in `src/`. Copy buttons and the scanner already handle a missing secure context. | item 11, `tests/unit/request-id.test.ts` |
@@ -41,35 +41,36 @@ which tests a helper that did not exist.
   "Prep" and "Back" on Prep records, "Profile" and "Close" on Profile records, "Foods" and "Notes".
   The design agent may want to look at this.
 
+## Round 2 (the verifier's FAIL)
+
+| Fix | What changed | Own test |
+|---|---|---|
+| 1. Prep template editor | Every wrong field is marked at once: main ingredient, name, each input's name, amount and grams, yield, minutes, days to ferment, fridge, freezer, servings and bowl grams. Focus goes to the first, and the ingredients come back into view if one of theirs is wrong. Editing a field clears only its message, and a removed row takes its own. | "the prep template editor marks every invalid field at once" |
+| 2. Typed breakfasts review | The same for every breakfast's name and every ingredient's name, amount and grams. | "the typed breakfasts review marks every invalid field at once" |
+| 3. Made it's yield | The box and unit list share one row, with the message below both. | "Made it marks every invalid field at once" (positions) |
+| Observation: "That uses all of it." | The hint reads the number as saving does, so "1,000" no longer counts as 1, measured lines included. | the same test |
+
+The three tests were run against a copy of the verifier's commit `b65f911` and failed there. The
+verifier's `phase12-review.spec.ts` passes. Its other observation (Today and This Week sharing an action
+bar with two pages) is older than this review and is left for the design agent.
+
 ## Checks
 
 | Check | Result |
 |---|---|
 | `npm run typecheck`, `npm run lint` | pass |
-| `npm test` | 2513 passed, 1 skipped, 4 failed: the out-of-date verifier tests below |
-| `E2E_PORT=3112 npm run e2e` | 180 passed, 3 failed: the out-of-date verifier specs below |
+| `npm test` | 2556 passed, 1 skipped |
+| `E2E_PORT=3112 npm run e2e` | 193 passed, verifier specs included |
 | `final-v1-journey.config.ts` | pass (all 14 steps) |
 
-§3: no key names or values in `.next/static`. The browser suite covers 375 px width and 44 px targets
-on the changed screens' existing specs.
+§3: no key names or values in `.next/static`. The review spec checks for sideways scrolling at 375 px on
+the changed screens; the verifier's spec also checks 44 px targets.
 
 Screenshots of the changed screens are beside this file (`REVIEW_SHOTS=<folder>` retakes them).
 
-## Verifier tests now out of date
+## Verifier tests
 
-All in `tests/verifier/`, none edited. Copies with only the expected expression changed passed, so the
-rest of each test still holds.
-
-| Test | Why |
-|---|---|
-| `phase9-prep.test.ts`, "the shopping list asks only for the batch's real shortfall…" | Item 7: farro is listed in grams, not cups. |
-| `phase10-breakfast.test.ts`, "guests and attendees on a breakfast…" | Item 7: pears are counted, not weighed. |
-| `phase12c-portions.test.ts`, "retains purchases, exact sizes…" | Item 7: apples are counted (250 g is now 2). |
-| `phase12d-library.test.ts`, "rolls both portions and a purchase back…" | Item 7: apples are counted (140 g is now 1). |
-| `phase12a-look.spec.ts`, "the pages side by side agree at /shopping" and "at /pantry" | Item 7: the row is "bell pepper × 3"; the test's pattern allows no `×`. |
-| `phase12c-sheet.spec.ts`, "portion sheet keeps exact drafts…" | Item 9: the sheet starts on ounces in US units. It needs to choose grams first. |
-
-Item 4 broke no `phase12d` test.
+The tests the first round made out of date were updated by the verifier; none are outstanding.
 
 ## Builder tests updated
 
@@ -79,11 +80,6 @@ volume (item 7). `portion.spec.ts` assumed the sheet starts on grams (item 9).
 ## Mocks and USER_TODO
 
 Nothing new is mocked and nothing was added to `USER_TODO.md`. No new external calls.
-
-## Seen, not changed
-
-In "Made it", an error under the yield field pushes the unit list down beside the message (the row is
-bottom-aligned). The markup is as 12e left it.
 
 ## Not in this round
 
