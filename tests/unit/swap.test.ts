@@ -207,3 +207,35 @@ it.each([
     expect(lookedUp.days[1].meals[0].macros?.totals.kcal).toBe(52);
   }
 });
+
+const dinnerOn = async (id: number, date: string, cardId: number) => {
+  const db = await getDb();
+  const [plan] = await db.select().from(plans);
+  await db.insert(planMeals).values({ ...blankRow(id, date, "dinner", "idea"), cardId, source: "library", planId: plan.id });
+};
+
+it("offers recipes not yet in the week before ones already planned, and says where they are planned", async () => {
+  const stew = await card("Vegetable stew", "potatoes", 5);
+  const pie = await card("Leek pie", "leeks", 20);
+  const soup = await card("Bean soup", "beans", 25);
+  // Friday 2032-02-06 already has the stew, which would otherwise lead on time.
+  await dinnerOn(3, "2032-02-06", stew.id);
+  const list = (await listSwaps(1)).eligible;
+  expect(list.map((item) => item.key)).toEqual([`card:${pie.id}`, `card:${soup.id}`, `card:${stew.id}`]);
+  expect(list[2].reason).toBe("Also on Friday");
+  await dinnerOn(4, "2032-02-08", stew.id);
+  expect((await listSwaps(1)).eligible[2].reason).toBe("Also on Friday and Sunday");
+  // It stays eligible.
+  await swapMeal(1, `card:${stew.id}`);
+  expect((await getPlanState(week)).days[0].meals[0].title).toBe("Vegetable stew");
+});
+
+it("keeps the eligible copy when recipes share a title and ingredients", async () => {
+  const db = await getDb();
+  const [unread, extra, good] = [await card("Twin bake", "potatoes"), await card("Twin bake", "potatoes"), await card("Twin bake", "potatoes", 20)];
+  await db.update(libraryCards).set({ aiRead: false, sourceLines: ["potatoes"] }).where(eq(libraryCards.id, unread.id));
+  await db.update(libraryCards).set({ course: "side" }).where(eq(libraryCards.id, extra.id));
+  const list = await listSwaps(1);
+  expect(list.eligible.map((item) => item.key)).toEqual([`card:${good.id}`]);
+  expect(list.excluded).toEqual([]);
+});
