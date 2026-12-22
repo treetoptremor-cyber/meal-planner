@@ -73,3 +73,30 @@ Nothing new is mocked and the question makes no external call. Added to `USER_TO
 
 §3: no key names or test values in `.next/static`. The 12f spec checks sideways scrolling, 44 px targets
 and axe (nothing serious or critical) on both screens at 375 px and 780 px.
+
+## Fix after the verifier's FAIL (`REPORT.md`, `8ed27a3`)
+
+**A ticked basic was still bought under a recipe's usual wording.** `lib/pantry/basics-match.ts` now
+holds a reviewed table of everyday names for each basic (red pepper flakes, fine sea salt,
+low-sodium soy sauce, neutral and canola oil, white and distilled vinegar, and so on). It is a list
+of exact names, matched with `matchKey`, not a word match.
+
+- **Shopping list:** where the pantry holds a basic under any of its names, the week's needs under
+  the other names count there: covered when it is in, one "Restock" line when it is low or out, and a
+  measured amount counted once. When the pantry holds none of them, the list is exactly as before.
+  The batch-only list of an unplanned week (the pickle template's "white vinegar") uses the same rule.
+- **Basics group:** shows a variant as that basic, so tapping it changes that entry instead of adding
+  a second.
+- **Unchanged:** hard rules, the planner, swap ranking and what cooking subtracts.
+- **Not treated as a basic:** smoked paprika, rice, red wine and cider vinegar, tamari, dark and
+  gluten-free soy sauce, sesame and peanut oil, chili powder, garlic salt, Dijon mustard, hot honey.
+- **Judgment calls to check** (the table is short on purpose): a plain "oil" counts as vegetable oil;
+  "light soy sauce" as soy sauce; sweet paprika as paprika. Sunflower, corn and grapeseed oil are not
+  counted as vegetable oil.
+
+**One verifier check can't pass as written.** `phase12f-basics.spec.ts`, "basics ticked under the
+list's name...", line 219 expects the text "red pepper flakes" to be on the shopping page before it
+takes its screenshot. That only holds while the bug is there. A temporary copy without lines 218-220
+passed, including its assertion that the list asks for none of the four. The file is not edited; the
+verifier should drop those lines.
+
