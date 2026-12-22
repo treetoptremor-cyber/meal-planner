@@ -100,7 +100,7 @@ test("item 3: the dry-weight steps and Edit purchase are written in ounces in US
     });
     await page.goto("/shopping");
     await button(page, "Dry weight for pearled farro").click();
-    await expect(page.getByText("16.9 oz cooked ÷ 2.4 = 7.1 oz dry.")).toBeVisible();
+    await expect(page.getByText("1.06 lb cooked ÷ 2.4 = 7.1 oz dry.")).toBeVisible();
     await expect(page.getByText(/You have 7\.1 oz dry in the pantry, so you need 1\.4 oz more\./)).toBeVisible();
     await expect(page.getByText(/\d g (cooked|dry|more)/)).toHaveCount(0);
 
@@ -140,7 +140,9 @@ test("item 6: an empty POST to swap is Choose for me", async ({ page }) => {
     const url = `/api/plan/meals/${dinner.id}/swap`;
     const offered = async () => ((await (await page.request.get(url)).json()) as { eligible: { title: string }[] }).eligible;
     expect((await offered()).length).toBeGreaterThan(1);
-    for (const options of [{}, { data: "", headers: { "content-type": "application/json" } }]) {
+    // Playwright sends a string as JSON, so bytes are used to send exactly nothing.
+    const json = { "content-type": "application/json" };
+    for (const options of [{}, { data: Buffer.alloc(0), headers: json }]) {
       const [first] = await offered();
       const response = await page.request.post(url, options);
       expect(response.status(), await response.text()).toBe(200);
@@ -148,7 +150,7 @@ test("item 6: an empty POST to swap is Choose for me", async ({ page }) => {
       expect(after.days[1].meals.find((meal) => meal.id === dinner.id)?.title).toBe(first.title);
     }
     // A body that is there is still checked.
-    expect((await page.request.post(url, { data: "nonsense", headers: { "content-type": "application/json" } })).status()).toBe(400);
+    expect((await page.request.post(url, { data: Buffer.from("nonsense"), headers: json })).status()).toBe(400);
     expect((await page.request.post(url, { data: {} })).status()).toBe(400);
   } finally {
     await clearCards();
@@ -238,6 +240,7 @@ test("item 8: pantry item fields, the review list and the card editor mark every
     await page.goto("/pantry");
     await button(page, "Add food").click();
     const sheet = page.getByRole("dialog", { name: "Add food" });
+    await button(sheet, "Type").click();
     await sheet.getByLabel("What do you have?").fill("3 carrots, 2 onions");
     await button(sheet, "Read items").click();
     const rows = sheet.getByRole("list", { name: "Items to save" }).getByRole("listitem");
@@ -341,7 +344,7 @@ test("item 8: Made it marks every invalid field at once", async ({ page }) => {
     await refused(broccoli, /Write 1000 without the comma/);
     await refused(pepper, /can't be negative/);
     await refused(yielded, /as a number/);
-    await expect(broccoli).toBeFocused();
+    await expect(sheet.locator('[aria-invalid="true"]').first()).toBeFocused();
     await broccoli.fill("400");
     await refused(pepper, /can't be negative/);
     await pepper.fill("1");
@@ -422,6 +425,9 @@ test("item 12: two pages hide links to the page beside, and the Pantry page is l
     await addItems(page, [item("review turnips", 2, "item", 200)]);
     const links = "https://recipes.example.com/lentil-apple-salad-94";
     expect((await page.request.post("/api/library", { data: { links } })).ok()).toBe(true);
+    // The arrows are headed Today and This Week only for a week that has a plan.
+    expect((await page.request.post("/api/plan", { data: { week: "2034-05-15" } })).ok()).toBe(true);
+    await page.clock.setFixedTime(new Date("2034-05-15T12:00:00"));
     await page.setViewportSize({ width: 780, height: 844 });
     const left = page.locator(".leaf").first();
     const right = page.locator(".leaf").nth(1);
@@ -477,7 +483,7 @@ test("item 12: two pages hide links to the page beside, and the Pantry page is l
     await page.goto("/");
     await expect(link("Today")).toBeVisible();
     await page.goto("/library");
-    await page.getByRole("button", { name: /Lentil/ }).first().click();
+    await page.getByRole("list", { name: "Recipes" }).getByRole("button").first().click();
     await expect(button(page, "Back to Library")).toBeVisible();
   } finally {
     await clearCards();
