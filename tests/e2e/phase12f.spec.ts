@@ -3,6 +3,7 @@
 // empty database from the same build. Nothing in the other specs' database is touched.
 import { spawn, type ChildProcess } from "node:child_process";
 import path from "node:path";
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { BASICS, type BasicsState } from "@/lib/pantry/basics";
 import type { PantryItem } from "@/lib/pantry/types";
@@ -69,7 +70,7 @@ async function openPlan(page: Page) {
   await read;
 }
 
-/** Invariant 5: no sideways scrolling and 44 px targets. With BASICS_SHOTS set, a picture too. */
+/** No sideways scrolling, 44 px targets and nothing serious from axe. With BASICS_SHOTS set, a picture too. */
 async function look(page: Page, scope: Locator, name: string) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${name}: sideways scroll`).toBeLessThanOrEqual(0);
   const small = await scope.locator("a, button, input, select, textarea").evaluateAll((elements) =>
@@ -80,6 +81,11 @@ async function look(page: Page, scope: Locator, name: string) {
       .map(({ text }) => text),
   );
   expect(small, `${name}: small tap targets`).toEqual([]);
+  // The sheet rises into place; axe would read its colors half way.
+  await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished.catch(() => null))));
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  const bad = violations.filter((violation) => violation.impact === "serious" || violation.impact === "critical");
+  expect(bad.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).slice(0, 4).join(" | ")}`), name).toEqual([]);
   const folder = process.env.BASICS_SHOTS;
   if (folder) await page.screenshot({ path: `${folder}/${name}.png`, scale: "css", animations: "disabled" });
 }
@@ -118,7 +124,7 @@ test("an empty pantry is asked once, and the basics chosen stay off the shopping
   }
   await sheet.getByRole("button", { name: "Add to pantry" }).click();
   await expect(sheet).toBeHidden();
-  await expect(page.getByRole("status").filter({ hasText: "Added 3 basics to your pantry." })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Added 3 basics to your pantry." })).toBeInViewport();
   expect((await pantry(page)).map((item) => [item.name, item.kind, item.status])).toEqual([
     ["honey", "staple", "in"],
     ["olive oil", "staple", "in"],
@@ -162,7 +168,7 @@ test("a question that doesn't load or save never blocks planning, and Skip ends 
   // A first read that fails says so and offers Load again. Planning is still there.
   await page.route(url, (route) => route.fulfill({ status: 503, json: { error: "The basics are resting." } }));
   await page.goto("/plan");
-  await expect(page.getByText("Your kitchen basics didn't load.")).toBeVisible();
+  await expect(page.getByText("Your kitchen basics didn't load.")).toBeInViewport();
   await expect(button(page, "Make the plan")).toBeEnabled();
   await page.unroute(url);
   await button(page, "Load again").click();

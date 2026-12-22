@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Status } from "@/components/Status";
 import { buttonClass, LoadFailed, Sheet, Toggle } from "@/components/ui";
 import { useServerState } from "@/components/useServerState";
@@ -29,16 +29,19 @@ function BasicsFailed({ store }: { store: BasicsStore }) {
  * The one-time question before a first shopping list. It never stands in the way: Skip, Close and
  * Escape all put it away for good, and planning doesn't wait for it. `hidden` keeps it off a week
  * that is being planned.
+ *
+ * `sheet` is the question itself, and `note` what the page under it has to say: that the basics
+ * were added, or didn't load. The page places the note where it can be seen.
  */
-export function BasicsQuestion({ hidden }: { hidden: boolean }) {
+export function useBasicsQuestion(hidden: boolean): { sheet: ReactNode; note: ReactNode } {
   const store = useBasics();
   const [closed, setClosed] = useState(false);
   const [have, setHave] = useState<string[]>([]);
   const [added, setAdded] = useState(0);
   const state = store.value;
 
-  if (hidden) return null;
-  if (!state) return store.ready ? <BasicsFailed store={store} /> : null;
+  if (hidden) return { sheet: null, note: null };
+  if (!state) return { sheet: null, note: store.ready ? <BasicsFailed store={store} /> : null };
 
   function skip() {
     setClosed(true);
@@ -51,13 +54,13 @@ export function BasicsQuestion({ hidden }: { hidden: boolean }) {
     setHave((chosen) => (chosen.includes(name) ? chosen.filter((other) => other !== name) : [...chosen, name]));
   const groups = [...new Set(state.basics.map((basic) => basic.category))];
 
-  return (
+  const note = added > 0 && (
+    <p role="status">
+      Added {added} {added === 1 ? "basic" : "basics"} to your pantry.
+    </p>
+  );
+  const sheet = (
     <>
-      {added > 0 && (
-        <p role="status">
-          Added {added} {added === 1 ? "basic" : "basics"} to your pantry.
-        </p>
-      )}
       <Sheet open={state.needed && !closed} onClose={skip} kicker="Plan my week" title="Which basics do you already have?">
         <p>Choose what is at home, so your shopping list doesn&apos;t ask you to buy it.</p>
         {groups.map((category) => (
@@ -92,6 +95,7 @@ export function BasicsQuestion({ hidden }: { hidden: boolean }) {
       {closed && <Status store={store} />}
     </>
   );
+  return { sheet, note };
 }
 
 /**

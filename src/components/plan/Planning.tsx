@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Dish, SceneStrip } from "@/components/Painting";
-import { BasicsQuestion } from "@/components/pantry/Basics";
+import { useBasicsQuestion } from "@/components/pantry/Basics";
 import { Intake } from "@/components/pantry/Intake";
 import { usePantry } from "@/components/pantry/usePantry";
 import { ActionBar } from "@/components/shell/ActionBar";
@@ -223,7 +223,7 @@ export function ReviewPage() {
   );
 }
 
-function PlanForm({ plan, pantry, spread }: { plan: PlanState; pantry: PantryState; spread: boolean }) {
+function PlanForm({ plan, pantry, spread, note }: { plan: PlanState; pantry: PantryState; spread: boolean; note: ReactNode }) {
   const { store } = usePlanStore();
   const food = usePantry(pantry);
   const picker = usePrepPicker(plan.week);
@@ -281,6 +281,7 @@ function PlanForm({ plan, pantry, spread }: { plan: PlanState; pantry: PantrySta
             <SceneStrip />
           </div>
         )}
+        {!details && note}
         <PrepPicker picker={picker} details={details} onDetails={() => setView("details")} />
         {!details && (
           <div className="tools">
@@ -320,6 +321,7 @@ function PlanForm({ plan, pantry, spread }: { plan: PlanState; pantry: PantrySta
           <>
             <PageHead kicker="Plan my week" title="Anything new?" dish={3} />
             <p>Add food you&apos;ve bought since last time, or go straight to the plan.</p>
+            {note}
           </>
         )}
         <Intake store={food} initialMode="type" onReviewing={setReviewing} planAction={{ run: planNow, disabled }} />
@@ -358,16 +360,17 @@ export function PlanStep({ pantry }: { pantry: PantryState }) {
   const { store } = usePlanStore();
   const spread = Boolean(useNotebook()?.spread);
   const plan = store.plan;
+  // Held here, above the form, whose steps come and go, so it is asked once however they are
+  // walked. On two pages the form opens at the preps, so it isn't tied to "Anything new?" alone.
+  const basics = useBasicsQuestion(store.busy === planningMessage || !!store.failure);
   if (!plan) return <PlanLoading />;
   return (
     <>
       <h1 className="sr-only">Plan my week</h1>
       {!plan.planned ? (
         <>
-          <PlanForm key={plan.week} pantry={pantry} plan={plan} spread={spread} />
-          {/* Outside the form, whose steps come and go, so it is asked once however they are walked. On
-              two pages the form opens at the preps, so it isn't tied to "Anything new?" alone. */}
-          <BasicsQuestion hidden={store.busy === planningMessage || !!store.failure} />
+          <PlanForm key={plan.week} pantry={pantry} plan={plan} spread={spread} note={basics.note} />
+          {basics.sheet}
         </>
       ) : spread ? (
         <>
