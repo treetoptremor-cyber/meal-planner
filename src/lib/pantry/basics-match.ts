@@ -62,6 +62,11 @@ const EVERYDAY_NAMES: Record<string, readonly string[]> = {
     "neutral flavored oil",
     "canola oil",
     "rapeseed oil",
+    "sunflower oil",
+    "sunflower seed oil",
+    "high oleic sunflower oil",
+    "grapeseed oil",
+    "grape seed oil",
   ],
   vinegar: ["white vinegar", "distilled vinegar", "distilled white vinegar", "white distilled vinegar"],
   "soy sauce": [

@@ -91,8 +91,8 @@ of exact names, matched with `matchKey`, not a word match.
 - **Not treated as a basic:** smoked paprika, rice, red wine and cider vinegar, tamari, dark and
   gluten-free soy sauce, sesame and peanut oil, chili powder, garlic salt, Dijon mustard, hot honey.
 - **Judgment calls to check** (the table is short on purpose): a plain "oil" counts as vegetable oil;
-  "light soy sauce" as soy sauce; sweet paprika as paprika. Sunflower, corn and grapeseed oil are not
-  counted as vegetable oil.
+  "light soy sauce" as soy sauce; sweet paprika as paprika. Corn oil is not counted as
+  vegetable oil. Sunflower and grapeseed oil are (the user's decision, 2026-12-22).
 
 **One verifier check can't pass as written.** `phase12f-basics.spec.ts`, "basics ticked under the
 list's name...", line 219 expects the text "red pepper flakes" to be on the shopping page before it
