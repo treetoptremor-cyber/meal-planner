@@ -148,6 +148,7 @@ test("edit a lunch portion, retry the same draft, and undo a nutrition correctio
     await open();
     await expect(dialog.getByText(/Only nutrition changes/)).toBeVisible();
     await capture(page, "portionEaten");
+    await unit.selectOption("g");
     await amount.fill("200");
     await save.click();
     await expect(row.getByText("Portion · 200 g")).toBeVisible();

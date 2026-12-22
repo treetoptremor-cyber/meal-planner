@@ -278,6 +278,12 @@ test("item 8: pantry item fields, the review list and the card editor mark every
     await button(page, "Ingredients for one serving").click();
     await refused(page.getByLabel("Ingredient 1 amount"), /amount/i);
     await refused(page.getByLabel("Ingredient 2 name"), /needs a name/);
+    // Taking the rows out takes their messages with them.
+    await button(page, "Remove ingredient 2").click();
+    await button(page, "Remove ingredient 1").click();
+    await button(page, "Back to card").click();
+    await expect(page.getByText("Check the ingredients.")).toHaveCount(0);
+    await refused(servings, /whole number/);
   } finally {
     await clearCards();
     await clearPantry();
@@ -288,26 +294,27 @@ test("item 8: pantry item fields, the review list and the card editor mark every
 const noRandomUUID = () => delete (Crypto.prototype as { randomUUID?: unknown }).randomUUID;
 const made = (page: Page) => page.getByRole("list", { name: "Made batches", exact: true });
 const plannedBatches = (page: Page) => page.getByRole("list", { name: "Planned batches", exact: true });
-const vegetables = /^Sheet-pan vegetables/;
+// Foods no other test looks up, so this leaves their nutrition records alone.
+const pickles = /^Pickled cucumbers/;
 
-/** Plans the sheet-pan vegetables with their ingredients in the pantry and opens "Made it". */
+/** Plans the pickled cucumbers with their ingredients in the pantry and opens "Made it". */
 async function openMadeIt(page: Page) {
-  await addItems(page, [item("broccoli", 500, "g", 500), item("bell pepper", 3, "item", 450), item("red onion", 2, "item", 300)]);
+  await addItems(page, [item("cucumbers", 500, "g", 500), item("sugar", 100, "g", 100, "other")]);
   await page.goto("/prep");
-  await page.getByRole("list", { name: "Roasted vegetables", exact: true }).getByRole("button", { name: vegetables }).click();
+  await page.getByRole("list", { name: "Quick pickles", exact: true }).getByRole("button", { name: pickles }).click();
   await button(page, "Plan this batch").click();
-  await plannedBatches(page).getByRole("button", { name: vegetables }).first().click();
+  await plannedBatches(page).getByRole("button", { name: pickles }).first().click();
   await button(page, "Made it").click();
   return page.getByRole("dialog");
 }
 
-async function removeVegetables(page: Page) {
-  await made(page).getByRole("button", { name: vegetables }).click();
-  await button(page, "Undo making Sheet-pan vegetables").click();
-  await plannedBatches(page).getByRole("button", { name: vegetables }).first().click();
+async function removePickles(page: Page) {
+  await made(page).getByRole("button", { name: pickles }).click();
+  await button(page, "Undo making Pickled cucumbers").click();
+  await plannedBatches(page).getByRole("button", { name: pickles }).first().click();
   await button(page, "Remove batch").click();
   await button(page, "Remove batch").click();
-  await expect(page.getByText("Sheet-pan vegetables removed.")).toBeVisible();
+  await expect(page.getByText("Pickled cucumbers removed.")).toBeVisible();
 }
 
 test("item 11: a batch can be made where crypto.randomUUID is missing", async ({ page }) => {
@@ -320,8 +327,8 @@ test("item 11: a batch can be made where crypto.randomUUID is missing", async ({
   try {
     const sheet = await openMadeIt(page);
     await button(sheet, "Add to pantry").click();
-    await expect(made(page)).toContainText("Sheet-pan vegetables");
-    await removeVegetables(page);
+    await expect(made(page)).toContainText("Pickled cucumbers");
+    await removePickles(page);
   } finally {
     await clearPantry();
     await leave();
@@ -334,24 +341,24 @@ test("item 8: Made it marks every invalid field at once", async ({ page }) => {
   const clearPantry = await removeAfter(page, "/api/pantry", "items");
   try {
     const sheet = await openMadeIt(page);
-    const broccoli = sheet.getByLabel("Amount of broccoli to take");
-    const pepper = sheet.getByLabel("Amount of bell pepper to take");
+    const cucumbers = sheet.getByLabel("Amount of cucumbers to take");
+    const sugar = sheet.getByLabel("Amount of sugar to take");
     const yielded = sheet.getByLabel(/^How much did it make\?/);
-    await broccoli.fill("1,000");
-    await pepper.fill("-1");
+    await cucumbers.fill("1,000");
+    await sugar.fill("-1");
     await yielded.fill("lots");
     await button(sheet, "Add to pantry").click();
-    await refused(broccoli, /Write 1000 without the comma/);
-    await refused(pepper, /can't be negative/);
+    await refused(cucumbers, /Write 1000 without the comma/);
+    await refused(sugar, /can't be negative/);
     await refused(yielded, /as a number/);
     await expect(sheet.locator('[aria-invalid="true"]').first()).toBeFocused();
-    await broccoli.fill("400");
-    await refused(pepper, /can't be negative/);
-    await pepper.fill("1");
+    await cucumbers.fill("400");
+    await refused(sugar, /can't be negative/);
+    await sugar.fill("10");
     await yielded.fill("600");
     await button(sheet, "Add to pantry").click();
-    await expect(made(page)).toContainText("Sheet-pan vegetables");
-    await removeVegetables(page);
+    await expect(made(page)).toContainText("Pickled cucumbers");
+    await removePickles(page);
   } finally {
     await clearPantry();
     await leave();

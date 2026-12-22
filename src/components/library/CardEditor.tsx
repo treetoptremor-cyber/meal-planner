@@ -380,7 +380,10 @@ export function CardEditor({ store, card, onClose }: { store: LibraryStore; card
                   type="button"
                   className={`${buttonClass.danger} self-start`}
                   aria-label={`Remove ingredient ${index + 1}`}
-                  onClick={() => setRows(rows.filter((other) => other.key !== row.key))}
+                  onClick={() => {
+                    edited(["name", "qty", "unit", "grams"].map((field) => `row:${row.key}:${field}`));
+                    setRows(rows.filter((other) => other.key !== row.key));
+                  }}
                 >
                   Remove
                 </button>
