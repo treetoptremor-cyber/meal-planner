@@ -13,6 +13,7 @@ import { ensureRead, listCards, stateOfCard } from "@/lib/library/store";
 import { matchFoods, storedFoods, type FoodRow } from "@/lib/nutrition/engine";
 import { computeMacros, lineFor, portionMacros } from "@/lib/nutrition/macros";
 import { addDays } from "@/lib/pantry/amounts";
+import { keyAgainst } from "@/lib/pantry/basics-match";
 import { listPantry } from "@/lib/pantry/store";
 import { CATEGORIES } from "@/lib/pantry/types";
 import { countedList } from "@/lib/prep/book";
@@ -43,7 +44,7 @@ import { extraNeeds, extrasWith, extraView, extraDish, loadExtras, loadExtrasWit
 import { fillLunch, fillWeek, putCard, putIdea, writeMeal } from "./fill";
 import { rankSwaps } from "./swap";
 import { putPrep } from "./put";
-import { sectionOf, matchKey } from "./foods";
+import { sectionOf } from "./foods";
 import { OPTIONS_PER_SLOT } from "./ideas";
 import { prepReport, weekPreps, type PrepUse } from "./preps";
 import { currentServing, factorOf } from "./portion";
@@ -335,8 +336,11 @@ async function stateOf(week: string): Promise<PlanState> {
     const plan = await planFor(week);
     if (!plan) return base;
     // Only what the batches take: other staples that are low wait for a planned week.
-    const wanted = new Set(batches.needs.map((need) => matchKey(need.name)));
-    const pantry = ctx.pantry.filter((item) => keysOf(item).some((key) => wanted.has(key)));
+    const keyFor = keyAgainst(ctx.pantry);
+    const wanted = new Set(batches.needs.map((need) => keyFor(need.name)));
+    const pantry = ctx.pantry.filter(
+      (item) => keysOf(item).some((key) => wanted.has(key)) || (!item.madeFrom && wanted.has(keyFor(item.name))),
+    );
     return { ...base, shopping: await syncShopping(plan.id, [], { ...ctx, pantry }, batches) };
   }
 

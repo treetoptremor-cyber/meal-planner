@@ -2,6 +2,7 @@
 // pantry, plus staples that are low or out. Prepped food is counted first, and only on days it
 // can be eaten. Pure arithmetic.
 import { gramsFor, gramsPerUnit, isWeightUnit } from "@/lib/pantry/amounts";
+import { keyAgainst } from "@/lib/pantry/basics-match";
 import type { Category, ItemKind, StockLevel, Unit } from "@/lib/pantry/types";
 import type { DryWeight } from "./types";
 import { asBought, type Amount } from "./buying";
@@ -242,16 +243,18 @@ export function shoppingList(
     batches.coming,
     manual,
   );
-  const used = new Set(after.uses.map((use) => matchKey(use.need.name)));
+  // `matchKey`, with a kitchen basic's everyday names counted under the one that is at home.
+  const keyFor = keyAgainst(rest);
+  const used = new Set(after.uses.map((use) => keyFor(use.need.name)));
 
   const by = <T>(list: readonly T[], keyOf: (item: T) => string) => {
     const map = new Map<string, T[]>();
     for (const item of list) map.set(keyOf(item), [...(map.get(keyOf(item)) ?? []), item]);
     return map;
   };
-  const wantedMeals = by(after.meals, (need) => matchKey(need.name));
-  const wantedInputs = by(after.inputs, (need) => matchKey(need.name));
-  const stocked = by(rest, (item) => keysOf(item)[0]);
+  const wantedMeals = by(after.meals, (need) => keyFor(need.name));
+  const wantedInputs = by(after.inputs, (need) => keyFor(need.name));
+  const stocked = by(rest, (item) => (item.madeFrom ? keysOf(item)[0] : keyFor(item.name)));
 
   const entries = new Map<string, ShoppingEntry>();
   const add = (key: string, name: string, amount: Amount | null, section: Category) => {
@@ -270,10 +273,10 @@ export function shoppingList(
 
     const forMeals = wantedMeals.get(key) ?? [];
     const forBatches = wantedInputs.get(key) ?? [];
-    const uses = after.uses.filter((use) => matchKey(use.need.name) === key);
+    const uses = after.uses.filter((use) => keyFor(use.need.name) === key);
     const raw = tracked;
     const remaining = [...forMeals, ...forBatches];
-    const original = allNeeds.filter((need) => matchKey(need.name) === key);
+    const original = allNeeds.filter((need) => keyFor(need.name) === key);
     const usual = conversion(key, original, [])?.ratio;
     const dryCover = uses.flatMap(({ taken, ratio }) => taken && ratio ? [{ cooked: taken, ratio }] : []);
     const steps: NonNullable<DryWeight["steps"]> = [];
