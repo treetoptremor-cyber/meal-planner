@@ -1,6 +1,6 @@
 // The AI's part of reading a link: one call turns the content of up to five links into
-// ingredients, amounts, a short summary and search terms. Whatever it answers is cleaned
-// here before it is cached, so cooking directions are never stored.
+// ingredients, amounts, a short summary, a brief method and search terms. Whatever it answers is
+// cleaned here before it is cached, so the source's cooking directions are never stored.
 import { z } from "zod";
 import { getAi, type AiAdapter } from "@/lib/adapters/ai";
 import { countDirections, isStepLike, stripInstructions } from "@/lib/adapters/fetcher/instructions";
@@ -12,7 +12,7 @@ import { COURSES, LIBRARY_LIMITS, MEAL_TYPES, type Course, type MealType } from 
 
 export const LIBRARY_EXTRACT_PURPOSE = "library-extract";
 /** Bump whenever the instructions, schema or cleaning of answers change. */
-export const PROMPT_VERSION = "5";
+export const PROMPT_VERSION = "6";
 
 /** What was read from one link. */
 export interface LinkContent {
@@ -40,6 +40,10 @@ Some may be unrelated, such as a comment count; ignore those.
 - title: the dish's name, without hype, emoji or the site's name.
 - summary: at most two sentences, in your own words, saying what the dish is. Never copy the source's
   sentences, and never say how to cook it.
+- method: the gist of how the dish is made, in at most two short sentences and under 200 characters,
+  such as "Slice the radishes thinly, then toss with herbs and lemon dressing just before serving."
+  Write it in your own words from the title and the ingredients you list, and name no food that isn't
+  among them. No amounts, no numbered steps, and never copy the source's wording.
 - servings: how many servings the whole recipe makes. Read it from "servings" (the recipe's yield) when
   that says; otherwise estimate.
 - ingredients: every ingredient the content lists, for the whole recipe. Add none that it doesn't name:
@@ -67,7 +71,7 @@ Some may be unrelated, such as a comment count; ignore those.
 - cook_minutes: total time in minutes, including preparation, read from "times" when it says, or null if
   you can't tell.
 
-Never include cooking instructions or steps anywhere in the answer.`;
+Outside "method", never include cooking instructions or steps anywhere in the answer.`;
 
 /**
  * No string length limits: not every provider's structured output supports them. The fields added
@@ -78,6 +82,7 @@ const answerSchema = z.object({
   is_recipe: z.boolean(),
   title: z.string(),
   summary: z.string(),
+  method: z.string().nullable().optional(),
   servings: z.number().int().min(1).max(100),
   ingredients: z
     .array(
@@ -119,6 +124,8 @@ export interface Extraction {
   isRecipe: boolean;
   title: string;
   summary: string;
+  /** The AI's brief gist of how it is made; empty if it gave none that could be kept. */
+  method: string;
   servings: number;
   ingredients: { name: string; qty: number | null; unit: Unit | null; grams: number | null; query: string; line?: string }[];
   completeList: boolean;
@@ -165,6 +172,24 @@ export function cleanSummary(summary: string, source: string): string {
     : `${clean.slice(0, LIBRARY_LIMITS.summary - 1).replace(/\s+\S*$/, "")}…`;
 }
 
+const METHOD_SENTENCES = 2;
+
+/**
+ * The AI's brief method, or "" if it can't be kept: at most two sentences that fit the limit
+ * whole, with no link and nothing lifted from the source. It is never trimmed mid-sentence.
+ */
+export function cleanMethod(method: string, source: string): string {
+  const sentences = method.replace(/[\p{Cc}\s]+/gu, " ").trim().split(/(?<=[^\d\s][.!?])\s+/);
+  let kept = "";
+  for (const sentence of sentences.slice(0, METHOD_SENTENCES)) {
+    const next = kept ? `${kept} ${sentence}` : sentence;
+    if (next.length > LIBRARY_LIMITS.method) break;
+    kept = next;
+  }
+  if (!/\p{L}/u.test(kept) || /https?:|www\.|\/\//i.test(kept) || copied(kept, source)) return "";
+  return kept;
+}
+
 /** A food search may only add food words to the name. */
 export const isSearch = (query: string, name: string) =>
   !isStepLike(query) &&
@@ -204,6 +229,7 @@ function clean(answer: z.infer<typeof answerSchema>, content: LinkContent): Extr
     isRecipe: answer.is_recipe,
     title: countDirections(title) > 1 ? "" : title,
     summary: cleanSummary(answer.summary, content.text ?? ""),
+    method: cleanMethod(answer.method ?? "", [...(content.ingredientLines ?? []), content.text ?? ""].join("\n")),
     servings: answer.servings,
     ingredients,
     completeList: answer.complete_list && !dropped,

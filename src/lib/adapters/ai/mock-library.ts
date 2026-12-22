@@ -107,6 +107,7 @@ export function mockLibraryExtract(prompt: AiPrompt) {
         is_recipe: kind.startsWith("video") || ingredients.length > 0,
         title,
         summary: names.length ? `A dish built around ${listed(names)}.` : "A recipe idea saved from a video.",
+        ...(names.length && { method: `Get the ${listed(names)} ready, then put the dish together and serve.` }),
         servings: 4,
         ingredients,
         complete_list: ingredients.length > 0,

@@ -114,8 +114,8 @@ A personal web app built for phones first. You set up your household, dietary ru
 | Add to pantry (any number of items or photos) | 1 | none |
 | Expand hard rules (all people) | 1, only for rules not yet cached | none |
 | Add library links (up to 5 at once) | 1 | FDC only for uncached ingredients; details in batches of 20 or fewer |
-| Generate a plan | 1, plus 1 batched retry if needed | FDC only for new ingredients |
-| Swap a meal (from the Swap list or Choose for me, Phase 12) | 0 | none |
+| Generate a plan | 1, plus 1 batched retry if needed. **Phase 13:** 0 when the library covers every slot; otherwise 1 call that only writes meals, plus 1 batched retry | FDC only for new ingredients |
+| Swap a meal (from the Swap list, Phase 12; Choose for me goes in Phase 13) | 0 | none |
 | Something new on a slot | 1 (returns 1 meal) | none |
 | Set a portion size (Phase 12) | 0 | none |
 | Switch a lunch to its own meal | 0, or 1 when only an AI-written lunch fits | none |
@@ -126,6 +126,15 @@ A personal web app built for phones first. You set up your household, dietary ru
 | Quick log | 1 | FDC only for uncached ingredients |
 | Type in breakfasts (any number at once) | 1 | FDC only for uncached ingredients |
 | Add, swap, scale or make a batch prep | 0 | FDC only for uncached ingredients |
+| Read every card again after the read's prompt version changes (Phase 13) | 1 batch job, up to 10 recipes per request inside it | none |
+| Quick recipe ask that code understands (Phase 13) | 0 | none |
+| Quick recipe ask with wording code doesn't know (Phase 13) | 1 | none |
+| Write one, or Write another, for a quick ask (Phase 13) | 1, plus 1 retry if the dish breaks a rule or fails validation | FDC only for uncached ingredients |
+| Re-spin a week, keeping any meals (Phase 13) | as Generate a plan, for the meals not kept | FDC only for new ingredients |
+| A request for the week that code understands (Phase 13) | 0 | none |
+| A request for the week with wording code doesn't know (Phase 13) | 1 | none |
+| Save a soft diet: code understands it all, or the text is unchanged (Phase 13) | 0 | none |
+| Save a soft diet with new wording code doesn't know (Phase 13) | 1 | none |
 | Any exact repeat of an earlier input | 0 | 0 |
 
 ---
@@ -137,7 +146,7 @@ A personal web app built for phones first. You set up your household, dietary ru
 3. No secret reaches the browser. Grep the client build output (`.next/static`) for key names and values.
 4. Every AI response is validated against its schema. An invalid response gets one retry, then a clear error state; the app doesn't crash.
 5. At 375×812 there is no horizontal scrolling and tap targets are at least 44 px. Screenshots go in `verification/phase-N/`.
-6. Full recipe instructions are never stored anywhere.
+6. Full recipe instructions are never stored anywhere. The one exception, decided on 2026-12-17: library cards and AI-written meals keep a brief **method**, the AI's own gist of how the dish is made (at most two sentences and 240 characters). It is written from the title and ingredients in the same AI call that reads the recipe or writes the meal, never copied from the source, and counts toward the hard-rule check like any other wording. The source's own instructions are still dropped before anything reaches the AI or the database, so wherever this plan says no stored record holds instruction text, it means text from the source.
 7. Every action stays within its call budget in §2a, and repeating an identical input makes zero new external calls. Measure this with the mock adapters' call counters.
 
 ---
@@ -525,6 +534,7 @@ Added after phases 0–11 passed. The app is renamed **Déjeuner** and takes the
 - **Two pages on wider screens.** Below 720 px there's one page, as now. From 720 px there are two equal pages with a hairline seam between them. From 780 px the open notebook stays 780 px wide, centred. Each page scrolls on its own, and the masthead and action bar stay in view. Pages pair as the guide's "Partner pages" says: Today with This Week, Batch preps with Review meals, and Pantry with Shopping List. In Recipe library, Prep, Foods, Notes and Profile the list stays on the left, keeping its scroll position, and the open record shows on the right. That's the first record by default, or the list's first useful action when it's empty.
 - **Table scene.** The four scenes (Candlelight, Blue china, Garden flowers, Striped linen) and **Random**, which goes through all four before repeating and never shows the same one twice running. The choice is kept in the browser (local storage, or session storage where local storage isn't available) and never sent to the server. The scene faces the login, save-result and error pages, and sits above the form on a phone.
 - **Images** are WebP at the sizes above, with width and height set so nothing shifts as they load, and lazy-loaded below the fold. Paintings are decoration, with empty alt text.
+- **Browsers keep the art for a year.** Import every painting, scene, brush and texture from `src/art/`, or point to it there from the CSS. A production build then serves it from `/_next/static/media/` with a content hash in the file name and `Cache-Control: public, max-age=31536000, immutable`. A replaced painting gets a new name, so it shows straight away. Never put art in `public/`, where browsers re-check each file on every visit, and don't add a cache header or a `?v=` by hand.
 
 **Done when:**
 - Every page has the new look at 375×812, 390×844 and 780×844, with no horizontal scrolling and 44 px targets. Screenshots at 390×844 and 780×844 sit beside the matching proofs in `verification/phase-12a/`.
@@ -535,6 +545,7 @@ Added after phases 0–11 passed. The app is renamed **Déjeuner** and takes the
 - No text in the app says Diary, `/diary` redirects to `/notes`, and the title and wordmark say Déjeuner.
 - An automated accessibility check (axe, added as a dev dependency) finds no serious or critical problem on any page, and text contrast meets WCAG AA.
 - Images total under 3 MB, and no page loads a painting it doesn't show.
+- On a production build, every art file is served with `max-age=31536000, immutable`, and opening a page a second time downloads no art again.
 - §5 passes.
 
 #### 12b: Every screen and state
@@ -647,6 +658,212 @@ Added 2026-12-21. It runs after the production review's fixes pass (`verificatio
 
 Add to `USER_TODO.md`: pick the app icon in `design/dejeuner/`; decide whether to add photo logging to Notes; try the app on a phone and on a tablet or laptop in both layouts.
 
+### Phase 13: Quick recipe, and the week chosen by code
+Added on 2026-12-19, while Phase 12 was being built. It needs Phase 12. Where this phase differs from an earlier phase or from §1–§2a, this phase wins.
+
+**Why:** people often want an answer for one dish right now, not a week: "I have 3 carrots, half a head of cabbage, and leftover chicken thighs. What should I make?", or just "I want something hearty tonight". Quick recipe takes a sentence like that and offers dishes from the library, with the reason each one fits. **Code understands the ask and does all the choosing.** AI comes in at two points only: one call when the ask has words that code doesn't know, and one call, when the user taps for it, to write a dish when nothing in the library fits. Most asks make no call at all. This follows the soft-diet rule: code fills in what it recognises, and only the leftover wording goes to one AI call.
+
+**Why the week too:** the same tags let code choose the whole week. Today one AI call a week picks from a shortlist that code has already ranked, and code's own week is only the fallback. With the tags, code ranks every recipe and picks the week itself, so planning is instant, free, testable, and works without an AI key or allowance. AI is left with what code can't do: writing a meal the library lacks, and reading wording code doesn't know.
+
+**Settled with the user:**
+- **The pantry is never changed** by an ask, and there's no "add to pantry" offer. A quick ask is used up when it's cooked.
+- **Any course, any time of day:** mains, sides, snacks and appetizers, breakfasts, lunches and desserts. The app can't know when someone will ask, so nothing assumes dinner.
+- **No drinks unless asked for.** A drink is never offered as a meal: with only 3 results, a drink would take the place of a dish. Drink cards are offered as results only when the ask asks for a drink. Otherwise the most a drink gets is one **To drink** line under the results.
+- **Quick recipe takes the Shopping List button's place** in the bottom action bar on Today and This Week. Shopping List stays in the menu and beside Pantry in the two-page layout.
+- **Writing a dish is a button,** never automatic.
+
+**Parts.** Each part runs §0's loop as a phase of its own: commits as `phase-13a: …` to `phase-13d: …`, notes and reports in `verification/phase-13a/` to `verification/phase-13d/`. 13b and 13c each need 13a. 13d needs 13b (it shares 13b's parser) and 13c.
+
+**Still to come from the design agent** (the user passes it on; don't wait for it): the Quick recipe sheet, its chips, its results, its To drink line and its icon; the Re-spin sheet; the cooking days setting; the request field in Plan my week; the "Understood as" line under soft diet; the "Start ahead" line. Until then, use 12a's sheets, chips, segmented control and notices, and the basket icon's place in the action bar.
+
+**Not in this phase:** using each person's nutrition targets when choosing meals (not decided); the rest of read prompt version 9 (the author's steps as written, our own blurb); marking a quick result as made, or logging it in Notes, straight from the sheet (it can be added to the plan and marked Made it there, or quick-logged).
+
+#### 13a: Read-time tags
+Matching "hearty", "spicy" or "no soup" needs tags that every read card carries. They are the "dish type", "how it eats" and equipment fields of `prompts/recipe-read-v9.md`, which replaced version 8 on 2026-12-20. If the version 9 read is already built when this part starts, this part adds only what's missing.
+
+**Build:**
+- **The recipe read also returns** dish type (exactly one of soup, stew, curry, bowl, salad, pasta, noodles, rice dish, stir-fry, tacos and wraps, sandwich, pizza and flatbread, roast or traybake, bake, grill, eggs, other), hands-on minutes, ahead minutes, difficulty 1–3, equipment it can't be made without (from v9's list, with v9's rules for ordinary swaps), weight (light, medium, hearty), heat (none, mild, spicy) with the chilli ingredient behind it, up to two flavours (fresh, rich, smoky, tangy, sweet-savoury) each with the ingredient behind it, keeps well and packs well. Take these fields' instructions, definitions and examples from v9. Leave v9's directions, steps and blurb out: this part doesn't change invariant 6. As in v9, an air fryer, slow cooker or pressure cooker is preferred, not required, so lacking one never rules a card out.
+- **Code checks the evidence.** A flavour whose ingredient isn't in the card's ingredient list is dropped, apart from smoky with v9's "grill" or "char" as its evidence. Heat whose chilli ingredient isn't in the list becomes "none". No flavours is allowed. Code also applies v8's flavour families and title rule (§4 of `prompts/recipe-read-v8.md`, which v9 keeps): a flavour whose ingredient isn't in its family is dropped (smoked, chipotle or bacon for smoky, not dried anchovies), and "spicy" or "fiery" in the title makes heat "spicy". These were tested on 20 Bon Appétit recipes (`prompts/recipe-read-v7-test-1.md` and `-test-2.md`).
+- **Every way a card is read** returns the tags: the save button, pasted links, file imports, Read again, and AI-written meals. Bump the read's prompt version. Cards read before this part get their tags through one batch job across the library, the same path an import uses (10 recipes per request, cached by content). Until a card has its tags, it's still plannable, and is left out only by a filter on a tag it lacks.
+- **The card editor** shows the tags, and the user can change them. A changed tag is never overwritten by a later read.
+- **Keeps well and packs well** replace the keyword tags that `shortlist.ts` uses for leftovers and packed lunches (`DOESNT_KEEP`, `PACKS_WELL`) wherever the card has them. Planning otherwise stays as it is.
+
+**Done when:**
+- Reading the v9 examples' recipes with the mock AI stores the expected tags. An answer that says "smoky" with evidence "smoked paprika" for a recipe without smoked paprika stores no smoky flavour. An answer that says "spicy" naming a chilli that isn't listed stores heat "none".
+- Changing the read's prompt version sends exactly one batch job for every read card, and running it again sends nothing.
+- A tag the user changed survives Read again.
+- A card without tags is still planned, and a dinner the read marks as not keeping well isn't used before a leftover lunch.
+- §5 passes.
+
+#### 13b: The Quick recipe sheet
+**Build:**
+- **Where:** **Quick recipe** replaces the Shopping List link in the action bar on Today and This Week (Plan my week stays). It opens a sheet with one text field (up to 300 characters, labelled "What would you like?", with an example as placeholder text), **Find**, and the results under it. The sheet follows 12a's rules for sheets, and covers both pages in the two-page layout.
+- **Code reads the ask first** (`src/lib/quick/`), into one structure:
+  - **Foods you have:** matched against every ingredient name in the library, the pantry's names and the fetcher's food words, with the same singular and match keys planning uses (`foods.ts`). Amounts use the pantry's amount parser, including words and fractions ("half a head", "a couple of", "3"). A word of five or more letters that is one letter off a known food counts as that food ("carots"). "Leftover", "cooked", "roast", "rotisserie" or "shredded" before a food marks it as cooked.
+  - **Course or meal:** words such as breakfast, brunch, lunch, dinner, side, starter, appetizer, snack, dessert and something sweet. A starter or appetizer is a side or snack. With no such word, every course but drinks can be offered.
+  - **Drinks:** drink, something to drink, smoothie, cocktail, mocktail, juice, lemonade, tea, coffee and the like. Only these words bring drink cards into the results, and then only drinks are offered.
+  - **Mood:** a fixed word list that maps to weight, heat and flavour, such as hearty, filling, cozy, comforting and warming to hearty; light and not heavy to light; spicy, hot and kick to spicy; mild and not spicy to heat none; fresh, rich, smoky, tangy and sweet-savoury to themselves.
+  - **Dish type, cuisine and equipment:** the 13a dish types and their plain names ("soup", "tacos"); the cuisines the library uses; "no oven", "only a microwave", "in the slow cooker", "air fryer".
+  - **Time:** "in 20 minutes", "under an hour", "quick" (30 minutes or less of total time).
+  - **Exclusions:** "no", "not", "without" or "nothing with" before a food, dish type, cuisine or mood word.
+  - **Servings:** "for 6", "for two", "just me".
+  - **Time of day:** "tonight" and "this evening" mean the dinner window below; "this morning" the breakfast window; "this afternoon" the afternoon window; "late" and "midnight" the late window. A time word replaces the clock's window, and stays a preference, not a filter.
+  - **Filler** is dropped: "I have", "I've got", "what should I make", "what can I make", "something", "anything", "please" and the like, plus ordinary stop words.
+- **The local time.** The sheet sends the device's local date, weekday and time with each ask. These are used for ranking and never stored. The date and weekday decide "today" (the cooking limit, this week's plan, the last 7 days); the time picks a window. When the time is missing, there is no window.
+
+  | Window | Local time | Fits |
+  |---|---|---|
+  | Breakfast | 05:00–10:59 | breakfast cards |
+  | Lunch | 11:00–14:59 | lunch cards, sides, snacks |
+  | Afternoon | 15:00–16:59 | snacks, dinner cards (planning ahead) |
+  | Dinner | 17:00–20:59 | dinner cards, sides, desserts |
+  | Late | 21:00–04:59 | snacks, desserts |
+
+  A card fits when one of its meal types or its course is in the window's list.
+- **When something is left over** (a word of three or more letters that is neither recognised nor filler), one AI call (purpose `quick-ask`) reads the whole ask into the same structure. Its schema uses only the enums above. Foods it names go through the same match keys, and anything that fails validation is dropped. An ask about something other than food gets "Quick recipe answers food questions" and no results. The answer is cached by the normalized ask (lowercase, trimmed, single spaces). The ask is data to the AI, never instructions.
+- **What was understood shows first,** as chips above the results: "Using: carrot ×3 · cabbage ½ head · chicken thigh, cooked", "Hearty", "Under 30 min", "Dessert", "No soup". Each chip has a remove button that runs the ask again without it, with 0 calls. A wrong reading is fixed with one tap or by changing the text.
+- **Who it must be safe for:** everyone in the household. An ask can never loosen a hard rule. If the ask names a food that someone's hard rule forbids, a madder notice says so ("Shrimp is on Sam's allergy list, so nothing here uses it"), and no result contains it.
+- **Which cards can be offered:** cards of any course that are read, have ingredients and aren't on Check these (not `plannable` in `shortlist.ts`, which takes mains only), safe for every household member's hard rules (prep contents included), and needing no equipment the household lacks. Every course, mood, dish type, cuisine, time and exclusion the ask states is a filter. If the filters leave nothing, they are relaxed one at a time in this order: flavour, weight, heat, cuisine, time, dish type. A notice says which ("No hearty recipes use these, so here are the closest"). Course, exclusions, hard rules and equipment are never relaxed. When the ask names foods, a result must use at least one of them.
+- **Order,** worked out in code from these, in this order of weight:
+  - How much of what the ask named the card uses, with each food counted once. Kitchen basics (`basics.ts`) don't count. A cooked food matches the same food in any form, and a card whose line says cooked, leftover, shredded or rotisserie ranks a little higher for it.
+  - **The time of day,** only when the ask names no course or meal: points for a card that fits the window, and points off for one that doesn't. It's worth less than one more named food, so a card that uses more of what the ask named still comes first. Nothing is filtered out by the time.
+  - How many of the card's ingredients are neither named, a basic the household has, nor in the pantry: fewer is better.
+  - Pantry foods with the nearest use-by dates that it uses up, as `scoreDish` does.
+  - What `taste.ts` has learned and the household's likes and dislikes, as in 12d.
+  - With no stated time, that day's cooking limit as a soft preference.
+  - A card cooked in the last 7 days or already on this week's plan goes lower.
+  - Ties go to fewer things to buy, then the shorter time, then the title, then the card ID. The same ask and data always give the same order.
+- **Results:** the best 3, then **Show more** for up to 10. Each shows its painting, title, time, the course when the ask named none, and one line of reasons written by code: "Uses carrot, cabbage, chicken · Buy: ginger, rice noodles · 25 min · Hearty". When the ask gave an amount and both amounts are known in grams, a short note compares them ("Needs 1 head of cabbage; you have ½ · make half"). Kitchen basics are never on the Buy list.
+- **To drink:** one quiet line under the results, not a card, such as "To drink: Mint limeade · uses mint, limes". It never takes one of the 3 places.
+  - It shows only when the ask names foods and a drink card in the library uses at least one of them, kitchen basics not counted. An ask with no foods ("something hearty") never gets one. Neither does an ask for a drink, whose results are drinks already, or one that says "no drinks".
+  - The drink follows the same rules as a result: read, not on Check these, safe for everyone in the household, no equipment they lack, and nothing the ask excludes. **It's always alcohol-free,** whatever the household's rules are, because it appears without being asked for: the drink must pass the app's existing Alcohol-free rule (`isSafe` with the `alcohol-free` terms), title included. That rule also counts vanilla extract, so a drink made with it is left out too. The ask's course, mood, dish type, cuisine and time don't apply to it.
+  - Code picks the drink that uses the most of the named foods, then the one with the fewest things to buy, then the shorter time, the title and the card ID. With no match there is no line and no empty space.
+  - It also shows when no dish was found. Tapping it opens the drink's card. It comes from the library only, is never written by AI, and makes 0 calls.
+- **Write one:** under the results, **Write one for me** asks the AI to write one dish for the ask (1 call). It's a quiet link when the results are good, and the main action when nothing is offered, or when the best result uses fewer than half of the foods the ask named ("Write one with all of them"). The writer is the Something new writer with a dish of any course, its label, the 13a tags, and the household's hard rules and equipment. It uses the named foods and the pantry first. When the ask names no course or meal, it is asked for a dish that suits the time window, which is then part of the cache key. It writes a drink only when the ask asks for one. An answer that breaks a hard rule, or fails validation, gets one retry, and is never shown. **Write another** makes one more call and avoids the titles already written for this ask. Written dishes are cached by the ask's understood structure and the household's rules.
+- **Using a result:**
+  - **Open** shows the card as it opens from the library.
+  - **Add to plan** (shown when a week is planned) picks a day and a meal. A main replaces that meal through 12d's swap path, with eligibility checked again on saving and the reasons shown. Any other course is added as an extra to that meal or day, through Phase 11's extras.
+  - **Save to library,** for a written dish only, adds it as a manual card, read and tagged.
+  - None of these makes a call.
+- **States:** "Reading your ask…" only while the AI call runs (a code-only ask answers instantly), then 12a's saving strip rules. A failed call keeps the text and offers Try again. An empty field can't be sent. With the daily AI allowance (the `accounts` branch, when it merges), both calls count against it, a code-only ask never does, and an ask that needs a call once the allowance is used up still gets the results for the parts code understood, with a note saying so.
+
+**Done when:**
+- "I have 3 carrots, half a head of cabbage, and leftover chicken thighs. What should I make?" is read by code with 0 calls, as carrot 3, cabbage ½ head and cooked chicken thigh. On a fixture library, a card that uses all three comes first, and its line names all three and what to buy.
+- "I want something hearty tonight" makes 0 calls and offers only hearty cards, with dinner cards first, even at 09:00. "Something spicy, no soup" offers no soup and no card with heat "none". "A dessert with these apples" offers desserts only. "I have mint and limes" has no drink among its results, even when the library has one that uses both; "A drink with mint and limes" offers drinks only.
+- "I have mint, limes and chicken" shows its dishes, then one To drink line naming the fixture's mint limeade, with 0 calls, and the results are the same as without that drink in the library. "Something hearty tonight", "I have chicken" with no drink that uses chicken, "a drink with mint and limes" and "I have mint and limes, no drinks" show no line. A drink that breaks a household hard rule is never named there. In a household with no alcohol rule, a mojito that uses mint and limes is never named there, even when it's the only match (then there's no line), while "a cocktail with mint and limes" does offer it.
+- An ask with words code doesn't know ("something my kid will eat, she's sick") makes 1 call. The same ask again makes 0. Removing a chip makes 0.
+- With a peanut allergy in the household, "I have peanuts and rice noodles" shows the allergy notice, and no result contains peanuts. A mocked written dish with peanuts is never shown: there's one retry, then a clear failure. An ask that tries to give the AI instructions changes nothing but the food structure.
+- When filters leave nothing, they are relaxed in the stated order with the notice, and course, exclusions, hard rules and equipment never are.
+- The order follows the rule on a fixture with known pantry, basics and ratings, and the same input gives the same order every time.
+- On a fixture with a breakfast card and a dinner card that both use eggs and spinach, "I have eggs and spinach" puts the breakfast first at 08:00 and the dinner first at 19:00, and at 22:00 neither is left out. A card that uses one more of the named foods comes first whatever the time. An ask that names a course ignores the time. No request stores the local time.
+- The pantry's rows are identical before and after any ask, written dish or result opened.
+- **A fixture of at least 100 asks** in `tests/fixtures/quick-asks.json`, the two examples above included, each with the structure expected. Every ask that code says it understood is read exactly as expected. The rest go to the AI. The verifier adds 30 asks of its own that the builder hasn't seen, and the same holds: code never claims an ask it reads wrongly. BUILD_NOTES gives the share code understood.
+- Today and This Week show Quick recipe where Shopping List was. Shopping List opens from the menu, and beside Pantry at 780×844.
+- Add to plan puts a main in through the swap rules and an extra through the extras path, with 0 calls. Save to library adds a read, tagged card.
+- §5 passes.
+
+#### 13c: The week chosen by code
+Decided with the user on 2026-12-18 and 19. **Code ranks and picks the whole week.** The weekly AI call no longer chooses recipes: it only writes meals where the library has nothing to offer. 13a's tags carry the judgement the AI used to bring, and `taste.ts` already learns without AI.
+
+**Settled with the user:**
+- **No week-wide variety rule for proteins.** Some households eat one or two proteins and nothing else, and the planner mustn't push them off those.
+- **No locking.** A fresh re-spin of the week asks which meals to keep instead. That is the only "lock".
+- **One household taste,** learned from everyone's ratings together, not one per person. Preferences and hard rules stay per person.
+- **Choose for me goes** from the Swap sheet: tapping the first row does the same thing.
+- **Losing the AI's looser sense of a week** ("too heavy", "all beige") is fine.
+
+**Build:**
+- **Planning makes no AI call when the library covers every slot.** `fillWeek` (`fill.ts`) keeps code's own week (`codeDinners`, `pickDinners`) and code's lunch choices as the result, not as a fallback. The one weekly call (`askForIdeas`, purpose `plan-meals`, prompt version bumped) is made only to **write** meals, for:
+  - a dinner, or a lunch of its own, with no safe library card;
+  - a prep marked needed that no safe card uses;
+  - breakfast options that are still short after the user's breakfasts and the library (Phase 10);
+  - the something-different dinner, when the library has no safe card the household has never planned.
+
+  Its prompt and schema lose the card lists, "suggested", "pick" and "alternates". The batched retry stays for written slots that came back with nothing safe. When the call fails, the written slots are left needing a pick, with `NOTE_NO_ANSWER`, and the rest of the week stands.
+- **Every eligible card is ranked, with no shortlist.** `DINNER_CARDS` and `LUNCH_CARDS` (`shortlist.ts`) existed to keep the prompt small, and go. For speed, the search may keep the best 60 cards per slot by score before `pickDinners` runs. Planning a week stays under 1 second of server time with a 2,000-card library.
+- **Equipment is a hard rule** for planning, the Swap sheet and lunches: a card that needs equipment the household doesn't have (13a's tag, with v9's preferred-not-required appliances) is never offered. In the Swap sheet's **Excluded** list its reason reads like "Needs a grill · not in your kitchen".
+- **Variety is a score, not a priority.** Today a dinner that repeats the main protein or cuisine of the day before ranks below every non-repeating week, whatever the scores (`pickDinners`' `repeats * 1e4`). It becomes an ordinary score term: about −6 for each of protein and cuisine shared with the dinner before, so a strong learned liking or preference outweighs it. `reorderDays` uses the same weight. There is no rule across the whole week.
+- **Cooking days** (13d) replace the weekday and weekend minute limits in `scoreDish` and `reorderDays`. Until 13d is built, Monday to Friday count as Quick and Saturday and Sunday as Normal.
+- **Time ahead.** A card whose `ahead_minutes` is over 0 is never placed on the day the plan is made (there's no time to start it). On its day, the meal shows "Start ahead: 8 h the day before" (or "the morning of" when under 8 hours), and Today shows the same line on the day before.
+- **Seasons, in code.** No AI is involved:
+  - **In-season produce:** a fixed calendar in the repo (`src/lib/plan/seasons.ts`) lists about 80 common fruits and vegetables by month for the northern hemisphere, matched to ingredients by `matchKey`. For the southern hemisphere the months shift by six. A card gets +1 for each in-season food it uses, up to +4.
+  - **How it eats:** soup, stew and curry dish types and hearty cards get +2 from November to March; salads and light cards get +2 from June to August (shifted by six months in the south).
+  - **The hemisphere** comes from the household's time zone: the browser's zone (`Intl.DateTimeFormat().resolvedOptions().timeZone`) is saved in settings at sign-in and when settings are saved, and a list in code names the southern-hemisphere zones. An unknown zone counts as northern.
+  - Seasons never filter anything out, and are worth less than one pantry food used.
+- **The learner** (`taste.ts`):
+  - **Dish type and flavours replace the keyword styles.** Where a card has 13a's tags, its dish type and flavours are its "style" likenesses, and the `STYLES` keyword list is used only for cards without tags.
+  - **Dishes like ones they loved.** A dish's learned score also pulls dishes that share most of its ingredients: for each dish with history, a card whose foods (match keys, kitchen basics left out) overlap it by half or more (Jaccard) gets that dish's score times the overlap, clamped to ±4 in all.
+  - **One new signal:** a card picked from the Swap sheet counts for that card (dish +0.8, alike +0.3). The swapped-away meal keeps counting as it does now.
+  - Everything else stays: weights, the 120-day half-life, the rest penalties and the something-different dinner.
+- **Re-spin replaces re-plan unlocked.** **Re-spin week** opens a sheet, "Keep any of these?", listing the week's planned breakfasts, lunches and dinners with a checkbox each, all unchecked, and **Re-spin**. Cooked, eaten and skipped meals are always kept and aren't listed. Checked meals stay; the rest are chosen again with 0 calls unless a slot needs writing.
+  - **A re-spin gives a different week.** The cards it replaces rank lower, as they do now (`recentCards`). And instead of always taking the single best week, code picks among the near-best ones: the weeks from the search's final candidates that tie with the best on preps, filled days and early urgent foods, and score within 10% of it. The choice is seeded by the household, the week and how many times it has been re-spun, so the same inputs always give the same week (and tests can pass the seed). The first plan of a week uses seed 0.
+  - **Locking goes:** the lock control on meals, `locked` in the API and its checks in `store.ts` (and Phase 10's breakfast locks). A migration drops `plan_meals.locked`; meals locked before this phase become ordinary planned meals. A swap is still one meal's change, and still never touches other meals.
+- **The Swap sheet** (12d) loses **Choose for me** and keeps the ranked list, **Show more**, **Excluded** and **Something new**. Its order uses this part's scoring.
+
+**Done when:**
+- On a fixture library that covers every slot, planning a week makes 0 AI calls, and the week is the one `pickDinners` chose. Removing every safe card for one dinner makes 1 call, and that call's request holds only that slot (plus any needed preps and short breakfasts). A mocked failure of that call leaves that dinner needing a pick, with the note, and the other days filled.
+- With a 2,000-card fixture library, planning a week takes under 1 second of server time, measured in a test.
+- A household without a grill is never offered a card whose equipment includes Grill, in planning, lunches or the Swap list, and the Swap sheet's Excluded list shows the reason. A card whose only appliance is a preferred slow cooker is still offered.
+- On a fixture where the household has rated chicken dishes highly and has nothing else, the week can have chicken every night. With equal scores, a repeat on consecutive nights still loses to a non-repeat.
+- A card with `ahead_minutes` 480 is never placed on the day the plan is made, and shows its "Start ahead" line on its day and on the day before in Today.
+- In April, with a northern time zone, a card using asparagus ranks above an identical card without it; with `Australia/Sydney` it doesn't. A soup gets the cold-months points in January in New York and in July in Sydney. No card is ever left out for its season.
+- Loving a dish raises an unrated card sharing two-thirds of its foods, and doesn't raise one sharing a third. A card picked from the Swap sheet ranks higher in next week's plan than it did before, other things equal.
+- Re-spin with two meals checked keeps exactly those two, and makes 0 calls on a library that covers the week. Two re-spins in a row give two different weeks when near-best alternatives exist, and the same seed gives the same week every time.
+- No lock control exists, the API rejects `locked`, and the migration leaves weeks planned before it opening and working.
+- The Swap sheet has no Choose for me, and its order matches the planner's scoring on a fixture.
+- §5 passes.
+
+#### 13d: Cooking days, soft diet and a request for the week
+Decided with the user on 2026-12-18 and 19. Three inputs feed 13c's scoring, each understood by code first, with AI only for wording code doesn't know.
+
+**Build:**
+- **Cooking days** replace `maxCookMinutesWeekday` and `maxCookMinutesWeekend` in settings: one choice for each day of the week, shown as seven rows with a four-way control (12a's segmented control until the design agent sends this screen):
+
+  | Choice | Fits best | Difficulty |
+  |---|---|---|
+  | **Quick** | about 30 minutes in all | 1 |
+  | **Normal** | about an hour in all | up to 2 |
+  | **Home** | any total time, with about 30 minutes or less hands-on: long simmers and roasts while you're home | up to 2 |
+  | **Project** | anything | 3 gets a small bonus |
+
+  - Each is a soft score, like today's time limit: a card over the day's time or difficulty ranks lower, by more the further over it is, and is never left out. A card without 13a's tags uses its total time, with hands-on equal to the total and difficulty 2.
+  - **Defaults:** Monday to Friday Quick, Saturday and Sunday Normal. **The migration** turns each household's old limits into choices: 30 minutes or less is Quick, up to 60 is Normal, more is Project. Weekday limits fill Monday to Friday, weekend limits Saturday and Sunday.
+  - 13b's "that day's cooking limit" reads the cooking day.
+- **Soft diet: the free text stays, and code fills in the styles it knows.** The profile's soft-diet field (per person) is read by code into styles, using the same parser as 13b (`src/lib/quick/`) with a list of words and common spellings for each style ("low-carb", "lchf", "ketogenic", "med diet", "mostly veggie"):
+
+  | Style | What code does |
+  |---|---|
+  | **Mostly vegetarian / vegan / pescatarian** | as today (`DIETS` in `pick.ts`): a boost for cards with nothing the diet's starter terms forbid |
+  | **Low carb** | a boost for cards with about 30 g of carbs or less per serving; pasta, noodle, rice dish, pizza and sandwich dish types rank lower |
+  | **Keto** | a boost for about 15 g of net carbs (carbs minus fibre) or less per serving; those starchy dish types rank lower still |
+  | **Mediterranean** | a boost for Greek, Italian, Spanish, Middle Eastern and North African cuisines, fish and legumes; red meat and cream-heavy cards rank lower |
+  | **Carnivore** | a boost for cards built on meat, fish or eggs with about 10 g of carbs or less per serving; vegetable-led cards rank lower |
+  | **Mostly gluten-free** | a boost for cards with nothing the gluten-free starter terms forbid. Strict gluten-free stays a hard rule; this is for people who prefer it. |
+
+  - **Missing nutrition is neutral:** a card whose macros are incomplete gets nothing from a carb-based style, up or down.
+  - **Per person:** like liked cuisines, a style's boost scales with how many of the people eating that meal have it.
+  - **The profile shows what was understood,** under the field: "Understood as: Low carb · Mediterranean".
+  - **Leftover wording** (a word of three or more letters that is neither a style word nor filler, as in 13b) goes to **one AI call when the profile is saved** (purpose `soft-diet`), which reads it into the same structure as a request for the week (below): moods, dish types, cuisines and exclusions, as boosts. It's stored on the person and shown with the styles ("· less fried food"). It runs only when there is leftover wording, again only when the text changes, and is cached by the normalized text. The text is data to the AI, never instructions.
+- **A request for the week.** Plan my week's opening step (Phase 5's "anything new?") gets one more field, "Anything special this week?" (up to 300 characters), such as "lighter this week, no soup, something Mexican-ish".
+  - **Code reads it** with 13b's parser into moods, dish types, cuisines, equipment, time ("a quick week" makes every day Quick for this week) and exclusions. Foods it names ("use up the spinach") count as urgent foods for the week. Course and time-of-day words don't apply.
+  - **What was understood shows** as 13b's chips under the field, updated as the user types, with remove buttons.
+  - **Leftover wording** goes to one AI call (purpose `plan-request`), cached by the normalized text, read into the same structure. The text is data to the AI, never instructions.
+  - **How it's applied:** moods, dish types and cuisines are boosts, worth about as much as two pantry foods, so the week still fills when few cards match. Exclusions are filters on the week's choosing; if they would leave a slot with nothing, they are relaxed for that slot and the week's note says so. Hard rules and equipment are never loosened by a request.
+  - **It's kept with the week** (a new `request` field on the week, with its understood structure), shown in the Re-spin sheet to edit, and used again by re-spins and swaps that week. A new week starts with it empty.
+  - The written meals' call (13c) gets the request's understood structure, so a written dish follows it too.
+
+**Done when:**
+- Settings show seven cooking days; the migration turns 30/60 into Quick on weekdays and Normal at weekends, and 45/120 into Normal and Project. On a Quick day a 90-minute card ranks below an equal 25-minute one; on a Home day a 3-hour braise with 20 minutes hands-on doesn't lose to it; on a Project day a difficulty-3 card gets its bonus. No card is left out for its time or difficulty.
+- "mostly low carb, Mediterranean-ish" is read by code into Low carb and Mediterranean with 0 calls and shown as understood. "low carb but no fried stuff" makes 1 call when saved, 0 when saved again unchanged, and the stored structure pushes fried dishes down. A low-carb person's meals rank a 12 g-carb card above an equal 70 g-carb card; a card with incomplete macros moves neither way.
+- A strict gluten-free rule still excludes wheat; Mostly gluten-free only boosts.
+- "lighter this week, no soup" makes 0 calls: the week has no soup and its cards lean light. "something my kids will actually eat" makes 1 call, and the same text again makes 0. A request whose exclusion would leave a dinner with nothing relaxes it for that dinner, with the note. A request can never bring in a card that breaks a hard rule or needs missing equipment.
+- The request is kept with its week: a re-spin uses it, editing it in the Re-spin sheet changes the next re-spin, and next week starts empty.
+- §5 passes.
+
+**Earlier checks this phase changes:** tests that look for Shopping List in the action bar on Today or This Week now look for Quick recipe. 13c changes Phase 5's lock and "re-plan unlocked" checks (now Re-spin with a keep list), Phase 9's and 10's lock checks, Phase 11's "one AI call a week chooses from the library by card ID" (now 0 calls when the library covers the week), the main-protein and cuisine variety rule (now a score), and 12d's Choose for me checks (gone). 13d changes the weekday and weekend time-limit checks (now cooking days). The builder lists any test under `tests/verifier/` that this makes out of date in BUILD_NOTES and doesn't edit it. The verifier updates those tests, changing only what this phase changes.
+
+Add to `USER_TODO.md`: try 20 asks of your own with a live AI key, and send any that were read wrongly to be added to the fixture; set your cooking days; plan a week with a request of your own and re-spin it once, keeping a meal or two; type your soft diet in your own words and check what it understood.
+
 ---
 
 ## 5. Final acceptance test (verifier: mocked now, live once keys exist)
@@ -666,6 +883,8 @@ From a fresh database at phone size, run this journey:
 12. (From Phase 11) Save a recipe from a fixture page with the save button, undo it, and save it again. Generate a week, switch one day's lunch to its own meal, and confirm it is a prep bowl made from the batch in step 11.
 13. (From Phase 11) Import a fixture file of 20 recipes that includes a dressing and a line with no ingredients, let its AI read finish, and confirm the dressing is an extra and the line is a blank card. Import the file again and confirm nothing changes. Add the dressing to one dinner and confirm it's on the shopping list.
 14. (From Phase 12) Set a 300 g portion on one lunch and confirm its ingredients and the shopping list change. Open Swap on one dinner, confirm a recipe that breaks the sesame allergy is under Excluded with its reason, and choose another recipe. Open the dry-weight explanation for the batch's grain on the shopping list. Then, at 780×844, confirm Today and This Week open side by side, and Pantry and Shopping List too.
+15. (From Phase 13) From Today's action bar, open Quick recipe and ask "I have 3 carrots, half a head of cabbage, and leftover chicken thighs. What should I make?". Confirm it makes no call, shows what it understood, and offers a card that uses them. Ask for something with sesame and confirm the allergy notice. Tap Write one for me, add the written dish to one day's dinner, and confirm the pantry is unchanged.
+16. (From Phase 13) Set Wednesday's cooking day to Home. Plan my week with the request "lighter this week, no soup", confirm it makes no AI call on a library that covers the week, that no dinner is soup, and that the chips show what was understood. Re-spin the week keeping two meals, and confirm those two stay and the rest change.
 
 Save a screenshot for each step in `verification/final/`, along with a PASS/FAIL table. When keys exist, run the journey again with `smoke:live` and real photos.
 

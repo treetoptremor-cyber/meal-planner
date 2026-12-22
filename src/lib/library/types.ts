@@ -214,6 +214,8 @@ export const LIBRARY_LIMITS = {
   summary: 300,
   note: 300,
   creator: 100,
+  /** A brief method: the gist, never the source's steps. */
+  method: 240,
   cuisine: 40,
   tag: 40,
   // Every keyword a recipe comes with is kept as a tag, with room for the AI's and the user's.

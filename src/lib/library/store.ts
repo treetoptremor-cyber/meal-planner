@@ -455,6 +455,7 @@ export function readUpdate(row: CardRow, found: Extraction): Partial<typeof libr
   return {
     ...read,
     summary: row.summary || fields.summary,
+    method: row.method || fields.method,
     servings: row.servings ?? fields.servings,
     cookMinutes: row.cookMinutes ?? fields.cookMinutes,
     cuisine: row.cuisine ?? fields.cuisine,

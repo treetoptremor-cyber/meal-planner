@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Déjeuner · Pantry</title>
+<style>
+:root{color-scheme:light dark}
+body{margin:0;padding:16px 0;background:light-dark(#f6f4ef,#252624)}
+@font-face{font-family:DPFigtree;src:url(art/figtree-latin-wght-normal.woff2);font-weight:300 900}
+@font-face{font-family:DPFraunces;src:url(art/fraunces-latin-soft-normal.woff2);font-weight:100 900}
+@font-face{font-family:DPFraunces;font-style:italic;src:url(art/fraunces-latin-soft-italic.woff2);font-weight:100 900}
+#dejeuner-pantry{container:dp / inline-size;width:100%;--dp-accent:light-dark(#234d3e,#c4dace);--dp-hair:light-dark(#c7c8bf,#585e59)}
+#dejeuner-pantry *{box-sizing:border-box}
+#dejeuner-pantry button{appearance:none;cursor:pointer;font:inherit;border:0;margin:0;padding:0;background:none;color:inherit}
+#dejeuner-pantry .dp-controls{display:flex;align-items:center;flex-wrap:wrap;justify-content:center;gap:8px 16px;margin:0 auto 14px;font:580 14px/1.2 DPFigtree,sans-serif;color:light-dark(#34433d,#dfe7e1)}
+#dejeuner-pantry .dp-states{display:flex;align-items:center;border:1px solid var(--dp-hair);border-radius:24px;padding:3px}
+#dejeuner-pantry .dp-states button{border-radius:20px;padding:0 15px;min-height:32px}
+#dejeuner-pantry .dp-states [aria-pressed=true]{background:var(--dp-accent);color:light-dark(#fffef7,#142d24)}
+#dejeuner-pantry .dp-stage{padding:8px 0 14px}
+#dejeuner-pantry .dp-book{--ink:#292d26;--leaf:#234d3e;--line:rgba(84,70,46,.27);--sub:#53564c;--pad:22px;color-scheme:light;position:relative;margin:auto;display:flex;max-width:780px;box-shadow:0 2px 13px #33230a1a,0 0 0 1px #57411926;font:470 16px/1.35 DPFigtree,sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased}
+#dejeuner-pantry .dp-page{height:844px;flex:1 1 0;min-width:0;position:relative;display:flex;flex-direction:column;isolation:isolate;background:#e6e1d6;overflow:hidden}
+#dejeuner-pantry .dp-page:before,#dejeuner-pantry .dp-page:after{content:'';position:absolute;inset:0;pointer-events:none}
+#dejeuner-pantry .dp-page:before{z-index:-1;background:url(art/fleck.svg) 0 0/235px 309px;opacity:.72}
+#dejeuner-pantry .dp-page:after{z-index:4;opacity:.17;mix-blend-mode:overlay;background:url(art/paper.svg) 0 0/280px 280px}
+#dejeuner-pantry .dp-book:after{content:'';position:absolute;z-index:5;pointer-events:none;left:calc(50% - 12px);top:0;bottom:0;width:24px;background:linear-gradient(to right,transparent,#58411b0e 34%,#49350f21 49%,#fff3 52%,#58411b0c 68%,transparent)}
+#dejeuner-pantry .dp-mast,#dejeuner-pantry .dp-foot,#dejeuner-pantry .dp-row,#dejeuner-pantry .dp-tools,#dejeuner-pantry .dp-action,#dejeuner-pantry .dp-swatch{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#dejeuner-pantry .dp-mast{height:64px;flex:none;padding:0 24px}
+#dejeuner-pantry .dp-page svg{display:block;width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#dejeuner-pantry .dp-name{font:italic 485 36px/1 DPFraunces,serif;letter-spacing:-1.95px;color:#263e31;padding-bottom:3px}
+#dejeuner-pantry .dp-name:first-letter{font-weight:510}
+#dejeuner-pantry .dp-scroll{overflow:auto;scrollbar-width:none;flex:1;min-height:0;padding:0 var(--pad)}
+#dejeuner-pantry .dp-scroll::-webkit-scrollbar{display:none}
+#dejeuner-pantry .dp-picture,#dejeuner-pantry .dp-scene{position:relative;margin-inline:calc(-1 * var(--pad));overflow:hidden;mix-blend-mode:multiply}
+#dejeuner-pantry .dp-book img{display:block;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);max-width:none;filter:url(#dp-lift);pointer-events:none}
+#dejeuner-pantry .dp-scene{height:137px;mask-image:linear-gradient(transparent,#000 13%,#000 86%,transparent)}
+#dejeuner-pantry .dp-scene img{width:95%;height:296px;mask-image:linear-gradient(to right,transparent,#000 7%,#000 93%,transparent)}
+/* Pull the blank paper above the cupboard into the masthead gap. */
+#dejeuner-pantry .dp-picture{aspect-ratio:1/1.03;margin-top:-7%}
+#dejeuner-pantry .dp-picture img{width:104%;height:auto;mask-image:linear-gradient(to right,transparent 10%,#000 20%,#000 80%,transparent 90%),linear-gradient(transparent 4.5%,#000 10%,#000 91%,transparent 96%);mask-composite:intersect}
+#dejeuner-pantry .dp-items,#dejeuner-pantry .dp-empty{border-top:1px solid var(--line)}
+#dejeuner-pantry .dp-tools{height:44px;gap:13px;justify-content:flex-start}
+#dejeuner-pantry .dp-action,#dejeuner-pantry .dp-tools span{font:650 16px/1.35 DPFigtree,sans-serif;color:var(--leaf);text-decoration:underline;text-underline-offset:4px;text-decoration-color:#335b4980;min-height:44px;display:flex;align-items:center;gap:7px}
+#dejeuner-pantry .dp-page h3{font:445 20px/1.2 DPFraunces,serif;letter-spacing:-.65px;color:#336139;margin:14px 0 3px}
+#dejeuner-pantry .dp-page .dp-blue{color:#395574}
+#dejeuner-pantry .dp-page .dp-gold{color:#825e04}
+#dejeuner-pantry .dp-row{width:100%;min-height:44px;border-bottom:1px solid var(--line);text-align:left}
+#dejeuner-pantry .dp-row:has(div small){min-height:52px}
+#dejeuner-pantry .dp-row small,#dejeuner-pantry .dp-progress{font:470 13px/1.4 DPFigtree,sans-serif;color:var(--sub);display:block;font-variant-numeric:tabular-nums}
+#dejeuner-pantry .dp-row div small{margin-top:2px}
+#dejeuner-pantry .dp-row .dp-action{font-size:13px}
+#dejeuner-pantry .dp-foot{margin:0 var(--pad);height:96px;flex:none;padding:12px 0 29px;border-top:1px solid var(--line)}
+#dejeuner-pantry .dp-swatch{position:relative;gap:12px;justify-content:center;min-width:155px;min-height:52px;color:#fcf9ed;font-weight:630}
+#dejeuner-pantry .dp-swatch:before{content:'';position:absolute;inset:-3px -3px -2px;z-index:-1;background:url(art/paint.webp) center 5% / 100% 500% no-repeat;mix-blend-mode:multiply;filter:saturate(.47) contrast(1.04)}
+#dejeuner-pantry .dp-swatch svg{width:17px;height:17px}
+#dejeuner-pantry .dp-foot .dp-action svg{width:19px;height:19px}
+#dejeuner-pantry .dp-over{font:700 13px/1.4 DPFigtree,sans-serif;text-transform:uppercase;letter-spacing:1.3px;color:var(--sub)}
+#dejeuner-pantry .dp-empty{padding-top:24px}
+#dejeuner-pantry .dp-empty .dp-over{color:#395574}
+#dejeuner-pantry .dp-empty h3{margin-top:6px;color:var(--leaf)}
+#dejeuner-pantry .dp-empty p{font:450 16px/1.4 DPFigtree,sans-serif;color:var(--sub);margin:12px 0}
+#dejeuner-pantry [data-level=full] .dp-low,#dejeuner-pantry .dp-book:not([data-level=full]) .dp-full,#dejeuner-pantry .dp-book:not([data-level=full]) .dp-stocked,#dejeuner-pantry .dp-book:not([data-level=low]) .dp-sparse,#dejeuner-pantry .dp-book:not([data-level=empty]) .dp-empty,#dejeuner-pantry [data-level=empty] .dp-items{display:none}
+#dejeuner-pantry .dp-progress{text-align:center;padding-bottom:9px;border-bottom:1px solid var(--line)}
+#dejeuner-pantry .dp-shopping h3{margin-top:12px}
+#dejeuner-pantry .dp-shopping .dp-row{min-height:51px;gap:13px}
+#dejeuner-pantry .dp-shopping .dp-row span{flex:1}
+#dejeuner-pantry .dp-shopping .dp-row:before{content:'';width:21px;height:21px;border-radius:6px 5px 7px 5px;border:1px solid #7a7e70;box-sizing:border-box;display:grid;place-items:center}
+#dejeuner-pantry .dp-shopping [aria-pressed=true]:before{content:'✓';color:#fffdf3;font:600 17px/1 DPFigtree,sans-serif;background:#335b49;border-color:#335b49}
+#dejeuner-pantry .dp-shopping [aria-pressed=true] span{text-decoration:line-through;color:#606459}
+@container dp (width < 720px){
+  #dejeuner-pantry .dp-book{max-width:390px}
+  #dejeuner-pantry .dp-book:after,#dejeuner-pantry .dp-book:not(.dp-shop) .dp-right,#dejeuner-pantry .dp-shop .dp-left{display:none}
+}
+@container dp (width < 370px){
+  #dejeuner-pantry .dp-book{--pad:16px}
+  #dejeuner-pantry .dp-swatch{min-width:132px}
+  #dejeuner-pantry .dp-foot .dp-action{font-size:14px}
+  #dejeuner-pantry .dp-states button{padding-inline:11px}
+  #dejeuner-pantry .dp-controls{gap:4px 10px;font-size:13px}
+}
+@media(pointer:coarse){#dejeuner-pantry .dp-states button{min-height:44px}}
+</style>
+</head>
+<body>
+<div id="dejeuner-pantry">
+  <div class="dp-controls" role="group" aria-label="Pantry preview">
+    <div class="dp-states">
+      <button type="button" data-stock="full" aria-pressed="true">Full</button>
+      <button type="button" data-stock="low" aria-pressed="false">Low</button>
+      <button type="button" data-stock="empty" aria-pressed="false">Empty</button>
+    </div>
+  </div>
+  <div class="dp-stage">
+    <div class="dp-book" data-level="full">
+      <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+        <filter id="dp-lift" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="1.17 0 0 0 -.048  0 1.22 0 0 .003  0 0 1.30 0 .027  0 0 0 1 0"/></filter>
+        <symbol id="dp-cart" viewBox="0 0 24 24"><path d="M2 10h20l-2.5 10H4.5L2 10ZM6 10l4-7m8 7-4-7m-6.5 11 .6 3M12 14v3m4.5-3-.6 3"/></symbol>
+      </defs></svg>
+      <section class="dp-page dp-left" aria-label="Pantry">
+        <div class="dp-mast">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6h20M2 12h20M2 18h14"/></svg>
+          <div class="dp-name">Déjeuner</div>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6C9 3.7 5 3.7 1.8 4.5v15C5 18.7 9 18.7 12 21c3-2.3 7-2.3 10.2-1.5v-15C19 3.7 15 3.7 12 6Zm0 0v15M17 4.2v7l1.7-1.6 1.5 1.6v-7"/></svg>
+        </div>
+        <div class="dp-scroll">
+          <div class="dp-picture">
+            <img class="dp-full" src="art/pantry-full.webp" width="880" height="880" alt="A green cupboard filled with preserves, fruit and fresh daisies">
+            <img class="dp-low" src="art/pantry-low.webp" width="880" height="880" alt="The same cupboard with empty jars, a bare bowl and dried flowers">
+          </div>
+          <div class="dp-items">
+            <div class="dp-tools"><span>Staples</span><span>Use by</span><span>Edit item</span></div>
+            <div class="dp-stocked">
+              <h3>Ready to use</h3>
+              <div class="dp-row"><div>Roasted roots<small>Use by Friday</small></div><small>350 g</small></div>
+              <div class="dp-row"><div>Lemon dressing<small>Use by Saturday</small></div><small>120 ml</small></div>
+              <h3 class="dp-blue">Batch preps</h3>
+              <div class="dp-row"><div>Pearled farro<small>Planned for today</small></div><span class="dp-action">Made it</span></div>
+              <div class="dp-row"><div>Cabbage kraut<small>Start today · Ready Jan 7</small></div><span class="dp-action">Started it</span></div>
+              <h3 class="dp-gold">On the shelf</h3>
+              <div class="dp-row"><div>Pearled farro<small>Dry</small></div><small>160 g</small></div>
+              <div class="dp-row"><div>Olive oil</div><small>280 ml</small></div>
+              <div class="dp-row"><div>Pears</div><small>4</small></div>
+              <div class="dp-row"><div>Radishes</div><small>1 bunch</small></div>
+            </div>
+            <div class="dp-sparse">
+              <h3 class="dp-gold">On the shelf</h3>
+              <div class="dp-row"><div>Pearled farro<small>Dry</small></div><small>40 g</small></div>
+              <div class="dp-row"><div>Olive oil</div><small>30 ml</small></div>
+              <h3 class="dp-blue">Staples</h3>
+              <div class="dp-row">Salt<small>Low</small></div>
+              <div class="dp-row">Cumin<small>Out</small></div>
+            </div>
+          </div>
+          <div class="dp-empty"><div class="dp-over">Pantry</div><h3>Empty pantry</h3><p>Add food to start keeping track of what you have.</p></div>
+        </div>
+        <div class="dp-foot">
+          <span class="dp-swatch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M12 4v16"/></svg>Add food</span>
+          <button type="button" class="dp-action dp-to-shop"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#dp-cart"/></svg>Shopping List</button>
+        </div>
+      </section>
+      <section class="dp-page dp-right" aria-label="Shopping List">
+        <div class="dp-mast"><span class="dp-over">Shopping List</span><span class="dp-action">This Week</span></div>
+        <div class="dp-scroll">
+          <div class="dp-scene"><img width="1560" height="1560" alt="" src="art/12.webp"></div>
+          <div class="dp-progress" aria-live="polite">5 of 7 left to pick up</div>
+          <div class="dp-shopping"></div>
+        </div>
+        <div class="dp-foot"><span class="dp-action">This Week</span><button type="button" class="dp-action dp-back">View pantry <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18M14 5l7 7-7 7"/></svg></button></div>
+      </section>
+    </div>
+  </div>
+</div>
+<script>
+(() => {
+  const root = document.getElementById('dejeuner-pantry');
+  const find = q => root.querySelector(q);
+  const book = find('.dp-book');
+  const shelf = find('.dp-left .dp-scroll');
+  const list = find('.dp-shopping');
+  const states = [...root.querySelectorAll('[data-stock]')];
+  const groups = [
+    ['Produce','#336139',['Lemons','3'],['Radishes','1 bunch'],['Flat-leaf parsley','1 bunch'],['Pears','4']],
+    ['Meat & seafood','#9b3b2c',['Trout','720 g']],
+    ['Bakery','#825e04',['Sourdough','1 loaf']],
+    ['Grains & pasta','#81511e',['Pearled farro','40 g']]
+  ];
+  const lines = [];
+  for(const [group,color,...items] of groups){
+    const head = document.createElement('h3');
+    head.textContent = group;
+    head.style.color = color;
+    list.append(head);
+    for(const [name,quantity] of items){
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'dp-row';
+      const food = document.createElement('span');
+      food.textContent = name;
+      const qty = document.createElement('small');
+      qty.textContent = quantity;
+      row.append(food,qty);
+      list.append(row);
+      lines.push(row);
+      row.addEventListener('click',() => {
+        row.setAttribute('aria-pressed',row.getAttribute('aria-pressed') !== 'true');
+        count();
+      });
+    }
+  }
+  function count(){
+    find('.dp-progress').textContent = lines.filter(el=>el.getAttribute('aria-pressed')!=='true').length+' of '+lines.length+' left to pick up';
+  }
+  function show(level,checked){
+    book.dataset.level=level;
+    book.classList.remove('dp-shop');
+    states.forEach(el=>el.setAttribute('aria-pressed',el.dataset.stock===level));
+    shelf.scrollTop=0;
+    lines.forEach((row,i)=>row.setAttribute('aria-pressed',checked.includes(i)));
+    count();
+    find('.dp-right .dp-scroll').scrollTop=0;
+  }
+  states.forEach(btn=>btn.addEventListener('click',()=>{
+    const level=btn.dataset.stock;
+    show(level,level==='full'?[1,3]:[]);
+  }));
+  find('.dp-to-shop').addEventListener('click',()=>{
+    book.classList.add('dp-shop');
+    find('.dp-right .dp-scroll').scrollTop=0;
+    lines[0].focus({preventScroll:true});
+  });
+  find('.dp-back').addEventListener('click',()=>{
+    book.classList.remove('dp-shop');
+    shelf.scrollTop=0;
+    find('[data-stock][aria-pressed=true]').focus({preventScroll:true});
+  });
+  show('full',[1,3]);
+})();
+</script>
+</body>
+</html>

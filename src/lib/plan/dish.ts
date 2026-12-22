@@ -23,6 +23,7 @@ export function dishFromCard(card: typeof libraryCards.$inferSelect): Dish {
   return {
     title: card.title,
     summary: card.summary,
+    method: card.method,
     cuisine: card.cuisine,
     cookMinutes: card.cookMinutes,
     ingredients: unread
@@ -42,6 +43,8 @@ export function checkedTexts(dish: Dish): string[] {
   return [
     dish.title,
     dish.summary,
+    // A method that names a food counts as using it.
+    dish.method ?? "",
     dish.cuisine ?? "",
     ...dish.extra,
     ...dish.ingredients.flatMap((item) => {

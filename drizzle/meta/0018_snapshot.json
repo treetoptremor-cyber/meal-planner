@@ -1,6 +1,6 @@
 {
-  "id": "0ee61c7c-89d4-448c-b284-769a005f253a",
-  "prevId": "74f740a0-710f-409a-ac9e-5a1212cac759",
+  "id": "783900cb-b68f-4db6-ba80-fa4231202c72",
+  "prevId": "5dc5a2eb-bb40-4473-a2f9-a7ae9b78ed0e",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -744,6 +744,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "method": {
+          "name": "method",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
         "keywords": {
           "name": "keywords",
           "type": "jsonb",
@@ -1289,12 +1296,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'planned'"
-        },
-        "portion": {
-          "name": "portion",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
         },
         "rating": {
           "name": "rating",

@@ -118,7 +118,10 @@ export const ingredientFoods = pgTable("ingredient_foods", {
   matchedAt: timestamp("matched_at", { withTimezone: true }).notNull(),
 });
 
-/** Recipe ideas saved from links. Cooking instructions are never stored. */
+/**
+ * Recipe ideas saved from links. The source's cooking instructions are never stored: `method` is
+ * the AI's own brief gist, worked out from the title and ingredients.
+ */
 export const libraryCards = pgTable("library_cards", {
   id: serial("id").primaryKey(),
   title: text("title").notNull(),
@@ -149,6 +152,8 @@ export const libraryCards = pgTable("library_cards", {
   /** The link in one spelling, so a file, the save button and pasted links agree on the recipe. */
   normalizedLink: text("normalized_link").unique(),
   /** Keywords and category values as the recipe gave them. Meal types and the course come from these first. */
+  /** How it is made, in at most two short sentences of the AI's own words. Empty until read. */
+  method: text("method").notNull().default(""),
   keywords: jsonb("keywords").$type<string[]>().notNull().default([]),
   category: jsonb("category").$type<string[]>().notNull().default([]),
   /** A main can be planned as a meal. Anything else is an extra. */

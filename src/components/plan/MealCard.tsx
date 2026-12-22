@@ -453,6 +453,11 @@ function Details({
         )}
       </div>
       {meal.kind === "idea" && meal.summary && <p className="method">{meal.summary}</p>}
+      {meal.method && (
+        <p className="method" data-testid="meal-method">
+          {meal.method}
+        </p>
+      )}
     </div>
   );
 }

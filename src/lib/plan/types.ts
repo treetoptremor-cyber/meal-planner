@@ -34,6 +34,8 @@ export interface Dish {
   portionFactor?: number;
   title: string;
   summary: string;
+  /** A brief gist of how it is made, never the source's steps. Missing or empty: none. */
+  method?: string;
   cuisine: string | null;
   cookMinutes: number | null;
   ingredients: StoredIngredient[];
@@ -67,6 +69,8 @@ export interface MealView {
   problem: string | null;
   title: string | null;
   summary: string;
+  /** How it is made, briefly. Null for leftovers and for a meal that has none. */
+  method: string | null;
   source: MealSource | null;
   sourceUrl: string | null;
   sourceType: SourceType | null;
