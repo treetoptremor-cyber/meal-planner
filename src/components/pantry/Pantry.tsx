@@ -282,8 +282,8 @@ export function Pantry({ initial, initialMode }: { initial: PantryState; initial
             {rows(shelf, "On the shelf")}
           </>
         )}
-        <BasicsGroup basics={basics} store={store} onEdit={(item) => setView({ type: "edit", id: item.id })} />
         {prep.ready && !prep.prep && <LoadFailed what="Your preps" disabled={prep.disabled} onRetry={() => void prep.send("GET", prep.url, undefined, "Loading…")} />}
+        <BasicsGroup basics={basics} store={store} onEdit={(item) => setView({ type: "edit", id: item.id })} />
         <ActionBar>
           <button type="button" className={buttonClass.primary} disabled={store.disabled} onClick={() => setAdding(true)}>
             <span aria-hidden="true">＋ </span>Add food
