@@ -589,7 +589,7 @@ Follows the guide's "Swap from the library" chapter. It replaces Phase 11's one-
 - **Swap** on an unlocked planned meal opens a sheet: **Choose for me** first, then the eligible library recipes, then **Excluded**.
 - **Eligible** means the right course and meal type for the slot, safe for every eater's hard rules (prep contents and the next day's leftover lunch included, as in Phases 9 and 11), within that day's cooking limit, fit for a packed lunch where the day needs one, read, and not on Check these. The current recipe and duplicates are left out. Breakfasts draw on My breakfasts, prepped breakfasts and breakfast cards, as in Phase 10.
 - **Excluded** lists recipes that fail with the exact reason, such as "Contains peanuts · Household allergy" or "90 min · Weekday limit 30 min". There's no way to choose one anyway. Show the 10 that would rank highest and a count of the rest. Show up to 20 eligible recipes, then **Show more**.
-- **Order:** the slot's stored AI picks first (subject to the design agent's answer), then by prep use before use-by, pantry cover, household preferences (including what `taste.ts` has learned from ratings), then variety. Ties go to the shorter time, then the title, then the card ID. Each row shows one useful reason and its time.
+- **Order:** the slot's stored AI picks first (subject to the design agent's answer), then recipes not yet planned this week before ones that are (production review, 2026-12-21: a recipe already planned stays eligible and its reason says so), then by prep use before use-by, pantry cover, household preferences (including what `taste.ts` has learned from ratings), then variety. Ties go to the shorter time, then the title, then the card ID. Each row shows one useful reason and its time.
 - **Choose for me** takes the first eligible recipe. **Something new** stays a separate action: 1 AI call for 1 AI-written meal. An AI-written meal now swaps from the library too, with 0 calls. A leftover lunch offers to change the dinner or give the lunch its own meal.
 - **States:** "Loading recipes…" while the list loads. With no eligible recipe, Choose for me is left out, and Excluded, a link to the library and Something new stay. After a choice, "Finding another meal…" shows and repeat taps do nothing. Eligibility is checked again on saving; if it changed, the list refreshes with reasons. A failure keeps the original meal, its portion and the shopping list, and offers Try again.
 - **On success** only that meal changes, keeping its date and eaters. Its uneaten leftovers follow it, and pantry cover, nutrition and the shopping list are worked out again. A dinner whose leftovers were eaten can't be swapped. The sheet closes back to the open meal.
@@ -623,6 +623,25 @@ Follows the guide's "Made it and Started it" and "Pantry and shopping" chapters.
 - A failed Add to pantry followed by Try again adds the stock exactly once.
 - A row with an unknown ratio never shows a made-up weight.
 - Phase 9's checks still pass, and §5 passes.
+
+#### 12f: Kitchen basics for an empty pantry
+Added 2026-12-21. It runs after the production review's fixes pass (`verification/phase-12-review/`), because both edit `Week.tsx` and `Pantry.tsx`. New users arrive with an empty pantry. Planning a week and completing a shopping list already work for them. This adds a one-time question, "Which basics do you already have?", so their first list doesn't ask them to buy salt, oil and spices they own. **Decisions:** asked once, always skippable, never blocks planning.
+
+**Build:**
+- **Backend.** It is built and tested on `redesign-and-taste-learning`, uncommitted in `/Volumes/Dev/meal-planner`. Read it there and copy it; never edit, stage or stash anything in that checkout.
+  - Copy `src/lib/pantry/basics.ts`, `src/lib/pantry/basics-store.ts`, `src/app/api/pantry/basics/route.ts` and `tests/unit/empty-pantry.test.ts`.
+  - Apply by hand the changes shown by `git -C /Volumes/Dev/meal-planner diff -- src/lib/household/store.ts src/lib/pantry/validation.ts`. They add `basicsAsked()` and `markBasicsAsked()` to the household store, strip `basicsAskedAt` from `getHousehold()`, and add `basicsBody` to the pantry validation. Keep the comment in `markBasicsAsked`: inside a transaction it must not read the settings row on the root connection, or PGlite deadlocks.
+  - In `src/lib/db/schema.ts`, add to the settings table `basicsAskedAt: timestamp("basics_asked_at", { withTimezone: true })`, then run `npx drizzle-kit generate --name basics_asked`. Don't copy the parent checkout's migration; the numbering is reconciled at merge.
+  - **API:** `GET /api/pantry/basics` returns `{ needed, basics: [{ name, category }] }`. `POST` with `{ have: string[] }`, using the exact names, adds them as staples that are "in" and marks the question answered. An empty list means "none of these" or "skip", and is remembered.
+- **First plan:** when `needed` is true, show the basics checklist once, as a sheet, in the "Anything new?" step before **Make the plan**. Skip is always available, and Make the plan works if the sheet is ignored. The week screen is otherwise unchanged.
+- **Pantry page:** a **Basics** group lists the same basics from `GET /api/pantry/basics`. Each shows in, low or out when it's in the pantry, and "Not listed" when it isn't. Tapping adds a staple or changes its status through the existing pantry endpoints (`POST /api/pantry`, `PATCH /api/pantry/[id]`). Staples marked low or out already appear on the shopping list.
+- **No proofs** exist for these two screens, so follow the closest existing sheet and pantry patterns (labelled controls, failures in madder with words). BUILD_NOTES says the design agent should review them.
+- **Optional copy:** a shopping line with no amount reads "Restock". For something the user never had, "Buy" reads better.
+
+**Done when:**
+- `tests/unit/empty-pantry.test.ts` and the full unit suite pass.
+- A Playwright test (`E2E_PORT=3112`) starts from an empty pantry and gets the checklist once; picks basics the mock week uses, plans the week, and finds those basics missing from the shopping list; ticks every other line and ends with none unticked; shows that skipping removes the question for good; and shows that the Pantry page's Basics group displays states and changes them.
+- The question makes no external call, and §5 passes.
 
 **Earlier checks this phase changes:** Phase 11's "Swapping an AI-written meal makes 1 call and returns 1 meal" becomes "Swapping any meal makes 0 calls; Something new makes 1 call and returns 1 meal". Tests that look for old wording, such as Diary or old headings, change with the copy. The builder lists any test under `tests/verifier/` that this makes out of date in BUILD_NOTES and doesn't edit it. The verifier updates those tests, changing only what this phase changes.
 
