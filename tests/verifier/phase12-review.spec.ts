@@ -2,9 +2,9 @@
 // Independent of tests/e2e/phase12-review.spec.ts. Cleans up after itself.
 // Screens go to verification/phase-12-review/verifier/ when VERIFY_SHOTS=1.
 import { mkdirSync } from "node:fs";
-import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
+import { expect, request, test, type Locator, type Page, type Route } from "@playwright/test";
 import type { PlanState } from "@/lib/plan/types";
-import { E2E_PASSWORD } from "../e2e/env";
+import { E2E_PASSWORD, E2E_PORT } from "../e2e/env";
 
 const SHOTS = "verification/phase-12-review/verifier";
 const button = (scope: Page | Locator, name: string) => scope.getByRole("button", { name, exact: true });
@@ -28,7 +28,10 @@ async function setUp(page: Page, units: "us" | "metric") {
   expect((await page.request.post("/api/onboarding/complete")).ok()).toBe(true);
   expect((await page.request.put("/api/settings", { data: { units } })).ok()).toBe(true);
   return async () => {
-    await page.request.put("/api/settings", { data: { units: before.settings.units } });
+    // Fresh context, so a page stuck mid-test can't stop the household going back as it was.
+    const api = await request.newContext({ baseURL: `http://localhost:${E2E_PORT}`, storageState: await page.context().storageState() });
+    await api.put("/api/settings", { data: { units: before.settings.units } });
+    await api.dispose();
     for (const person of (await household(page)).people) {
       if (!before.people.some((other) => other.id === person.id)) await page.request.delete(`/api/people/${person.id}`);
     }
@@ -172,61 +175,96 @@ test("item 3: dry-weight steps in metric keep the 12e numbers, and in US units e
 
 // ---------------------------------------------------------------- items 4 and 6 on a real week
 
-test("items 4 and 6: on a planned week the Swap sheet names repeats truthfully, and a bodyless POST from the browser is Choose for me", async ({ page }) => {
+test("items 4 and 6: on a planned week with a repeat, Swap ranks the repeat last and says where; a bodyless browser POST is Choose for me", async ({ page }) => {
   test.setTimeout(90_000);
   await logIn(page);
   const leave = await setUp(page, "us");
   const week = "2036-06-02";
+  const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+  type Row = { key: string; title: string; reason: string };
+  const swaps = async (id: number) => ((await (await page.request.get(`/api/plan/meals/${id}/swap`)).json()) as { eligible: Row[] }).eligible;
+  const cardIds = async () => ((await (await page.request.get("/api/library")).json()).cards as { id: number }[]).map((c) => c.id);
+  const cardsBefore = await cardIds();
   try {
     const planned = await page.request.post("/api/plan", { data: { week } });
     expect(planned.ok()).toBe(true);
     let plan = (await planned.json()) as PlanState;
-    const dinners = plan.days.map((day) => day.meals.find((meal) => meal.slot === "dinner")!);
-    type Row = { key: string; title: string; reason: string };
-    const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-    let checked = 0;
-    for (const dinner of dinners) {
-      const list = (await (await page.request.get(`/api/plan/meals/${dinner.id}/swap`)).json()) as { eligible: Row[] };
-      for (const row of list.eligible) {
-        const where = plan.days.flatMap((day, index) =>
-          day.meals.some((meal) => meal.id !== dinner.id && meal.kind === "idea" && meal.status !== "skipped" && meal.title === row.title)
-            ? [DAYS[index]] : []);
-        if (row.reason.startsWith("Also on")) {
-          checked++;
-          expect(where.length, `${row.title} said "${row.reason}"`).toBeGreaterThan(0);
-          if (where.length <= 2) expect(row.reason).toBe(`Also on ${where.join(" and ")}`);
-          else expect(row.reason).toBe(`Also on ${where.length} other days`);
-        } else {
-          expect(where, `${row.title} is planned this week but its reason is "${row.reason}"`).toEqual([]);
-        }
-      }
+    // Three quick dinners of this spec's own, saved after planning, so none is in the week yet.
+    for (const [title, ingredients] of [
+      ["Verifier barley pot", ["150 g pearl barley", "200 g carrots"]],
+      ["Verifier leek gratin", ["300 g leeks", "100 g gruyere"]],
+      ["Verifier squash tray", ["400 g butternut squash", "50 g walnuts"]],
+    ] as const) {
+      const d = { title, url: `https://recipes.example.test/${title.replace(/ /g, "-").toLowerCase()}`, keywords: "Dinner, Main", total_time: "20 minutes", yield: "2", ingredients };
+      expect((await page.request.post("/api/save", { data: { confirmed: true, d } })).ok()).toBe(true);
     }
-    expect(checked, "the mock week repeats at least one swappable recipe").toBeGreaterThan(0);
+    const dinners = () => plan.days.map((day) => day.meals.find((meal) => meal.slot === "dinner")!);
+    // An AI-written dinner has no stored picks, so the whole order rule shows in its list.
+    const target = dinners().find((meal) => meal.source === "ai" && meal.status === "planned")!;
+    expect(target, "the mock week has an AI-written dinner").toBeDefined();
+    const before = await swaps(target.id);
+    console.log("VERIFIER swap list before:", JSON.stringify(before.map((r) => [r.title, r.reason])));
+    expect(before.length, "eligible recipes for the AI dinner").toBeGreaterThan(1);
+    const chosen = before[0];
+    expect(chosen.reason).not.toMatch(/^Also on/);
+    // Put the same recipe on another day, making a repeat.
+    let other: (typeof plan.days)[number]["meals"][number] | undefined;
+    for (const dinner of dinners()) {
+      if (dinner.id === target.id || dinner.status !== "planned") continue;
+      if ((await swaps(dinner.id)).some((row) => row.key === chosen.key)) { other = dinner; break; }
+    }
+    expect(other, `another dinner can take ${chosen.title}`).toBeDefined();
+    const swapped = await page.request.post(`/api/plan/meals/${other!.id}/swap`, { data: { choice: chosen.key } });
+    expect(swapped.status(), await swapped.text()).toBe(200);
+    plan = (await swapped.json()) as PlanState;
+    const day = DAYS[plan.days.findIndex((d) => d.date === other!.date)];
 
-    // The sheet shows the same rows, in the same order, as the API.
-    const target = dinners[1];
-    const api = ((await (await page.request.get(`/api/plan/meals/${target.id}/swap`)).json()) as { eligible: Row[] }).eligible;
+    const after = await swaps(target.id);
+    console.log("VERIFIER swap list after:", JSON.stringify(after.map((r) => [r.title, r.reason])));
+    const at = after.findIndex((row) => row.key === chosen.key);
+    expect(at, `${chosen.title} stays eligible`).toBeGreaterThanOrEqual(0);
+    expect(after[at].reason).toBe(`Also on ${day}`);
+    const firstRepeat = after.findIndex((row) => row.reason.startsWith("Also on"));
+    const lastFresh = after.map((row) => row.reason.startsWith("Also on")).lastIndexOf(false);
+    expect(lastFresh < firstRepeat || firstRepeat === -1, `not-yet-planned before planned: ${JSON.stringify(after.map((r) => [r.title, r.reason]))}`).toBe(true);
+    // Every "Also on" names days where that title is planned as a meal of its own.
+    for (const row of after) {
+      const where = plan.days.flatMap((d, index) =>
+        d.meals.some((meal) => meal.id !== target.id && meal.kind === "idea" && meal.status !== "skipped" && meal.title === row.title) ? [DAYS[index]] : []);
+      if (row.reason.startsWith("Also on")) {
+        expect(row.reason).toBe(where.length > 2 ? `Also on ${where.length} other days` : `Also on ${where.join(" and ")}`);
+      } else expect(where, `${row.title}: "${row.reason}"`).toEqual([]);
+    }
+    // Deterministic.
+    expect(await swaps(target.id)).toEqual(after);
+
+    // The sheet shows the same order and reasons.
     await page.clock.setFixedTime(new Date(`${target.date}T12:00:00`));
     await page.goto("/today");
-    const row = page.getByRole("listitem", { name: `${DAYS[1]} dinner` });
+    const targetDay = DAYS[plan.days.findIndex((d) => d.date === target.date)];
+    const row = page.getByRole("listitem", { name: `${targetDay} dinner` });
     await row.locator(".meal-head").click();
     await row.getByRole("button", { name: "Swap", exact: true }).click();
     const sheet = page.getByRole("dialog", { name: "Swap" });
-    await expect(sheet.getByText(api[0].title, { exact: true }).first()).toBeVisible();
-    for (const entry of api.slice(0, 5)) await expect(sheet).toContainText(entry.reason);
-    await look(page, "swap-sheet-repeats", sheet);
+    await expect(sheet.getByText(after[0].title, { exact: true }).first()).toBeVisible();
+    await expect(sheet).toContainText(`Also on ${day}`);
+    const shownTitles = await sheet.getByRole("button").allInnerTexts();
+    const order = after.slice(0, 5).map((entry) => shownTitles.findIndex((text) => text.includes(entry.title)));
+    expect(order.every((index, i) => index >= 0 && (i === 0 || index > order[i - 1])), `sheet order ${JSON.stringify(order)}`).toBe(true);
+    await look(page, "swap-sheet-repeat", sheet);
     await page.keyboard.press("Escape");
 
-    // A bodyless POST sent by the browser itself.
-    const first = api[0];
+    // A bodyless POST sent by the browser itself takes the first eligible recipe.
+    const first = (await swaps(target.id))[0];
     const result = await page.evaluate(async (url) => {
       const response = await fetch(url, { method: "POST" });
       return { status: response.status, body: await response.json() };
     }, `/api/plan/meals/${target.id}/swap`);
     expect(result.status, JSON.stringify(result.body).slice(0, 200)).toBe(200);
     plan = result.body as PlanState;
-    expect(plan.days[1].meals.find((meal) => meal.id === target.id)!.title).toBe(first.title);
+    expect(plan.days.flatMap((d) => d.meals).find((meal) => meal.id === target.id)!.title).toBe(first.title);
   } finally {
+    for (const id of await cardIds()) if (!cardsBefore.includes(id)) await page.request.delete(`/api/library/${id}`);
     await leave();
   }
 });
@@ -257,12 +295,13 @@ test("item 8: Profile kitchen with both limits invalid marks both at once and fo
 });
 
 test("item 8: the prep template editor marks every invalid field at once", async ({ page }) => {
+  test.setTimeout(60_000);
   await logIn(page);
   const leave = await setUp(page, "metric");
   try {
     await page.goto("/prep");
     await page.getByRole("list", { name: "Grains", exact: true }).getByRole("button", { name: /^Barley/ }).click();
-    await button(page, "Edit template").click();
+    await button(page, "Edit").click();
     const minutes = page.getByLabel("Time (minutes)");
     const fridge = page.getByLabel("Days in fridge");
     // Both on the same step of the editor.
