@@ -21,8 +21,10 @@ const household = async (page: Page): Promise<Household> => (await page.request.
 /** A set-up household with one person of this test's own, in the given units. Returns how to undo it. */
 async function setUp(page: Page, units: "us" | "metric" = "us") {
   const before = await household(page);
-  const added = await page.request.post("/api/people", { data: { name: "Reviewer Rae" } });
-  expect(added.ok()).toBe(true);
+  // The household needs at least one person, so an earlier test may not have been able to take Rae away.
+  if (!before.people.some((person) => person.name === "Reviewer Rae")) {
+    expect((await page.request.post("/api/people", { data: { name: "Reviewer Rae" } })).ok()).toBe(true);
+  }
   expect((await page.request.post("/api/onboarding/complete")).ok()).toBe(true);
   expect((await page.request.put("/api/settings", { data: { units } })).ok()).toBe(true);
   return async () => {
@@ -127,16 +129,19 @@ test("item 6: an empty POST to swap is Choose for me", async ({ page }) => {
   const leave = await setUp(page);
   const clearCards = await removeAfter(page, "/api/library", "cards");
   try {
-    const links = [1, 2].map((n) => `https://recipes.example.com/lentil-apple-salad-${90 + n}`).join("\n");
-    expect((await page.request.post("/api/library", { data: { links } })).ok()).toBe(true);
     const planned = await page.request.post("/api/plan", { data: { week: "2034-05-08" } });
     expect(planned.ok()).toBe(true);
     const dinner = ((await planned.json()) as PlanState).days[1].meals.find((meal) => meal.slot === "dinner")!;
+    // Two dinners saved after planning, so there is something to choose.
+    for (const [title, ingredients] of [["Review rice bowl", ["200 g rice", "100 g carrots"]], ["Review potato pan", ["300 g potatoes", "100 g leeks"]]] as const) {
+      const d = { title, url: `https://recipes.example.test/${title.replace(/ /g, "-")}`, keywords: "Dinner, Main", total_time: "15 minutes", yield: "2", ingredients };
+      expect((await page.request.post("/api/save", { data: { confirmed: true, d } })).ok()).toBe(true);
+    }
     const url = `/api/plan/meals/${dinner.id}/swap`;
-    const offered = (await (await page.request.get(url)).json()) as { eligible: { title: string }[] };
-    expect(offered.eligible.length).toBeGreaterThan(0);
+    const offered = async () => ((await (await page.request.get(url)).json()) as { eligible: { title: string }[] }).eligible;
+    expect((await offered()).length).toBeGreaterThan(1);
     for (const options of [{}, { data: "", headers: { "content-type": "application/json" } }]) {
-      const first = ((await (await page.request.get(url)).json()) as typeof offered).eligible[0];
+      const [first] = await offered();
       const response = await page.request.post(url, options);
       expect(response.status(), await response.text()).toBe(200);
       const after = (await response.json()) as PlanState;
@@ -277,31 +282,62 @@ test("item 8: pantry item fields, the review list and the card editor mark every
   }
 });
 
-test("items 8 and 11: Made it marks every invalid field, and works where crypto.randomUUID is missing", async ({ page }) => {
-  test.setTimeout(60_000);
+const noRandomUUID = () => delete (Crypto.prototype as { randomUUID?: unknown }).randomUUID;
+const made = (page: Page) => page.getByRole("list", { name: "Made batches", exact: true });
+const plannedBatches = (page: Page) => page.getByRole("list", { name: "Planned batches", exact: true });
+const vegetables = /^Sheet-pan vegetables/;
+
+/** Plans the sheet-pan vegetables with their ingredients in the pantry and opens "Made it". */
+async function openMadeIt(page: Page) {
+  await addItems(page, [item("broccoli", 500, "g", 500), item("bell pepper", 3, "item", 450), item("red onion", 2, "item", 300)]);
+  await page.goto("/prep");
+  await page.getByRole("list", { name: "Roasted vegetables", exact: true }).getByRole("button", { name: vegetables }).click();
+  await button(page, "Plan this batch").click();
+  await plannedBatches(page).getByRole("button", { name: vegetables }).first().click();
+  await button(page, "Made it").click();
+  return page.getByRole("dialog");
+}
+
+async function removeVegetables(page: Page) {
+  await made(page).getByRole("button", { name: vegetables }).click();
+  await button(page, "Undo making Sheet-pan vegetables").click();
+  await plannedBatches(page).getByRole("button", { name: vegetables }).first().click();
+  await button(page, "Remove batch").click();
+  await button(page, "Remove batch").click();
+  await expect(page.getByText("Sheet-pan vegetables removed.")).toBeVisible();
+}
+
+test("item 11: a batch can be made where crypto.randomUUID is missing", async ({ page }) => {
   // Plain http at a network address has no crypto.randomUUID.
-  await page.addInitScript(() => {
-    delete (Crypto.prototype as { randomUUID?: unknown }).randomUUID;
-  });
+  await page.addInitScript(noRandomUUID);
   await logIn(page);
   expect(await page.evaluate(() => typeof crypto.randomUUID)).toBe("undefined");
   const leave = await setUp(page, "metric");
   const clearPantry = await removeAfter(page, "/api/pantry", "items");
   try {
-    await addItems(page, [item("broccoli", 500, "g", 500), item("bell pepper", 3, "item", 450), item("red onion", 2, "item", 300)]);
-    await page.goto("/prep");
-    await page.getByRole("list", { name: "Roasted vegetables", exact: true }).getByRole("button", { name: /^Sheet-pan vegetables/ }).click();
-    await button(page, "Plan this batch").click();
-    await page.getByRole("list", { name: "Planned batches", exact: true }).getByRole("button", { name: /^Sheet-pan vegetables/ }).click();
-    await button(page, "Made it").click();
-    const made = page.getByRole("dialog");
-    const broccoli = made.getByLabel("Amount of broccoli to take");
-    const pepper = made.getByLabel("Amount of bell pepper to take");
-    const yielded = made.getByLabel(/^How much did it make\?/);
+    const sheet = await openMadeIt(page);
+    await button(sheet, "Add to pantry").click();
+    await expect(made(page)).toContainText("Sheet-pan vegetables");
+    await removeVegetables(page);
+  } finally {
+    await clearPantry();
+    await leave();
+  }
+});
+
+test("item 8: Made it marks every invalid field at once", async ({ page }) => {
+  await logIn(page);
+  const leave = await setUp(page, "metric");
+  const clearPantry = await removeAfter(page, "/api/pantry", "items");
+  try {
+    const sheet = await openMadeIt(page);
+    const broccoli = sheet.getByLabel("Amount of broccoli to take");
+    const pepper = sheet.getByLabel("Amount of bell pepper to take");
+    const yielded = sheet.getByLabel(/^How much did it make\?/);
     await broccoli.fill("1,000");
     await pepper.fill("-1");
     await yielded.fill("lots");
-    await button(made, "Add to pantry").click();
+    await button(sheet, "Add to pantry").click();
     await refused(broccoli, /Write 1000 without the comma/);
     await refused(pepper, /can't be negative/);
     await refused(yielded, /as a number/);
@@ -310,14 +346,9 @@ test("items 8 and 11: Made it marks every invalid field, and works where crypto.
     await refused(pepper, /can't be negative/);
     await pepper.fill("1");
     await yielded.fill("600");
-    await button(made, "Add to pantry").click();
-    await expect(page.getByRole("list", { name: "Made batches", exact: true })).toContainText("Sheet-pan vegetables");
-    await page.getByRole("list", { name: "Made batches", exact: true }).getByRole("button", { name: /^Sheet-pan vegetables/ }).click();
-    await button(page, "Undo making Sheet-pan vegetables").click();
-    await page.getByRole("list", { name: "Planned batches", exact: true }).getByRole("button", { name: /^Sheet-pan vegetables/ }).click();
-    await button(page, "Remove batch").click();
-    await button(page, "Remove batch").click();
-    await expect(page.getByText("Sheet-pan vegetables removed.")).toBeVisible();
+    await button(sheet, "Add to pantry").click();
+    await expect(made(page)).toContainText("Sheet-pan vegetables");
+    await removeVegetables(page);
   } finally {
     await clearPantry();
     await leave();
