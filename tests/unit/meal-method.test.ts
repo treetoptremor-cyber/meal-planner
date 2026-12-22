@@ -21,7 +21,7 @@ import {
 } from "@/lib/db/schema";
 import { addPerson, addRules, listPeople } from "@/lib/household/store";
 import { cleanMethod } from "@/lib/library/extract";
-import { addLinks } from "@/lib/library/store";
+import { addLinks, readStoredCards } from "@/lib/library/store";
 import { LIBRARY_LIMITS, type MealType } from "@/lib/library/types";
 import { dishFromCard, isSafe } from "@/lib/plan/dish";
 import { generatePlan } from "@/lib/plan/store";
@@ -93,6 +93,32 @@ describe("reading a recipe", () => {
     const [row] = await (await getDb()).select().from(libraryCards).where(eq(libraryCards.sourceUrl, TOFU));
     expect(row.method).toMatch(/^Get the .+ ready, then put the dish together and serve\.$/);
     expect(row.method.length).toBeLessThanOrEqual(LIBRARY_LIMITS.method);
+  });
+
+  it("fills in the method of a card edited before it was read, and keeps one it already has", async () => {
+    const db = await getDb();
+    const unread = (title: string, method: string) => ({
+      title,
+      summary: "My own words.",
+      method,
+      sourceUrl: `https://cards.example.com/${title.toLowerCase()}`,
+      sourceType: "import" as const,
+      ingredients: [],
+      tags: [],
+      mealTypes: ["dinner" as const],
+      sourceLines: ["200 g black beans", "1 onion"],
+      partial: false,
+      aiRead: false,
+      edited: true,
+    });
+    const rows = await db.insert(libraryCards).values([unread("Beans", ""), unread("Chili", "Simmer the beans.")]).returning();
+    await readStoredCards(rows);
+
+    const read = await db.select().from(libraryCards);
+    const [beans, chili] = ["Beans", "Chili"].map((title) => read.find((row) => row.title === title)!);
+    expect(beans).toMatchObject({ aiRead: true, summary: "My own words." });
+    expect(beans.method).toMatch(/^Get the .+ ready, then put the dish together and serve\.$/);
+    expect(chili).toMatchObject({ aiRead: true, method: "Simmer the beans." });
   });
 });
 
