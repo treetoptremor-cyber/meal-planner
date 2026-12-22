@@ -60,3 +60,16 @@ Screenshots: `question-375x812.png`, `question-780x844.png`, `pantry-basics-375x
 
 Nothing new is mocked and the question makes no external call. Added to `USER_TODO.md`: run
 `npm run db:migrate` before deploying, and ask the design agent to review the two screens.
+
+## Checks
+
+| Check | Result |
+|---|---|
+| `npm run typecheck`, `npm run lint` | pass |
+| `npm test` | 2578 passed, 1 skipped |
+| `E2E_PORT=3112 npm run e2e` | 202 passed, verifier specs included |
+| `final-v1-journey.config.ts` | pass |
+| `phase12a-empty.config.ts`, `phase12e-phone.config.ts` (empty databases, no setup project) | pass |
+
+§3: no key names or test values in `.next/static`. The 12f spec checks sideways scrolling, 44 px targets
+and axe (nothing serious or critical) on both screens at 375 px and 780 px.
