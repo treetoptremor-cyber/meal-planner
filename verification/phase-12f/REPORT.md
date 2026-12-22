@@ -61,7 +61,31 @@ Every item passes now. The first round's evidence is kept below where nothing ch
 - **Optional "Buy" copy not done.** Accepted: the spec marks it optional.
 - **Plain "oil" counts as vegetable oil.** Accepted. A recipe that says only "oil" means a neutral cooking oil. It never covers a named oil: olive, sesame and peanut oil are still bought (tests above), and a pantry holding only olive oil doesn't cover "oil". That is conservative, so it errs toward buying.
 - **"Light soy sauce" counts as soy sauce.** Accepted. Light soy sauce is the ordinary all-purpose soy sauce, as opposed to dark. Dark, gluten-free soy sauce and tamari are kept apart, so a household avoiding gluten is never told its ordinary soy sauce covers a gluten-free one.
-- **Sunflower, corn and grapeseed oil don't count as vegetable oil.** Accepted. Leaving a name out only adds a line to the list; it never hides a food the user lacks. A short, reviewed table is the safer direction. The judgment-call test confirms all three are bought while "oil" and "light soy sauce" are covered.
+- **Sunflower and grapeseed oil count as vegetable oil; corn oil doesn't.** Corrected 2026-12-22. This line used to accept the builder's choice that none of the three counted. The user has since decided that sunflower and grapeseed oil do (`b383605`), so a ticked vegetable oil now keeps both off the list. Corn oil is still bought. See "After the merge" below.
 
 No fix items.
 
+## After the merge (2026-12-22)
+
+**Verdict for this round: PASS.** This was a focused check of two changes since `e5a24a2`, not a repeat of the whole phase: the merge of `redesign-and-taste-learning` (`54f5fbd`) and the oil names (`b383605`). It ran in a fresh clone at `b383605` plus this round's test files, with `npm ci`, every API key unset, `MOCK_EXTERNAL=1` and `E2E_PORT=3113`.
+
+| Item | PASS/FAIL | Evidence |
+|---|---|---|
+| Fresh clone: `npm ci`, `npm run typecheck`, `npm run lint` | PASS | `npm ci exit 0`, `typecheck=0`, `lint=0` |
+| `npm test` (full unit suite) | PASS | `Test Files 72 passed \| 1 skipped (73)`, `Tests 2691 passed \| 1 skipped (2692)`, `test=0` |
+| `npm run e2e` (full browser suite, `tests/verifier` specs included) | 206 of 209 passed; the other 3 passed on repeat | First run: `206 passed (10.7m)`, `3 failed`. All 3 were in `phase12f-basics.spec.ts` and stopped at its login step, with the Log in button still waiting for an answer after 5 seconds. See the note below. The shopping list tests all passed, in `week`, `week-cooking`, `prep`, `phase11-week`, `phase12a-look` and the other specs |
+| Phase 12f browser specs, builder's and verifier's, three times each | PASS | `npx playwright test tests/verifier/phase12f-basics.spec.ts tests/e2e/phase12f.spec.ts --repeat-each=3`: `37 passed (2.3m)`, which is 12 tests × 3 and the setup step |
+| `b383605` changes only the names table | PASS | `git diff --stat 54f5fbd b383605`: `src/lib/pantry/basics-match.ts` (5 lines added), its unit test and BUILD_NOTES |
+| Vegetable oil at home covers sunflower and grapeseed oil; corn oil is still bought | PASS | `phase12f-basics.test.ts` "judgment calls…" ✓, with its title and expectation changed to the user's decision. "every spelling of the two oils…" ✓ covers 7 spellings, and either oil at home covers vegetable oil |
+| A different food is never covered, in either direction | PASS | 8 tests ✓: sunflower seeds, sunflower butter, grapes, and olive, sesame, peanut, coconut and corn oil. Each is still bought with vegetable, sunflower and grapeseed oil at home, and having it at home covers none of the three |
+| The new tests catch a wrong table | PASS | In a scratch copy, the old table fails 2 of them and a table with corn oil added fails 2 |
+| Hard rules: a "sunflower" rule with vegetable oil in the pantry | PASS | 2 tests ✓ (allergy and never eat): the sunflower oil recipe is offered before the rule. After it, the recipe is under Excluded with a reason naming sunflower, and choosing it is refused with 409. 1 test ✓: a planned week with four sunflower oil cards and a mock AI offering "high-oleic sunflower oil" and "sunflower seeds" has no sunflower in its meals, stored ideas, alternates or alternate cards |
+| Migrations: a new database | PASS | `phase12f-migrations.test.ts` ✓: `library_cards.method` (text, not null), `plan_meals.portion` (jsonb) and `settings.basics_asked_at` (timestamptz) exist after 20 migrations |
+| Migrations: a database that stopped at 0016 | PASS | Same file ✓: 17 migrations, then 20. Existing rows are kept (`method` is `""`, the other two null), every column matches a new database, and migrating again changes nothing |
+| `npx drizzle-kit check` | PASS | `Everything's fine`, `check=0` |
+
+**Note: the 3 timeouts.** Each of these tests starts its own empty server, so its first login also creates the database. Another session was running a browser suite on this machine, and the load average was 16 soon after the failures. The merge didn't slow this login: over 10 cold starts each, it took 543–1169 ms on the merged build and 556–846 ms on the build at `97addbf`. The likely cause is machine load, and none of the 3 failed in the 9 repeat runs of them.
+
+**Note: preview databases made on this branch before the merge don't upgrade.** This isn't a fix item, because no released version used the old numbering. Portion was `0017_meal_portion` here before the merge and is now `0019_meal_portion`, so a database already migrated with the old file stops at `column "portion" of relation "plan_meals" already exists`. On copies, `.data/phase12-preview/db` and `.data/preview12c/db` in this worktree fail this way. `.data/preview/db` (at 0016) and the main checkout's `.data/pglite` upgrade cleanly. The two that fail need to be recreated before they're used with the merged code.
+
+No fix items.

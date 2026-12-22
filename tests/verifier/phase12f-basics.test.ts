@@ -9,9 +9,11 @@ import { getDb } from "@/lib/db";
 import { aiCalls, apiCache, ingredientFoods, libraryCards, pantryItems, people, planMeals, plans, settings, shoppingItems } from "@/lib/db/schema";
 import { addPerson, addRules, getHousehold, listPeople } from "@/lib/household/store";
 import { BASICS } from "@/lib/pantry/basics";
+import { basicOf } from "@/lib/pantry/basics-match";
 import { getBasics, saveBasics } from "@/lib/pantry/basics-store";
 import { addItems, deleteItem, listPantry, updateItem } from "@/lib/pantry/store";
-import { generatePlan } from "@/lib/plan/store";
+import { blankRow } from "@/lib/plan/board";
+import { generatePlan, listSwaps, swapMeal } from "@/lib/plan/store";
 import { shoppingList, type Need } from "@/lib/plan/shopping";
 
 const session = vi.hoisted(() => ({ signedIn: true }));
@@ -273,13 +275,35 @@ describe("re-verify: the everyday-names table never lets a different food stand 
     expect(list).toEqual(needs.map((name) => name.toLowerCase()).sort());
   });
 
-  it("judgment calls: plain oil and light soy sauce are covered; sunflower, corn and grapeseed oil are bought", async () => {
+  // The user decided on 2026-12-22 that sunflower and grapeseed oil are vegetable oil. Corn oil isn't.
+  it("judgment calls: plain oil, sunflower and grapeseed oil and light soy sauce are covered; corn oil is bought", async () => {
     const list = await listFor(
       [staple("vegetable oil", "oils_condiments"), staple("soy sauce", "oils_condiments")],
       ["oil", "light soy sauce", "sunflower oil", "corn oil", "grapeseed oil"],
     );
-    expect(list).toEqual(["corn oil", "grapeseed oil", "sunflower oil"]);
+    expect(list).toEqual(["corn oil"]);
   });
+
+  it("every spelling of the two oils is covered by vegetable oil, and either covers it when that's what is at home", async () => {
+    const spellings = ["sunflower oil", "Sunflower Oil", "sunflower seed oil", "high-oleic sunflower oil", "grapeseed oil", "grape seed oil", "grape-seed oil"];
+    expect(await listFor([staple("vegetable oil", "oils_condiments")], spellings)).toEqual([]);
+    const db = await getDb();
+    for (const home of ["sunflower oil", "grapeseed oil"]) {
+      await db.delete(pantryItems);
+      expect(await listFor([staple(home, "oils_condiments")], ["vegetable oil", "neutral oil"]), home).toEqual([]);
+    }
+  });
+
+  it.each(["sunflower seeds", "sunflower butter", "grapes", "olive oil", "sesame oil", "peanut oil", "coconut oil", "corn oil"])(
+    "%s is a different food: vegetable, sunflower or grapeseed oil at home never covers it, nor it them",
+    async (food) => {
+      expect(basicOf(food)).not.toBe("vegetable oil");
+      const oils = ["vegetable oil", "sunflower oil", "grapeseed oil"];
+      expect(await listFor(oils.map((name) => staple(name, "oils_condiments")), [food])).toEqual([food]);
+      await (await getDb()).delete(pantryItems);
+      expect(await listFor([staple(food, "oils_condiments")], oils)).toEqual([...oils].sort());
+    },
+  );
 
   it("a variant at home that is low comes back as one line, not one per name", async () => {
     const list = await listFor([staple("red pepper flakes", "spices", "low")], ["chili flakes", "crushed red pepper", "red pepper flakes"]);
@@ -297,5 +321,76 @@ describe("re-verify: the everyday-names table never lets a different food stand 
     for (const file of readdirSync(dir).filter((name) => name.endsWith(".ts"))) {
       expect(readFileSync(`${dir}/${file}`, "utf8"), file).not.toMatch(/basics-match|keyAgainst|basicOf/);
     }
+  });
+});
+
+describe("a household that never eats sunflower, with vegetable oil in the pantry", () => {
+  const FORBIDDEN = /sunflower/i;
+  const line = (name: string, grams = 100) => ({ name, query: name, qty: grams, unit: "g" as const, grams });
+  async function card(title: string, foods: string[]) {
+    const [saved] = await (await getDb()).insert(libraryCards).values({
+      title, ingredients: foods.map((food) => line(food)), sourceType: "manual", tags: [], sourceLines: [], aiRead: true,
+      mealTypes: ["dinner"], course: "main", cookMinutes: 15,
+    }).returning();
+    return saved.id;
+  }
+  const vegetableOil = () => saveBasics(["vegetable oil"]);
+
+  it.each(["allergy", "avoid"] as const)("an %s rule keeps a sunflower oil recipe off the swap list and out of the slot", async (kind) => {
+    await addPerson("Sam");
+    await vegetableOil();
+    const db = await getDb();
+    const crisp = await card("Crisp potatoes", ["potatoes", "sunflower oil"]);
+    await card("Plain rice", ["rice", "vegetable oil"]);
+    const [plan] = await db.insert(plans).values({ weekStart: WEEK }).returning();
+    const [slot] = await db.insert(planMeals).values({
+      ...blankRow(1, WEEK, "dinner", "idea"), planId: plan.id, source: "ai",
+      idea: { title: "Garden platter", ingredients: [line("radish")], cookMinutes: 12, extra: [], partial: false, summary: "", sourceType: null, sourceUrl: null, cuisine: null },
+    }).returning();
+    // Without the rule it is offered, so the rule is what excludes it.
+    expect((await listSwaps(slot.id)).eligible.map((option) => option.title)).toContain("Crisp potatoes");
+
+    const [sam] = await listPeople();
+    await addRules(sam.id, "sunflower", kind);
+    const { eligible, excluded } = await listSwaps(slot.id);
+    expect(eligible.map((option) => option.title)).toEqual(["Plain rice"]);
+    expect(excluded.map((option) => option.title)).toEqual(["Crisp potatoes"]);
+    expect(excluded[0].reason).toMatch(/sunflower/i);
+    await expect(swapMeal(slot.id, `card:${crisp}`)).rejects.toMatchObject({ status: 409 });
+  });
+
+  it("a planned week never uses a sunflower oil card or AI meal", async () => {
+    await addPerson("Sam");
+    await vegetableOil();
+    const [sam] = await listPeople();
+    await addRules(sam.id, "sunflower", "avoid");
+    for (const food of ["potatoes", "rice", "carrots", "beans"]) await card(`Fried ${food}`, [food, "sunflower oil"]);
+    for (const food of ["broccoli", "lentils"]) await card(`Simple ${food}`, [food, "vegetable oil"]);
+    const option = (title: string, foods: string[]) => ({
+      title, summary: "A dish.", cuisine: "Test", cook_minutes: 20,
+      ingredients: foods.map((name) => ({ name, qty: 50, unit: "g", grams: 50, query: name })),
+    });
+    let asked = 0;
+    mockAi.setResponse("plan-meals", (prompt: AiPrompt) => {
+      asked += 1;
+      const request = JSON.parse(prompt.input) as { slots: { index: number }[] };
+      return {
+        slots: request.slots.map((slot, n) => ({
+          index: slot.index,
+          options: [option("Golden hash", ["potatoes", "high-oleic sunflower oil"]), option(`Safe bowl ${n}`, ["squash", "vegetable oil"]), option("Seeded toast", ["bread", "sunflower seeds"])],
+        })),
+      };
+    });
+    const state = await generatePlan(WEEK);
+    expect(asked).toBeGreaterThan(0);
+    expect(state.days.flatMap((day) => day.meals).some((meal) => meal.title?.startsWith("Simple"))).toBe(true);
+    // The rule itself is named in the state, so only the meals are searched.
+    const meals = state.days.flatMap((day) => day.meals);
+    expect(JSON.stringify(meals.map((meal) => [meal.title, meal.ingredients]))).not.toMatch(FORBIDDEN);
+    const db = await getDb();
+    const rows = await db.select().from(planMeals);
+    expect(JSON.stringify(rows.map((row) => [row.idea, row.alternates]))).not.toMatch(FORBIDDEN);
+    const cards = new Map((await db.select().from(libraryCards)).map((saved) => [saved.id, saved.title]));
+    for (const row of rows) for (const id of [row.cardId, ...row.altCards]) if (id) expect(cards.get(id)).toMatch(/^Simple/);
   });
 });
