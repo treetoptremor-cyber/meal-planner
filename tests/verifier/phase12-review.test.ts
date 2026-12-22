@@ -266,3 +266,45 @@ describe("swap order, reasons, de-duplication and Choose for me", () => {
     expect((await db.select().from(planMeals).where(eq(planMeals.id, 1)))[0].cardId).toBeNull();
   });
 });
+
+// ---------------------------------------------------------------- hard rules through the new ranking and de-duplication
+
+describe("hard rules: compound ingredients never reach the Swap list, planned or not, copy or not", () => {
+  beforeEach(async () => {
+    const db = await getDb();
+    mockAi.reset();
+    for (const table of [apiCache, aiCalls, ingredientFoods, mealSwaps, shoppingItems, planMeals, plans, libraryCards, pantryItems, people, settings]) await db.delete(table);
+    await addPerson("Rhea");
+    await db.insert(plans).values({ weekStart: week });
+    await dinner(1, 1, null);
+    vi.stubEnv("APP_PASSWORD", "verifier-password");
+    vi.stubEnv("SESSION_SECRET", "verifier-session-secret");
+    resetCallCounters();
+  });
+
+  it("pesto, fish sauce, Worcestershire, ghee and tahini are excluded with reasons, even when an unsafe copy outranks a safe one", async () => {
+    const [rhea] = await (await getDb()).select().from(people);
+    for (const allergy of ["milk", "fish", "sesame", "tree nut"]) await (await import("@/lib/household/store")).addRules(rhea.id, allergy, "allergy");
+    const unsafe = [["Basil pasta", "pesto"], ["Nuoc cham noodles", "fish sauce"], ["Steak marinade", "worcestershire"], ["Butter dal", "ghee"], ["Hummus plate", "tahini"]] as const;
+    for (const [title, food] of unsafe) {
+      const made = await card(title, food, 5);
+      // A planned copy elsewhere in the week, so the "Also on" path is exercised too.
+      if (title === "Basil pasta") await dinner(20, 4, made.id);
+    }
+    // A safe recipe with the same title and ingredients as nothing unsafe, plus a same-titled unsafe copy that ranks first.
+    await card("Lemon rice", "ghee", 1);
+    const safe = await card("Lemon rice", "rice", 20);
+    const list = await listSwaps(1);
+    const titles = list.eligible.map((entry) => entry.title);
+    for (const [title] of unsafe) expect(titles, title).not.toContain(title);
+    expect(list.eligible.map((entry) => entry.key)).toContain(`card:${safe.id}`);
+    expect(list.excluded.map((entry) => entry.title).sort()).toEqual(["Basil pasta", "Butter dal", "Hummus plate", "Lemon rice", "Nuoc cham noodles", "Steak marinade"]);
+    for (const entry of list.excluded) expect(entry.reason, entry.title).toMatch(/^Contains .+ · .*allergy/i);
+    // And none can be chosen through the API either.
+    const all = await (await getDb()).select().from(libraryCards);
+    for (const row of all.filter((r) => r.id !== safe.id)) {
+      const response = await POST(new Request("http://localhost/api/plan/meals/1/swap", { method: "POST", body: JSON.stringify({ cardId: row.id }) }), { params: Promise.resolve({ id: "1" }) });
+      expect(response.status, row.title).toBe(409);
+    }
+  });
+});
