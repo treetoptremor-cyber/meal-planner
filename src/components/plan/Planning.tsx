@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Dish, SceneStrip } from "@/components/Painting";
+import { BasicsQuestion } from "@/components/pantry/Basics";
 import { Intake } from "@/components/pantry/Intake";
 import { usePantry } from "@/components/pantry/usePantry";
 import { ActionBar } from "@/components/shell/ActionBar";
@@ -362,7 +363,12 @@ export function PlanStep({ pantry }: { pantry: PantryState }) {
     <>
       <h1 className="sr-only">Plan my week</h1>
       {!plan.planned ? (
-        <PlanForm key={plan.week} pantry={pantry} plan={plan} spread={spread} />
+        <>
+          <PlanForm key={plan.week} pantry={pantry} plan={plan} spread={spread} />
+          {/* Outside the form, whose steps come and go, so it is asked once however they are walked. On
+              two pages the form opens at the preps, so it isn't tied to "Anything new?" alone. */}
+          <BasicsQuestion hidden={store.busy === planningMessage || !!store.failure} />
+        </>
       ) : spread ? (
         <>
           <PageHead kicker="Plan my week" title="Choose your batch preps" dish={3} />

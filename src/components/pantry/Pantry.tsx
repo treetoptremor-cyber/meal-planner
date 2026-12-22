@@ -16,6 +16,7 @@ import { buttonClass, focusFirstInvalid, LoadFailed, Notice, PageHead, Sheet, To
 import { addDays, formatAmount, formatDate, localToday } from "@/lib/pantry/amounts";
 import { sectionColor } from "@/lib/pantry/section-colors";
 import { CATEGORIES, CATEGORY_LABELS, STOCK_LABELS, STOCK_LEVELS, type PantryItem, type PantryState } from "@/lib/pantry/types";
+import { BasicsGroup, useBasics } from "./Basics";
 import { describeAmount, UseBy } from "./describe";
 import { Intake, type IntakeMode } from "./Intake";
 import { ItemFields, itemForm, readItemForm, stillWrong, type ItemErrors, type ItemForm } from "./ItemFields";
@@ -131,6 +132,7 @@ function Details({ item, prep, today, edit, close }: {
 export function Pantry({ initial, initialMode }: { initial: PantryState; initialMode: IntakeMode | null }) {
   const store = usePantry(initial);
   const prep = usePrep();
+  const basics = useBasics();
   const [view, setView] = useState<View>("pantry");
   const [adding, setAdding] = useState(false);
   const [making, setMaking] = useState<number | null>(null);
@@ -280,6 +282,7 @@ export function Pantry({ initial, initialMode }: { initial: PantryState; initial
             {rows(shelf, "On the shelf")}
           </>
         )}
+        <BasicsGroup basics={basics} store={store} onEdit={(item) => setView({ type: "edit", id: item.id })} />
         {prep.ready && !prep.prep && <LoadFailed what="Your preps" disabled={prep.disabled} onRetry={() => void prep.send("GET", prep.url, undefined, "Loading…")} />}
         <ActionBar>
           <button type="button" className={buttonClass.primary} disabled={store.disabled} onClick={() => setAdding(true)}>
