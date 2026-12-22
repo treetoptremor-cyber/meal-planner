@@ -8,7 +8,7 @@ import { Dish } from "@/components/Painting";
 import type { PlanState } from "@/lib/plan/types";
 import { dayName } from "@/lib/plan/week";
 import { Status } from "@/components/Status";
-import { buttonClass, Field, focusFirstInvalid, inputClass, LoadFailed, Notice, PageHead, Toggle } from "@/components/ui";
+import { buttonClass, Field, focusFirstInvalid, inputClass, LoadFailed, Notice, PageHead, Toggle, without } from "@/components/ui";
 import { useServerState } from "@/components/useServerState";
 import type { BreakfastsState } from "@/lib/breakfast/store";
 import { BREAKFAST_LIMITS, type BreakfastChoice, type BreakfastDraft } from "@/lib/breakfast/types";
@@ -53,10 +53,8 @@ const reviewOf = (draft: BreakfastDraft): Review => ({
   })),
 });
 
-interface Refusal {
-  field: string;
-  message: string;
-}
+/** A message for each field that is wrong, by the field's key. */
+type Problems = Record<string, string>;
 
 function draftAmount(row: Row) {
   const qty = readNumber(row.qty, { what: "an amount" });
@@ -64,37 +62,43 @@ function draftAmount(row: Row) {
   return "value" in qty ? text(gramsFor({ qty: qty.value, unit: row.unit })) : "";
 }
 
-function draftsOf(reviews: Review[]): Omit<BreakfastDraft, "breaks">[] | Refusal {
+/** What to save, or every field that is wrong. */
+function draftsOf(reviews: Review[]): { drafts: Omit<BreakfastDraft, "breaks">[] } | { problems: Problems } {
   const drafts: Omit<BreakfastDraft, "breaks">[] = [];
-  for (const review of reviews) {
+  const problems: Problems = {};
+  reviews.forEach((review, number) => {
     const title = review.title.trim();
-    if (!title) return { field: `title-${review.key}`, message: "Give every breakfast a name." };
+    const label = title || `breakfast ${number + 1}`;
+    if (!title) problems[`title-${review.key}`] = "Give every breakfast a name.";
     const ingredients: BreakfastDraft["ingredients"] = [];
+    let filled = 0;
     for (const row of review.rows) {
       const name = row.name.trim();
       if (!name && !row.qty.trim() && !row.grams.trim()) continue;
-      if (!name) return { field: `name-${row.key}`, message: `Every ingredient of ${title} needs a name.` };
+      filled++;
+      if (!name) problems[`name-${row.key}`] = `Every ingredient of ${label} needs a name.`;
       const qty = row.qty.trim() ? readNumber(row.qty, { what: "an amount" }) : { value: null };
-      if ("error" in qty) return { field: `qty-${row.key}`, message: qty.error };
+      if ("error" in qty) problems[`qty-${row.key}`] = qty.error;
       const weight = draftAmount(row);
       const grams = weight.trim() ? readNumber(weight, { what: "the weight in grams" }) : { value: null };
-      if ("error" in grams) return { field: `grams-${row.key}`, message: grams.error };
-      ingredients.push({
-        name,
-        qty: qty.value,
-        unit: qty.value === null ? null : row.unit,
-        grams: grams.value,
-        query: row.query,
-      });
+      if ("error" in grams) problems[`grams-${row.key}`] = grams.error;
+      if (name && "value" in qty && "value" in grams) {
+        ingredients.push({
+          name,
+          qty: qty.value,
+          unit: qty.value === null ? null : row.unit,
+          grams: grams.value,
+          query: row.query,
+        });
+      }
     }
-    if (!ingredients.length)
-      return {
-        field: review.rows.length ? `name-${review.rows[0].key}` : `title-${review.key}`,
-        message: `${title} needs at least one ingredient.`,
-      };
+    if (!filled) {
+      const field = review.rows.length ? `name-${review.rows[0].key}` : `title-${review.key}`;
+      problems[field] ??= `${title || `Breakfast ${number + 1}`} needs at least one ingredient.`;
+    }
     drafts.push({ title, cuisine: null, ingredients });
-  }
-  return drafts;
+  });
+  return Object.keys(problems).length ? { problems } : { drafts };
 }
 
 function Actions({ sheet, children }: { sheet?: boolean; children: ReactNode }) {
@@ -122,30 +126,31 @@ function ReviewForm({
   saveLabel: string;
   sheet?: boolean;
 }) {
+  const root = useRef<HTMLDivElement>(null);
+  const [problems, setProblems] = useState<Problems>({});
+  const error = (field: string) => problems[field] ?? null;
+  const clear = (...fields: string[]) => setProblems((now) => fields.reduce((left, field) => without(left, field), now));
+  const rowFields = (key: number) => [`name-${key}`, `qty-${key}`, `grams-${key}`];
+
   const change = (key: number, patch: Partial<Review>) =>
     setReviews(reviews.map((review) => (review.key === key ? { ...review, ...patch } : review)));
   const changeRow = (review: Review, key: number, patch: Partial<Row>) =>
     change(review.key, { rows: review.rows.map((row) => (row.key === key ? { ...row, ...patch } : row)) });
 
-  const root = useRef<HTMLDivElement>(null);
-  const [failure, setFailure] = useState<Refusal | null>(null);
-  const error = (field: string) => (failure?.field === field ? failure.message : null);
-
   function save() {
-    const drafts = draftsOf(reviews);
-    if ("field" in drafts) {
-      setFailure(drafts);
+    const read = draftsOf(reviews);
+    if ("problems" in read) {
+      setProblems(read.problems);
       setTimeout(() => focusFirstInvalid(root.current), 0);
       return;
     }
-    setFailure(null);
-    onSave(drafts);
+    setProblems({});
+    onSave(read.drafts);
   }
 
   return (
     <div
       ref={root}
-      onChange={() => setFailure(null)}
       className="flex flex-col gap-3"
       role="region"
       aria-label="Review your breakfasts"
@@ -163,7 +168,7 @@ function ReviewForm({
               aria-label={`Breakfast ${number + 1} name`}
               value={review.title}
               maxLength={120}
-              onChange={(event) => change(review.key, { title: event.target.value })}
+              onChange={(event) => { change(review.key, { title: event.target.value }); clear(`title-${review.key}`); }}
             />
           </Field>
           {review.breaks.length > 0 && (
@@ -181,7 +186,7 @@ function ReviewForm({
                   placeholder="Ingredient"
                   value={row.name}
                   maxLength={PANTRY_LIMITS.nameLength}
-                  onChange={(event) => changeRow(review, row.key, { name: event.target.value })}
+                  onChange={(event) => { changeRow(review, row.key, { name: event.target.value }); clear(`name-${row.key}`); }}
                 />
               </Field>
               <div className="grid grid-cols-3 gap-2">
@@ -192,7 +197,10 @@ function ReviewForm({
                     placeholder="Amount"
                     inputMode="decimal"
                     value={row.qty}
-                    onChange={(event) => changeRow(review, row.key, { qty: event.target.value })}
+                    onChange={(event) => {
+                      changeRow(review, row.key, { qty: event.target.value });
+                      clear(`qty-${row.key}`, `grams-${row.key}`);
+                    }}
                   />
                 </Field>
                 <Field label="Unit">
@@ -200,7 +208,10 @@ function ReviewForm({
                     className={inputClass}
                     aria-label={`Breakfast ${number + 1} ingredient ${index + 1} unit`}
                     value={row.unit}
-                    onChange={(event) => changeRow(review, row.key, { unit: event.target.value as Unit })}
+                    onChange={(event) => {
+                      changeRow(review, row.key, { unit: event.target.value as Unit });
+                      clear(`qty-${row.key}`, `grams-${row.key}`);
+                    }}
                   >
                     {UNITS.map((unit) => (
                       <option key={unit} value={unit}>
@@ -217,7 +228,7 @@ function ReviewForm({
                     inputMode="decimal"
                     readOnly={isWeightUnit(row.unit) && !!row.qty.trim()}
                     value={draftAmount(row)}
-                    onChange={(event) => changeRow(review, row.key, { grams: event.target.value })}
+                    onChange={(event) => { changeRow(review, row.key, { grams: event.target.value }); clear(`grams-${row.key}`); }}
                   />
                 </Field>
               </div>
@@ -225,7 +236,10 @@ function ReviewForm({
                 type="button"
                 className={`${buttonClass.danger} self-start`}
                 aria-label={`Remove breakfast ${number + 1} ingredient ${index + 1}`}
-                onClick={() => change(review.key, { rows: review.rows.filter((other) => other.key !== row.key) })}
+                onClick={() => {
+                  change(review.key, { rows: review.rows.filter((other) => other.key !== row.key) });
+                  clear(...rowFields(row.key));
+                }}
               >
                 Remove
               </button>
@@ -236,18 +250,23 @@ function ReviewForm({
               type="button"
               className={buttonClass.secondary}
               disabled={review.rows.length >= BREAKFAST_LIMITS.ingredients}
-              onClick={() =>
+              onClick={() => {
                 change(review.key, {
                   rows: [...review.rows, { key: ++keys, name: "", qty: "", unit: "item", grams: "", query: "" }],
-                })
-              }
+                });
+                // With a name typed, the only thing wrong up there was having no ingredient.
+                if (review.title.trim()) clear(`title-${review.key}`);
+              }}
             >
               Add an ingredient
             </button>
             <button
               type="button"
               className={buttonClass.danger}
-              onClick={() => setReviews(reviews.filter((other) => other.key !== review.key))}
+              onClick={() => {
+                setReviews(reviews.filter((other) => other.key !== review.key));
+                clear(`title-${review.key}`, ...review.rows.flatMap((row) => rowFields(row.key)));
+              }}
             >
               Leave this one out
             </button>

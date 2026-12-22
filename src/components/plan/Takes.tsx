@@ -160,7 +160,9 @@ export function useTakes(
             const info = weights?.(line);
             const unit = units[line.itemId] ?? line.unit;
             const messageId = `${errorId}${line.itemId}-error`;
-            const haveTaken = value?.qty ?? Number((typed[line.itemId]?.text ?? String(line.take ?? "")).replace(",", "."));
+            // Read the same way as saving reads it, so "1,000" is nothing here and is refused there.
+            const plain = readNumber(typed[line.itemId]?.text ?? String(line.take ?? ""), { what: "an amount", allowZero: true });
+            const haveTaken = value ? value.qty : "value" in plain ? plain.value : null;
             return (
             <li key={line.itemId} className="flex flex-col gap-2 border-b border-stone-200 pb-3">
               <label className="field-label" htmlFor={errorId + line.itemId}>
@@ -200,7 +202,7 @@ export function useTakes(
               {line.take === 0 && (
                 <p className="text-sm text-amber-800">Couldn&apos;t work out how much. Enter what you used.</p>
               )}
-              {haveTaken > line.have && (
+              {haveTaken !== null && haveTaken > line.have && (
                 <p className="text-sm text-amber-800">That uses all of it.</p>
               )}
               {extra?.(line)}

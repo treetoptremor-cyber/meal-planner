@@ -3,7 +3,7 @@
 import { readNumber, type NumberRules } from "@/lib/number-input";
 import { useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { ActionBar } from "@/components/shell/ActionBar";
-import { buttonClass, Field, focusFirstInvalid, inputClass, PageHead, Toggle } from "@/components/ui";
+import { buttonClass, Field, focusFirstInvalid, inputClass, PageHead, Toggle, without } from "@/components/ui";
 import { formatWeight, gramsFor, isWeightUnit } from "@/lib/pantry/amounts";
 import { PANTRY_LIMITS, UNITS, type Unit } from "@/lib/pantry/types";
 import { fridgeLimit, safetyNote, warningFor } from "@/lib/prep/safety";
@@ -138,62 +138,79 @@ function shownGrams(row: Row): string {
   return text(gramsFor(next, base));
 }
 
-interface Refusal { field: string; error: string }
+/** A message for each field that is wrong, by the field's key. */
+type Problems = Record<string, string>;
+
+const NEEDS_AMOUNT = "Enter an amount for this weight.";
+/** The fields that stay in view beside the yield and keeping time; every other one is with the ingredients. */
+const KEEPING_FIELDS = ["yield", "minutes", "readyDays", "fridgeDays", "freezerDays", "portions", "bowlGrams"];
 
 function readOptional(text: string, rules: NumberRules) {
   return text.trim() ? readNumber(text, rules) : { value: null };
 }
 
-function inputsOf(rows: Row[]): PrepInput[] | Refusal {
-  const inputs: PrepInput[] = [];
-  for (const row of rows) {
-    const name = row.name.trim();
-    if (!name && !row.qty.trim() && !row.grams?.trim()) continue;
-    if (!name) return { field: `name-${row.key}`, error: "Every input needs a name." };
-    const qty = readOptional(row.qty, { what: `the amount of ${name}`, max: PANTRY_LIMITS.maxQty });
-    if ("error" in qty) return { field: `qty-${row.key}`, error: qty.error };
-    const grams = readOptional(shownGrams(row), { what: `the weight of ${name}`, max: PANTRY_LIMITS.maxGrams });
-    if ("error" in grams) return { field: `${isWeightUnit(row.unit) ? "qty" : "grams"}-${row.key}`, error: grams.error };
-    if (qty.value === null && grams.value !== null) return { field: `qty-${row.key}`, error: "Enter an amount for this weight." };
-    inputs.push({ name, qty: qty.value, unit: qty.value === null ? null : row.unit, grams: grams.value });
-  }
-  return inputs;
+/** The number read, noting a refusal against its field. A draft with any refusal is never sent. */
+function noting<T>(problems: Problems, field: string, read: { value: T } | { error: string }): T {
+  if ("value" in read) return read.value;
+  problems[field] = read.error;
+  return null as T;
 }
 
-function draftOf(form: Form): TemplateDraft | Refusal {
-  const { name, kind, mainInput, note } = form;
-  if (hasMainInput(kind) && !mainInput.trim()) return { field: "main", error: "Choose a main ingredient." };
-  if (!name.trim()) return { field: "name", error: "Give it a name." };
-  const inputs = inputsOf(form.rows);
-  if (!Array.isArray(inputs)) return inputs;
-  if (!inputs.length) return { field: "inputs", error: "Add at least one ingredient." };
+/** The inputs as typed, and every box among them that is wrong. */
+function inputsOf(rows: Row[]): { inputs: PrepInput[]; problems: Problems } {
+  const inputs: PrepInput[] = [];
+  const problems: Problems = {};
+  rows.forEach((row, index) => {
+    const name = row.name.trim();
+    if (!name && !row.qty.trim() && !row.grams?.trim()) return;
+    const label = name || `input ${index + 1}`;
+    if (!name) problems[`name-${row.key}`] = "Every input needs a name.";
+    const qty = readOptional(row.qty, { what: `the amount of ${label}`, max: PANTRY_LIMITS.maxQty });
+    if ("error" in qty) problems[`qty-${row.key}`] = qty.error;
+    // A weight typed as the amount is refused once, under the amount.
+    const grams = readOptional(shownGrams(row), { what: `the weight of ${label}`, max: PANTRY_LIMITS.maxGrams });
+    if ("error" in grams) problems[`${isWeightUnit(row.unit) ? "qty" : "grams"}-${row.key}`] ??= grams.error;
+    if ("error" in qty || "error" in grams) return;
+    if (qty.value === null && grams.value !== null) problems[`qty-${row.key}`] = NEEDS_AMOUNT;
+    else if (name) inputs.push({ name, qty: qty.value, unit: qty.value === null ? null : row.unit, grams: grams.value });
+  });
+  return { inputs, problems };
+}
 
-  const typed = readOptional(form.yieldTyped ? form.yield : "", { what: "the yield in grams", max: PREP_LIMITS.maxYield });
-  if ("error" in typed) return { field: "yield", error: typed.error };
+function draftOf(form: Form): { draft: TemplateDraft } | { problems: Problems } {
+  const { name, kind, mainInput, note } = form;
+  const problems: Problems = {};
+  if (hasMainInput(kind) && !mainInput.trim()) problems.main = "Choose a main ingredient.";
+  if (!name.trim()) problems.name = "Give it a name.";
+  const rows = inputsOf(form.rows);
+  Object.assign(problems, rows.problems);
+  if (!rows.inputs.length && !Object.keys(rows.problems).length) problems.inputs = "Add at least one ingredient.";
+
+  const yieldGrams = noting(problems, "yield",
+    readOptional(form.yieldTyped ? form.yield : "", { what: "the yield in grams", max: PREP_LIMITS.maxYield }));
   const ferment = kind === "ferment";
-  const minutes = readNumber(form.minutes, { what: "the time in minutes", whole: true, allowZero: true, max: PREP_LIMITS.maxMinutes });
-  if ("error" in minutes) return { field: "minutes", error: minutes.error };
-  const readyDays = readNumber(ferment ? form.readyDays : "0", {
+  const minutes = noting(problems, "minutes",
+    readNumber(form.minutes, { what: "the time in minutes", whole: true, allowZero: true, max: PREP_LIMITS.maxMinutes }));
+  const readyDays = noting(problems, "readyDays", readNumber(ferment ? form.readyDays : "0", {
     what: "the days to ferment", whole: true, allowZero: !ferment, max: PREP_LIMITS.maxReadyDays,
-  });
-  if ("error" in readyDays) return { field: "readyDays", error: readyDays.error };
-  const fridgeDays = readNumber(form.fridgeDays, { what: "the days in the fridge", whole: true, max: maxFridgeDays(kind) });
-  if ("error" in fridgeDays) return { field: "fridgeDays", error: fridgeDays.error };
-  const freezerDays = readOptional(fridgeOnly(kind) ? "" : form.freezerDays, {
+  }));
+  const fridgeDays = noting(problems, "fridgeDays",
+    readNumber(form.fridgeDays, { what: "the days in the fridge", whole: true, max: maxFridgeDays(kind) }));
+  const freezerDays = noting(problems, "freezerDays", readOptional(fridgeOnly(kind) ? "" : form.freezerDays, {
     what: "the days in the freezer", whole: true, max: PREP_LIMITS.maxFreezerDays,
-  });
-  if ("error" in freezerDays) return { field: "freezerDays", error: freezerDays.error };
-  const portions = form.breakfast
+  }));
+  const portions = noting(problems, "portions", form.breakfast
     ? readNumber(form.portions, { what: "the number of servings", min: 1, max: PREP_LIMITS.maxPortions })
-    : { value: null };
-  if ("error" in portions) return { field: "portions", error: portions.error };
-  const bowlGrams = readOptional(inBowls(kind) && !form.breakfast ? form.bowlGrams : "", { what: "the weight in a bowl", max: 2000 });
-  if ("error" in bowlGrams) return { field: "bowlGrams", error: bowlGrams.error };
+    : { value: null });
+  const bowlGrams = noting(problems, "bowlGrams",
+    readOptional(inBowls(kind) && !form.breakfast ? form.bowlGrams : "", { what: "the weight in a bowl", max: 2000 }));
+  if (Object.keys(problems).length) return { problems };
   return {
-    name, kind, mainInput, inputs, note, yieldGrams: typed.value, minutes: minutes.value,
-    fridgeDays: fridgeDays.value, freezerDays: freezerDays.value, bowlGrams: bowlGrams.value,
-    ...(form.breakfast && { breakfast: true, portions: portions.value }), ...(form.method && { method: form.method }),
-    ...(ferment && { readyDays: readyDays.value }),
+    draft: {
+      name, kind, mainInput, inputs: rows.inputs, note, yieldGrams, minutes, fridgeDays, freezerDays, bowlGrams,
+      ...(form.breakfast && { breakfast: true, portions }), ...(form.method && { method: form.method }),
+      ...(ferment && { readyDays }),
+    },
   };
 }
 
@@ -216,15 +233,15 @@ export function Editor({
   const formId = useId();
   const root = useRef<HTMLFormElement>(null);
   const [keeping, setKeeping] = useState(false);
-  const [refusal, setRefusal] = useState<Refusal | null>(null);
-  const error = (field: string) => refusal?.field === field ? refusal.error : undefined;
-  const fail = (problem: Refusal) => {
-    setRefusal(problem);
-    if (!["yield", "minutes", "readyDays", "fridgeDays", "freezerDays", "portions", "bowlGrams"].includes(problem.field)) {
-      setKeeping(false);
-    }
+  const [problems, setProblems] = useState<Problems>({});
+  const error = (field: string) => problems[field];
+  const clear = (...fields: string[]) => setProblems((now) => fields.reduce((left, field) => without(left, field), now));
+  const fail = (found: Problems) => {
+    setProblems(found);
+    if (Object.keys(found).some((field) => !KEEPING_FIELDS.includes(field))) setKeeping(false);
     requestAnimationFrame(() => {
-      if (problem.field === "inputs") document.getElementById(formId + "-add")?.focus();
+      // "Add an ingredient" is a button, so it can't be marked invalid. Only main and name come before it.
+      if (found.inputs && !found.main && !found.name) document.getElementById(formId + "-add")?.focus();
       else focusFirstInvalid(root.current);
     });
   };
@@ -247,9 +264,10 @@ export function Editor({
 
   /** One change the table has figures for: the amounts and times come back from the server. */
   function adapt(change: { mainInput: string } | { method: Method } | { swap: { from: string; to: string } }) {
-    const inputs = inputsOf(form.rows);
-    if (!Array.isArray(inputs)) return fail(inputs);
-    setRefusal(null);
+    const { inputs, problems: wrong } = inputsOf(form.rows);
+    if (Object.keys(wrong).length) return fail({ ...("mainInput" in change ? without(problems, "main") : problems), ...wrong });
+    // The amounts and times are about to be replaced; the name and bowl weight stay as typed.
+    setProblems(({ name, bowlGrams }) => ({ ...(name && { name }), ...(bowlGrams && { bowlGrams }) }));
     const defaults = KIND_DEFAULTS[form.kind];
     const whole = (value: string, fallback: number) => (Number.isInteger(Number(value)) && Number(value) > 0 ? Number(value) : fallback);
     const recipe = {
@@ -274,11 +292,11 @@ export function Editor({
 
   function save(event: FormEvent) {
     event.preventDefault();
-    const draft = draftOf(form);
-    if ("error" in draft) return fail(draft);
-    setRefusal(null);
+    const read = draftOf(form);
+    if ("problems" in read) return fail(read.problems);
+    setProblems({});
     const url = template ? `/api/prep/templates/${template.id}` : "/api/prep/templates";
-    void store.send(template ? "PUT" : "POST", store.at(url), draft, "Saving…", onClose);
+    void store.send(template ? "PUT" : "POST", store.at(url), read.draft, "Saving…", onClose);
   }
 
   const yieldGrams = amount(form.yield);
@@ -293,8 +311,7 @@ export function Editor({
   const limit = fridgeLimit(form.kind, form.mainInput);
 
   return (
-    <form id={formId} ref={root} className="flex flex-col gap-3" onSubmit={save}
-      onChange={() => setRefusal(null)} noValidate>
+    <form id={formId} ref={root} className="flex flex-col gap-3" onSubmit={save} noValidate>
       <PageHead kicker="Prep" dish={ferment ? 3 : 9}
         title={keeping ? "Yield and keeping time" : !template ? "New template" : ferment ? "Days to ferment" : "Edit template"} />
       <div className={keeping ? "hidden" : "contents"}>
@@ -305,6 +322,7 @@ export function Editor({
             disabled={!!template}
             onChange={(event) => {
               setForm({ ...blank(event.target.value as PrepKind), name: form.name });
+              setProblems({});
               setChosen("");
               setTyped("");
             }}
@@ -325,6 +343,7 @@ export function Editor({
             disabled={store.disabled}
             onChange={(event) => {
               setChosen(event.target.value);
+              clear("main");
               if (event.target.value && event.target.value !== OTHER) adapt({ mainInput: event.target.value });
             }}
           >
@@ -389,7 +408,7 @@ export function Editor({
           className={inputClass}
           value={form.name}
           maxLength={PREP_LIMITS.name}
-          onChange={(event) => set({ name: event.target.value })}
+          onChange={(event) => { set({ name: event.target.value }); clear("name"); }}
         />
       </Field>
 
@@ -408,7 +427,7 @@ export function Editor({
                   readOnly={main}
                   value={row.name}
                   maxLength={PANTRY_LIMITS.nameLength}
-                  onChange={(event) => setRow(row.key, { name: event.target.value })}
+                  onChange={(event) => { setRow(row.key, { name: event.target.value }); clear(`name-${row.key}`); }}
                 />
               </Field>
               <div className="grid grid-cols-3 gap-2">
@@ -419,7 +438,10 @@ export function Editor({
                     aria-label={`Amount of ${label}`}
                     placeholder="Amount"
                     value={row.qty}
-                    onChange={(event) => setRow(row.key, { qty: event.target.value, grams: null })}
+                    onChange={(event) => {
+                      setRow(row.key, { qty: event.target.value, grams: null });
+                      clear(`qty-${row.key}`, `grams-${row.key}`);
+                    }}
                   />
                 </Field>
                 <Field label="Unit">
@@ -427,7 +449,10 @@ export function Editor({
                     className={inputClass}
                     aria-label={`Unit of ${label}`}
                     value={row.unit}
-                    onChange={(event) => setRow(row.key, { unit: event.target.value as Unit, grams: null })}
+                    onChange={(event) => {
+                      setRow(row.key, { unit: event.target.value as Unit, grams: null });
+                      clear(`qty-${row.key}`, `grams-${row.key}`);
+                    }}
                   >
                     {UNITS.map((unit) => (
                       <option key={unit} value={unit}>
@@ -444,7 +469,11 @@ export function Editor({
                     placeholder="Grams"
                     disabled={isWeightUnit(row.unit)}
                     value={shownGrams(row)}
-                    onChange={(event) => setRow(row.key, { grams: event.target.value })}
+                    onChange={(event) => {
+                      setRow(row.key, { grams: event.target.value });
+                      // The amount's "needs a weight" message is about this box too.
+                      clear(`grams-${row.key}`, ...(error(`qty-${row.key}`) === NEEDS_AMOUNT ? [`qty-${row.key}`] : []));
+                    }}
                   />
                 </Field>
               </div>
@@ -470,7 +499,10 @@ export function Editor({
                 <button
                   type="button"
                   className={`${buttonClass.secondary} self-start`}
-                  onClick={() => set({ rows: form.rows.filter((other) => other.key !== row.key) })}
+                  onClick={() => {
+                    set({ rows: form.rows.filter((other) => other.key !== row.key) });
+                    clear(`name-${row.key}`, `qty-${row.key}`, `grams-${row.key}`);
+                  }}
                 >
                   Remove {label}
                 </button>
@@ -484,7 +516,7 @@ export function Editor({
           id={formId + "-add"}
           aria-describedby={error("inputs") ? formId + "-inputs" : undefined}
           disabled={form.rows.length >= PREP_LIMITS.inputs}
-          onClick={() => set({ rows: [...form.rows, rowOf()] })}
+          onClick={() => { set({ rows: [...form.rows, rowOf()] }); clear("inputs"); }}
         >
           Add an ingredient
         </button>
@@ -507,7 +539,7 @@ export function Editor({
             inputMode="decimal"
             placeholder="Worked out"
             value={form.yield}
-            onChange={(event) => set({ yield: event.target.value, yieldTyped: !!event.target.value.trim() })}
+            onChange={(event) => { set({ yield: event.target.value, yieldTyped: !!event.target.value.trim() }); clear("yield"); }}
           />
         </Field>
         {ferment ? (
@@ -516,7 +548,7 @@ export function Editor({
               className={inputClass}
               inputMode="numeric"
               value={form.readyDays}
-              onChange={(event) => set({ readyDays: event.target.value })}
+              onChange={(event) => { set({ readyDays: event.target.value }); clear("readyDays"); }}
             />
           </Field>
         ) : (
@@ -525,7 +557,7 @@ export function Editor({
               className={inputClass}
               inputMode="numeric"
               value={form.minutes}
-              onChange={(event) => set({ minutes: event.target.value })}
+              onChange={(event) => { set({ minutes: event.target.value }); clear("minutes"); }}
             />
           </Field>
         )}
@@ -534,7 +566,7 @@ export function Editor({
             className={inputClass}
             inputMode="numeric"
             value={form.fridgeDays}
-            onChange={(event) => set({ fridgeDays: event.target.value })}
+            onChange={(event) => { set({ fridgeDays: event.target.value }); clear("fridgeDays"); }}
           />
         </Field>
         {fridgeOnly(form.kind) ? <p className="quiet self-end">Don’t freeze</p> : (
@@ -544,7 +576,7 @@ export function Editor({
               inputMode="numeric"
               placeholder="Don't freeze"
               value={form.freezerDays}
-              onChange={(event) => set({ freezerDays: event.target.value })}
+              onChange={(event) => { set({ freezerDays: event.target.value }); clear("freezerDays"); }}
             />
           </Field>
         )}
@@ -555,7 +587,7 @@ export function Editor({
       {limit && Number(form.fridgeDays) > limit.days && <p className="text-sm text-amber-800">{limit.text}</p>}
       <fieldset className="flex min-w-0 flex-col gap-2">
         <legend className="mb-1 font-medium">Breakfast</legend>
-        <Toggle pressed={form.breakfast} onClick={() => set({ breakfast: !form.breakfast })}>
+        <Toggle pressed={form.breakfast} onClick={() => { set({ breakfast: !form.breakfast }); clear("portions", "bowlGrams"); }}>
           Eat it for breakfast
         </Toggle>
         {form.breakfast && (
@@ -564,7 +596,7 @@ export function Editor({
               className={inputClass}
               inputMode="decimal"
               value={form.portions}
-              onChange={(event) => set({ portions: event.target.value })}
+              onChange={(event) => { set({ portions: event.target.value }); clear("portions"); }}
             />
           </Field>
         )}
@@ -579,7 +611,7 @@ export function Editor({
             inputMode="decimal"
             placeholder={`About ${BOWL_GRAMS[form.kind]}`}
             value={form.bowlGrams}
-            onChange={(event) => set({ bowlGrams: event.target.value })}
+            onChange={(event) => { set({ bowlGrams: event.target.value }); clear("bowlGrams"); }}
           />
         </Field>
       )}

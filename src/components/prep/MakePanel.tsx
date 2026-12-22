@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useTakes } from "@/components/plan/Takes";
 import { Status } from "@/components/Status";
 import { Icon } from "@/components/shell/Icons";
-import { buttonClass, Field, focusFirstInvalid, inputClass, LoadFailed, Notice, Sheet, Toggle } from "@/components/ui";
+import { buttonClass, focusFirstInvalid, inputClass, LoadFailed, Notice, Sheet, Toggle } from "@/components/ui";
 import { readNumber } from "@/lib/number-input";
 import { addDays, formatDate, localToday } from "@/lib/pantry/amounts";
 import { newRequestId } from "@/lib/request-id";
@@ -104,6 +104,7 @@ export function MakePanel({ store, batch, onClose, onSaved = onClose }: {
   const [picking, setPicking] = useState(false);
   const [yieldError, setYieldError] = useState<string | null>(null);
   const yieldField = useRef<HTMLDivElement>(null);
+  const yieldId = useId();
   // The switch, by pantry entry. Until it is touched, an entry shows the code's guess.
   const [choice, setChoice] = useState<Record<number, boolean>>({});
   const mainItems = preview?.main?.items ?? [];
@@ -242,21 +243,33 @@ export function MakePanel({ store, batch, onClose, onSaved = onClose }: {
       </fieldset>
       <div ref={yieldField}>
         {ferment && <p className="quiet">These dates don’t certify that a batch is safe.</p>}
-        <div className="flex items-end gap-2">
-        <Field label={`${ferment ? "How much will it make?" : "How much did it make?"} (${unit === "g" ? "grams" : unit === "oz" ? "ounces" : "cups"})`} error={output.warning ? null : yieldError}>
-          <input
-            className={inputClass}
-            inputMode="decimal"
-            value={output.shown}
-            onChange={(event) => {
-              setWeight({ unit, text: event.target.value });
-              setYieldError(null);
-            }}
-          />
-        </Field>
-        <UnitSelect label="Yield unit" native="g" unit={unit} onChange={(next) => { setUnit(next); setYieldError(null); }} />
+        {/* Not a Field: the message goes below the box and its unit, so neither moves. */}
+        <div className="flex min-w-0 flex-col gap-[5px]">
+          <label className="field-label" htmlFor={yieldId}>
+            {ferment ? "How much will it make?" : "How much did it make?"} ({unit === "g" ? "grams" : unit === "oz" ? "ounces" : "cups"})
+          </label>
+          <div className="flex items-start gap-2">
+            <input
+              id={yieldId}
+              className={inputClass}
+              inputMode="decimal"
+              aria-invalid={yieldError && !output.warning ? true : undefined}
+              aria-describedby={yieldError && !output.warning ? `${yieldId}-error` : undefined}
+              value={output.shown}
+              onChange={(event) => {
+                setWeight({ unit, text: event.target.value });
+                setYieldError(null);
+              }}
+            />
+            <UnitSelect label="Yield unit" native="g" unit={unit} onChange={(next) => { setUnit(next); setYieldError(null); }} />
+          </div>
         </div>
         <Conversion value={output} />
+        {yieldError && !output.warning && (
+          <p id={`${yieldId}-error`} role="alert" className="field-error">
+            {yieldError}
+          </p>
+        )}
       </div>
 
       <Status store={store} inline />
