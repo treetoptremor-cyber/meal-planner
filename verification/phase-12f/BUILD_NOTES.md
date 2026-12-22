@@ -100,3 +100,10 @@ takes its screenshot. That only holds while the bug is there. A temporary copy w
 passed, including its assertion that the list asks for none of the four. The file is not edited; the
 verifier should drop those lines.
 
+
+| Check after the fix | Result |
+|---|---|
+| `npm run typecheck`, `npm run lint` | pass |
+| `npm test` | 2650 passed, 1 skipped (the verifier's `phase12f-basics.test.ts` included) |
+| `E2E_PORT=3112 npm run e2e` | 208 passed, 1 failed: the stale check above |
+| `final-v1-journey.config.ts` | pass |
