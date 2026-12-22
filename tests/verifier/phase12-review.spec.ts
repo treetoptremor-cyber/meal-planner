@@ -55,6 +55,14 @@ async function look(page: Page, name: string, scope?: Locator) {
   }
 }
 
+/** A picture taken before the checks, so a failing check still leaves its evidence. */
+async function evidence(page: Page, name: string) {
+  if (!process.env.VERIFY_SHOTS) return;
+  await page.waitForTimeout(300);
+  mkdirSync(SHOTS, { recursive: true });
+  await page.screenshot({ path: `${SHOTS}/${name}.png`, scale: "css", animations: "disabled" });
+}
+
 async function refused(field: Locator, message: RegExp) {
   await expect(field).toHaveAttribute("aria-invalid", "true");
   await expect(field).toHaveAccessibleDescription(message);
@@ -309,10 +317,11 @@ test("item 8: the prep template editor marks every invalid field at once", async
     await minutes.fill("1,2.5");
     await fridge.fill("-3");
     await button(page, "Save template").click();
+    await evidence(page, "prep-editor-two-invalid");
     await refused(minutes, /./);
     await refused(fridge, /negative/);
     await expect(minutes).toBeFocused();
-    await look(page, "prep-editor-two-invalid");
+    await look(page, "prep-editor-two-invalid-after");
   } finally {
     await leave();
   }
@@ -333,10 +342,11 @@ test("item 8: the typed breakfasts review marks every invalid field at once", as
     await name.fill("");
     await amount.fill("1,000");
     await button(page, "Save breakfasts").click();
+    await evidence(page, "breakfast-review-two-invalid");
     await refused(name, /./);
     await refused(amount, /Write 1000 without the comma/);
     await expect(name).toBeFocused();
-    await look(page, "breakfast-review-two-invalid");
+    await look(page, "breakfast-review-two-invalid-after");
     await button(page, "Cancel").click();
   } finally {
     await leave();
