@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "art": {
+    "1": "Pantry jars", "2": "Pickles and preserves", "3": "Radishes and herbs",
+    "4": "Orchard fruit", "5": "Bread and wheat", "6": "Sliced roast and jus",
+    "7": "Breakfast table", "8": "Supper bowl", "9": "Flowered lunch table", "10": "Trout and potatoes"
+  },
+  "courseFirst": {
+    "sauce": [2,1], "dressing": [2,1], "condiment": [2,1],
+    "bread": [5,7], "baked": [5,7], "drink": [7,9]
+  },
+  "keywords": [
+    [[9,8], "farro salad|grain bowl|rice bowl|pasta salad|rice salad|noodle salad"],
+    [[8,9], "chicken soup|beef stew|vegetable stew|squash soup|vegetable soup|noodle soup|fish stew|fish curry|chicken curry|lentil soup|tomato soup"],
+    [[5,7], "chicken sandwich|fish sandwich|tuna sandwich|avocado toast|chard on toast|garlic bread"],
+    [[7,4], "eggs and toast|eggs toast|baked eggs|fried eggs|scrambled eggs|french toast"],
+    [[2,1], "pickle|pickles|pickled|kimchi|kraut|sauerkraut|chutney|jam|preserves|relish|vinaigrette|pesto|hummus|salsa|dipping sauce|dips|pickle plate"],
+    [[4,7], "pear|pears|apple|apples|peach|peaches|plum|plums|apricot|apricots|berries|strawberry|strawberries|blueberries|banana|bananas|fruit|fig|figs|crumble|cobbler"],
+    [[10,9], "trout|salmon|fish|cod|haddock|tilapia|halibut|tuna|bass|sardines|anchovies|mackerel|snapper|shrimp|prawns|crab|scallops|mussels|clams|seafood"],
+    [[5,7], "bread|loaf|toast|toasts|sourdough|brioche|sandwich|sandwiches|bagel|bagels|flatbread|focaccia|bun|buns|rolls|croissant|tart|cake|cookies|muffins|pastry|pastries"],
+    [[3,9], "radish|radishes|greens|salad|slaw|chard|kale|spinach|arugula|lettuce|broccoli|herbs|carrots|beets|cabbage|vegetables|tomatoes|cucumber|zucchini|asparagus|chicory"],
+    [[7,4], "egg|eggs|omelet|omelette|frittata|shakshuka|yogurt|yoghurt|oatmeal|oats|porridge|granola|pancakes|waffles|muesli|parfait"],
+    [[8,9], "soup|stew|broth|chowder|chili|curry|dal|dahl|noodles|ramen|pho|udon|soba|stir fry|dumplings|tofu|tempeh|beans|bean|lentils|lentil|chickpeas|chickpea|squash"],
+    [[6,8], "beef|veal|pork|lamb|roast beef|steak|brisket|chops|ribs|chicken|turkey|duck|ham|meatballs|sausage|sausages|bacon|meatloaf|venison"],
+    [[9,8], "pasta|spaghetti|lasagna|penne|gnocchi|ravioli|rice|risotto|farro|barley|quinoa|grain|grains|pilaf|couscous|bowl|tacos|wrap|pizza|potatoes"]
+  ],
+  "course": {"side":[3,9], "snack":[4,5], "dessert":[4,7]},
+  "mealType": {"breakfast":[7,4], "lunch":[9,8], "dinner":[8,9], "side":[3,9], "snack":[4,5], "dessert":[4,7]},
+  "fallback": [9,8]
+}

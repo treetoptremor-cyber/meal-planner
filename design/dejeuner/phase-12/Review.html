@@ -1,0 +1,1880 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Déjeuner · Phase 12 review</title><style>@font-face{font-family:Fraunces;src:url(../art/fraunces-latin-soft-normal.woff2);font-weight:100 900}
+@font-face{font-family:Fraunces;font-style:italic;src:url(../art/fraunces-latin-soft-italic.woff2);font-weight:100 900}
+@font-face{font-family:Figtree;src:url(../art/figtree-latin-wght-normal.woff2);font-weight:300 900}
+*{box-sizing:border-box}
+:root{--ink:#292d26;--green:#234d3e;--rule:rgba(84,70,46,.27);--muted:#53564c;--serif:Fraunces,Georgia,serif}
+body{margin:0;background:#f6f4ef;font:15px Figtree,sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;cursor:pointer;background:transparent;border:0}
+button:focus-visible{outline:2px solid #41648c;outline-offset:4px}
+svg{display:block;flex-shrink:0}
+.phone{position:relative;isolation:isolate;width:390px;height:844px;overflow:hidden;background-color:#e6e1d6;color:var(--ink);outline:1px solid #9e91754a}
+.phone:before,.phone:after{content:"";position:absolute;inset:0;pointer-events:none;z-index:-1}
+.phone:before{background-image:url("../art/fleck.svg");background-size:235px 309px;opacity:.72}
+.phone:after{z-index:4;opacity:.17;mix-blend-mode:overlay;background-image:url("../art/paper.svg");background-size:280px 280px}
+.mast{height:64px;display:flex;align-items:center;justify-content:space-between;position:relative;padding:0 13px;z-index:2}
+.mast span,.arrows{width:44px;height:44px;display:grid;place-items:center}
+.wordmark{font:485 34px/1 var(--serif);letter-spacing:-2.1px;color:#263e31;text-align:center;padding-bottom:3px}
+.mast svg{width:23px;height:23px}
+.artwork{display:block;position:absolute;mix-blend-mode:multiply;filter:url(#paper-lift);pointer-events:none}
+.front{position:relative}
+.front h2{margin:0;font:420 26px/1.09 var(--serif);letter-spacing:-1px;position:relative}
+.a .front{height:282px;display:flex;align-items:flex-end;justify-content:center;padding-bottom:7px}
+.a .front .scene{width:374px;height:316px;object-fit:fill;top:-37px;left:8px;mask-image:linear-gradient(to bottom,transparent 7%,#000 15%,#000 80%,transparent 87%),linear-gradient(to right,transparent,#000 6%,#000 94%,transparent);mask-composite:intersect;z-index:-1}
+.a .front h2{font-size:26px;letter-spacing:-1.05px}
+.a .front h2 i{font-weight:390}
+.tabs{height:50px;display:flex;align-items:center;justify-content:space-between;margin:0 22px;border-bottom:1px solid var(--rule)}
+.arrows{margin:0 -12px;color:#454a3e}
+.tab-center{display:flex;align-items:center;gap:29px;font-size:16px;font-weight:510;color:#525549}
+.tab-center b{position:relative;color:var(--green);font-weight:710}
+.swatch,.primary:before{position:absolute;background:url('../art/paint.webp') center 0% / 100% 500% no-repeat;mix-blend-mode:multiply;pointer-events:none}
+.meals{margin:0 22px}
+.meal{display:flex;align-items:center;position:relative;height:111px;border-bottom:1px solid var(--rule);gap:13px}
+.meal:last-child{border-bottom:0}
+.plate{position:relative;flex:0 0 92px;height:100%;display:grid;place-items:center}
+.plate img{height:100px;width:100px;mask-image:radial-gradient(ellipse closest-side,#000 81%,transparent 104%)}
+.meal:nth-child(3) img{width:106px;height:106px}
+.copy{flex:1;min-width:0}
+.label{font:740 10.6px/15px Figtree;letter-spacing:1.6px;text-transform:uppercase;display:inline-block;position:relative;color:var(--pigment)}
+.meal:nth-child(1){--pigment:#81511e;--y:36.2%}
+.meal:nth-child(2){--pigment:#395574;--y:67.1%}
+.meal:nth-child(3){--pigment:#8f412d;--y:97.1%}
+.a .label .swatch{inset:-2px -8px -1px;opacity:.27;background-position-y:var(--y);transform:rotate(-2deg);z-index:-1}
+.meal h3{font:445 19px/24px var(--serif);letter-spacing:-.67px;margin:4px 0 3px}
+.meal p{font:470 14px/18px Figtree;margin:0;color:var(--muted)}
+.meal .down{align-self:center;color:#50564d;width:16px;margin:0 0 0 -9px}
+.actions{height:115px;display:flex;align-items:center;justify-content:space-between;margin:0 21px;gap:10px;padding-bottom:11px;border-top:1px solid var(--rule)}
+.b .actions{height:145px;padding-bottom:22px}
+.plan,.list{display:flex;align-items:center;justify-content:center;position:relative;gap:10px;height:52px;font-size:15.5px;font-weight:630}
+.plan{width:180px;color:#fcf9ed}
+.plan .swatch,.primary:before{inset:-3px -3px -2px;background-position-y:5%;filter:saturate(.47) contrast(1.04);z-index:-1}
+.list{width:152px;color:var(--green);gap:9px}
+.list span{border-bottom:1px solid #42614c7d;padding:4px 0 2px}
+
+:root{--linen:#efece4;--ochre:#81511e;--iris:#395574;--red:#8f412d;--radius:14px 16px 13px 15px / 15px 13px 15px 14px}
+body{background:#f6f4ee}
+button{padding:0;text-align:inherit;touch-action:manipulation}
+button:hover{color:var(--green);text-decoration-color:currentColor}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid #41648c;outline-offset:2px}
+h1,h2,h3,h4,p{margin:0}
+h1,h2,h3,h4{font-family:var(--serif);font-weight:440;letter-spacing:-.04em}
+h2{font-size:31px;line-height:1.05}
+h3{font-size:21px;line-height:1.22}
+h4{font-size:18px;line-height:1.28;letter-spacing:-.025em}
+p{line-height:1.4;color:var(--muted)}
+small,.small{font-size:14px;line-height:1.4;color:var(--muted)}
+strong{font-weight:660}
+.wordmark{font:italic 485 36px/1 var(--serif);letter-spacing:-1.95px;min-height:44px}
+.wordmark:first-letter{font-weight:510}
+.mast .ico{width:44px;height:44px;display:grid;place-items:center}
+.b .mast:after{position:absolute;content:"";height:1px;left:22px;right:22px;background:var(--rule);bottom:0}
+.b .mast .wordmark{font-size:30px;letter-spacing:-1.55px}
+.phone{outline:none;flex:none;display:flex;flex-direction:column}
+.scroll{overflow-y:auto;overflow-x:hidden;flex:1;scrollbar-width:none;overscroll-behavior:contain}
+.scroll::-webkit-scrollbar,.sheet::-webkit-scrollbar{display:none}
+.mast,.end{flex:none}
+.pad{padding:0 22px}
+.title{height:134px;position:relative;display:flex;align-items:center}
+.title h2{margin:4px 0 6px}
+.title p{font-size:14px}
+.title .artwork{width:142px;height:132px;right:-7px;top:1px;z-index:-1;mask-image:radial-gradient(ellipse closest-side,#000 79%,transparent 108%)}
+.title.wide .artwork{width:161px;height:142px;right:-11px;top:-3px;mask-image:linear-gradient(to bottom,transparent,#000 12%,#000 84%,transparent),linear-gradient(to right,transparent,#000 12%,#000 91%,transparent);mask-composite:intersect}
+.title.wide h2{font-size:32px}
+.kicker,.category{font-size:11px;font-weight:740;letter-spacing:1.6px;text-transform:uppercase;color:var(--green);line-height:16px}
+.ochre{color:var(--ochre)}.blue{color:var(--iris)}.rose{color:var(--red)}
+.row,.split,.link,.primary,.check,.flat,.tick{display:flex;align-items:center}
+.split{justify-content:space-between;gap:10px}
+.row{gap:12px;width:100%;min-height:53px;border-bottom:1px solid var(--rule);font-size:16px;text-align:left}
+.row>div,.row .main,.grow{flex:1;min-width:0}
+.row p,.row small{font-size:14px;display:block;margin-top:3px}
+.row .qty{color:var(--muted);font-size:14px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.row .down,.row .next,.mini .down{color:var(--muted);width:16px}
+.link{color:var(--green);gap:7px;min-height:44px;font-weight:650;font-size:14.5px;text-decoration:underline;text-underline-offset:4px;text-decoration-color:#335b4980}
+.link.big{font-size:16px}
+.primary,.flat{justify-content:center;gap:12px;font-weight:640;font-size:16px;min-height:50px;padding:0 18px;border-radius:var(--radius)}
+.primary{background:#335b49;color:#fcf9ed}
+.primary:hover,.plan:hover{color:white}
+.flat{border:1px solid #7a7b6f;color:var(--green)}
+.full{width:100%}
+.end{margin:0 22px;min-height:91px;padding:16px 0 23px;border-top:1px solid var(--rule);display:flex;align-items:center;justify-content:space-between;gap:18px}
+.end>.primary{flex:1}
+.end .link{min-width:64px;justify-content:center}
+.b .actions{height:95px;padding-bottom:6px}
+.b .plan{background:#335b49;border-radius:var(--radius)}
+.tab-center button{min-height:44px}
+.tabs{position:relative}
+.tabs .arrows{margin:0 -11px}
+.meal{width:100%;text-align:left}
+.meal .copy{display:block}
+.meal:last-child{border-bottom:0}
+.more{padding:13px 0 16px;border-bottom:1px solid var(--rule);font-size:14px;line-height:1.5}
+.more p+p{margin-top:7px}
+.more b{font-weight:660}
+.more .link{display:inline-flex;margin-right:15px}
+.group{margin:23px 0 3px}
+.group:first-child{margin-top:5px}
+.group h3{font-size:21px}
+.category{display:block;margin:20px 0 5px}
+.check{min-width:21px;width:21px;height:21px;justify-content:center;border:1.2px solid #7a7e70;border-radius:6px 5px 7px 5px}
+.checked{background:#335b49;border-color:#335b49;color:#fffdf3}
+.checked svg{stroke-width:2.2}
+.tick{min-width:44px;min-height:48px;justify-content:center;margin:0 -11px}
+.chosen{color:#606459;text-decoration:line-through;text-decoration-color:#677d67}
+.weekrow{min-height:76px;gap:14px}
+.weekrow .date{width:41px;font:435 23px/1.1 var(--serif);text-align:center;color:#474d45;position:relative}
+.weekrow .date b{font:680 10px Figtree;letter-spacing:1.3px;text-transform:uppercase;display:block;margin-bottom:3px}
+.weekrow h4{font-size:17px}
+.weekrow:last-child{border:0}
+.current .date{color:var(--green)}
+.current .date:before{content:"";inset:-5px -1px;position:absolute;z-index:-1;background:#45734b22;border-radius:55% 49% 54% 45%;transform:rotate(9deg)}
+.weekrow p{font-size:13.5px}
+.tip{font-size:14px;margin-top:7px;line-height:1.45}
+.rule{border-top:1px solid var(--rule)}
+.intro{padding:16px 0 0}
+.intro p{font-size:14px;margin:6px 0}
+.prep{min-height:67px}
+.prep h4{font-size:17px}
+.prep .link{font-size:14px}
+.prep:last-of-type{border-bottom:0}
+.prep .main{padding:8px 0}
+.add{min-height:51px}
+.checkthese{border-block:1px solid var(--rule);padding:9px 0}
+.checkthese .row,.bare{border:0}
+.checkthese h4{color:var(--ochre);font-size:18px}
+.mini{display:flex;gap:14px;align-items:center;min-height:102px;border-bottom:1px solid var(--rule);width:100%;text-align:left}
+.thumb{width:70px;position:relative;height:80px;flex:none;display:grid;place-items:center}
+.thumb img{width:77px;height:77px;mask-image:radial-gradient(ellipse closest-side,#000 76%,transparent 107%)}
+.mini h4{margin:3px 0}
+.mini p{font-size:14px}
+.mini .label{font-size:10.5px}
+.italic{font:italic 420 17px var(--serif);letter-spacing:-.4px}
+.groceries .row{min-height:52px}
+.groceries .group{margin-top:22px}
+.groceries .group:first-child{margin-top:14px}
+.segment{display:flex;align-items:center;background:#dedbce;border:1px solid #b4b2a1;border-radius:13px;padding:3px;gap:3px}
+.segment button{flex:1;min-height:44px;text-align:center;border-radius:10px;font-size:15px;font-weight:590;color:#40463f}
+.segment .on{background:#335b49;color:#faf6eb}
+.segment.light .on{background:#f5f2e9;color:var(--green);outline:1px solid #bab8aa}
+.overlay{position:absolute;inset:0;background:#24291e4a;z-index:6;display:flex;align-items:flex-end}
+.sheet{position:relative;border:1px solid #a59d89;border-radius:25px 25px 0 0;background:#efece4 url(../art/fleck.svg) 0 0 / 235px 309px;max-height:93%;overflow-y:auto;scrollbar-width:none;width:100%;padding:25px 22px 27px;animation:settle .22s ease-out}
+.sheet:before{content:"";width:39px;height:4px;background:#b4b1a6;border-radius:5px;position:absolute;top:10px;left:calc(50% - 20px)}
+.sheet .dismiss{width:44px;height:44px;display:grid;place-items:center;position:absolute;right:10px;top:13px;z-index:1}
+.sheet h2{font-size:29px;margin:5px 30px 16px 0}
+.sheet .head{padding:3px 0 2px}
+.sheet label{display:block;margin:14px 0 7px;font-weight:620;font-size:15px}
+.field{display:flex;align-items:center;gap:10px;background:#f6f3eb;border:1px solid #96998c;border-radius:11px;padding:0 15px}
+input,select{font:500 16px Figtree;color:var(--ink);background:#f6f3eb;border:1px solid #a09e90;border-radius:10px;padding:12px;width:100%;min-height:47px}
+.field input{border:0;background:transparent;font-size:20px;padding-left:0;flex:1;min-width:0}
+.field input:focus-visible{outline:none}.field:focus-within{outline:2px solid var(--iris)}
+.sheet .primary{margin-top:19px}
+.warning{color:var(--ochre);font-size:14px;margin:9px 0 0}
+.dates{margin:9px 0 0;padding:13px 0;border-block:1px solid var(--rule);line-height:1.7;font-size:14px}
+.dates b{font-weight:620}
+.sheet .row:last-child{border-bottom:0}
+.sheet .menurow{min-height:57px}
+.subtle{font-size:13px;line-height:1.45}
+@keyframes settle{from{transform:translateY(10px);opacity:.7}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+.pick{display:flex;align-items:center;gap:13px;min-height:50px;text-align:left}
+.mealwrap:not(:last-child){border-bottom:1px solid var(--rule)}
+.mealwrap .meal{height:110px;border:none}
+.mealwrap .meal h3{font-size:19px}
+.mealwrap:last-child .plate img{width:106px;height:106px}
+.mast.verso{padding:0 22px}
+.mast.verso .kicker{width:auto;display:flex;color:var(--muted);letter-spacing:1.6px}
+#preview{margin:auto;display:flex;width:fit-content;max-width:none;outline:1px solid #968e7544}
+.spread .phone:nth-child(2){border-left:1px solid #756e5738}
+.spread .phone:first-child:before{box-shadow:inset -8px 0 12px -11px #544d35a0}
+.spread .phone:nth-child(2):before{box-shadow:inset 8px 0 12px -11px #544d3580}
+#bar{display:flex;align-items:center;justify-content:center;gap:17px;margin:0 auto 15px;padding:13px 16px;border-bottom:1px solid var(--rule);flex-wrap:wrap;background:#f6f4ee}
+#bar label{display:flex;align-items:center;gap:6px;font-weight:580;font-size:13px;color:var(--muted)}
+#bar label[hidden]{display:none}
+#bar select{font-weight:600;font-size:14px;min-height:38px;padding:6px 22px 6px 10px;border-radius:9px;border-color:#c4c3b8;background:#f6f4ee;max-width:190px;width:auto}
+#bar button{font-size:14px;color:var(--green);min-height:38px}
+#bar button:hover{text-decoration:underline}
+#bar>span{font:italic 450 18px var(--serif);color:var(--green)}
+#bar .reset{color:var(--muted)}
+.foot{margin:18px auto 25px;font-size:13px;color:var(--muted);max-width:780px;text-align:center;line-height:1.5;padding:0 16px}
+#preview.specpage{width:min(780px,100%);display:block}
+.guide{background:#e6e1d6 url(../art/fleck.svg) 0 0/235px 309px;padding:26px clamp(20px,5vw,48px) 55px}
+.guidehead{position:relative;padding:30px 0 48px;border-bottom:1px solid var(--rule)}
+.guidehead img{width:34%;max-height:193px;object-fit:contain;right:0;top:-9px;mask-image:radial-gradient(ellipse closest-side,#000 69%,transparent 106%)}
+.guide h1{font:italic 485 clamp(36px,7vw,62px) var(--serif);letter-spacing:-.055em}
+.guide h2{font:440 27px var(--serif);margin:33px 0 16px}
+.guide h3{font-size:19px;margin:22px 0 5px}
+.guide p{font-size:15px;line-height:1.55;max-width:610px}
+.guide .row{padding:11px 0}
+.colors,.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(78px,1fr));gap:10px;font-size:13px;line-height:1.55;margin:16px auto}
+.colors i{display:block;height:42px;border-radius:12px 9px 12px 7px;outline:1px solid var(--rule);margin:0 0 8px}
+.tiles img{width:100%;border-radius:5px}
+@media(max-width:760px){#bar{gap:5px 11px;margin-bottom:8px;padding:6px}#bar>span,#bar label>span{display:none}#bar select{font-size:13px;padding:6px;max-width:144px}#bar button{font-size:13px}.foot{margin-top:11px}.guidehead{padding:10px 0 20px}.guidehead p{width:65%;font-size:13px}}
+.weekrow{min-height:71px}
+.spread .weekrow{min-height:78px}
+.view-pantry .group{margin-top:13px}
+.view-pantry .row{min-height:48px}
+.view-pantry .prep{min-height:59px}
+.view-pantry .row:last-child{border-bottom:0}
+.sheet .row p{margin-right:6px}
+button.close,button.dismiss{color:var(--muted)}
+.spread .view-week .end{min-height:95px}
+.sheet .row p.rose{color:var(--red)}
+.sheet .dismiss:focus:not(:focus-visible){outline:none}
+
+/* Type roles shared by the planner, pantry, shopping list and sheets. */
+#preview{--brand-size:36px;--title-size:20px;--body-size:16px;--note-size:13px}
+body,#preview,#preview :is(p,button,input,select,label,div,section,article,nav,header){font-size:var(--body-size,16px)}
+#preview :is(.wordmark,.guidehead h1){font-size:var(--brand-size);letter-spacing:-1.95px}
+#preview :is(h2,h3,h4,.meal h3,.date,.field input){font-size:var(--title-size);line-height:1.18;letter-spacing:-.65px}
+#preview :is(small,.small,.kicker,.label,.category,.date b,.tip,.warning,.subtle,.qty,.row p,.meal p,.mini p,.more p,.dates,.more .link,.colors div,.notice,.additions,.progress),#bar :is(select,label,button,span),.foot{font-size:var(--note-size,13px);line-height:1.4}
+#preview .dates .split{font-size:var(--note-size,13px)}
+#preview .label,#preview .kicker,#preview .category{font-weight:700;letter-spacing:1.3px}
+#preview .sheet .field select,#preview .sheet .field input{background:transparent}
+#preview .panorama{height:167px;position:relative;overflow:hidden;margin-inline:-22px}
+#preview .panorama .artwork{width:392px;height:367px;top:50%;left:50%;transform:translate(-50%,-50%);object-fit:cover;mask-image:linear-gradient(transparent 27%,black 35%,black 64%,transparent 73%),linear-gradient(to right,transparent,#000 9%,#000 91%,transparent);mask-composite:intersect}
+#preview .view-week .panorama{margin:0;height:165px}
+#preview .view-plan .panorama,#preview .view-review .panorama{height:194px}
+#preview .view-plan .panorama .artwork,#preview .view-review .panorama .artwork{mask-image:linear-gradient(transparent 24%,black 34%,black 64%,transparent 76%),linear-gradient(to right,transparent,#000 9%,#000 91%,transparent);mask-composite:intersect}
+#preview .b .mast:after{display:none}
+#preview .weekrow{min-height:66px;padding:5px 0}
+
+#preview.spread .weekrow{min-height:73px}
+#preview .view-pantry .panorama,#preview .view-shop .panorama{height:154px}
+#preview .view-pantry .group{margin-top:14px}
+#preview .view-pantry .row{min-height:44px}
+#preview .view-pantry .row:has(p){min-height:52px}
+#preview .groceries .group{margin-top:15px}
+#preview .groceries .row{min-height:48px}
+#preview .groceries .progress{text-align:center;color:var(--muted);margin-bottom:9px}
+#preview .groceries .tip{margin:9px 0 12px}
+#preview .mealwrap .meal{min-height:110px;height:auto;padding-block:7px}
+#preview .meal .label{line-height:16px}
+#preview .meal .copy h3{margin-block:4px}
+
+#preview .meal .plate{height:95px}
+#preview .tools{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+#preview .tools .link{margin:0}
+#preview .more{padding:9px 0;border:0}
+
+#preview .more p+p{margin-top:5px}
+#preview .more .link{font-size:var(--note-size,13px)}
+#preview .additions{color:var(--green);font-weight:610;display:block;margin-top:2px;line-height:1.4}
+#preview .notice{padding:9px 0;border-top:1px solid var(--rule)}
+#preview .mini{padding:8px 0;min-height:92px}
+#preview .prep{min-height:65px}
+#preview .prep .link{font-size:var(--note-size,13px)}
+#preview .view-review .split h3{font-size:var(--title-size)}
+#preview .primary,#preview .plan{position:relative;background:none;color:#fcf9ed;font-weight:630;min-height:52px;line-height:1.15}
+#preview .primary:before{content:""}
+#preview .b .plan .swatch{display:block}
+#preview .primary{width:auto;min-width:155px;flex:0 1 auto;padding-inline:28px}
+#preview .sheet .primary{margin:17px auto 0;width:fit-content;min-width:214px}
+#preview .sheet{isolation:isolate}
+#preview .end{min-height:96px;padding:12px 0 29px}
+#preview .b .actions{height:99px;padding:5px 0 24px}
+#preview .actions .list{gap:7px}
+#preview .field{padding:0 8px 0 14px}
+#preview .field select{width:105px;border:0;border-left:1px solid var(--rule);background:transparent;border-radius:0;padding:6px 10px;height:44px;min-height:44px}
+#preview .sheet input[type=number]{font-size:var(--body-size,16px)}
+#preview .sheet h2{margin-top:7px}
+#preview .guidehead h1{font-weight:485}
+#preview .guidehead>p{max-width:66%}
+#preview .guidehead .artwork{width:31%;height:auto}
+#preview .sheet .tools .link{font-size:var(--note-size,13px)}
+#preview .row .main{min-width:0}
+#preview .a .front .scene{width:380px;left:5px}
+#preview .b .end .link{font-size:var(--body-size,16px)}
+#preview .sheet .kicker{max-width:85%}
+#preview .sheet{outline:none}
+#preview .mealwrap:nth-child(2) .meal{--pigment:var(--iris);--y:67.1%}
+#preview .mealwrap:nth-child(3) .meal{--pigment:var(--red);--y:97.1%}
+#preview .view-review .panorama{height:166px}
+#preview .view-shop .panorama{height:137px}
+#preview .groceries .group{margin-top:12px}
+#preview .groceries .tip{margin-top:6px}
+#preview .panorama{mask-image:linear-gradient(transparent,black 13%,black 86%,transparent);margin:0 -22px}
+#preview .panorama img.artwork{width:370px;height:296px;object-fit:fill;transform:none;top:calc(50% - 148px);left:10px;mask-image:linear-gradient(to right,transparent,#000 7%,#000 93%,transparent);mask-composite:add}
+#preview .view-review .panorama img.artwork,#preview .view-plan .panorama img.artwork{mask-image:linear-gradient(to right,transparent,#000 7%,#000 93%,transparent);mask-composite:add}
+#preview .sheet .primary{isolation:auto}
+#preview .sheet .hero{position:relative}
+#preview .more .tools{gap:12px}
+#preview .view-week .more .link{font-size:var(--note-size,13px)}
+#preview .panorama+ .rule{margin-top:0}
+#preview .panorama{mix-blend-mode:multiply}
+#preview .panorama .artwork{mix-blend-mode:normal}
+
+#preview .sheet .field select{min-width:100px}
+#preview .tools{gap:13px}
+#preview .more .tools .link{font-size:var(--note-size,13px);line-height:1.4}
+#preview .sheet .tools{gap:12px}
+#preview .mealwrap:has(.more) .down,#preview .weekrow:has(+ .more) .down{transform:rotate(180deg)}
+#preview .mealwrap:has(.more) .more{border-bottom:0}
+#preview .sheet .additions,#preview .portion{font-size:var(--note-size,13px);color:var(--iris);line-height:1.4}
+#preview .sheet .head+ p{overflow-wrap:anywhere}
+#preview .row>div{overflow-wrap:anywhere}
+#preview .row .qty{max-width:46%;white-space:normal;text-align:right;overflow-wrap:anywhere}
+#preview .view-week .more .tools .link{font-size:var(--note-size,13px)}
+#preview .view-week .more .tools{justify-content:flex-start;gap:24px}
+#preview .view-today .tools{gap:13px}
+#preview .guide .colors b,#preview .guide .colors div{font-size:var(--note-size,13px)}
+#preview .weekrow .date{font-size:var(--title-size)}
+#preview .view-review .mini .label{font-size:var(--note-size,13px)}
+#preview .view-today .mealwrap .label{font-size:var(--note-size,13px)}
+#preview .view-today .more .tools{justify-content:space-between;gap:8px}
+#preview .more p.additions{font-size:var(--note-size,13px)}
+#preview .more .tools .link{min-width:44px}
+#preview .weekrow .grow{min-width:0}
+#preview .view-review .mini .thumb .artwork{width:76px;height:76px}
+#preview .view-week .weekrow .date b{font-size:var(--note-size,13px)}
+#preview .panorama img.artwork{left:9px}
+#preview .sheet .field input{appearance:textfield}
+#preview .sheet .field input::-webkit-inner-spin-button{appearance:none}
+#preview .view-week .weekrow:has(+ .more){border-bottom:0}
+#preview .view-week .weekrow + .more{padding:0 0 7px 55px;border-bottom:1px solid var(--rule)}
+#preview .view-week .more .tools{gap:19px}
+#preview .view-week .weekrow + .more p{font-size:var(--note-size,13px)}
+#preview .view-week .weekrow + .more p:first-child{margin-top:-6px}
+#preview .view-week .weekrow + .more .tools{padding-top:4px}
+
+#preview :is(h2,h3,h4,.meal h3,.group h3,.front h2){font-family:var(--serif);font-size:var(--title-size);font-weight:445;line-height:1.2;letter-spacing:-.65px}
+
+#preview .item-name{font:470 var(--body-size)/1.35 Figtree,sans-serif;letter-spacing:normal}
+#preview .item-name{display:block}
+#preview :is(.view-pantry,.view-shop,.view-plan) .row :is(.qty,p),#preview .meal-detail :is(.macros,.note,.method){font:470 var(--note-size)/1.4 Figtree,sans-serif;color:var(--muted);letter-spacing:normal}
+#preview :is(.view-pantry,.view-plan) .row .item-name+p{margin-top:2px}
+#preview .meal-detail p.macros{font-weight:600;font-variant-numeric:tabular-nums}
+#preview .meal-detail p.method{margin-top:6px;color:var(--ink)}
+#preview .meal-detail{padding-top:5px}
+
+/* Pigments follow the section, even when earlier shopping groups are absent. */
+#preview{--ochre:#825e04;--produce:#336139;--madder:#9b3b2c}
+#preview :is(.group h3,.intro h3,.front h2,.split h3,.sheet h2,.guide h2,.guide h3){color:var(--green)}
+#preview .group[data-tone="green"] h3{color:var(--produce)}
+#preview .group[data-tone="red"] h3{color:var(--madder)}
+#preview .group[data-tone="gold"] h3{color:var(--ochre)}
+#preview .group[data-tone="iris"] h3{color:var(--iris)}
+#preview .view-today .mealwrap .copy h3{color:var(--ink)}
+#preview .mini:has(.ochre) h4{color:var(--ochre)}
+#preview .mini:has(.blue) h4{color:var(--iris)}
+#preview .mini:has(.rose) h4{color:var(--red)}
+#preview .weekrow h4,#preview .sheet .mini h4{color:var(--green)}
+#preview .view-week .more>p:first-child b{color:var(--ochre)}
+#preview .view-week .more>p:nth-child(2 of p:has(b)) b{color:var(--iris)}
+#preview .view-week .more>p:nth-child(3 of p:has(b)) b{color:var(--red)}
+#preview .view-today .meal-detail :is(p,.link){font-size:var(--note-size);line-height:1.4}
+
+/* The notebook opens without the presentation toolbar. At 390 × 844
+   the page has exactly the proportions of the approved phone proof. */
+body.notebook {min-height:100vh;min-height:100dvh;display:grid;place-items:center;background:#f6f4ee}
+.notebook #bar,.notebook .foot {display:none}
+.notebook #preview {width:min(100%,440px);margin:0}
+.notebook #preview.spread {width:min(100%,780px)}
+.notebook #preview .phone {width:100%;height:min(100vh,844px);height:min(100dvh,844px)}
+.notebook #preview.spread .phone {width:50%}
+.notebook #preview .panorama img.artwork {width:95%;left:2.5%}
+.notebook #preview .a .front .scene {width:97.4%;left:1.3%;height:calc(100% + 34px)}
+.notebook .mast,.notebook .endbar,.notebook .end {flex-shrink:0}
+.notebook .scroll {scroll-padding-block:8px;overscroll-behavior-y:contain}
+.notebook .sheet {overscroll-behavior:contain}
+.notebook .phone .mast {padding-top:env(safe-area-inset-top);height:calc(64px + env(safe-area-inset-top))}
+.notebook .phone {padding-bottom:env(safe-area-inset-bottom)}
+#preview .sheet button:disabled {color:var(--muted);cursor:default}
+#preview .sheet .menu-note {margin-block:12px;font-size:var(--note-size)}
+#preview .sheet .remove {color:var(--madder);font-size:var(--note-size);min-width:52px}
+#preview .sheet .reset-link {font-size:var(--note-size);color:var(--muted)}
+#preview .sheet .row .link {flex-shrink:0}
+#preview .sheet .row {padding-block:4px}
+#preview .prep .link {min-width:44px;justify-content:flex-end}
+#preview .view-today .meal-detail .tools .link {margin:0}
+#preview .weekrow .date {flex-shrink:0}
+#preview .mealwrap .copy, #preview .mini .grow {overflow-wrap:anywhere}
+#preview .mealwrap .plate {min-width:0}
+#preview .view-shop .more {font-size:var(--note-size)}
+#preview .scroll {scrollbar-gutter:auto}
+#preview .scroll:focus-visible {outline-offset:-3px}
+#preview .more {animation:settle .18s ease-out}
+#preview .sheet .grow + .check {margin-left:auto}
+#preview .link,#preview .tab-center button {min-width:44px}
+#preview .sheet :is(.link,.row):focus-visible {outline-offset:-2px}
+@media(max-width:440px){
+ .notebook #preview {outline:0}
+ .notebook #preview .phone {height:100vh;height:100dvh}
+ .notebook .front {height:clamp(190px,calc(100dvh - 562px),322px)}
+}
+@media(max-height:815px){
+ .notebook #preview .end,.notebook #preview .actions{height:82px;min-height:82px;padding:5px 0 9px}
+ .notebook #preview .front{height:clamp(172px,calc(100dvh - 530px),282px)}
+ .notebook #preview .panorama{height:clamp(100px,calc(100dvh - 635px),154px)}
+}
+@media(max-height:680px){
+ .notebook #preview .mast {height:54px}
+ .notebook #preview .actions,.notebook #preview .end{min-height:69px;height:69px}
+ .notebook #preview .front{height:160px}
+}
+@media(max-width:378px),(min-width:720px) and (max-width:755px){
+ .notebook #preview :is(.pad,.sheet,.verso){padding-inline:16px}
+ .notebook #preview :is(.actions,.tabs,.meals,.end){margin-inline:16px}
+ .notebook #preview .pad .panorama{margin-inline:-16px}
+ .notebook #preview .plate{flex-basis:24%}
+ .notebook #preview .plate img{width:110%;height:auto}
+ .notebook #preview .actions{gap:3px}
+ .notebook #preview .actions .list{gap:5px}
+ .notebook #preview .actions .plan{gap:5px}
+ .notebook #preview .primary{min-width:138px;padding-inline:18px}
+ .notebook #preview .end{gap:10px}
+ .notebook #preview .weekrow+.more{padding-left:0}
+ .notebook #preview .mealwrap .meal{gap:10px}
+}
+@media(prefers-reduced-motion:reduce){#preview *{animation:none!important;transition:none!important}}
+/* The four original paintings are shown uncropped in the chooser. */
+.scene-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px}
+.scene-option{padding:4px 6px 9px;border:1px solid var(--rule);border-radius:12px;overflow:hidden}
+.scene-option[aria-pressed=true]{border-color:var(--green);background:#335b490b}
+.sample{position:relative;display:block;aspect-ratio:1.32;overflow:hidden}
+.sample img.artwork{object-fit:contain;width:100%;height:128%;top:-14%;left:0;mask-image:radial-gradient(ellipse 68% 58%,#000 75%,transparent 100%)}
+#preview .sample-title{display:flex;align-items:center;justify-content:space-between;gap:4px;font-weight:600;padding:3px 2px;font-size:var(--note-size)}
+#preview .sheet .random{padding:14px 0}
+#preview .sheet .random small{display:block;margin-top:3px}
+#preview .sheet .random b{font-weight:600;color:var(--green)}
+#preview .sheet [data-do="resetPrompt"]{font-size:var(--note-size);margin-top:8px}
+body.notebook{grid-template-columns:minmax(0,1fr)}
+.notebook #preview{min-width:0}
+@media(max-width:350px){
+ .notebook #preview .actions .list svg{display:none}
+ .notebook #preview .actions .plan{width:55%}
+ .notebook #preview .actions .list{width:43%}
+ .notebook #preview .meal .plate{flex-basis:21%}
+ .notebook #preview .meal .copy{padding-right:4px}
+ .notebook #preview .sample-title{gap:2px;padding-inline:0}
+ .notebook #preview .scene-grid{gap:10px}
+ .notebook #preview .links{flex-wrap:wrap}
+ .notebook #preview .view-today .more .tools{display:grid;grid-template-columns:repeat(2,1fr);gap:0 8px}
+ .notebook #preview .view-pantry .end .link svg{display:none}
+ .notebook #preview .a .front .scene{top:-12%;height:110%}
+}
+#preview .end .primary:last-child::before{right:0}
+@media(max-height:720px){
+ .notebook #preview .a .front .scene{object-fit:cover;top:-12%;height:108%;object-position:50% 55%}
+}
+
+/* Notebook leaves, form controls and feedback */
+:root{color-scheme:light}
+body,body.notebook{background:#e6e1d6 url(../art/fleck.svg) 0 0/235px 309px}
+#preview:is(.single,.spread){box-shadow:0 4px 21px #4e41221a}
+#preview.spread{width:780px;max-width:100%}
+#bar #view{max-width:min(300px,66vw)}
+#preview .leaf{padding-bottom:18px;overflow-wrap:anywhere}
+#preview .leaf .title{min-height:115px;height:auto;padding:20px 112px 18px 0;border-bottom:1px solid var(--rule);margin-bottom:13px}
+#preview .leaf .title img{width:114px;height:110px;top:50%;transform:translateY(-50%);object-fit:contain}
+#preview .leaf .title h2{color:var(--green);margin:6px 0 0}
+#preview .leaf .kicker,.sheet .kicker{color:var(--iris);display:block}
+#preview .leaf .row{padding-block:9px;min-height:55px}
+#preview .leaf .mini{min-height:78px}
+#preview .leaf .row p,#preview .leaf .mini p{margin-top:3px}
+#preview .leaf .mini h4{color:var(--green)}
+#preview .leaf .mini .thumb{flex:0 0 62px;height:62px}
+#preview .leaf .mini .thumb img{width:67px;height:67px}
+#preview .leaf .tools,.sheet .tools{gap:0 18px}
+#preview .leaf .tools .link,#preview .leaf .minor,.sheet .minor{font-size:13px}
+#preview .leaf p.copyline,.sheet p.copyline{margin:9px 0 13px;line-height:1.45}
+#preview .leaf h3,.sheet h3{margin:20px 0 6px;color:var(--green)}
+#preview .leaf .group h3{margin:0}
+#preview .leaf .head{margin:18px 0}
+#preview .leaf :is(input,select,textarea),#preview .sheet :is(textarea,.entry input,.entry select){border:1px solid #827d6e99;border-radius:10px 12px 10px 9px;background:#fffdf335;padding:10px 11px;font:470 16px/1.35 Figtree;color:var(--ink);min-height:46px;width:100%;max-width:100%;min-width:0;display:block}
+#preview .entry{display:block;margin:12px 0 9px;min-width:0;font-weight:600}
+#preview .entry>span{display:block;margin-bottom:6px}
+#preview .entry small{display:block;font-weight:450;margin-top:5px}
+#preview textarea{resize:vertical;min-height:80px}
+#preview input[type=file]{font-size:13px}
+#preview ::file-selector-button{font:600 13px Figtree;color:var(--green);background:none;border:0;border-right:1px solid var(--rule);margin-right:10px;padding:4px 10px 4px 0}
+#preview .fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(94px,100%),1fr));gap:0 10px;align-items:end}
+#preview .pills{display:flex;gap:6px;flex-wrap:wrap;margin:9px 0 13px}
+#preview button.pill{min-height:44px;padding:6px 12px;border-radius:20px 22px 20px 23px;border:1px solid #746e5d85;color:var(--green);font-size:13px;font-weight:600}
+#preview .pill[aria-pressed=true]{color:#fffdf5;background:#335b49;border-color:#335b49}
+#preview .notelet,#preview .statusbar{font-size:13px;line-height:1.45;padding:10px 13px;margin:12px 0;color:#714d06;background:#bb821013;border-left:3px solid #976118}
+#preview .bad{color:#8e3022;border-color:#9b3b2c;background:#9b3b2c0d}
+#preview .good{color:var(--green);border-color:var(--green);background:#3361390d}
+#preview .allergy{color:#7e3124;background:#9b3b2c0e;border-color:#9b3b2c;font-weight:650}
+#preview .statusbar{margin:0 22px;flex:none;border-top:1px solid var(--rule);border-left:0;padding:10px 0;background:transparent;font-weight:600}
+#preview .statusbar .tools{gap:20px}
+#preview .statusbar .link{font-size:13px}
+#preview .counter{display:flex;align-items:center;gap:5px;flex:0 0 auto}
+#preview .counter button,#preview .info{width:44px;height:44px;font-size:20px;color:var(--green);text-align:center}
+#preview .info{font-family:var(--serif);font-style:italic}
+#preview .leaf .primary,.sheet .primary{margin:15px auto 7px}
+#preview .end{flex:none}
+#preview .end button{line-height:1.2;text-align:center;justify-content:center}
+#preview .end .link{flex-shrink:0}
+#preview button:disabled{opacity:.52;cursor:default}
+#preview .danger{color:var(--madder)}
+#preview .leaf ol{padding-left:23px;margin:13px 0}
+#preview li{line-height:1.42;margin-bottom:10px;padding-left:5px}
+#preview li::marker{color:var(--green);font-weight:650}
+#preview .leaf progress{accent-color:var(--green);width:100%;height:8px}
+#preview .leaf .pairline{margin:9px 0;font-size:13px;color:var(--muted)}
+#preview .leaf .pairline b{font-size:16px;color:var(--ink);font-weight:550}
+#preview .leaf .photo{position:relative;height:178px;overflow:hidden}
+#preview .photo img{height:100%;width:100%;object-fit:contain;mask-image:radial-gradient(ellipse 51% 60%,black 70%,transparent)}
+#preview .painting-page{display:grid;align-content:center;position:relative;height:100%;overflow:hidden}
+#preview .painting-page .artwork{width:106%;height:auto;left:-3%;top:50%;transform:translateY(-50%);mask-image:radial-gradient(ellipse 53% 48%,black 74%,transparent)}
+#preview .painting-page .wordmark{margin-top:395px}
+#preview .welcome{padding:10% 0 8%}
+#preview .welcome .panorama{height:218px;margin:0 0 20px}
+#preview .spread-title{display:flex;align-items:center;justify-content:space-between;width:100%;gap:10px}
+#preview .spread-title .kicker{display:inline;width:auto;height:auto}
+#preview .sheet:has(.menuindex) .row{min-height:46px}
+#preview .meal-detail{padding-bottom:16px}
+#preview .meal-detail .tools{justify-content:flex-start!important;gap:0 17px!important}
+#preview .leaf .row.current-choice{border-left:3px solid var(--green);padding-left:10px;background:#335b4909}
+#preview .leaf .dayline{margin:12px 0;border-block:1px solid var(--rule);padding:2px 8px}
+#preview .lens{height:205px;display:grid;place-items:center;background:#292d26;position:relative;margin:15px 0;border-radius:14px;overflow:hidden}
+#preview .lens:before{content:"";position:absolute;inset:30px 18px;border:1px solid #efece4aa;border-radius:7px}
+#preview .barcode{background:repeating-linear-gradient(90deg,#181a16 0 2px,transparent 2px 5px,#181a16 5px 6px,transparent 6px 8px,#181a16 8px 12px,transparent 12px 14px,#181a16 14px 15px,transparent 15px 19px) #efece4;width:65%;height:92px;border:12px solid #efece4;transform:rotate(-4deg)}
+#preview .lens:after{content:"";height:1px;background:#efab7c;width:78%;position:absolute}
+#preview .measure{height:5px;background:#54462e16;margin:6px 0 14px}
+#preview .measure i{display:block;height:100%;background:var(--iris);border-radius:3px}
+#preview .guide section{padding-top:8px;break-inside:avoid}
+#preview .guide section p{margin:7px 0 15px}
+#preview .guide section h2{border-top:1px solid var(--rule);padding-top:22px}
+#preview .guide .colors{grid-template-columns:repeat(auto-fit,minmax(125px,1fr))}
+#preview .guide .colors div{overflow-wrap:anywhere}
+#preview .leaf .quiet{font-size:13px;color:var(--muted);line-height:1.45}
+#preview .leaf .smallhead{margin:13px 0 6px;color:var(--iris);font-weight:650;font-size:13px}
+@media(max-width:380px){#preview .end{gap:8px}#preview .end .primary{padding:0 10px}#preview .end .link{font-size:13px}#preview .fields{grid-template-columns:repeat(auto-fit,minmax(80px,1fr))}}
+#preview [hidden]{display:none!important}
+#preview .view-shop .tick{margin:0 0 0 -11px}
+#preview .leaf .mini.current-choice{border-left:3px solid var(--green);padding-left:7px;background:#335b4909}
+#preview .leaf .welcome .wordmark{font:italic 485 36px/1.1 var(--serif);text-align:left;margin:0 0 8px}
+#preview .leaf .welcome h3{margin:0 0 22px}
+#preview .welcome .panorama{margin:0 -22px 14px}
+#preview .welcome .panorama img.artwork{width:96%;left:2%}
+#preview.spread .phone:has(.welcome) .scroll{display:flex;flex-direction:column}
+#preview.spread .phone:has(.welcome) .leaf{margin:auto 0}
+#preview .leaf .primary:disabled,.end .primary:disabled{opacity:1;color:#edeadf}
+#preview .leaf .primary:disabled:before,#preview .end .primary:disabled:before{opacity:.53}
+#preview .sheet .primary.full{max-width:100%;min-width:min(214px,100%)}
+#preview .sheet .row .link{overflow-wrap:anywhere}
+#preview .leaf .title .kicker{overflow-wrap:normal}
+#preview .sheet .entry span,.sheet .entry{line-height:1.35}
+#preview .sheet .segment{margin-top:8px}
+#preview .phone .scroll{scrollbar-width:thin;scrollbar-color:#54462e44 transparent}
+#preview .leaf .row:has(.counter),#preview .sheet .row:has(.counter){padding-block:2px}
+#preview .leaf .title{isolation:auto}
+#preview .leaf .current-choice{position:relative}
+#preview .leaf .title img{mask-image:radial-gradient(ellipse closest-side,#000 74%,transparent 105%)}
+#preview .meal-detail .quiet{line-height:1.48}
+#preview .sheet .head h2{margin-bottom:10px}
+#preview .sheet .head+h3{margin-top:3px}
+#preview .leaf .pills button{max-width:100%}
+#preview .leaf .primary{text-align:center}
+#preview .guide .colors i{border-radius:45% 52% 43% 49%}
+#preview .leaf p:empty{display:none}
+#preview .view-shop .row .pick{min-width:0}
+#preview .leaf .title img{z-index:0}
+#preview .leaf .title>div{position:relative;z-index:1}
+#preview .view-pantry .row .qty{max-width:42%}
+#preview .sheet .mini h4{overflow-wrap:anywhere}
+#preview .meal-detail .notelet{font-size:13px}
+#preview .sheet .field input{max-width:100%}
+#preview .row .qty{flex-shrink:0}
+#preview .sheet .qty{max-width:45%}
+#preview .leaf .primary.full{max-width:100%}
+#preview .leaf .title:has(.kicker:empty){min-height:90px}
+#preview .leaf .tips{margin-top:10px}
+#preview .sheet .menuindex .row{padding-block:1px}
+#preview .leaf .link{overflow-wrap:anywhere}
+
+#preview .guide .contents{display:grid;grid-template-columns:repeat(auto-fit,minmax(205px,1fr));gap:3px 22px;margin-top:16px}#preview .guide .contents a{min-height:44px;display:flex;align-items:center;font-size:16px;color:var(--green);text-decoration-color:#335b4980;text-underline-offset:4px}#preview .sheet .entry:has([type=search]){margin-top:6px}
+#preview .blurb{margin:3px 0 14px;overflow-wrap:anywhere}
+#preview .blurb p{font-size:16px;line-height:1.4;color:var(--ink);margin:0 0 7px}
+#preview .blurb p.method{font-size:14px;line-height:1.48;color:var(--muted);margin-bottom:0}
+#preview .method b{font-weight:700;color:var(--green);margin-right:5px}
+#preview .entry .count{float:right;font-size:13px;font-weight:480;color:var(--muted)}
+#preview .entry [aria-invalid=true]{border-color:#962e1a}
+#preview .entry .issue{color:#8e3022}
+#preview textarea:focus-visible{outline:2px solid var(--iris);outline-offset:2px}
+#preview .provider{display:flex;align-items:center;justify-content:center;width:100%;min-height:50px;gap:11px;background:white;color:#202124;border:1px solid #747775;border-radius:10px;margin:12px 0;font-weight:600}
+#preview .apple{color:white;background:#000;border-color:#000}
+#preview .welcome .copyline{margin-top:-8px;margin-bottom:19px}
+#preview .welcome .quiet{margin-top:20px}
+#preview .welcome .panorama{height:230px}
+#preview .welcome .panorama img{height:390px;mask-image:radial-gradient(ellipse 54% 36%,black 65%,transparent)}
+#preview .leaf .allow{margin:16px 0;border-block:1px solid var(--rule);padding:16px 0}
+#preview .allow p{margin:6px 0 0}
+#preview .allow h3{margin:0 0 10px}
+#preview .allow strong{font:480 27px/1.3 var(--serif);letter-spacing:-1px;color:var(--green)}
+#preview .allow .low{color:#81511e}
+#preview .meter{height:8px;position:relative;overflow:hidden;margin:10px 0;border-radius:3px;background:#554e3b20}
+#preview .meter i{display:block;height:100%;background:#345e49}
+#preview .muted{color:var(--muted);font-size:13px}
+#preview .leaf .idline{display:flex;align-items:center;gap:9px;min-height:54px;border-bottom:1px solid var(--rule)}
+#preview .idline span{margin-left:auto;font-size:13px;color:var(--green)}
+#preview .proofnote{font-size:13px;color:var(--iris);margin:12px 0}
+#preview .sheet .extraspace{margin-top:20px}
+#preview .end .reject{color:#8e3022}
+#preview .sheet .mini p{font-size:13px}
+#preview .sheet .mini{min-height:74px}
+#preview .leaf .row .link{min-height:44px}
+#preview .sheet .notelet .link{margin:0}
+#preview:not(.specpage) .phone{height:min(844px,100dvh)}
+#preview.single{width:min(390px,100%)}
+#preview.single .phone{width:100%}
+#preview.spread .phone{width:50%}
+#preview.spread{max-width:100%}
+body.force-spread #preview.spread{max-width:none;width:780px}
+#preview .end{gap:10px}
+#preview .entry textarea{height:auto}
+@media(max-width:760px){#bar #view{max-width:52vw}#bar #layout{max-width:28vw}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+#preview .meal-detail .blurb p{font-size:16px;line-height:1.4}
+#preview .meal-detail .blurb p.method{font-size:14px;line-height:1.48}
+#preview .view-shareFailed .statusbar .tools{display:none}
+#preview .view-review0 .leaf .title,#preview .view-review1 .leaf .title{margin-bottom:10px}
+#preview .leaf .allow .notelet{margin-bottom:10px}
+#preview .leaf .allow .quiet{margin-top:7px}
+#preview .view-today .front .scene{width:97.4%;left:1.3%}
+#preview .leaf .title h2{overflow-wrap:normal}
+#preview .view-shareFailed .statusbar .tools{display:flex}
+</style><body><svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<defs><filter id="paper-lift" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="1.17 0 0 0 -.048  0 1.22 0 0 .003  0 0 1.30 0 .027  0 0 0 1 0"/></filter></defs>
+</svg>
+<nav id="bar" aria-label="Design preview"><span>Phase 12</span><label><span>Screen</span><select id="view" aria-label="Screen"></select></label><label><span>Layout</span><select id="layout" aria-label="Layout"><option value="auto">Automatic</option><option value="phone">Phone</option><option value="spread">Two pages</option></select></label><button class="reset" data-do="reset">Reset</button></nav>
+<main id="preview"></main>
+<p class="foot">Design preview · Sample data only. Sign-in, AI requests, saves and sharing are simulated.</p>
+<script>const art={"1": "../art/1.webp", "2": "../art/2.webp", "3": "../art/3.webp", "4": "../art/4.webp", "5": "../art/5.webp", "6": "../art/6.webp", "7": "../art/7.webp", "8": "../art/8.webp", "9": "../art/9.webp", "10": "../art/10.webp", "11": "../art/11.webp", "12": "../art/12.webp", "13": "../art/13.webp", "14": "../art/14.webp"};
+const paths={
+menu:'M2 6h20M2 12h20M2 18h14',
+book:'M12 6C9 3.7 5 3.7 1.8 4.5v15C5 18.7 9 18.7 12 21c3-2.3 7-2.3 10.2-1.5v-15C19 3.7 15 3.7 12 6Zm0 0v15M17 4.2v7l1.7-1.6 1.5 1.6v-7',
+basket:'M2 10h20l-2.5 10H4.5L2 10ZM6 10l4-7m8 7-4-7m-6.5 11 .6 3M12 14v3m4.5-3-.6 3',
+next:'M9 5l7 7-7 7',prev:'M15 5l-7 7 7 7',down:'M4 8.5l8 8 8-8',arrow:'M3 12h18M14 5l7 7-7 7'
+};
+const icon=(key,w=19)=>'<svg aria-hidden="true" class="'+key+'" viewBox="0 0 24 24" width="'+w+'" height="'+w+'" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[key]+'"/></svg>';
+const meals=[[4,"Breakfast","Pear & honey toast","Sourdough · 10 min"],[3,"Lunch","Radish & herb salad","Packed lunch · Use by Friday"],[10,"Dinner","Trout en papillote","1 portion left for tomorrow"]];
+
+;
+Object.assign(paths,{check:'M4 12l5 5L20 6',plus:'M4 12h16M12 4v16',close:'M5 5l14 14M19 5L5 19',back:'M21 12H3m7-7-7 7 7 7'})
+const names={today:'Today',week:'This Week',plan:'Batch preps',review:'Review meals',made:'Made it',started:'Started it',shop:'Shopping List',pantry:'Pantry',specs:'Design guide'}
+const days=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday']
+const dinners=['Leek & potato soup','Lemon roast chicken','Lentils with chard','Trout en papillote','Farro & roasted roots','Herb roast with jus','Vegetable stew']
+const lunch=['White bean salad','Soup & sourdough','Roast chicken salad','Radish & herb salad','Leftover trout','Farro bowl','Roast sandwiches']
+const breakfast=['Honeyed yogurt','Pear & honey toast','Eggs & toast','Pear & honey toast','Fruit & yogurt','Braided brioche','Pears & cream']
+const lines=['White bean salad for lunch','Save a portion for Wednesday','Uses the lentil prep','Packed salad for lunch','Leftover trout for lunch','Farro bowl for lunch','Uses the vegetable stock']
+
+const extras=[['Side','Lemony greens','Baby spinach','120 g'],['Sauce','Herb sauce','Chives','1 bunch'],['Dressing','Cider vinaigrette','Cider vinegar','60 ml'],['Bread','Olive bread','Olives','80 g'],['Snack','Pears & yogurt','Yogurt','200 g'],['Dessert','Apple crumble','Apples','4']]
+const options=[['Grains','Brown rice','Fri – Sun','Brown rice','200 g'],['Beans & lentils','Green lentils','Thu – Sat','Green lentils','180 g'],['Stocks','Vegetable stock','Fri – Sun','Celery','1 bunch'],['Dressings','Mustard dressing','Thu – Sun','Dijon mustard','1 jar'],['Cooked proteins','Roast chicken','Fri – Sun','Chicken','1'],['Roasted vegetables','Roasted carrots','Fri – Sun','Carrots','400 g'],['Quick pickles','Pickled onions','Thu – Sun','Red onions','2'],['Ferments','Cabbage kraut','Start Thu · Ready Jan 7','Cabbage','1 head']]
+const list=[['Produce','Lemons','3'],['Produce','Radishes','1 bunch'],['Produce','Flat-leaf parsley','1 bunch'],['Produce','Pears','4'],['Meat & seafood','Trout','720 g'],['Bakery','Sourdough','1 loaf'],['Grains & pasta','Pearled farro','40 g']]
+const standalone=document.body.classList.contains('notebook')
+const scenes=[
+ [11,'Candlelight'],[12,'Blue china'],[13,'Garden flowers'],[14,'Striped linen']
+]
+// Store only the art preference and rotation, never sample household data.
+const settingsKey='dejeuner.phase12.preview'
+function readSettings(){
+ for(const key of ['localStorage','sessionStorage']){
+  try{
+   const storage=window[key]
+   const saved=JSON.parse(storage.getItem(settingsKey)||'{}')
+   if(saved && typeof saved==='object' && saved.mode) return saved
+  }catch{}
+ }
+ return {}
+}
+let settings={mode:13},storageAvailable=true
+function saveSettings(){
+ for(const key of ['localStorage','sessionStorage']){
+  try{
+   window[key].setItem(settingsKey,JSON.stringify(settings))
+   storageAvailable=key==='localStorage'
+   return
+  }catch{}
+ }
+ storageAvailable=false
+}
+function rotateScene(){
+ const ids=scenes.map(([id])=>id)
+ const remaining=Array.isArray(settings.remaining)?ids.filter(n=>settings.remaining.includes(n)):[]
+ const pool=remaining.length?remaining:ids
+ const choices=pool.length>1?pool.filter(n=>n!==settings.last):pool
+ const next=choices[Math.floor(Math.random()*choices.length)]
+ settings={mode:'random',last:next,remaining:pool.filter(n=>n!==next)}
+ saveSettings()
+ return next
+}
+let cover=scenes.some(([id])=>settings.mode===id)?settings.mode:rotateScene()
+const table=n=>11+(n-13+cover-11+4)%4
+function setScene(id){
+ if(id==='random'){
+  if(settings.mode!=='random') cover=rotateScene()
+ }else{
+  cover=Number(id)
+  settings={mode:cover,last:cover,remaining:[]}
+  saveSettings()
+ }
+}
+function scenePicker(){
+ const random=settings.mode==='random'
+ return stem('Déjeuner','Table scene')+
+  '<div class="scene-grid">'+scenes.map(([id,name])=>btn('scene:'+id,
+    '<span class="sample">'+img(id)+'</span><span class="sample-title">'+name+check(settings.mode===id)+'</span>',
+    'scene-option',name)).join('')+'</div>'+
+  btn('scene:random','<span class="grow"><b>Random</b><small>Cycle through all four paintings, one per opening.</small></span>'+check(random),'row random')+
+  (storageAvailable?'':'<p class="warning">This browser can only keep your choice for this session.</p>')+
+  primary('close','Done')
+}
+let page='login',mode='auto',day=3,target='',layer='',state,openRow='',scope='Friday lunch',amount=200,cooked=false,grain='Pearled farro',ferment=false,reviewDay=4;
+const originals=JSON.stringify([breakfast,lunch,dinners,meals,lines]);const $=s=>document.querySelector(s);
+function reset(){[breakfast,lunch,dinners,meals,lines].forEach((a,i)=>a.splice(0,a.length,...JSON.parse(originals)[i]));state={swaps:{},portions:{},fav:new Set(['Roasted roots','Pearled farro','Lemon dressing']),add:[],checked:new Set(['Pears','Radishes']),purchases:{Pears:'4',Radishes:'1 bunch'},extra:[],done:null,start:false,replacement:'',triage:'',custom:[],saved:false};layer='';openRow='';day=3;reviewDay=4;grain='Pearled farro';amount=200;cooked=false}
+reset()
+function attributes(action){
+ const [a,v]=action.split(':')
+ if(a==='open')return 'aria-expanded="'+(openRow===v)+'"'
+ if(a==='scene')return 'aria-pressed="'+(String(settings.mode)===v)+'"'
+ if(a==='cooked')return 'aria-pressed="'+(cooked===(v==='yes'))+'"'
+ if(a==='fav'||a==='buy')return 'role="checkbox" aria-checked="'+(a==='fav'?state.fav:state.checked).has(v)+'"'
+ return ''
+}
+const btn=(action,label,cls='',aria='')=>`<button type="button" class="${cls}" data-do="${action}" ${attributes(action)}${aria?` aria-label="${aria}"`:''}>${label}</button>`
+const img=(n,cls='')=>`<img class="artwork ${cls}" data-art="${n}" src="${art[n]}" alt="">`
+const check=on=>`<span class="check ${on?'checked':''}">${on?icon('check',16):''}</span>`
+const primary=(action,text,arrow=false)=>btn(action,text+(arrow?icon('arrow',18):''),'primary full')
+const link=(action,text)=>btn(action,text,'link')
+const painting=n=>`<div class="panorama">${img(table(n))}</div>`
+const mast=(pg,right=false)=>`<header class="mast">${btn('menu',icon('menu'),'ico','Open menu')}${btn('go:today','Déjeuner','wordmark','Déjeuner home')}${btn('library',icon('book'),'ico','Recipe library')}</header>`
+function tabs(week=false){return `<nav class="tabs">${btn(week?'lastWeek':'prev',icon('prev',17),'arrows',week?'Previous week':'Previous day')}<div class="tab-center">${['Today','This Week'].map((t,i)=>btn(i?'go:week':'go:today',i===Number(week)?`<b>${t}</b>`:t)).join('')}</div>${btn(week?'nextWeek':'next',icon('next',17),'arrows',week?'Next week':'Next day')}</nav>`}
+const actionBar=(isWeek=false)=>isWeek&&notebook()?end(link('go:newFood','Plan my week')+btn('go:review','Review meals '+icon('arrow',17),'link')):`<div class="actions endbar">${btn('go:newFood','<span class="swatch"></span>Plan my week '+icon('arrow',18),'plan')}${btn('go:shop',icon('basket',21)+'<span>Shopping List</span>','list')}</div>`
+const screen=(content,end='')=>`<div class="scroll">${content}</div>${end}`
+const end=(html)=>`<div class="end">${html}</div>`
+const recipes=[
+ [3,'Lentil & radish bowl','15 min','Toss the lentils and thinly sliced radishes with lemon dressing.','Green lentils','150 g',9],
+ [9,'Warm farro salad','20 min','Fold warm farro into roasted roots and finish with herbs.','Carrots','300 g',8],
+ [5,'Chard on toast','15 min','Wilt the chard in olive oil and spoon it onto toasted bread.','Swiss chard','1 bunch',3],
+ [7,'Baked eggs with herbs','20 min','Crack the eggs into a small baking dish, scatter herbs over them and bake until set.','Eggs','2',8],
+ [4,'Pear & chicory salad','10 min','Slice the pear thinly, separate the chicory leaves and toss with dressing.','Chicory','2 heads',3]
+]
+recipes.push([8,'Chickpea stew','25 min','Simmer chickpeas and tomatoes in vegetable stock with garlic.','Chickpeas','2 cans',9])
+extras.push(['Side','Chickpea stew','Chickpeas','2 cans'])
+options.push(['Stews','Chickpea stew','Fri – Sun','Chickpeas','2 cans'])
+const classified=kind=>state.triage==='Chickpea stew · '+kind
+const slots=['Breakfast','Lunch','Dinner']
+const basePics=[[7,4,5,4,4,5,4],[3,8,6,3,10,9,5],[8,6,3,10,9,6,8]]
+const methods=[
+ ['Spoon the yogurt into a bowl and drizzle with honey.','Toast the sourdough, layer on sliced pear and drizzle with honey.','Toast the bread and top with the cooked eggs.','Toast the sourdough, layer on sliced pear and drizzle with honey.','Spoon the yogurt into a bowl and top with sliced fruit.','Slice the brioche and toast it lightly.','Slice the pears and serve with a spoonful of cream.'],
+ ['Toss the beans with parsley and dressing.','Warm the soup and toast a slice of sourdough.','Tear the chicken into pieces and toss with the greens.','Slice the radishes thinly, then toss with herbs and lemon dressing just before serving.','Flake the trout over greens and finish with lemon.','Spoon the farro into a bowl and top with herbs.','Layer the sliced roast and greens between two slices of bread.'],
+ ['Soften the leeks, simmer with potato and stock, then blend.','Rub the chicken with lemon and herbs before roasting.','Stir wilted chard through warm lentils.','Top the trout with parsley and lemon. Seal in parchment and bake until cooked through.','Warm the grains and roasted roots together. Spoon over the dressing.','Season the roast with herbs and serve with the pan juices.','Simmer the vegetables in stock until tender.']
+]
+const locationFor=(d,i)=>days[d]+' '+slots[i].toLowerCase()
+// Pair new preparations with sample meals inside their ready-to-use dates.
+const prepSlots=['5-1','4-2','6-2','4-1','5-1','4-2','5-1','6-1','6-2']
+function recipePrep(d,i){
+ const slot=d+'-'+i
+ const selected=state.add.filter(k=>state.fav.has(options[k][1])&&prepSlots[k]===slot).map(k=>options[k][1])
+ 
+ return selected.length?'With '+selected.join(' · '):''
+}
+function dayMeals(d){
+ return slots.map((s,i)=>{
+  const row=baseMeal(d,i,s)
+  const prep=recipePrep(d,i)
+  return prep?[...row.slice(0,3),row[3]+' · '+prep]:row
+ })
+}
+function baseMeal(d,i,s){
+ const change=state.swaps[d+'-'+i]
+ if(change){const [pic,name,time]=recipes[change.id];return [change.pic,s,name,time]}
+ if(d===3)return i===2&&state.swaps['4-1']?[10,s,meals[i][2],'Dinner for two']:meals[i]
+ const follow=d===4&&i===1&&state.swaps['3-2']
+ if(i===1&&d===5&&state.done&&state.done.grain!=='Pearled farro')return [8,s,lunch[5],'Uses '+state.done.grain.toLowerCase()+' prep']
+ if(follow)return [follow.pic,s,'Leftover '+recipes[follow.id][1].toLowerCase(),'From Thursday dinner']
+ return [basePics[i][d],s,[breakfast,lunch,dinners][i][d],i===0?'10 min':i===1?(d===4?'From Thursday dinner':'Packed lunch'):d===4&&state.fav.has('Roasted roots')?'Uses roasted roots · Use by Fri':'Dinner for two']
+}
+const moreNames=(where)=>state.extra.filter(x=>x.where===where).map(x=>x.name)
+const additions=(where)=>{const a=moreNames(where);const portion=state.portions[where];return (portion?`<p class="portion">Portion · ${portion.qty} ${portion.unit}</p>`:'')+(a.length?`<p class="additions">+ ${a.join(' · ')}</p>`:'')}
+const notices=d=>[days[d],'The week'].map(where=>moreNames(where).length?`<div class="notice"><b>${where==='The week'?'This week':'For the day'}</b>${additions(where)}</div>`:'').join('')
+function summary(d){
+ const updated=slots.map((s,i)=>state.swaps[d+'-'+i]&&i!==2?s+' · '+dayMeals(d)[i][2]:'').filter(Boolean)
+ if(d===3&&state.swaps['3-2']&&!state.swaps['4-1'])updated.push('Save a portion for Friday')
+ const notes=[...(updated.length?updated:[d===4&&state.swaps['3-2']?dayMeals(d)[1][2]+' for lunch':lines[d]])]
+ const names=state.extra.filter(x=>x.where.startsWith(days[d])).map(x=>x.name)
+ for(let i=0;i<3;i++){const prep=recipePrep(d,i);if(prep)names.push(prep)}
+ return notes.join(' · ')+(names.length?`<span class="additions"> + ${names.join(' · ')}</span>`:'')
+}
+function details(i,d=day,library=false){
+ if(!library)return openDetails(i,d)
+ const swap=library?null:state.swaps[d+'-'+i]
+ const recipe=swap?recipes[swap.id]:null
+ const direction=recipe?recipe[3]:d===4&&i===1&&state.swaps['3-2']?'Pack a portion of Thursday’s dinner for lunch.':methods[i][d]
+ const notes=recipe?recipe[4]+' · '+recipe[5]:d===3?['Honey from the pantry · Sourdough toast','Pack the dressing separately · Use by Friday',state.swaps['4-1']?'Serve with lemon wedges.':'Reserve one portion for tomorrow'][i]:''
+ const energy=recipe?['410 kcal · 18 g protein','420 kcal · 13 g protein','290 kcal · 9 g protein','260 kcal · 15 g protein','220 kcal · 4 g protein','360 kcal · 15 g protein'][swap.id]:['320 kcal · 9 g protein','390 kcal · 16 g protein','480 kcal · 38 g protein'][i]
+ return `<div class="more meal-detail"><p class="macros">${energy} per base serving</p><p class="method">${direction}</p>${notes?`<p class="note">${notes}</p>`:""}</div>`
+}
+function mealTitle(d,i){return dayMeals(d)[i][2]}
+function today(){return screen(`<div class="front">${img(table(13),'scene')}<h2>${days[day]}, <i>December ${14+day}</i></h2></div>${tabs()}<div class="meals">${dayMeals(day).map(([n,slot,t,note],i)=>`<div class="mealwrap" style="--pigment:var(--${['ochre','iris','red'][i]});--y:${['36.2%','67.1%','97.1%'][i]}">${btn('open:t'+i,`<div class="plate">${img(n)}</div><div class="copy"><div class="label"><span class="swatch"></span>${slot}</div><h3>${t}</h3><p>${note}</p>${additions(locationFor(day,i))}</div>${icon('down',17)}`,'meal',slot+' · '+t+' · Tap to expand')}${openRow==='t'+i?details(i):''}</div>`).join('')}${notices(day)}</div>`,(state.feedback?statusBar(state.feedback==='busy'?'Saving…':"Couldn't reach the app. Check your connection and try again.",state.feedback==='busy'?'':'today'):'')+actionBar())}
+function week(){return screen(`${painting(14)}${notebook()?'<div class="rule" style="margin:0 22px"></div>':tabs(true)}<div class="pad">${additions('The week')}${days.map((d,i)=>`${btn('open:w'+i,`<span class="date"><b>${d.slice(0,3)}</b>${14+i}</span><div><h4>${mealTitle(i,2)}</h4><p>${openRow==='w'+i?'':summary(i)}</p></div>${icon('down',16)}`,'row weekrow '+(i===day?'current':''),d+' · Tap to expand')}${openRow==='w'+i?`<div class="more">${dayMeals(i).map(([,s,t],j)=>`<p><b>${s}</b> · ${t}</p>${additions(locationFor(i,j))}`).join('')}${additions(d)}<div class="tools">${link('day:'+i,'View meals & notes')}${link('dayExtra:'+i,'Add an extra')}</div></div>`:''}`).join('')}<div class="leaf">${weekNav()}</div></div>`,actionBar(true))}
+const keyName=n=>n.trim().toLowerCase()
+function pantryCover(name,unit){
+ return state.custom.reduce((total,[n,q])=>{
+  if(keyName(n)!==keyName(name))return total
+  const [value,u]=q.split(' ')
+  if(u===unit||(u==='each'&&!unit))return total+Number(value)
+  if(unit==='g'&&u==='oz')return total+Number(value)*28.349523125
+  if(unit==='g'&&u==='cups'&&cupWeights[name])return total+Number(value)*cupWeights[name][0]
+  return total
+ },0)
+}
+const tidy=n=>+n.toFixed(2)
+function groceries(){
+ const need=new Map()
+ function add(g,n,q){const old=need.get(n);if(!old)need.set(n,[g,n,q]);else{const [a,...s]=old[2].split(' '),[b,...u]=q.split(' ');if(s.join(' ')===u.join(' '))old[2]=[Number(a)+Number(b),...s].join(' ');else old[2]+=' + '+q}}
+ list.forEach(([g,n,q])=>{if(n==='Pearled farro'&&(state.done||!state.fav.has('Pearled farro')))return
+ if(['Trout','Flat-leaf parsley'].includes(n)&&state.swaps['3-2'])return
+ if(n==='Radishes'&&state.swaps['3-1']&&!state.checked.has(n))return
+ if(n==='Trout')q=tidy(720*multiplier(3,2,true))+' g'
+ if(n==='Radishes')q=tidy(multiplier(3,1,true))+' bunch'
+ if(n==='Lemons')q=String(tidy(1.5+1.5*multiplier(3,2,true)))
+ if(n==='Flat-leaf parsley')q=tidy(multiplier(3,2,true))+' bunch'
+ if(n==='Sourdough')q=tidy(multiplier(3,0,true))+' loaf'
+ add(g,n,q)})
+ if(state.portions['Thursday lunch']&&!state.swaps['3-1']&&multiplier(3,1,true)!==1){const change=multiplier(3,1,true)-1; if(change>0){add('Cans & jars','White beans',tidy(change*260)+' g');add('Oils & condiments','Lemon dressing',tidy(change*60)+' g')}}
+ if(state.fav.has('Cabbage kraut')&&!state.start)add('Produce','Cabbage','1 head')
+ state.add.filter(i=>state.fav.has(options[i][1])).forEach(i=>add('For batch preps',...options[i].slice(3)))
+ Object.entries(state.swaps).forEach(([key,{id}])=>{const [d,i]=key.split('-').map(Number),[n,q]=recipes[id].slice(4,6);add('For meals',n,[tidy(parseFloat(q)*multiplier(d,i,true)),...q.split(' ').slice(1)].join(' '))})
+ state.extra.forEach(x=>add('For extras',x.food,x.qty))
+ return [...need.values()].flatMap(([g,n,q])=>{
+  const [count,...parts]=q.split(' '),u=parts.join(' ')
+  const available=pantryCover(n,u)+(n==='Brown rice'&&u==='g'?Math.max(0,300-(state.done?.grain===n?state.done.used:0)):0)
+  const raw=tidy(Number(count)-available),due=['g','ml'].includes(u)?Math.ceil(raw/5)*5:['bunch','head','loaf','cans','jar','heads',''].includes(u)?Math.ceil(raw):raw
+  return due>0?[[g,n,[due,...parts].join(' ')]]:[]
+ })
+}
+const itemName=name=>`<span class="item-name">${name}</span>`
+function prepRow(name,note,make=''){const on=state.fav.has(name);return `<div class="row prep">${btn('fav:'+name,check(on)+`<div>${itemName(name)}<p>${note}</p></div>`,'pick main',`${on?'Unfavor':'Favor'} ${name}`)}${make?link('log:'+make,make==='made'?'Made it':'Started it'):''}</div>`}
+const sectionTones={
+ 'Produce':'green','Fish & meat':'red','Bakery & dry goods':'gold',
+ 'Ready to use':'green','Batch preps':'iris','On the shelf':'gold',
+ 'For batch preps':'iris','For meals':'green','For extras':'red'
+}
+function group(name){if(colors[name])return `<div class="group"><h3 style="color:${colors[name]}">${name}</h3></div>`;return `<div class="group" data-tone="${sectionTones[name]||'green'}"><h3>${name}</h3></div>`}
+function plan(){return screen(`<div class="pad">${painting(11)}<div class="rule intro"><h3>Choose your batch preps</h3></div>
+<span class="category">In the pantry</span>${prepRow('Roasted roots','350 g · Use by Friday')}${prepRow('Lemon dressing','120 ml · Use by Saturday')}${state.done?prepRow(state.done.grain,state.done.yield+' g cooked · '+(state.done.storage||'Fridge')):''}
+<span class="category blue">Already planned</span>${!state.done?prepRow('Pearled farro','Make today · Use by Mon','made'):''}${prepRow('Cabbage kraut',state.start?'Started today · Ready Jan 7':'Start today · Ready Jan 7',state.start?'':'started')}
+${state.add.length?`<span class="category ochre">New this week</span>${state.add.map(i=>prepRow(options[i][1],options[i][2])).join('')}`:''}
+${btn('prepPicker',icon('plus',17)+'Add a batch prep','link add')}${tools(L('prepChoice','Prep details'),L('prep','Edit preps'))}</div>`,end(btn('beginPlanning','Plan my meals '+icon('arrow',19),'primary')+link('go:week','Cancel')))}
+function review(){const d=reviewDay;
+return screen(`<div class="pad">${painting(12)}<div class="split rule">${btn('rd:-1',icon('prev',17),'arrows','Previous day')}<h3>${days[d]}, <i>Dec ${14+d}</i></h3>${btn('rd:1',icon('next',17),'arrows','Next day')}</div>
+<div class="checkthese">${btn('triage',`<div><h4>${state.triage?'Recipe reviewed':'Check these'}</h4><p>${state.triage||'Chickpea stew · 1 recipe to classify'}</p></div>${icon('next')}`,'row')}</div>
+${dayMeals(d).map(([n,s,t,note],i)=>`${btn('edit:'+i,`<span class="thumb">${img(n)}</span><div class="grow"><span class="label ${['ochre','blue','rose'][i]}">${s}</span><h4>${t}</h4><p>${note}</p>${additions(locationFor(d,i))}</div>${icon('down',15)}`,'mini')}${d===4&&i===1&&!state.swaps['4-1']?link('own','Give it its own meal'):''}`).join('')}
+${notices(d)}
+<div class="split">${btn('extra:day',icon('plus',16)+'Add an extra','link add')}${link('extra:week','For the week')}</div></div>`,end(link('go:plan','Back')+primary('save','Save my week',true)))}
+
+function shopping(){const rows=groceries(),num=rows.filter(r=>!state.checked.has(r[1])).length;return screen(`<div class="pad groceries">${painting(12)}<div class="progress">${num} of ${rows.length} left to pick up</div><div class="rule"></div>${[...new Set(rows.map(r=>r[0]))].map(g=>group(g)+rows.filter(r=>r[0]===g).map(([,n,q])=>`<div class="row">${btn('buy:'+n,check(state.checked.has(n))+`<span class="item-name grow ${state.checked.has(n)?'chosen':''}">${n}</span><span class="qty">${q}</span>`,'pick grow')}${n==='Pearled farro'?btn('open:calc',icon('down',16),'tick','How much dry farro?'):''}</div>${n==='Pearled farro'&&openRow==='calc'?`<div class="more">480 g cooked ÷ 2.4 = 200 g dry. ${stock(n)>=200?'Your pantry now covers the full amount.':'You have '+stock(n)+' g in the pantry, so you need '+q+' more.'}</div>`:''}`).join('')).join('')}<p class="tip">Tick what you've bought and it goes into your pantry.</p>${tools(L('aisles0','All sections'),L('restock','Restock'))}</div>`,end(link('go:week','This Week')+btn('go:pantry','View pantry '+icon('arrow',17),'link')))}
+function item(n,q,note=''){return `<div class="row"><div>${itemName(n)}${note?`<p>${note}</p>`:''}</div><span class="qty">${q}</span></div>`}
+function pantry(){const bought=Object.entries(state.purchases).filter(([n])=>n!=='Pearled farro'&&!(state.start&&n==='Cabbage')&&state.done?.grain!==n);return screen(`<div class="pad">${painting(11)}<div class="rule"></div>${tools(L('staples','Staples'),L('dates','Use by'),L('editItem','Edit item'))}${group('Ready to use')}${item('Roasted roots','350 g','Use by Friday')}${item('Lemon dressing','120 ml','Use by Saturday')}${state.done?item(state.done.grain,state.done.yield+' g','Cooked · '+(state.done.storage||'Fridge')+' · Made from '+state.done.used+' g dry'):''}
+${group('Batch preps')}${state.done?'':`<div class="row prep"><div>${itemName('Pearled farro')}<p>Planned for today</p></div>${link('log:made','Made it')}</div>`}<div class="row prep"><div>${itemName('Cabbage kraut')}<p>${state.start?'Started today':'Start today'} · Ready Jan 7</p></div>${state.start?'':link('log:started','Started it')}</div>
+${state.add.map(k=>item(options[k][1],options[k][2],state.fav.has(options[k][1])?'Planned this week':'Available prep')).join('')}
+${group('On the shelf')}${item('Pearled farro',stock('Pearled farro')+' g','Dry')}${state.done&&state.done.grain!=='Pearled farro'?item(state.done.grain,stock(state.done.grain)+' g','Dry'):''}${state.start?item('Cabbage',Math.max(0,stock('Cabbage')-state.start.used)+' g','Remaining'):''}${item('Olive oil','280 ml')}${bought.map(([n,q])=>item(n,q)).join('')}${state.custom.map(([n,q],i)=>isMergedStock(n,q)?'':btn('manage:'+i,'<span class="grow">'+n+'</span><span class="qty">'+q+'</span>'+icon('next',15),'row')).join('')}</div>`,end(btn('go:newFood',icon('plus',17)+'Add food','primary')+btn('go:shop',icon('basket',19)+'Shopping List','link')))}
+const escapeText=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+function isMergedStock(name,qty){
+ const known=['Pearled farro',state.done?.grain,state.start?'Cabbage':null].filter(Boolean)
+ return known.some(n=>keyName(name)===keyName(n))&&/ (g|oz|cups)$/.test(qty)
+}
+function stock(g){
+ const initial={'Pearled farro':160,'Brown rice':300,'Green lentils':0,'Cabbage':450}[g]||0
+ const bought=state.purchases[g]?(g==='Cabbage'?700:parseFloat(state.purchases[g])):0
+ return tidy(Math.max(0,initial+pantryCover(g,'g')+bought-(state.done?.grain===g?state.done.used:0)))
+}
+const ratio=g=>g==='Brown rice'?2.7:g==='Cabbage'?1:g==='Pearled farro'?2.4:2.5
+let unit='g',editDay=3,extraDay=3
+const units=(id,value,each=false)=>`<select class="unit" id="${id}" aria-label="Unit of measure">${[['g','grams'],['oz','oz'],['cups','cups'],...(each?[['each','each']]:[])].map(([v,l])=>`<option value="${v}" ${v===value?'selected':''}>${l}</option>`).join('')}</select>`
+const cupWeights={'Pearled farro':[180,190],'Green lentils':[190,198],'Brown rice':[190,195],'Cabbage':[90,90]}
+const cupSample=()=>cupWeights[grain][Number(cooked)]
+const gramsPer=u=>u==='oz'?28.349523125:u==='cups'?cupSample():1
+const formatUnit=(g,u=unit)=>+(g/gramsPer(u)).toFixed(u==='g'?1:3)
+const measured=g=>unit==='cups'&&cooked?g+' g':+(g/gramsPer(unit)).toFixed(unit==='g'?1:2)+' '+unit
+const taken=()=>tidy(+amount/(cooked?ratio(grain):1))
+function warning(){
+ const diff=tidy(stock(grain)-taken())
+ return (diff<0?`<p class="warning">You have ${measured(stock(grain))} in the pantry, ${measured(-diff)} short.</p>`:`<p class="tip">${measured(stock(grain))} in the pantry · ${measured(diff)} will remain</p>`)+(cooked?'<p class="tip">Pantry balance shown as dry weight.</p>':'')+(unit==='cups'?`<p class="tip">Estimated at ${cupSample()} g per cup of ${cooked?'cooked ':ferment?'shredded ':'dry '}${grain.toLowerCase()}.</p>`:'')
+}
+function removeRow(index){
+ const entry=state.extra[index]
+ return '<div class="row"><span class="grow">'+entry.name+'</span>'+btn('removeExtra:'+index,state.removeIndex===String(index)?'Tap to remove':'Remove','link remove','Remove '+entry.name)+'</div>'
+}
+function servingOptions(){
+ const where=scope
+ return extras.map(([c,n,ingredient],i)=>{
+  if(i===6&&!classified('Side dish')&&!moreNames(where).includes(n))return ''
+  const index=state.extra.findIndex(x=>x.where===where&&x.name===n)
+  return index>=0?removeRow(index):pickRow('addExtra:'+i,n,c+' · Adds '+ingredient.toLowerCase())
+ }).join('')
+}
+function photoChoices(ids){
+ const pic=dayMeals(editDay)[slot][0]
+ return ids.map(id=>{
+  const [n,t,time,,,,alt]=recipes[id]
+  const index=state.extra.findIndex(x=>x.where===locationFor(editDay,slot)&&x.name===t)
+  
+  const same=mealTitle(editDay,slot)===t
+  const inner=`<span class="thumb">${img(layer==='swap'?n:pic===n?alt:n)}</span><div class="grow"><h4>${t}</h4><p>${same?'Current meal':time+(layer==='swap'?[' · Uses your lentils',' · Uses roasted roots',' · Packs well',' · Breakfast',' · Uses pears',' · In your library'][id]:'')}</p></div>${same?check(true):icon('next',16)}`
+  return same?'<div class="mini">'+inner+'</div>':btn('replace:'+id,inner,'mini')
+ }).join('')
+}
+const stem=(sub,h)=>`<div class="head"><span class="kicker">${sub}</span><h2>${h}</h2></div>`
+const pickRow=(a,n,note='')=>btn(a,`<div>${n}${note?`<p>${note}</p>`:''}</div>${icon('next',16)}`,'row menurow')
+let slot=1,customIndex=0
+function modal(){
+switch(layer){
+case 'menu':return stem('Déjeuner','Kitchen notebook')+quickNav()
+case 'paintings':return scenePicker()
+case 'resetPrompt':return stem('Kitchen notebook','Reset sample week?')+'<p>This restores the original meals, pantry and shopping list. Your table scene stays selected.</p>'+primary('reset','Reset sample week')+link('close','Cancel')
+case 'made':case 'started':return make()
+case 'sub':return stem('Batch prep','What did you use?')+['Pearled farro','Brown rice','Green lentils'].map(g=>pickRow('grain:'+g,g,stock(g)+' g dry in the pantry')).join('')
+case 'edit':return stem(['Breakfast','Lunch','Dinner'][slot],dayMeals(reviewDay)[slot][2])+`<p>${dayMeals(reviewDay)[slot][3]}</p>`+pickRow('portion:'+slot,'Portion size')+pickRow('swap','Swap')+pickRow('idea','Something new')+additions(locationFor(reviewDay,slot))+pickRow('extra:'+slot,'Add an extra')+(reviewDay===4&&slot===1&&!state.swaps['4-1']?pickRow('own','Give it its own meal'):'')
+case 'library':return stem('Your kitchen','Recipe library')+R('libraryPage','Open library','Search, add or edit recipes')+meals.map(([n,s,t],i)=>btn('read:'+i,`<span class="thumb">${img(n)}</span><div><h4>${t}</h4><p>${s}</p></div>`,'mini')).join('')+pickRow('triage','Check these',state.triage||'1 recipe to classify')
+case 'read':return stem(meals[slot][1],meals[slot][2])+details(slot,3,true)
+case 'own':return stem('Friday lunch','Give it its own meal')+pickRow('replace:0','Prep bowl','Lentils, radishes & lemon dressing')+pickRow('replace:2','Quick recipe','Chard on toast · 15 min')+pickRow('idea','Something new')
+case 'idea':return ideaPanel()
+case 'triage':return stem('Check these','Chickpea stew')+`<p>Chickpeas, tomatoes, garlic and vegetable stock. Where does this recipe belong?</p>`+['Main meal','Side dish','Batch prep'].map(s=>pickRow('classify:'+s,s)).join('')+link('close','Decide later')
+case 'extra':return stem('Extras','Add an extra')+(state.noExtra?textLine('No extras in your library yet. Sides, sauces, dressings, breads, snacks and desserts you save or import show up here.'):`<label for="where">Add to</label><select id="where">${[...new Set([scope,...slots.map((_,i)=>locationFor(extraDay,i)),days[extraDay],'The week'])].map(s=>`<option>${s}</option>`).join('')}</select>${field('Search',state.noMatch?'Fennel':'','search')}<div id="additions">${state.noMatch?textLine('No extras match that.'):servingOptions()}</div>`)
+case 'manage':{const [name,qty]=state.custom[customIndex];return stem('On the shelf',name)+'<p>'+qty+'</p>'+link('removeFood','Remove from pantry')}
+case 'newItem':return stem('Pantry','Add food')+`<label for="food">Ingredient</label><input id="food" placeholder="e.g. Red onions" maxlength="32"><label for="qty">Amount</label><div class="field"><input id="qty" type="number" min="0" step="any" inputmode="decimal" placeholder="3">${units('food-unit','each',true)}</div><p id="foodError" class="warning"></p>`+primary('store','Add to pantry')
+default:return supplement()
+}}
+function overlay(){return `<div class="overlay"><div class="sheet" tabindex="-1" role="dialog" aria-modal="true" aria-label="Kitchen notebook">${btn('close',icon('close',19),'dismiss','Close')}${modal()}</div></div>`}
+const pair={today:['today','week'],week:['today','week'],plan:['plan','review'],review:['plan','review'],shop:['pantry','shop'],pantry:['pantry','shop']}
+const pages={today,week,plan,review,shop:shopping,pantry}
+function pageHTML(k,side=0){
+ const traditional=['shop','week','review'].includes(k)
+ const nav=traditional?L(k==='shop'?'week':k==='week'?'pantry':'shop',k==='shop'?'This Week':k==='week'?'Pantry':'Shopping List'):btn('menu',icon('menu'),'ico','Open menu')
+ const auth=pair[k]?.includes('illustration')||k==='illustration'
+ const header=auth?'':side===2?`<header class="mast verso"><div class="spread-title"><span class="kicker">${pageTitles[k]||names[k]}</span>${nav}</div></header>`:mast(k)
+ return `<section class="phone ${k==='today'?'a':'b'} view-${k}" data-screen="${k}" aria-label="${names[k]}">${header}${pages[k]()}${layer&&target===k?overlay():''}</section>`
+}
+function go(k){
+ clearTimeout(timer);sample='';if(examples[k])return useExample(k)
+ layer='';openRow='';if(k==='today')day=3;state.feedback='';
+ if(k==='made'||k==='started'){page='pantry';log(k,'pantry')}else page=k;render()
+}
+function log(k,t){state.yield=null;state.yieldUnit='g';state.freezer=false;state.saveError=false;state.invalid=false;unit='g';ferment=k==='started';grain=ferment?'Cabbage':'Pearled farro';cooked=false;amount=ferment?500:200;target=t;layer=k}
+function toggle(key){openRow=openRow===key?'':key}
+const change=(set,k)=>set.has(k)?set.delete(k):set.add(k)
+function invoke(action,screenKey){
+ const [a,v]=action.split(':');if(a!=='mode')target=screenKey||page
+ if(notebook()&&screenKey&&['today','week','plan','review','shop','pantry'].includes(screenKey)&&pair[page]?.includes(screenKey)&&!['menu','library','nutritionInfo','close'].includes(a))page=screenKey
+ if(a==='go'&&v==='plan'&&page!=='review')state.awaiting=true
+ if(a==='go'){if(v==='review'&&target==='week')reviewDay=day;if(notebook()&&!layer&&v==='week'&&target==='today'){openRow='w'+day;page='week';return render(true)}return go(v)}
+ if(a==='scene'){setScene(v);return render(true)}
+ if(a==='mode'){mode=v;if(layer&&!notebook()&&pair[target])page=target;return render()}
+ if(a==='reset'){reset();return go('login')}
+ if(a==='day'){layer='';openRow='';page='today';day=+v;return render()}
+ if(a==='prev'||a==='next'){day=(day+(a==='prev'?6:1))%7;openRow=''}
+ else if(a==='rd')reviewDay=(reviewDay+(+v)+7)%7
+ else if(a==='open'){toggle(v);if(v[0]==='t'){slot=+v.slice(1);editDay=day;}if(v[0]==='w'&&notebook())day=+v.slice(1)}
+ else if(a==='fav')change(state.fav,v)
+ else if(a==='buy'){
+  if(state.checked.has(v)) delete state.purchases[v]
+  else state.purchases[v]=groceries().find(row=>row[1]===v)[2]
+  change(state.checked,v)
+ }
+ else if(a==='log')log(v,target)
+ else if(a==='close'){layer='';sample=''}
+ else if(a==='grain'){const value=formatUnit(amount);grain=v;if(unit==='cups')amount=value*gramsPer(unit);layer='made'}
+ else if(a==='cooked'){const value=formatUnit(amount);cooked=v==='yes';if(unit==='cups')amount=value*gramsPer(unit)}
+ else if(a==='newPrep'){state.add.push(+v);state.fav.add(options[v][1]);layer='';sample=''}
+ else if(a==='confirm')return confirmBatch()
+ else if(a==='savePortion')return commitPortion()
+ else if(a==='portion'){slot=+v;editDay=target==='today'?day:reviewDay;layer='portion'}
+ else if(a==='edit'||a==='read'||a==='swapHere'){slot=+v;editDay=target==='today'?day:reviewDay;layer=a==='swapHere'?'swap':a}
+ else if(a==='own'){slot=1;editDay=reviewDay;layer='own'}
+ else if(a==='replace'){const r=recipes[+v],prior=dayMeals(editDay)[slot][0];state.extra=state.extra.filter(x=>x.where!==locationFor(editDay,slot)||x.name!==r[1]);delete state.portions[locationFor(editDay,slot)];state.swaps[editDay+'-'+slot]={id:+v,pic:r[0]===prior?r[6]:r[0]};layer=''}
+ 
+else if(a==='classify'){state.triage='Chickpea stew · '+v;layer=''}
+ else if(a==='dayExtra'){extraDay=+v;scope=days[extraDay];layer='extra'}
+ else if(a==='extra'){extraDay=target==='today'?day:reviewDay;scope=v==='week'?'The week':v==='day'?days[extraDay]:locationFor(extraDay,+v);layer='extra'}
+ else if(a==='addExtra'){const [,name,food,qty]=extras[+v];state.extra.push({name,food,qty,where:$('#where').value});layer=''}
+ 
+else if(a==='manage'){customIndex=Number(v);layer='manage'}
+ else if(a==='removeFood'){state.custom.splice(customIndex,1);layer=''}
+ else if(a==='removeExtra'){if(state.removeIndex===v){state.extra.splice(Number(v),1);state.removeIndex=null;layer=''}else state.removeIndex=v}
+ else if(a==='clearPortion'){delete state.portions[locationFor(editDay,slot)];layer=''}
+ else if(a==='restoreMeal'){delete state.swaps[editDay+'-'+slot];delete state.portions[locationFor(editDay,slot)];layer=''}
+ else if(a==='store'){let fields=[$('#food'),$('#qty')];if(!fields[0].value.trim()||!(Number(fields[1].value)>0)){$('#foodError').textContent='Enter a food and an amount greater than zero.';return}state.custom.push([escapeText(fields[0].value.trim()),fields[1].value+' '+$('#food-unit').value]);layer=''}
+ else if(a==='save'){state.saved=true;return go('shop')}
+ else layer=a
+ render(true)
+}
+const guide=()=>`<article class="guide"><div class="guidehead">${img(11)}<div class="kicker">Design guide</div><h1>Déjeuner</h1><p>A kitchen notebook for one household</p></div>
+<nav class="contents" aria-label="Design guide contents">${chapters.map(([t],i)=>'<a href="#chapter-'+i+'">'+t+'</a>').join('')}</nav><h2>Paper and pigment</h2><div class="colors">${[['#E6E1D6','Paper'],['#EFECE4','Sheets'],['#292D26','Ink'],['#234D3E','Viridian'],['#335B49','Selected'],['#336139','Produce'],['#9B3B2C','Meat & seafood'],['#825E04','Ochre'],['#395574','Iris'],['#8F412D','Madder']].map(([c,n])=>`<div><i style="background:${c}"></i><b>${n}</b><br>${c}</div>`).join('')}</div>
+<p>Warm oatmeal paper has a fine grain and scattered flecks. A dark viridian watercolor wash marks the primary action. Ochre, iris and madder distinguish breakfast, lunch and dinner. Today’s dish names stay in charcoal. The selected tab uses weight and viridian alone. Shopping headings use green for produce, red for meat and seafood, and ochre for bakery. The full palette follows below.</p>
+<h2>Type and spacing</h2>
+${[['Wordmark','Fraunces Italic · 36 px, reserved for Déjeuner'],['Section headings and meal names','Fraunces · 20 px'],['Items and controls','Figtree · 16 px'],['Amounts, nutrition, meal instructions and small links','Figtree · 13 px'],['Phone','390 × 844 px · 22 px margins · 346 px content'],['Touch','44 px minimum · 50–52 px primary action'],['Rules','1 px · #54462E at 27% opacity'],['Motion','220 ms ease-out · 10 px rise · respect reduced motion']].map(([k,v])=>item(k,'',v)).join('')}
+<h2>Page layouts</h2>${[['Today','64 px masthead, 282 px painting and date, 50 px tabs and three flexible meal rows. Tap a meal for nutrition, cooking instructions and additions.'],['Week','Full-width table painting. Seven compact days with a dinner title and one short planning note. Expand a day for all meals.'],['Planning','Choose available batches first, then review meals. Show household conflicts only when needed. Keep options and recipe checks in a sheet over the current page.'],['Batch sheet','22 px sides, 25 px top corners, 44 px segmented options. The unit selector offers grams, ounces and cups. Cup weights are illustrative and depend on ingredient and preparation. Confirmation stays next to the ready and use-by dates.'],['Pantry and shopping','Group by readiness or store section. Use 52 px list rows, 21 px checkboxes inside full-row targets and right-aligned quantities. Tap the farro chevron for conversion math.'],['Open notebook','Two 390 px pages share a central seam. Pair Today with This Week, batch preps with review, and pantry with shopping. The preview scales the spread on narrow dual-screen displays.']].map(([h,p])=>`<h3>${h}</h3><p>${p}</p>`).join('')}${guideAdditions()}<h2>Illustrations</h2><p>The fourteen supplied Midjourney images form the artwork library. The four table scenes rotate each time the notebook opens and stay in place while you browse. Choose a fixed painting or Random in the notebook menu. Random cycles through all four before repeating. Original files are preserved. Temporary dish matches use paintings from the same set. The primary actions share one brushstroke.</p><div class="tiles">${Object.values(art).map((src,i)=>`<img src="${src}" alt="Illustration ${i+1}">`).join('')}</div></article>`
+const notebook=()=>mode==='spread'||(mode==='auto'&&innerWidth>=720)
+const key=()=>sample||(layer==='made'||layer==='started'?layer:page)
+function render(keep=false){
+ const focused=document.activeElement?.dataset.do
+ const old={};if(keep)document.querySelectorAll('.phone').forEach(p=>old[p.dataset.screen]=p.querySelector('.scroll').scrollTop)
+ const wide=notebook()&&page!=='specs'
+ $('#view').innerHTML=selectMarkup()
+ $('#layout').value=mode;
+ const main=$('#preview')
+ main.className=page==='specs'?'specpage':wide?'spread':'single'
+ main.innerHTML=page==='specs'?guide():wide?spreadFor(page).map((k,i)=>pageHTML(k,i+1)).join(''):pageHTML(page)
+ document.querySelectorAll('.phone').forEach(p=>{p.querySelector('.scroll').scrollTop=old[p.dataset.screen]||0})
+ if(!keep)window.scrollTo(0,0)
+ focusExample(keep)
+ const sheet=$('.sheet')
+ if(sheet){
+  const title=sheet.querySelector('h2')
+  if(title){title.id='sheet-title';sheet.setAttribute('aria-labelledby',title.id)}
+  for(const child of main.querySelectorAll('.phone>*:not(.overlay)'))child.inert=true
+  const keepFocus=focused?.startsWith('scene:')||focused?.startsWith('cooked:')
+  const next=keepFocus?sheet.querySelector('[data-do="'+CSS.escape(focused)+'"]'):null
+  ;(next||sheet).focus({preventScroll:true})
+ }else{
+  const restore=backTo||focused
+  if(keep&&restore){
+   const previous=main.querySelector('[data-do="'+CSS.escape(restore)+'"]')
+   previous?.focus({preventScroll:true})
+  }
+  backTo=''
+ }
+ for(const tab of main.querySelectorAll('.tab-center button'))tab.setAttribute('aria-pressed',String(!!tab.querySelector('b')))
+ 
+ decorate();size()
+}
+function size(){
+ const el=$('#preview');if(page==='specs'){el.style.zoom='1';return}
+ if(standalone)return
+ const width=mode==='spread'?780:Math.min(innerWidth,notebook()?780:390)
+ el.style.zoom=String(Math.min(1,innerWidth/width))
+}
+let backTo=''
+document.addEventListener('click',e=>{
+ const b=e.target.closest('[data-do]');
+ if(b){
+  if(!layer)backTo=b.dataset.do
+  if(!handleAction(b))invoke(b.dataset.do,b.closest('.phone')?.dataset.screen)
+ }
+ else if(e.target.classList.contains('overlay'))invoke('close')
+})
+document.addEventListener('input',e=>{if(e.target.id==='amount'){amount=Number(e.target.value)*gramsPer(unit);refreshYield()}if(e.target.id==='yieldInput'){state.yield=Number(e.target.value)*yieldFactor(state.yieldUnit)}})
+document.addEventListener('change',e=>{
+ if(e.target.id==='serving-unit'){const input=$('#serving'),u=e.target.value;if(input.value)input.value=+(input.value*portionFactor(input.dataset.last||state.portions[mealKey()]?.unit||'g')/portionFactor(u)).toFixed(3);input.dataset.last=u;$('#cupFoot').textContent=portionHelp(u)}
+ if(e.target.id==='yieldUnit'){state.yieldUnit=e.target.value;refreshYield()}
+ if(e.target.id==='unit'){unit=e.target.value;$('#amount').value=formatUnit(amount);refreshYield()}
+ if(e.target.id==='where'){scope=e.target.value;$('#additions').innerHTML=servingOptions()}
+})
+document.addEventListener('keydown',e=>{
+ const sheet=$('.sheet')
+ if(!sheet)return
+ if(e.key==='Escape'){e.preventDefault();invoke('close',target)}
+ if(e.key==='Tab'){
+  const controls=sheet.querySelectorAll('button:not(:disabled),input,select')
+  const first=controls[0],last=controls[controls.length-1]
+  if(e.shiftKey&&[first,sheet].includes(document.activeElement)){e.preventDefault();last.focus()}
+  if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus()}
+ }
+ if(e.key==='Enter'&&e.target.matches('input'))sheet.querySelector('.primary')?.click()
+})
+$('#view').onchange=e=>selectDelta(e.target.value)
+$('#layout').onchange=e=>invoke('mode:'+e.target.value)
+addEventListener('resize',()=>{if(page!=='specs'&&notebook()!==$('#preview').classList.contains('spread')){if(layer&&!notebook()&&pages[target]&&pair[target])page=target;render(true)}else size()})
+
+;
+// Shared parts for the additional notebook pages. Each example has a stable selector ID.
+const examples={}, groups={}, roots={}, pageTitles={}
+let groupName='', sample='', timer=0
+const goTo=k=>'go:'+k
+const L=(k,t)=>link(goTo(k),t), R=(k,t,s='')=>pickRow(goTo(k),t,s), P=(k,t)=>primary(goTo(k),t)
+const textLine=t=>'<p class="copyline">'+t+'</p>', hint=t=>'<p class="quiet">'+t+'</p>', head=t=>'<h3>'+t+'</h3>', tools=(...c)=>'<div class="tools">'+c.join('')+'</div>'
+const note=(s,c='')=>`<div class="notelet ${c}" role="${c==='bad'?'alert':'note'}">${s}</div>`
+const fields=(...a)=>'<div class="fields">'+a.join('')+'</div>'
+const attr=s=>escapeText(String(s)).replaceAll('"','&quot;')
+const field=(label,value='',kind='text',help='',ph='')=>`<label class="entry"><span>${label}</span>${kind==='textarea'?`<textarea rows="3" placeholder="${attr(ph)}">${escapeText(value)}</textarea>`:Array.isArray(kind)?`<select>${kind.map(t=>`<option ${t===value?'selected':''}>${t}</option>`).join('')}</select>`:`<input type="${kind}" ${kind==='file'?'':`value="${attr(value)}"`} placeholder="${attr(ph)}" ${kind==='number'?'step="any" inputmode="decimal"':''}>`}${help?'<small>'+help+'</small>':''}</label>`
+const num=(l,v)=>field(l,v,'number'), sel=(l,choices)=>field(l,choices[0],choices)
+const pills=(labels,chosen=[],single=false)=>`<div class="pills" data-single="${single}">${labels.map((t,i)=>`<button class="pill" aria-pressed="${chosen.includes(i)}" data-do="chip">${t}</button>`).join('')}</div>`
+const choices=(pairs,active)=>'<div class="pills">'+pairs.map(([id,t])=>`<button class="pill" aria-pressed="${id===active}" data-do="go:${id}">${t}</button>`).join('')+'</div>'
+const step=(name,n=1)=>`<div class="row"><span class="grow">${name}</span><div class="counter">${btn('step:-1','−','','Decrease '+name)}<output>${n}</output>${btn('step:1','+','','Increase '+name)}</div></div>`
+const photo=n=>`<div class="photo">${img(n)}</div>`
+const miniature=(k,n,t,s)=>btn(goTo(k),`<span class="thumb">${img(n)}</span><div class="grow"><h4>${t}</h4><p>${s}</p></div>${icon('next',16)}`,'mini')
+const linesOf=a=>a.map(([t,q,s])=>item(t,q,s)).join('')
+const bar=(k,t,back='',b='Back')=>end((back?L(back,b):'')+P(k,t))
+const title=(sub,t,n)=>`<div class="title"><div><span class="kicker">${sub}</span><h2>${t}</h2></div>${n?img(n):''}</div>`
+const leaf=(sub,t,n,body,footer='',status='')=>screen(`<div class="pad leaf">${title(sub,t,n)}${body}</div>`,status+footer)
+const statusBar=(s,k='')=>`<div class="statusbar ${k?'bad':'good'}" role="${k?'alert':'status'}">${s}${k?tools(L(k,'Try again'),link('dismissStatus','Dismiss')):''}</div>`
+const startGroup=g=>{groupName=g;groups[g]=[]}
+function register(id,label,fn,spread,sub){
+ names[id]=label;groups[groupName].push(id);pageTitles[id]=sub||groupName
+ if(fn){pages[id]=fn;pair[id]=spread||[id,'illustration']}
+}
+function example(id,label,base,over='',init=()=>{}){register(id,label);examples[id]={base,over,init}}
+function section(id,label,detail,fn){roots[id]=detail;register(id,label,fn,[id,detail],label)}
+function detail(id,label,root,fn){register(id,label,fn,[root,id],names[root])}
+function single(id,label,fn){register(id,label,fn,['illustration',id])}
+function useExample(k){
+ const {base,over,init}=examples[k]
+ reset();sample=k;page=target=base;layer=over;init();render()
+}
+const groupOrder=['Today & meal actions','Portions & swaps','Extras','This Week','Plan my week','Shopping List','Pantry','Recipe library','File import','Save button setup','Saving a recipe','Prep','Batches & fermentation','Foods','Notes','Profile','Access & setup','Page errors','Navigation & shared states']
+function fullMarkup(){return Object.entries(groups).sort(([a],[b])=>groupOrder.indexOf(a)-groupOrder.indexOf(b)).map(([g,ids])=>`<optgroup label="${g}">${ids.map(id=>`<option value="${id}" ${id===key()?'selected':''}>${names[id]}</option>`).join('')}</optgroup>`).join('')}
+pages.illustration=()=>screen(`<div class="painting-page">${img(table(13))}</div>`)
+names.illustration='Table painting'
+const colors={'Produce':'#336139','Meat & seafood':'#9B3B2C','Dairy & eggs':'#395574','Bakery':'#825E04','Grains & pasta':'#79522D','Cans & jars':'#80414C','Frozen':'#2E6275','Spices & seasonings':'#93481E','Oils & condiments':'#596321','Snacks & sweets':'#75486A','Drinks':'#236356','Other':'#54544C'}
+const quickNav=()=>'<div class="menuindex">'+['today','week','newFood','pantry','shop','libraryPage','prep','foods','notes','profile'].map(k=>R(k,k==='newFood'?'Plan my week':names[k])).join('')+pickRow('paintings','Table scene',settings.mode==='random'?'Random':scenes.find(([id])=>id===cover)[1])+R('login','Log out')+(standalone?link('resetPrompt','Reset sample week'):'')+'</div>'
+const usda=()=>btn('nutritionInfo','ⓘ','info','Where these numbers come from')
+const macros=(m=1,a=[390,16,45,16,9])=>a.map((v,i)=>tidy(Math.round(v*m*10)/10)+[' kcal',' g protein',' g carbs',' g fat',' g fiber'][i]).join(' · ')
+const allergy=()=>note('Always check labels','allergy')
+const foodWarning=()=>note('Not counted: lemon dressing.<br>Too low for fiber: some foods lack a value.')
+const intro=(t,b,f='')=>screen(`<div class="pad leaf"><div class="welcome">${notebook()?'':painting(13)}${'<div class="wordmark">Déjeuner</div>'+head(t)}${b}</div></div>`,f)
+startGroup('Access & setup')
+const loginProblems={login:'',loginSave:'Log in to finish saving your recipe.',loginWrong:"That password isn't right. Try again.",loginWait:'Too many tries. Wait 15 minutes, then try again. If it still says this, try again in an hour.',loginOffline:"The app can't check your password right now. Try again in a moment.",loginSetup:"Login isn't set up yet. Set APP_PASSWORD and a SESSION_SECRET of at least 16 characters, then restart the app."}
+Object.entries(loginProblems).forEach(([id,msg],i)=>single(id,['Log in','Log in to finish saving','Wrong password','Too many tries','Login unavailable','Login not set up'][i],()=>intro('Weekly Meal Planner',(i===1?textLine(msg):'')+(i!==5?field('Password','','password'):'')+(i>1?note(msg,'bad'):'')+(i===5?'':P(i===1?'saveAsk':'today','Log in')))))
+const people=()=>R('person','Alex','Primary person')+R('person','Sam','Edit')+head('Add a person')+field('Name')+link('addPerson','Add')
+const whose=()=>pills(['Alex','Sam'],[0],true)
+const rules=()=>head('Alex’s rules')+pills(['Milk (dairy)','Egg','Fish','Shellfish','Tree nuts','Peanuts','Wheat','Soy','Sesame'],[5])+pills(['Vegetarian','Vegan','Pescatarian','Gluten-free','Pork-free','Beef-free','No red meat','Alcohol-free'])+field('Something else','','text','','e.g. cilantro, kiwi')+sel('Kind of rule',['Never eat','Allergy','Strict diet'])+L('blocked','Add rule')+R('blocked','Peanuts','Allergy · 5 foods blocked · Review list')
+const blocked=()=>head('Peanuts')+hint('Allergy · 5 foods blocked')+textLine('Tap a food to take it off the list.')+pills(['Peanut ×','Peanut butter ×','Groundnut ×','Peanut oil ×','Arachis · AI ×'],[0,1,2,3,4])+field('Add a food')+tools(link('addTerm','Add food'),link('restoreTerms','Restore built-in list'))+note('Foods are matched by ingredient name. For allergies, always check labels.','allergy')+tools(L('hard','Hide list'),link('removeRule','Remove'))
+const tastes=()=>field('Eating style','Mostly vegetarian','text','A preference, not a hard rule.')+field('Dislikes','Olives, beets','text','Separate with commas.')+head('Favorite cuisines')+pills(['American','Chinese','French','Greek','Indian','Italian','Japanese','Korean','Mediterranean','Mexican','Middle Eastern','Thai','Vietnamese'],[3,5])+field('Other cuisines')+head('Daily targets (optional)')+fields(num('Calories (kcal)',2100),num('Protein (g)',90))+fields(num('Carbs (g)',255),num('Fat (g)',75),num('Fiber (g)',30))
+const kitchen=()=>head('Units')+pills(['US (cups, lb)','Metric (g, ml)'],[1],true)+num('Weekday cooking limit (minutes)',30)+num('Weekend cooking limit (minutes)',60)+head('Kitchen equipment')+pills(['Stovetop','Oven','Microwave','Air fryer','Slow cooker','Pressure cooker','Rice cooker','Blender','Food processor','Grill'],[0,1,7])+field('Other equipment')+head('Lunches')+pills(['Leftovers from the previous dinner','A separate idea each day'],[0],true)
+const setupTitles=['Who eats?','Hard rules','Check the lists','Tastes and targets','Your kitchen']
+setupTitles.forEach((t,i)=>register('setup'+i,t,()=>leaf('Step '+(i+1)+' of 5',t,[7,3,5,4,8][i],[
+ ()=>textLine('Add everyone you cook for. The primary person (usually you) is shown first in tracking.')+people(),
+ ()=>textLine('Allergies, never-eat foods and strict diets. Meals that break them are never shown. Skip if there are none.')+whose()+rules(),
+ ()=>textLine('These are the foods each rule blocks. Open a list to add or remove foods.')+blocked(),
+ ()=>textLine('All optional. These guide suggestions but never block a meal.')+whose()+tastes(),kitchen
+ ][i](),bar(i===4?'today':'setup'+(i+1),i===4?'Finish setup':'Next',i?'setup'+(i-1):'')),['setupIndex','setup'+i],'Household setup'))
+pages.setupIndex=()=>leaf('Déjeuner','Household setup',7,setupTitles.map((t,i)=>R('setup'+i,t,'Step '+(i+1)+' of 5')).join(''))
+names.setupIndex='Household setup'
+startGroup('Profile')
+section('profile','Profile','person',()=>leaf('Your kitchen','Profile',7,accountLink()+head('People')+R('person','Alex','Primary person · Edit')+R('sam','Sam','Edit')+R('addPeople','Add a person')+R('kitchen','Kitchen and units','Metric · 30 min weekdays')+R('packed','Packed lunches','Monday, Thursday')+R('saveSetup','Save button','Set up the save button')+L('setup0','Go through setup again')))
+for(const [id,t] of [['person','Alex'],['sam','Sam']])detail(id,t+' · People','profile',()=>leaf('People',t,4,field('Name',t)+tools(L('profile','Save'),link('removeRule','Remove '+t))+(id==='person'?hint('Primary person'):L('profile','Primary person'))+R('hard','Hard rules',id==='person'?'Peanuts · 5 foods blocked':'No hard rules for Sam.')+R('tastes','Tastes and targets')+R('profile','Close')))
+for(const [id,t,content,cta] of [['addPeople','Add a person',people],['hard','Hard rules',rules],['blocked','Foods blocked',blocked],['tastes','Tastes and targets',tastes,'Save tastes for Alex'],['kitchen','Kitchen and units',kitchen,'Save kitchen settings'],['packed','Packed lunches',()=>textLine('Pick the days lunch comes with you. On those days a lunch of its own is a prep bowl or something that packs well, and leftovers come from a dinner that keeps.')+pills(days,[0,3])]])detail(id,t,'profile',()=>leaf(id==='hard'||id==='tastes'||id==='blocked'?'Alex':'Profile',t,3,content(),cta?bar('profileSaved',cta):end(L('profile','Profile'))))
+detail('profileSaved','Saved','profile',()=>leaf('Profile','Kitchen and units',8,note('Saved.','good')+kitchen(),end(L('profile','Profile'))))
+startGroup('Page errors')
+single('missing','Page not found',()=>intro('Page not found',textLine("There's nothing at this address.")+P('week','Go to your week')))
+single('errorPage','Something went wrong',()=>intro('Something went wrong',note("This page couldn't load. Your saved data is safe. Check your connection and try again.",'bad')+P('today','Try again')))
+
+
+;
+startGroup('Recipe library')
+const libraryRows=()=>(state.deleted?'':miniature('recipe',3,'Radish & herb salad','Lunch · 15 min · 2 servings'))+miniature('unread',5,'Chard on toast','Not read yet')+miniature('opening',9,'Warm farro salad','Opening…')+miniature('checkCard',8,'Chickpea stew','Check this one')+miniature('extraCard',4,'Pears & yogurt','Extra · Snack')
+const searchBox=()=>field('Search','','search','','Name, ingredient or tag')
+section('libraryPage','Recipe library','recipe',()=>leaf('Your kitchen','Recipe library',5,searchBox()+tools(L('filters','Meal · Cuisine · Time'),L('saveSetup','Set up the save button'))+libraryRows(),end(L('importFile','Import a file')+P('paste','Add recipes by link'))))
+const lib=(id,t,body,footer='',n=3)=>detail(id,t,'libraryPage',()=>leaf('Recipe library',t,n,body(),footer||end(L('libraryPage','Back to Library')), ''))
+lib('filters','Search and filters',()=>searchBox()+fields(sel('Meal',['Any',...slots]),sel('Cuisine',['Any','French','Italian']))+fields(sel('Time',['Any','15 min or less','30 min or less']),sel('From',['Anywhere','YouTube','Blog']))+choices([['libraryPage','All'],['recipe','Mains'],['extraCard','Extras']],'libraryPage')+hint('5 of 5 cards')+libraryRows())
+lib('noCards','No cards match.',()=>field('Search','Fennel','search')+L('libraryPage','Clear search and filters'))
+lib('libEmpty','Library',()=>textLine("Recipe ideas you've saved. Cooking steps stay on the original page.")+note('Your library is empty. Paste a link above.')+R('paste','Add recipes by link')+R('importFile','Import a file')+R('saveSetup','Set up the save button'))
+lib('paste','Add recipes by link',()=>field('Add recipes by link','https://example.org/radish-salad','textarea','Blog or YouTube links, up to 5 at once.')+P('opening','Add to library')+note('No AI key yet, so links are read by a simple placeholder. Check each card.')+hint("Without a YouTube key, only a video's title and channel are read.")+R('saveSetup','Set up the save button')+R('importFile','Import a file'))
+lib('unread','Not read yet',()=>head('Chard on toast')+note("Couldn't read this link: No ingredients yet. Open the recipe and use the save button, or import a file that has them.")+L('saveSetup','Set up the save button')+tools(L('opening','Read the link again'),L('editor','Edit'),L('deleteCard','Delete')),bar('saveAsk','Open the recipe','libraryPage'),5)
+lib('opening','Opening…',()=>head('Warm farro salad')+hint('Your week uses it once it has been read.')+progress(2,4,'Reading the recipe…')+note('The AI is reading recipes from a file you imported. They appear as they’re ready.','good'),end(L('libraryPage','Back to Library')),9)
+lib('checkCard','Check this one',()=>head('Chickpea stew')+note("The recipe's keywords and the AI don't agree. It stays out of your week until you pick.")+item('Keywords','Dinner · Main')+item('AI','Side')+R('editor','Use the keywords')+R('extraCard',"Use the AI's answer")+textLine('Or tap Edit and choose the kind and the meals yourself.'),bar('editor','Edit','libraryPage'),8)
+const ingredients=[['Radishes',80],['White beans',130],['Parsley',10],['Lemon dressing',30]]
+const salad=(s=1)=>linesOf(ingredients.map(([t,v])=>[t,tidy(s*v)+' g']))
+const originalLines=()=>head('Original lines')+textLine('1 bunch radishes, thinly sliced<br>1 can white beans, drained<br>1 small handful flat-leaf parsley<br>4 tbsp lemon dressing')
+for(const [id,t,s] of [['recipe','Radish & herb salad',2],['perServing','For one serving',1],['originalLines','Original lines',0]])lib(id,t,()=>s?hint('Lunch · 15 min · Makes 2 servings')+cardBlurb()+choices([['recipe','As the recipe lists them'],['perServing','For one serving']],id)+salad(s)+tools(head('Per serving'),usda())+textLine(macros())+R('originalLines','Original lines')+shareLink()+tools(L('foods','Look up nutrition'),L('opening','Read again'),L('deleteCard','Delete')):originalLines()+note('The ingredient list may be incomplete. Check the source.')+R('recipe','As the recipe lists them'),end(L('editor','Edit')+primary('source','Open the recipe')))
+const ingredient=(name,q,u,g)=>'<div class="ingredient">'+field('Name',name)+fields(num('Amount',q),field('Unit',u),num('Grams',g))+link('removeLine','Remove')+'</div>'
+const editBar=bar('recipe','Save card','libraryPage','Cancel')
+lib('editor','Edit card',()=>field('Title','Radish & herb salad')+field('Summary','A crisp, lemony salad with white beans and parsley.','textarea','One or two sentences about the dish.')+methodEditor()+head('Good for')+pills(slots,[1])+head('Kind')+choices([['editor','Main'],['extraCard','Extra']],'editor')+fields(num('Makes (servings)',2),num('Total minutes',15))+field('Cuisine','French')+R('editIngredients','Ingredients for one serving','Amount, unit and weight in grams.')+field('Tags','Salad, packed lunch')+field('Creator','Alex')+field('Your note','','textarea'),editBar)
+lib('editIngredients','Ingredients for one serving',()=>hint('Amount, unit and weight in grams.')+ingredient('Radishes',.5,'bunch',80)+ingredient('White beans',.5,'can',130)+ingredient('Parsley',10,'g',10)+ingredient('Lemon dressing',2,'tbsp',30)+link('ingredient','Add ingredient'),editBar)
+lib('extraCard','Extra',()=>field('Title','Pears & yogurt')+field('Summary','Ripe pears with yogurt.','textarea')+methodEditor('Slice the pears and spoon the yogurt over them.')+head('Kind')+choices([['editor','Main'],['extraCard','Extra']],'extraCard')+sel('Kind',['Snack','Side','Sauce','Dressing','Condiment','Bread','Baked good','Dessert','Drink','Other'])+note('An extra is never planned as a meal on its own. You add it to a meal, a day or the week.','good')+num('Makes (servings)',2)+R('editIngredients','Ingredients for one serving'),editBar,4)
+lib('deleteCard','Delete',()=>head('Radish & herb salad')+salad(2)+btn('deleteRecipe','Tap again to delete','link danger')+L('recipe','Cancel'))
+startGroup('File import')
+const progress=(v,max,s)=>`<p class="copyline" role="status">${s}</p><progress aria-label="Progress" max="${max}" value="${v}"></progress>`
+const earlier=()=>head('Earlier imports')+R('earlier','Autumn.jsonl','38 new recipes, 2 skipped · Show')
+lib('importFile','Import a file',()=>textLine("A file of recipes you've collected: one recipe per line (JSON Lines), or a JSON list. Each needs a link and a title, and can have its ingredients, times, yield, category, cuisine, keywords and author. Cooking steps are never kept, and no page is opened.")+field('Recipe file','','file')+pills(['Bring back recipes I deleted'])+hint('You can import the same file again as it grows. Recipes you already have, and ones you edited, stay as they are.')+earlier(),bar('uploading','Import','libraryPage'),5)
+lib('uploading','Uploading',()=>head('December.jsonl')+progress(28,42,'28 of 42 recipes')+note("Keep this page open until it's done.")+earlier(),end(L('libraryPage','Back to the Library')),5)
+lib('reading','This import',()=>head('December.jsonl')+progress(17,32,'Handing the new recipes to the AI…')+textLine("They're read a few at a time while this screen is open.")+note("Keep this page open until it's done.")+L('paused','Stop reading')+earlier())
+lib('paused','Reading stopped',()=>note('Reading is stopped. Nothing more is sent until you carry on.')+progress(17,32,'17 of 32 recipes')+P('reading','Carry on reading')+earlier())
+for(const [id,t,file] of [['importDone','This import · Results','December.jsonl'],['earlier','Earlier imports','Autumn.jsonl']])lib(id,t,()=>head(file)+linesOf([['New recipes',id==='earlier'?38:32],['Already in your library',8],['Filled in',0],['Skipped',2]])+note("2 recipes couldn't be read.")+tools(L('reading','Read again'),link('downloadSample','Download the skipped lines'))+(id==='earlier'?R('importDone','This import','December.jsonl'):earlier()))
+lib('importError','Upload interrupted',()=>note("Didn't finish uploading. Import the same file again to finish.",'bad')+P('importFile','Import a file')+earlier())
+startGroup('Save button setup')
+const devices=[['ios','iPhone and iPad',"As a Shortcut in Safari's Share Sheet",'Copy the Shortcut script'],['bookmark','iPhone and iPad','Or as a Safari bookmark','Copy the bookmark'],['desktop','Mac or PC','Bookmarks bar','Copy the bookmark for a computer'],['android','Android Chrome','Bookmark','Copy the bookmark for Android']]
+const deviceList=()=>devices.map(([id,t,s])=>R(id,t,s)).join('')+R('saveKey','Save key')
+section('saveSetup','Set up the save button','ios',()=>leaf('Recipe library','Set up the save button',5,textLine("It saves the recipe you're reading to your library, from your own browser, so it works on sites that block apps. It takes the ingredient list and a few details, never the cooking steps. If a page doesn't list its recipe, select the ingredients on the page first, then tap the button.")+deviceList(),end(L('libraryPage','Back to Library'))))
+const steps=[
+ ['Tap Copy the Shortcut script below.','Open the Shortcuts app, tap +, and name the new shortcut Save recipe.','Tap the info button (i) and turn on Show in Share Sheet. Set it to receive Safari web pages only.','Add the action Run JavaScript on Web Page. Delete what is in it and paste the script.','Add the action Open URLs, and give it the JavaScript Result.','If iOS asks, allow it: Settings, Apps, Shortcuts, Advanced, Allow Running Scripts.','On a recipe in Safari, tap Share, then Save recipe.'],
+ ['Tap Copy the bookmark below.','In Safari, bookmark any page and name it Save recipe.','Open your bookmarks, tap Edit, tap Save recipe, and replace its address with what you copied.','On a recipe, open your bookmarks and tap Save recipe.'],
+ ['Show your bookmarks bar (Cmd+Shift+B on a Mac, Ctrl+Shift+B on a PC).','Drag this button onto the bar.','On a recipe, click Save recipe in the bar.'],
+ ['Tap Copy the bookmark for Android below.',"Bookmark any page (the star in Chrome's menu), then tap Edit.",'Name it Save recipe, and replace its URL with what you copied.','On a recipe, tap the address bar, type Save recipe, and tap the bookmark with that name.']]
+devices.forEach(([id,t,s,c],i)=>detail(id,t+' · '+s,'saveSetup',()=>leaf('Save button',t,5,head(s)+'<ol>'+steps[i].map(x=>'<li>'+x+'</li>').join('')+'</ol>'+(i===2?'<a class="primary full" href="#sample" draggable="true" onclick="event.preventDefault()">Save recipe</a>':'')+L('script','Show the script')+P('copied',c),end(L('saveSetup','Set up the save button')))))
+for(const [id,t,msg] of [['script','Show the script',''],['copied','Copied.','Copied.'],['copyError','Copy failed',"Couldn't copy it for you. Copy the selected text below."]])detail(id,t,'saveSetup',()=>leaf('Save button','iPhone and iPad',5,(msg?note(msg,id==='copied'?'good':'bad'):'')+field('Show the script','// Déjeuner · Preview only\n// Save recipe\n// [personal save key omitted]','textarea')+P('copied','Copy the Shortcut script'),end(L('ios','Back'))))
+for(const [id,t,next] of [['saveKey','New save key','keyConfirm'],['keyConfirm','Tap again for a new key','keyDone'],['keyDone','New key made','saveSetup']])detail(id,t,'saveSetup',()=>leaf('Save button','Save key',4,textLine("Your buttons carry a secret key, so other websites can't add recipes to your library. If you think someone else has it, make a new one and install the button again.")+(id==='keyDone'?note('New key made. Install the button again on each device.','good'):P(next,t)),end(L('saveSetup','Back'))))
+startGroup('Saving a recipe')
+const saveStates=[
+ ['saveAsk','Save this recipe?',item('Radish & herb salad','example.org')+textLine("This didn't come with your save key. Save it only if you just tapped your save button. If you made a new save key, install the button again.")+P('savingRecipe','Save')+L('cancelSave','Cancel')],
+ ['savingRecipe','Saving your recipe…',progress(1,3,'Radish & herb salad')],
+ ['savedRecipe','Saved: Radish & herb salad',textLine('4 ingredients · Lunch')+tools(L('undone','Undo'),L('editor','Edit'))],
+ ['undone','Save undone',textLine("That recipe isn't in your library.")],
+ ['already','Already saved',item('Radish & herb salad','4 ingredients · Lunch')+P('recipe','Open it in your library')],
+ ['notSaved','Not saved',note("Couldn't reach the app. Check your connection and try again.",'bad')+P('savingRecipe','Try again')+L('libraryPage','Go to your library')],
+ ['cancelSave','Not saved · Cancelled',''],
+ ['nothing','Nothing to save',textLine('Open a recipe in your browser, then tap your save button.')+P('saveSetup','Set up the save button')],
+ ['noLines','Nothing saved yet',textLine("The app couldn't find an ingredient list on that page. Select the ingredient list on the page, then tap the save button again.")]]
+saveStates.forEach(([id,t,b])=>single(id,t,()=>intro(t.split(' · ')[0],b+(['savedRecipe','undone','already','cancelSave','noLines'].includes(id)?link('source','Back to the recipe'):''))))
+
+
+;
+startGroup('Prep')
+const prepList=()=>head('To make')+R('planned','Pearled farro','1 batch · Make today · 35 min')+R('fermentPlan','Cabbage kraut','Start today · Ready Jan 7')+head('Made')+R('madeBatch','Roasted roots','Made Dec 15 · In the fridge')+head('Templates')+miniature('template',9,'Farro','Grains · 35 min')+miniature('fermentEdit',3,'Sauerkraut','Ferments · 21 days')
+section('prep','Prep','planned',()=>leaf('This week','Prep',9,hint('Cook, roast, pickle and ferment ahead, and your week is planned around it.')+prepList(),end(L('shop','Shopping list')+P('newTemplate','New template'))))
+const prepg=(id,t,content,footer='',n=9)=>detail(id,t,'prep',()=>leaf('Prep',t,n,content(),footer||end(L('prep','Prep'))))
+for(const f of [false,true])prepg(f?'fermentPlan':'planned',f?'Cabbage kraut':'Pearled farro',()=>hint(f?'1 batch · Ferments 21 days · Ready Jan 7':'1 batch · Makes about 480 g · Stovetop · 35 min')+note(f?'Still to buy: Cabbage.':'Still to buy: Pearled farro.')+sel(f?'Day to start it':'Day to make it',['Thursday, Dec 17','Friday, Dec 18','Saturday, Dec 19'])+linesOf(f?[['Cabbage','500 g'],['Salt','11.25 g']]:[['Farro','200 g'],['Water','800 ml']])+num('Batches',1)+tools(link('resizeBatch','Change size'),L('removeBatch','Remove batch')),end(L('prep','Prep')+primary('log:'+(f?'started':'made'),f?'Started it':'Made it')),f?3:9)
+prepg('madeBatch','Roasted roots',()=>photo(9)+textLine('Made Tuesday, Dec 15, in the fridge.')+linesOf([['Carrots','250 g'],['Beets','100 g'],['Use by','Friday, Dec 18']])+R('prepSummary','Used in this week’s meals')+L('planned','Undo'))
+prepg('removeBatch','Remove batch',()=>head('Pearled farro')+hint('1 batch · Thursday, Dec 17')+note('Its ingredients will come off the shopping list.')+P('batchRemoved','Remove batch')+L('planned','Cancel'))
+prepg('batchRemoved','Batch removed',()=>note('Pearled farro removed.','good')+L('planned','Undo')+R('template','Plan this batch'))
+prepg('template','Farro',()=>hint('Stovetop · 35 min · Makes about 480 g')+head('For one batch')+item('Farro','200 g')+item('Water','800 ml')+num('Batches',1)+note("This week's meals use about 480 g. That's enough.",'good')+tools(L('templateEdit','Edit'),L('templateEdit','Copy'),link('removeRule','Delete')),bar('planned','Plan this batch','prep'))
+for(const [id,t,f] of [['templateEdit','Edit template',false],['fermentEdit','Days to ferment',true],['newTemplate','New template',false]])prepg(id,t,()=>sel('Kind',f?['Ferments','Quick pickles']:['Grains','Beans & lentils','Stocks','Dressings','Cooked proteins','Roasted vegetables','Quick pickles','Ferments'])+sel('Main ingredient',f?['Cabbage','Red cabbage']:['Farro','Brown rice','Something else…'])+(f?'':sel('Cooking method',['Stovetop','Oven','Rice cooker','Pressure cooker']))+field('Name',id==='newTemplate'?'':f?'Sauerkraut':'Farro')+head('For one batch')+ingredient(f?'Cabbage':'Farro',f?500:200,'g',f?500:200)+ingredient(f?'Salt':'Water',f?11.25:800,f?'g':'ml',f?11.25:800)+link('ingredient','Add an ingredient')+templateYield(f),bar('template','Save template','prep','Cancel'))
+function templateYield(f){return fields(num('Makes (grams)',f?450:480),num(f?'Days to ferment':'Time (minutes)',f?21:35))+fields(num('Days in fridge',f?60:4),f?pills(["Don't freeze"],[0]):num('Days in freezer',90))+pills(['Eat it for breakfast'])+num('In a lunch bowl (grams per person)',120)+field('Note','','textarea','Anything short to remember. Not cooking steps.')}
+prepg('yield','Yield and keeping time',()=>templateYield(true),bar('fermentPlan','Save template','prep','Cancel'),3)
+startGroup('Foods')
+const foodInfo=()=>textLine('The USDA food each ingredient counts as, with values per 100 g. Tap one to check or change it.')
+const foodRows=()=>R('match','Radishes','Radishes, raw · Checked by you')+R('foodSearch','White beans','Beans, white, cooked')+R('noMatch','Lemon dressing','No match · left out of macros')+R('foodSearch','Parsley','Parsley, fresh')
+section('foods','Foods','match',()=>leaf('Your kitchen','Foods',3,foodInfo()+foodRows()+R('foodSearch','Look up 2 pantry foods')+R('nutrients','Get micronutrients and portion sizes for 2 foods'),bar('foodSearch','Search')))
+const foodPage=(id,t,b)=>detail(id,t,'foods',()=>leaf('Foods',t,3,b(),end(L('foods','Foods'))))
+const foodField=(s='radish')=>field('Search for a different food',s,'search')+L('foodSearch','Search')
+foodPage('foodSearch','Search results',()=>foodField()+R('foodResult','Radishes, raw','16 kcal · 0.7 g protein per 100 g')+R('foodResult','Radishes, oriental, raw','18 kcal · 0.6 g protein per 100 g')+R('foodResult','Radishes, cooked','17 kcal · 0.7 g protein per 100 g')+L('noMatch','Nothing fits'))
+foodPage('foodResult','Radishes, raw',()=>hint('Per 100 g')+textLine(macros(1,[16,.7,3.4,.1,1.6]))+tools(P('match','This is right'),L('noMatch','Nothing fits'))+foodField())
+foodPage('match','Radishes',()=>note('Checked by you','good')+head('Radishes, raw')+tools(hint('Per 100 g'),usda())+textLine(macros(1,[16,.7,3.4,.1,1.6]))+head('Portion sizes (3)')+linesOf([['1 medium','4.5 g'],['1 cup, sliced','116 g'],['1 large','9 g']])+R('nutrients','All nutrients per 100 g')+foodField())
+foodPage('nutrients','All nutrients per 100 g',()=>head('Radishes, raw')+linesOf([['Calories','16 kcal'],['Protein','0.7 g'],['Carbs','3.4 g'],['Fat','0.1 g'],['Fiber','1.6 g'],['Calcium','25 mg'],['Vitamin C','14.8 mg'],['Potassium','233 mg']])+usda())
+foodPage('noMatch','Lemon dressing',()=>note('No match · left out of macros')+foodField('lemon dressing')+hint('No foods found. Try a simpler name.'))
+foodPage('emptyFoods','Nothing to match yet.',()=>textLine('Add food to your pantry first.')+P('pantry','Pantry'))
+startGroup('Notes')
+const dateStrip=(prev,next,label)=>`<div class="split dayline">${btn(goTo(prev),icon('prev',16),'arrows','Previous day')}<h3 style="margin:0">${label}</h3>${btn(goTo(next),icon('next',16),'arrows','Next day')}</div>`
+function notesList(id='notes'){
+ const date={notes:'Thursday, Dec 17',notesPrev:'Wednesday, Dec 16',notesNext:'Friday, Dec 18',notesSam:'Thursday, Dec 17'}[id],empty=id==='notesNext',sam=id==='notesSam'
+ return leaf('December','Notes',7,choices([['notes','Alex'],['notesSam','Sam']],sam?'notesSam':'notes')+dateStrip(id==='notesNext'?'notes':'notesPrev',id==='notesPrev'?'notes':'notesNext',date)+(id!=='notes'?L('notes','Today'):'')+head('Eaten')+(empty?textLine('Nothing logged. Mark a meal cooked or eaten, or use the quick log.'):miniature('breakdown',3,id==='notesPrev'?'Lentils with chard':'Radish & herb salad','Planned lunch · 390 kcal')+(!sam?miniature('estimate',4,'Pear & yogurt','Quick log · Estimate · 210 kcal'):'')+R('totals','Totals',sam?'390 kcal':'600 kcal · Includes AI estimates.')+R('seven','Last 7 days')+R('micro','Micronutrients'))+tools(L('notePhoto','Log by photo'),L('foods','Look up nutrition')),end(L('scanner','Scan a barcode')+P('quick','Quick log')))
+}
+section('notes','Notes','breakdown',()=>notesList())
+for(const [id,t] of [['notesPrev','Previous day'],['notesNext','Next day · Nothing logged'],['notesSam','Whose notes · Sam']])register(id,t,()=>notesList(id),[id,id==='notesNext'?'quick':id==='notesSam'?'breakdown':'seven'],'Notes')
+const ng=(id,t,b,f='',n=4)=>detail(id,t,'notes',()=>leaf('Alex · Dec 17',t,n,b(),f||end(L('notes','Notes'))))
+ng('breakdown','Radish & herb salad',()=>tools(hint('Planned lunch'),usda())+textLine(macros())+head('Breakdown')+salad()+step('Servings')+tools(L('foods','Look up nutrition'),link('removeRule','Remove')),'',3)
+ng('estimate','Pear & yogurt',()=>hint('Quick log · Estimate')+textLine(macros(1,[210,9,32,5,5]))+head('Breakdown')+linesOf([['Pear','160 g','estimate'],['Yogurt','130 g','estimate']])+note('Includes AI estimates.')+step('Servings')+link('removeRule','Remove'))
+ng('totals','Totals',()=>tools(hint('Estimate'),usda())+[['Calories',600,2100,'kcal'],['Protein',25,90],['Carbs',77,255],['Fat',21,75],['Fiber',14,30]].map(([t,v,max,u])=>`<div class="pairline split"><b>${t}</b>${v} of ${max} ${u||'g'}</div><div class="measure"><i style="width:${100*v/max}%"></i></div>`).join('')+note('Includes AI estimates.')+R('micro','Micronutrients')+R('seven','Last 7 days'))
+ng('micro','Micronutrients',()=>linesOf([['Vitamin A','184 µg'],['Vitamin C','42 mg'],['Calcium','320 mg'],['Iron','at least 4.3 mg'],['Potassium','1,120 mg'],['Sodium','at least 415 mg']])+textLine('“At least” means some of what was eaten has no USDA value for it.')+L('foods','Look up nutrition'))
+ng('seven','Last 7 days',()=>hint('Average per logged day: 1,650 kcal')+linesOf(['Fri 11','Sat 12','Sun 13','Mon 14','Tue 15','Wed 16','Thu 17'].map((t,i)=>[t,['1,930 kcal','2,100 kcal','Nothing logged','1,720 kcal','1,950 kcal','1,600 kcal','600 kcal'][i],['','Includes estimates','','','Not everything counted','','Includes estimates'][i]])))
+ng('quick','Quick log',()=>field('Quick log','1 pear and yogurt','textarea','Something else you ate, such as “2 eggs and toast”.')+R('notePhoto','Log by photo')+R('scanner','Scan a barcode'),bar('estimate','Add','notes','Cancel'))
+ng('notePhoto','Log by photo',()=>field('Photo','','file')+hint('Choose a photo of what you ate.')+L('quick','Quick log'),bar('photoReview','Read photo','notes','Cancel'))
+ng('photoReview','Check before saving',()=>photo(4)+field('Quick log','1 pear and yogurt','textarea')+note('Estimate · 210 kcal')+step('Servings'),bar('estimate','Add to notes','notePhoto','Cancel'))
+ng('photoFail','Photo not read',()=>note("Couldn't read this photo. Try another photo or use the quick log.",'bad')+P('notePhoto','Try again')+L('quick','Quick log'))
+const lookup=()=>field('Or type the number under it','0012345678905','tel')+P('barcodeAmount','Look up')
+ng('scanner','Scan a barcode',()=>P('camera','Use the camera')+lookup()+L('notes','Cancel'))
+ng('camera','Barcode camera',()=>textLine('Point the camera at the barcode.')+'<div class="lens" role="img" aria-label="Sample barcode in camera frame"><div class="barcode"></div></div>'+lookup()+L('notes','Cancel'))
+ng('noCamera','Camera unavailable',()=>note("Couldn't start the camera. Type the number under the barcode instead.",'bad')+lookup()+L('notes','Cancel'))
+for(const grams of [false,true])ng(grams?'barcodeGrams':'barcodeAmount',grams?'Barcode · Grams':'Barcode · Amount',()=>head('Plain Greek yogurt')+tools(hint('Per 100 g: 73 kcal · 10 g protein'),usda())+head('Measure')+choices([['barcodeAmount','1 pot (150 g)'],['barcodeGrams','Grams']],grams?'barcodeGrams':'barcodeAmount')+(grams?num('Grams',150):num('How many',1))+hint('150 g · 110 kcal')+L('scanner','Not this one'),bar('scanned','Add to notes','notes','Cancel'))
+ng('scanned','Plain Greek yogurt',()=>tools(hint('Scanned · label'),usda())+item('1 pot','150 g')+textLine('110 kcal · 15 g protein')+step('Servings')+link('removeRule','Remove'))
+ng('notesEmpty','Set up your household',()=>textLine('Add the people you cook for to keep notes.')+P('setup0','Set up your household'))
+
+
+;
+startGroup('Today & meal actions')
+register('today','Today')
+const shownMeal=(id,t,over='',opts={})=>example(id,t,'today',over,()=>{slot=opts.slot??1;day=editDay=extraDay=opts.day??3;scope=locationFor(day,slot);openRow='t'+slot;Object.assign(state,opts)})
+shownMeal('mealOpen','Lunch · Ingredients')
+shownMeal('mealNutrition','Nutrition · Warnings','',{incomplete:true})
+shownMeal('usdaNote','USDA information','nutritionInfo')
+shownMeal('cooking','Cooked · Take from the pantry','take')
+shownMeal('substitute','Used something else?','alternative')
+shownMeal('cookedMeal','Cooked · Undo cooking','',{outcome:'cooked'})
+shownMeal('leftovers','Leftovers · Ate it','',{day:4})
+shownMeal('ateMeal','Ate it · Not eaten after all','',{day:4,outcome:'ate'})
+shownMeal('skippedMeal','Skipped · Not skipped','',{outcome:'skipped'})
+shownMeal('rating','How was it?','rating',{outcome:'cooked'})
+for(const [i,t] of ['Loved it','It was fine','Not again'].entries())shownMeal('rating'+i,t,'rating',{outcome:'cooked',rating:i})
+shownMeal('diners',"Who's eating · Guests",'diners')
+shownMeal('whoAte','Who ate','whoAte',{outcome:'cooked'})
+shownMeal('locked','Locked · Unlock','',{locked:true})
+shownMeal('ideaMeal','Something new','idea')
+shownMeal('chooseBreakfast','Choose a breakfast','chooseMorning',{slot:0})
+shownMeal('ownMeal','Give it its own meal','own',{day:4})
+shownMeal('useLeftovers','Use leftovers','',{day:4,swaps:{'4-1':{id:0,pic:3}}})
+shownMeal('needsPick','Needs a pick','',{needs:true})
+shownMeal('aiMeal','AI · No key set','',{ai:true})
+shownMeal('watch','Watch the video · Allergy','',{video:true})
+startGroup('Portions & swaps')
+shownMeal('portion','Portion size','portion')
+shownMeal('portionOz','Portion · Ounces','portion',{portions:{'Thursday lunch':{qty:8,unit:'oz',grams:226.796}}})
+shownMeal('portionCup','Portion · Cups','portion',{portions:{'Thursday lunch':{qty:1.5,unit:'cups',grams:225}}})
+shownMeal('portionInvalid','Portion · Invalid','portion',{invalid:true})
+shownMeal('portionUnknown','Portion · No cup weight','portion',{unknown:true})
+shownMeal('portionError','Portion · Save failed','portion',{saveError:true})
+shownMeal('portionSaved','Portion · Planned meal','',{portions:{'Thursday lunch':{qty:300,unit:'g',grams:300}}})
+shownMeal('portionEaten','Portion · After eating','portion',{outcome:'cooked'})
+shownMeal('swapList','Swap · Ranked choices','swap')
+shownMeal('swapEmpty','Swap · No eligible meals','swap',{noSwap:true})
+shownMeal('swapBusy','Swap · Finding another meal','swap',{finding:true})
+shownMeal('swapFailed','Swap · Try again','swap',{saveError:true})
+shownMeal('swapDone','Swap · Updated meal','',{swaps:{'3-1':{id:0,pic:9}}})
+startGroup('Extras')
+shownMeal('extras','Add an extra','extra')
+for(const [id,t,status] of [['extraOpened','Extra · Ingredients','planned'],['extraTake','Extra · Take from the pantry','take'],['extraMade','Extra · Undo made','made'],['extraEaten','Extra · Not eaten after all','eaten'],['extraRemove','Extra · Tap to remove','remove']])shownMeal(id,t,'extraDetail',{extraStatus:status,extra:[{where:'Thursday lunch',name:'Lemony greens',food:'Baby spinach',qty:'120 g'}]})
+shownMeal('extraEmpty','No extras in your library','extra',{noExtra:true})
+const mealKey=()=>locationFor(editDay,slot)
+const perCup=i=>[125,150,175][i]
+const perMeal=i=>[160,250,300][i]
+const multiplier=(d,i,shopping=false)=>{const p=state.portions[locationFor(d,i)];return p?(shopping&&p.eaten?p.planned||perMeal(i):p.grams)/perMeal(i):1}
+function openDetails(i,d){
+ const where=locationFor(d,i),left=d===4&&i===1&&!state.swaps['4-1'],out=state.outcome,locked=state.locked
+ const scale=multiplier(d,i),q=multiplier(d,i,true),swap=state.swaps[d+'-'+i],n=(i===2&&d===3&&!state.swaps['4-1']?3:left?1:2)+(state.guests||0)
+ const ing=left?[['Trout en papillote','1 serving']]:swap?[[recipes[swap.id][4],recipes[swap.id][5].replace(/^[0-9.]+/,v=>tidy(v*q))]]:i===1?null:i===0?[['Sourdough',tidy(2*q)+' slices'],['Pear',tidy(q)+' pear'],['Honey',tidy(20*q)+' g']]:[['Trout',tidy(720*q)+' g'],['Lemon',tidy(1.5*q)],['Parsley',tidy(30*q)+' g']]
+ const action=(a,t)=>link('mealAction:'+a,t)
+ const undone=out?tools(action('undo',out==='skipped'?'Not skipped':out==='ate'?'Not eaten after all':'Undo cooking'),...(out==='skipped'?[]:[action('rating','How was it?'),action('whoAte','Who ate')])):''
+ const portionLink=link('portion:'+i,'Portion size')
+ const options=tools(portionLink,action('diners',"Who's eating"),action('lock',locked?'Unlock':'Lock'),link('extra:'+i,'Add an extra'))
+ const sources=tools(link('source',state.video?'Watch the video':'Open the recipe'),action('nutritionInfo','Look up nutrition'))
+ const actions=out?undone+tools(portionLink):tools(action(left?'ate':'take',left?'Ate it':'Cooked'),action('skipped','Skipped'),...(!locked&&!left?[link('swapHere:'+i,'Swap'),action('idea','Something new')]:[]))+options+(!locked&&i===0?action('chooseMorning','Choose a breakfast'):'')+(!locked&&d===4&&i===1?action(left?'own':'use',left?'Give it its own meal':'Use leftovers'):'')
+ const m=swap?[[410,18,55,13,9],[420,13,60,14,8],[290,9,39,11,6],[260,15,8,19,2],[220,4,36,7,6],[360,15,51,11,9]][swap.id]:[[320,9,53,8,4],[390,16,45,16,9],[480,38,28,24,6]][left?2:i]
+ return '<div class="more meal-detail">'+(state.needs?head('Needs a pick')+note('No library meal fits the packed lunch and household rules.')+primary('swapHere:'+i,'Find a meal'):((state.ai?note('<b>AI</b> · No AI key is set, so meals marked AI are made-up examples.','good'):'')+(state.video?allergy():'')+mealBlurb(i,d,left,swap)+actions+head((left?'Leftovers: ':'For ')+n+(n===1?' serving':' servings'))+(ing?linesOf(ing):salad(q*n))+tools('<b>Per serving</b>',usda())+hint(macros(scale,m))+(state.incomplete?foodWarning():'')+sources+moreNames(where).map((t,j)=>pickRow('openExtra:'+j,t,'Extra')).join('')) )+'</div>'
+}
+function portionForm(){
+ if(state.portionSaving)return stem(mealKey(),'Portion size')+progress(1,2,'Saving…')+'<button class="primary full" disabled>Save portion</button>'
+ const p=state.portions[mealKey()],u=state.unknown?'cups':p?.unit||'g'
+ return stem(mealKey(),'Portion size')+textLine(mealTitle(editDay,slot))+`<label for="serving">Amount per person</label><div class="field"><input id="serving" type="number" min="0" step="any" inputmode="decimal" placeholder="Amount" value="${state.invalid?0:state.range?5001:p?.qty||''}">${units('serving-unit',u)}</div><p class="tip" id="cupFoot">${portionHelp(u)}</p>`+note(state.outcome?'Only nutrition changes for this meal.':'Ingredients, nutrition and your shopping list change together.','good')+`<p id="servingError" class="warning" role="alert">${state.invalid?'Enter an amount greater than zero.':state.range?'Enter between 1 and 5,000 g per person.':''}</p>`+(state.saveError?note("Couldn't save the portion. Try again.",'bad'):'')+primary('savePortion',state.saveError?'Try again':'Save portion')+(p?link('clearPortion','Remove portion'):'')
+}
+const portionHelp=u=>u==='cups'?state.unknown?'No cup weight for this meal. Use grams or ounces.':'Estimated at '+perCup(slot)+' g per cup.':'One serving is '+perMeal(slot)+' g.'
+const portionFactor=u=>u==='cups'?perCup(slot):u==='oz'?28.349523125:1
+function commitPortion(){
+ const qty=Number($('#serving').value),u=$('#serving-unit').value,g=qty*portionFactor(u)
+ const err=u==='cups'&&state.unknown?portionHelp(u):!Number.isFinite(g)||g<=0?'Enter an amount greater than zero.':g<1||g>5000?'Enter between 1 and 5,000 g per person.':''
+ if(err){$('#servingError').textContent=err;$('#serving').focus();return}
+ state.portions[mealKey()]={qty,unit:u,grams:g,eaten:!!state.outcome,planned:state.outcome?(state.portions[mealKey()]?.planned||state.portions[mealKey()]?.grams||perMeal(slot)):g};layer='';render(true)
+}
+function swapList(){
+ if(state.swapLoading)return stem(mealKey(),'Swap')+progress(1,3,'Loading recipes…')
+ const ids=(slot===0?[3,2]:[1,0,2,...(classified('Main meal')?[5]:[])]).filter(id=>recipes[id][1]!==mealTitle(editDay,slot))
+ return stem(mealKey(),'Swap')+(state.finding?progress(1,2,'Finding another meal…'):(state.saveError?note("Couldn't change this meal. Your plan is unchanged.",'bad')+link('retrySwap','Try again'):'')+(state.noSwap?note('No meals fit these rules.')+tools(link('idea','Something new'),L('libraryPage','Recipe library')):primary('replace:'+ids[0],'Choose for me')+rankedRows(ids))+head('Excluded')+item('Peanut noodles','','Contains peanuts · Household allergy')+item('Slow roast','','90 min · Weekday limit 30 min')+(state.swaps[editDay+'-'+slot]?link('restoreMeal','Restore original meal'):''))
+}
+function takeMeal(extra=false){
+ return stem(extra?'Lemony greens':mealTitle(editDay,slot),'Take from the pantry')+hint("For 2 servings. Change anything that's different.")+fields(num(extra?'Baby spinach (g)':'Radishes (g)',extra?120:160),num('Lemon (g)',20))+note('You have '+(extra?'90 g':'140 g')+' · Less in your pantry than needed.')+head('Running low?')+hint('Olive oil')+pills(['In','Low','Out'],[1],true)+link('alternative','Used something else?')+primary(extra?'extraState:made':'mealAction:cooked',extra?'Confirm made':'Confirm cooked')+link('close','Cancel')
+}
+function extraDetails(){
+ const s=state.extraStatus||'planned',x=state.extra[state.extraIndex||0]||{},name=x.name||'Lemony greens'
+ if(s==='take')return takeMeal(true)
+ return stem('Extra',name)+step('Servings',2)+item(x.food||'Baby spinach',x.qty||'120 g')+item('Lemon','20 g')+head('Per serving')+hint(macros(1,[70,2,5,5,2]))+allergy()+tools(link('source','Open the recipe'),link('extraState:remove',s==='remove'?'Tap to remove':'Remove'))+(s==='made'?tools(link('extraState:planned','Undo made'),link('extraState:eaten','Ate it')):s==='eaten'?link('extraState:made','Not eaten after all'):primary('extraState:take','Made it'))
+}
+function supplement(){
+ switch(layer){
+ case 'take':return takeMeal()
+ case 'alternative':return stem('Take from the pantry','Used something else?')+sel('Add another pantry item',['White beans','Chickpeas','Lentils'])+num('Amount (g)',260)+primary('take','Add')
+ case 'rating':return stem(mealTitle(editDay,slot),'How was it?')+['Loved it','It was fine','Not again'].map((t,i)=>btn('rate:'+i,check(state.rating===i)+t,'row')).join('')+(state.rating===2?note("This won't be planned for you again."):'')+primary('close','Done')
+ case 'diners':return stem(mealTitle(editDay,slot),"Who's eating")+pills(['Alex','Sam'],[0,1])+step('Guests',state.guests||0)+primary('saveGuests','Done')
+ case 'whoAte':return stem(mealTitle(editDay,slot),'Who ate')+step('Alex')+step('Sam')+textLine("Servings go into each person's notes. 0 means they didn't eat it.")+primary('close','Done')
+ case 'nutritionInfo':return stem('USDA','Where these numbers come from')+textLine(page==='foods'||pair[page]?.[0]==='foods'?'Nutrition values come from USDA FoodData Central and are per 100 g.':page==='scanned'||page.startsWith('barcode')?"Nutrition values come from the product's label, as listed in USDA FoodData Central.":'Nutrition values come from USDA FoodData Central, added up from the amount of each food. Amounts can be estimated, so totals are approximate.')+primary('close','Done')
+ case 'source':return stem('Recipe library',state.video?'Watch the video':'Open the recipe')+textLine('The original page opens in a new tab in the app.')+primary('close','Back')
+ case 'chooseMorning':return stem('My breakfasts','Choose a breakfast')+photoChoices([3,2])+pills(['Also add it to My breakfasts'])+L('breakfastLibrary','Search your library')
+ case 'extraDetail':return extraDetails()
+ case 'swap':return swapList()
+ case 'portion':return portionForm()
+ case 'prepPicker':return prepChooser()
+ 
+ default:return ''
+ }}
+
+
+;
+startGroup('This Week')
+register('week','This Week')
+example('expanded','Week · Day expanded','week','',()=>{openRow='w3'})
+const weekNav=()=>tools(L('weekNotes','Planning notes'),L('breakfasts','My breakfasts'),L('prepSummary',"This week's preps"),L('weekExtras','Extras for the week'),L('replan','Re-plan unlocked'))
+const wk=(id,t,b,f='',n=7)=>register(id,t,()=>leaf('This Week',t,n,b(),f||end(L('week','This Week')+L('newFood','Plan my week'))),['today',id],'This Week')
+wk('weekNotes','Planning notes',()=>note('Friday lunch needs a pick. No packed lunch fits everyone’s rules.')+R('needsPick','Find a meal','Friday · Lunch')+head('This week')+textLine('Use the roasted roots by Friday. Save a portion of Thursday’s dinner for lunch.')+head('Extras')+note('Lemony greens added for the week.','good')+tools(link('undoWeekExtra','Undo'),link('dismissNote','Dismiss'))+weekNav())
+wk('replan','Re-plan unlocked',()=>textLine('Locked meals stay as they are.')+item('Thursday','Locked','Trout en papillote')+item('Friday','Unlocked','Farro & roasted roots')+item('Saturday','Unlocked','Herb roast with jus'),bar('planning','Re-plan unlocked','week','Cancel'))
+wk('beforeBreakfast','Before breakfasts',()=>note('This week was planned before breakfasts. Tap Re-plan unlocked to add them: meals you have locked, cooked, eaten or skipped stay as they are.')+R('breakfasts','My breakfasts')+R('replan','Re-plan unlocked'))
+wk('breakfasts','My breakfasts',()=>textLine("The week rotates through these, so you don't eat the same one two mornings running.")+miniature('breakfastReview',4,'Pear & honey toast','Monday · Thursday')+miniature('breakfastReview',7,'Eggs and toast','Tuesday · Friday')+miniature('breakfastReview',4,'Oatmeal with banana','Wednesday · Saturday')+head('Add a breakfast')+R('breakfastType','Type breakfasts in')+R('breakfastLibrary','Search your library'))
+wk('breakfastType','Type breakfasts in',()=>field('Type breakfasts in','oatmeal with banana\neggs and toast','textarea','One to a line. The AI reads them all at once. You check them before anything is saved.')+note('No AI key is set, so typed breakfasts are read by a simple placeholder.'),bar('breakfastReview','Read my breakfasts','breakfasts','Close'))
+wk('breakfastLibrary','Search your library',()=>field('Search your library','','search','','Any card, such as “oatmeal”')+pills(['Also add it to My breakfasts'],[0])+miniature('breakfastReview',7,'Oatmeal with banana','Breakfast')+miniature('breakfastReview',4,'Pear & honey toast','In My breakfasts'))
+wk('breakfastReview','Review breakfasts',()=>textLine('Check these. The amounts are for one serving. Nothing is saved until you tap Save breakfasts.')+field('Breakfast','Oatmeal with banana')+ingredient('Oats',50,'g',50)+ingredient('Banana',1,'each',100)+link('ingredient','Add an ingredient')+L('breakfasts','Leave this one out')+field('Breakfast','Eggs and toast')+ingredient('Eggs',2,'each',100),bar('breakfasts','Save breakfasts','breakfasts','Cancel'))
+wk('prepSummary',"This week's preps",()=>head('In your pantry')+item('Roasted roots','350 g','Used in Friday dinner · 50 g left over')+item('Lemon dressing','120 ml','Used in Thursday lunch · 60 ml left over')+head('To make')+item('Pearled farro','480 g','Used in Friday dinner and Saturday lunch · 0 g left over')+item('Cabbage kraut','450 g','Not planned around.')+note('Ready Jan 7, after the end of this week.')+P('plan','Plan around it'),'',9)
+wk('weekExtras','Extras for the week',()=>miniature('extraOpened',3,'Lemony greens','Side · 2 servings')+miniature('extraMade',4,'Pears & yogurt','Snack · Made')+link('extra:week','Add an extra for the week'))
+for(const [id,t,when] of [['previousWeek','Previous week','December 7 – 13'],['emptyWeek','Nothing planned yet','December 14 – 20'],['followingWeek','Next week','December 21 – 27']])wk(id,t,()=>dateStrip(id==='followingWeek'?'week':'previousWeek',id==='previousWeek'?'week':'followingWeek',when)+(id==='previousWeek'?days.map((d,i)=>item(d,String(7+i),dinners[(i+1)%7])).join(''):textLine('Nothing planned for this week yet.')+R('pantry','Fill your pantry')+R('batchShop','Shopping for batch prep')),bar('newFood','Plan my week','week','This Week'))
+startGroup('Plan my week')
+const intakeTabs=id=>choices([['newFood','Type'],['foodPhoto','Photo'],['foodHand','By hand']],id)
+const planPage=(id,t,body,footer='',n=3)=>register(id,t,()=>leaf('Plan my week',t,n,body(),footer||end(L('week','Cancel')+P('plan','Make the plan'))),[id,'planWaiting'],'Plan my week')
+const boughtIntro=()=>textLine("Add food you've bought since last time, or go straight to the plan.")
+planPage('newFood','Anything new?',()=>boughtIntro()+intakeTabs('newFood')+field('What do you have?','3 carrots, bunch of kale, cumin','textarea','Separate items with commas or new lines.')+L('reviewFood','Read items')+R('plan',"This week’s preps",'Choose your batch preps'))
+planPage('foodPhoto','Add food · Photo',()=>boughtIntro()+intakeTabs('foodPhoto')+field('Photos','','file','Fridge, shelves or spice rack. Up to 5. Photos are read, not kept.')+L('reviewFood','Read photos'))
+const itemFields=(edit=false,staple=false)=>field('Name',edit?'Radishes':staple?'Olive oil':'Carrots')+sel('Category',Object.keys(colors).sort((a,b)=>staple?Number(b==='Oils & condiments')-Number(a==='Oils & condiments'):0))+head('Kind')+choices([['editItem','By amount'],['editStaple','Staple']],staple?'editStaple':'editItem')+(staple?head('Stock')+pills(['In','Low','Out'],[1],true):fields(num('Amount',edit?1:3),sel('Unit',edit?['bunch','g','oz']:['each','g','oz']))+num('Weight in grams',edit?160:180)+hint('An estimate.')+field('Use by','2026-12-18','date'))
+planPage('foodHand','Add food · By hand',()=>intakeTabs('foodHand')+itemFields(),bar('reviewFood','Add item','newFood','Cancel'))
+planPage('reviewFood','Check before saving',()=>hint('Weights and use-by dates are estimates. Nothing is saved yet.')+[['Carrots','3 · 180 g'],['Kale','1 bunch · 200 g'],['Cumin','Staple · In']].map(([t,q])=>'<div class="reviewFood">'+item(t,q)+tools(L('foodHand','Edit'),link('removeLine','Remove'))+'</div>').join(''),end(L('newFood','Cancel')+primary('saveIntake','Save 3 items')))
+planPage('noFood','No food found',()=>note('No food found. Go back and try again, or add items by hand.')+L('foodHand','By hand'))
+register('plan','Batch preps')
+planPage('prepChoice','Prep details',()=>head('In your freezer')+item('Vegetable stock','500 ml','Ready Dec 17')+head('To make')+item('Peanut dressing','120 ml','Ready Dec 18')+note('Not safe for Alex.','allergy')+sel('Day to make it',['Friday, Dec 18','Saturday, Dec 19'])+item('Cabbage kraut','450 g','Ready Jan 7')+note('Meals can use it 21 days after you start it.')+L('prep','Edit preps'),bar('plan','Add prep','plan','Cancel'))
+const prepChooser=()=>stem('Plan my week','Add another prep')+options.slice(0,8).map(([kind,t,when],i)=>head(kind)+(i===7?item(t,'21 days','Already planned · Ready Jan 7')+note('Meals can use it 21 days after you start it.'):state.add.includes(i)?item(t,'Already planned'):pickRow('newPrep:'+i,t,when+' · Ready the same day'))+(i===3?note('Peanut dressing · Not safe for Alex.','allergy'):'')).join('')+L('prep','Edit preps')
+example('addPrepSheet','Add another prep · By kind','plan','prepPicker')
+register('planWaiting','Review meals · Waiting',()=>leaf('Plan my week','Review meals',9,photo(7)+textLine('Tap Plan my meals to begin.')),['plan','planWaiting'],'Review meals')
+register('planning','Plan my meals · Planning',()=>leaf('Review meals','Planning your meals…',9,progress(2.5,5,'Step 3 of 5: Choosing dinners')+hint('Still working (8 s). A long AI answer can take a few minutes.'),end('<button class="primary full" disabled>Save my week</button>'),statusBar('Making the plan…')),['plan','planning'],'Review meals')
+register('planFailure','Planning failed',()=>leaf('Review meals','Something went wrong',9,textLine('Check your connection and try again.'),end(L('plan','Back')),statusBar('Something went wrong. Please try again.','planning')),['plan','planFailure'],'Review meals')
+register('review','Review meals')
+example('mealOptions','Meal options','review','edit',()=>{editDay=reviewDay=4;slot=1})
+example('triage','Check these','review','triage')
+example('reviewUpdated','Review · Updated','review','',()=>{state.swaps['4-1']={id:2,pic:5};state.triage='Chickpea stew · Main meal'})
+startGroup('Shopping List')
+register('shop','Shopping List')
+const shopPage=(id,t,body,f='')=>register(id,t,()=>leaf('Shopping List',t,5,body(),f||end(L('week','This Week')+L('pantry','View pantry'))),['pantry',id],'Shopping List')
+const aisles=[['Radishes','1 bunch'],['Trout','720 g'],['Yogurt','200 g'],['Sourdough','1 loaf'],['Pearled farro','40 g'],['White beans','2 cans'],['Peas','300 g'],['Cumin','Restock'],['Olive oil','Restock'],['Dark chocolate','80 g'],['Apple juice','1 L'],['Parchment','1 roll']]
+const aisle=(g,i)=>group(g)+btn('aisleCheck',check(false)+'<span class="grow">'+aisles[i][0]+'</span><span class="qty">'+aisles[i][1]+'</span>','row')
+for(const [i,t] of ['Produce to Bakery','Grains to Spices','Oils to Other'].entries())shopPage('aisles'+i,t,()=>Object.keys(colors).slice(i*4,4+i*4).map((g,j)=>aisle(g,i*4+j)).join(''))
+shopPage('restock','Restock',()=>hint("Tick what you've bought and it goes into your pantry.")+aisle('Spices & seasonings',7)+aisle('Oils & condiments',8)+R('staples','Staples'))
+shopPage('emptyShop','Nothing to buy',()=>textLine('Nothing to buy: your pantry covers this week.')+photo(5))
+shopPage('batchShop','Shopping for batch prep',()=>textLine('Nothing planned for this week yet.')+aisle('Produce',0)+aisle('Grains & pasta',4)+R('plan','Batch preps'))
+example('calc','Dry weight · Farro','shop','',()=>openRow='calc')
+shopPage('batchMath','Dry weight · Measured batch',()=>group('Grains & pasta')+item('Pearled farro','40 g')+head('Made from 200 g dry')+textLine('500 g cooked ÷ 200 g dry = 2.5')+item('For Friday dinner','500 g cooked')+item('In the pantry','150 g cooked')+item('Still needed','350 g cooked')+textLine('350 g ÷ 2.5 = 140 g dry')+item('Dry farro on hand','100 g')+item('To buy','40 g dry'))
+shopPage('noRatio','Dry weight · Unknown',()=>item('Cooked grain','300 g')+note("Couldn't work out how much. Enter what you used.")+R('editItem','Edit','Weight in grams'))
+startGroup('Pantry')
+register('pantry','Pantry')
+const pantryPage=(id,t,body,f='')=>register(id,t,()=>leaf('Pantry',t,3,body(),f||end(L('pantry','Pantry')+L('shop','Shopping List'))),[id,'shop'],'Pantry')
+pantryPage('staples','Staples',()=>['Salt','Olive oil','Cumin'].map((t,i)=>head(t)+pills(['In','Low','Out'],[i],true)).join('')+R('editStaple','Edit')+R('restock','Shopping List','Low and out · Restock'))
+for(const [id,t,staple] of [['editItem','Edit item',false],['editStaple','Edit staple',true]])pantryPage(id,t,()=>itemFields(true,staple)+L('deleteItem','Delete'),end(L('pantry','Cancel')+primary('saveItem','Save changes')))
+pantryPage('deleteItem','Delete item',()=>item('Radishes','1 bunch')+L('pantry','Cancel')+btn('deleteItemNow','Tap again to delete','link danger'))
+pantryPage('dates','Use by and ready dates',()=>group('Produce')+item('Kale','1 bunch','Use by Dec 16 · past')+item('Radishes','1 bunch','Use by Dec 18 · soon')+group('Batch preps')+item('Sauerkraut','450 g','Made from cabbage and salt · Ready Jan 7')+item('Cooked farro','480 g','Made from 200 g farro · Use by Dec 21')+R('editItem','Edit'))
+pantryPage('emptyPantry','Empty pantry',()=>textLine('Your pantry is empty. Add what you have above.')+photo(3),bar('newFood','Add food'))
+startGroup('Batches & fermentation')
+register('made','Made it')
+register('started','Started it')
+for(const [id,t,update] of [
+ ['cups','Made it · Cup estimate',()=>{unit='cups';amount=180}],
+ ['ounces','Made it · Ounces',()=>{unit='oz'}],
+ ['alreadyCooked','Already cooked',()=>{cooked=true;amount=480}],
+ ['batchSub','Used something else',()=>{layer='sub'}],
+ ['badWeight','Made it · Invalid weight',()=>{state.invalid=true;state.yield=0}],
+ ['batchError','Made it · Save failed',()=>state.saveError=true],
+ ['batchFreezer','Made it · Freezer',()=>state.freezer=true],
+ ['startedError','Started it · Invalid yield',()=>{state.invalid=true;state.yield=0}],
+ ['startFailed','Started it · Save failed',()=>state.saveError=true]
+])example(id,t,'pantry','',()=>{log(id.startsWith('start')?'started':'made','pantry');update()})
+example('batchSaved','Made it · In the pantry','pantry','',()=>state.done={grain:'Pearled farro',used:200,yield:480})
+example('fermenting','Started it · Waiting','pantry','',()=>state.start={used:500,yield:450})
+startGroup('Navigation & shared states')
+example('menu','Full menu','today','menu')
+example('tableScenes','Table scene','today','paintings')
+example('librarySheet','Recipe library · Quick view','today','library')
+example('foodNotes','Recipe notes','today','read',()=>slot=1)
+example('addFood','Add food · Quick entry','pantry','newItem')
+example('saving','Saving…','today','',()=>state.feedback='busy')
+example('saveFailed','Save error · Try again','today','',()=>state.feedback='failed')
+wk('notLoaded',"Didn't load",()=>note("My breakfasts didn't load.",'bad')+P('breakfasts','Load again'))
+wk('controls','Fields and controls',()=>field('Name','Alex')+field('Your note','Pack the dressing separately.','textarea')+searchBox()+step('Guests',0)+pills(['Monday','Tuesday','Wednesday'],[1])+'<button class="primary full" disabled>Save changes</button>')
+wk('notices','Warnings and errors',()=>note('Not counted: lemon dressing.')+note('Something went wrong. Please try again.','bad')+allergy()+note('Not safe for Alex.','allergy')+R('notLoaded','Load again'))
+groupName='Portions & swaps'
+shownMeal('portionRange','Portion · Out of range','portion',{range:true})
+shownMeal('portionSaving','Portion · Saving','portion',{portionSaving:true})
+shownMeal('portionRemoved','Portion · Restored serving')
+shownMeal('portionAfter','Portion · Nutrition only','',{outcome:'cooked',portions:{'Thursday lunch':{qty:200,unit:'g',grams:200,eaten:true,planned:250}}})
+shownMeal('swapLoading','Swap · Loading','swap',{swapLoading:true})
+groupName='Batches & fermentation'
+for(const [id,t,k,update] of [
+ ['batchWorking','Made it · Checking pantry','made',()=>state.batchWorking='Checking your pantry…'],
+ ['batchAdding','Made it · Adding','made',()=>state.batchWorking='Adding it to your pantry…'],
+ ['batchBadTake','Made it · Invalid take','made',()=>{state.takeInvalid=true;amount=-5}],
+ ['yieldCup','Made it · Yield in cups','made',()=>state.yieldUnit='cups'],
+ ['yieldOz','Made it · Yield in ounces','made',()=>state.yieldUnit='oz'],
+ ['startWorking','Started it · Adding','started',()=>state.batchWorking='Adding it to your pantry…']
+])example(id,t,'pantry','',()=>{log(k,'pantry');update()})
+pantryPage('fermentReady','Ferment · Ready',()=>head('Sauerkraut')+item('Made from cabbage and salt','450 g','Started Dec 17 · Ready Jan 7')+note('Ready · In the fridge · Use by Mar 8','good')+L('madeBatch','Undo'))
+groupName='Shopping List'
+example('covered','Dry weight · Covered','shop','',()=>{openRow='calc';state.checked.add('Pearled farro');state.purchases['Pearled farro']='40 g'})
+shopPage('dryLoading','Dry weight · Loading',()=>item('Pearled farro','40 g')+progress(1,2,'Checking your pantry…'))
+shopPage('dryFailed','Dry weight · Load failed',()=>item('Pearled farro','40 g')+note("Couldn't load the calculation.",'bad')+L('calc','Load again'))
+groupName='Notes'
+ng('photoReading','Reading your photo…',()=>progress(1,2,'Reading your photo…')+L('notePhoto','Cancel'))
+ng('barcodeMissing','Barcode · No match',()=>note('No foods found. Try a simpler name.')+lookup()+L('quick','Quick log'))
+ng('notesLoading','Loading your notes…',()=>progress(1,3,'Loading your notes…'))
+groupName='Navigation & shared states'
+groupName='This Week'
+wk('breakfastNone','My breakfasts · Empty',()=>textLine('None yet. Without any, the plan picks a few breakfasts for you.')+R('breakfastType','Type breakfasts in')+R('breakfastLibrary','Search your library'))
+wk('breakfastAllergy','Breakfast · Hard rule',()=>head('Peanut butter toast')+note("Not safe for Alex: it won't be planned on mornings they eat.",'allergy')+L('breakfasts','Leave this one out'))
+groupName='Recipe library'
+lib('blankCard','Blank card · fill it in',()=>textLine('No ingredients yet. Open the recipe and use the save button, or import a file that has them.')+R('editor','Edit')+R('importFile','Import a file'))
+groupName='Save button setup'
+detail('keyFailed','New key failed','saveSetup',()=>leaf('Save button','Save key',4,note("Couldn't make a new key. Check your connection and try again.",'bad')+L('saveKey','New save key')))
+groupName='Extras'
+shownMeal('extraSearch','Search extras','extra',{searchExtra:true})
+shownMeal('extraNoMatch','No extras match','extra',{searchExtra:true,noMatch:true})
+groupName='Foods'
+foodPage('exampleFoods','Example values',()=>note('No FoodData Central key yet, so these are example values for about 30 common foods.')+foodRows())
+groupName='Pantry'
+pantryPage('madeFrom','Made from · Batch details',()=>head('Cooked farro')+item('Made from 200 g farro','480 g','Ready Dec 17 · Use by Dec 21')+item('Water','800 ml')+R('batchMath','Dry weight')+R('prep','Prep'))
+groupName='Navigation & shared states'
+register('specs','Design guide')
+
+
+;
+function spreadFor(k){
+ if(k==='plan'&&state.awaiting)return ['plan','planWaiting']
+ return pair[k]||[k,'illustration']
+}
+function focusExample(keep){
+ const which=sample==='mealNutrition'?'.meal-detail .macros, .meal-detail .notelet':openRow?'[data-do="open:'+openRow+'"]':null
+ const el=which&&document.querySelector(which),sc=el?.closest('.scroll')
+ if(el&&sc){
+  const y=el.getBoundingClientRect().top-sc.getBoundingClientRect().top
+  if(openRow[0]==='t')sc.scrollTop+=y-(sample==='mealNutrition'?293:0)
+  else if(openRow==='calc'||openRow[0]==='w')sc.scrollTop+=y-220
+ }
+ if(sample==='addPrepSheet'&&$('.sheet'))$('.sheet').scrollTop=0
+ if(sample==='badWeight'||sample==='startedError'||sample==='batchError'||sample==='startFailed')$('.sheet')?.scrollTo(0,2000)
+ const current=pair[page]?.[0],selected=roots[page]||page
+ if(notebook()&&current)for(const el of document.querySelectorAll('[data-screen="'+current+'"] [data-do="go:'+selected+'"]'))el.classList.add('current-choice')
+}
+const yieldFactor=u=>u==='oz'?28.349523125:u==='cups'?(ferment?90:cupWeights[grain][1]):1
+const expectedYield=()=>amount>0?Math.round(ferment?amount*.9:cooked?amount:amount*ratio(grain)):ferment?450:480
+const shownYield=()=>+((state.yield??expectedYield())/yieldFactor(state.yieldUnit)).toFixed(3)
+function refreshYield(){
+ $('#shortage').innerHTML=warning();$('#yieldInput').value=shownYield()
+ $('#yieldHelp').textContent=state.yieldUnit==='cups'?'Estimated at '+yieldFactor('cups')+' g per cup.':''
+ if($('#salt'))$('#salt').textContent=tidy(amount*.0225)+' g'
+}
+function make(){
+ if(state.batchWorking)return stem(ferment?'Started it':'Made it',ferment?'Cabbage kraut':grain)+progress(1,2,state.batchWorking)+'<button class="primary full" disabled>Add to pantry</button>'
+ const storage=state.freezer?'Freezer':'Fridge'
+ return stem(ferment?'Started it':'Made it',ferment?'Cabbage kraut':grain)+head('Take from the pantry')+hint("Change anything that's different.")+
+ `<label for="amount">${ferment?'Cabbage':grain} · You have ${stock(grain)} g</label><div class="field"><input id="amount" type="number" min="0" step="any" inputmode="decimal" value="${formatUnit(amount)}">${units('unit',unit)}</div><div id="shortage" aria-live="polite">${warning()}</div>`+
+ (ferment?'<div class="row"><span class="grow">Salt</span><span id="salt">'+tidy(amount*.0225)+' g</span></div>':`<div class="segment">${btn('cooked:yes','Already cooked',cooked?'on':'')}${btn('cooked:no','Dry / raw',!cooked?'on':'')}</div>${link('sub','Used something else?')}`)+
+ `<label>Where is it going?</label><div class="segment">${btn('storage:fridge','Fridge',!state.freezer?'on':'')}${ferment?'<button disabled>Freezer</button>':btn('storage:freezer','Freezer',state.freezer?'on':'')}</div><p class="tip">${ferment?"Ready on Jan 7. Use by Mar 8. This one isn't for the freezer.":'Use by '+(state.freezer?'Mar 17.':grain==='Brown rice'?'Dec 20.':'Dec 21.')}</p>
+ <label for="yieldInput">How much ${ferment?'will':'did'} it make?</label><div class="field"><input id="yieldInput" type="number" min="0" step="any" inputmode="decimal" value="${shownYield()}">${units('yieldUnit',state.yieldUnit||'g')}</div><p id="yieldHelp" class="tip">${state.yieldUnit==='cups'?'Estimated at '+yieldFactor('cups')+' g per cup.':''}</p><p id="batchProblem" class="warning" role="alert">${state.invalid?'Say how much it made, in grams.':state.takeInvalid?'Enter amounts as numbers, such as 2 or 0.5.':''}</p>`+
+ (state.saveError?note("Couldn't reach the app. Check your connection and try again.",'bad'):'')+primary('confirm',state.saveError?'Try again':'Add to pantry')+link('close','Cancel')
+}
+function confirmBatch(){
+ const y=state.yield??expectedYield(),err=$('#batchProblem')
+ if(!Number.isFinite(amount)||amount<0){err.textContent='Enter amounts as numbers, such as 2 or 0.5.';$('#amount').focus();return}
+ if(!(y>0&&y<=100000)){err.textContent=y>100000?'Enter a yield of 100,000 g or less.':'Say how much it made, in grams.';$('#yieldInput').focus();return}
+ if(ferment)state.start={used:taken(),yield:y}
+ else {state.done={grain,used:taken(),yield:y,storage:state.freezer?'Freezer':'Fridge'};state.fav.add(grain);if(grain!=='Pearled farro'){dinners[4]=grain+' & roots';lunch[5]=grain+' bowl';lines[5]=grain+' bowl for lunch'}}
+ state.invalid=state.saveError=false;layer='';sample='';go('pantry')
+}
+function handleAction(b){
+ const [a,v]=b.dataset.do.split(':'),screenKey=b.closest('.phone')?.dataset.screen||page
+ const jump=k=>{go(k);return true}
+ const repaint=()=>{render(true);return true}
+ if(deltaClick(b,a,v))return true
+ if(a==='chip'){
+ const row=b.parentElement,on=b.getAttribute('aria-pressed')==='true'
+ if(row.dataset.single==='true')row.querySelectorAll('button').forEach(n=>n.setAttribute('aria-pressed','false'))
+ b.setAttribute('aria-pressed',String(row.dataset.single==='true'||!on));return true
+ }
+ if(a==='step'){
+ const output=b.parentNode.querySelector('output'),old=+output.value,guests=b.closest('.row').textContent.includes('Guests'),extra=layer==='extraDetail'
+ const delta=guests||extra?1:!old?1:.5
+ const n=old+delta*Number(v)
+ if(n>=(guests||layer==='whoAte'?0:extra?1:.1)&&n<=(extra?500:20))output.value=n
+ return true
+ }
+ if(a==='dismissStatus'){b.closest('.statusbar').remove();state.feedback='';return true}
+ if(a==='dismissNote'||a==='undoWeekExtra'){b.parentElement.previousElementSibling.remove();b.parentElement.remove();return true}
+ if(a==='removeLine'){b.closest('.ingredient,.reviewFood')?.remove();const save=$('[data-do="saveIntake"]');if(save){const n=document.querySelectorAll('.reviewFood').length;save.textContent='Save '+n+(n===1?' item':' items');save.disabled=!n}return true}
+ if(a==='ingredient'){b.insertAdjacentHTML('beforebegin',ingredient('','','',''));return true}
+ if(a==='addPerson'||a==='addTerm'){const input=b.closest('.leaf').querySelector('input');if(input.value.trim()){b.insertAdjacentHTML('beforebegin',item(escapeText(input.value.trim()),''));input.value=''}else input.focus();return true}
+ if(a==='restoreTerms')return jump('blocked')
+ if(a==='removeRule'){if(b.dataset.armed)return jump(pair[screenKey]?.[0]||'profile');b.dataset.armed=1;b.textContent='Tap again';return true}
+ if(a==='aisleCheck'){const el=b.querySelector('.check'),on=!el.classList.contains('checked');el.outerHTML=check(on);b.querySelector('.grow').classList.toggle('chosen',on);b.setAttribute('aria-pressed',on);return true}
+ if(a==='saveIntake'){for(const row of document.querySelectorAll('.reviewFood'))state.custom.push([row.querySelector('.item-name').textContent,row.querySelector('.qty').textContent.split(' · ')[0]]);state.awaiting=true;return jump('plan')}
+ if(a==='saveItem'){const fields=b.closest('.phone').querySelectorAll('input');state.custom.push([escapeText(fields[0].value),fields[1]?.value||'Staple']);return jump('pantry')}
+ if(a==='deleteItemNow'){delete state.purchases.Radishes;state.checked.delete('Radishes');return jump('pantry')}
+ if(a==='deleteRecipe'){state.deleted=true;return jump('libraryPage')}
+ if(a==='resizeBatch'){b.textContent='Saved.';return true}
+ if(a==='downloadSample'){const el=document.createElement('a');el.download='skipped-sample.jsonl';el.href='data:text/plain,'+encodeURIComponent('{"title":"Missing link"}\n{"url":"https://example.org/untitled"}');el.click();return true}
+ if(a==='lastWeek'||a==='nextWeek')return jump(a==='lastWeek'?'previousWeek':'followingWeek')
+ if(a==='beginPlanning'||a==='go'&&['planning','savingRecipe','uploading','reading','opening'].includes(v)){
+ const k=a==='beginPlanning'?'planning':v
+ go(k);timer=setTimeout(()=>{state.awaiting=false;if(k==='planning')state.saved=true;go(({planning:'review',savingRecipe:'savedRecipe',uploading:'reading',reading:'importDone',opening:'recipe'})[k]);if(k==='uploading')timer=setTimeout(()=>go('importDone'),2600)},1700);return true
+ }
+ if(a==='storage'){state.freezer=v==='freezer';return repaint()}
+ if(a==='mealAction'){
+ target=screenKey;editDay=day;slot=+openRow.slice(1)
+ if(v==='lock')state.locked=!state.locked
+ else if(v==='use'){delete state.swaps['4-1']}
+ else if(['undo','ate','cooked','skipped'].includes(v)){state.outcome=v==='undo'?'':v;layer=''}
+ else layer=v
+ return repaint()
+ }
+ if(a==='saveGuests'){state.guests=Number($('.sheet output').value);layer='';return repaint()}
+ if(a==='rate'){state.rating=Number(v);return repaint()}
+ if(a==='openExtra'){state.extraIndex=state.extra.findIndex(x=>x.where===mealKey()&&x.name===moreNames(mealKey())[+v]);layer='extraDetail';target=screenKey;return repaint()}
+ if(a==='extraState'){if(v==='remove'&&state.extraStatus==='remove'){state.extra.splice(state.extraIndex||0,1);layer='';state.extraStatus=''}else state.extraStatus=v;return repaint()}
+ if(a==='retrySwap'){state.saveError=false;return repaint()}
+ if(a==='replace'){state.needs=false;state.noSwap=false;state.finding=false;state.saveError=false}
+ if(a==='open'&&v.startsWith('t')&&openRow!==v){state.outcome='';state.locked=false;state.guests=0}
+ if(a==='close'||a==='replace'||a==='savePortion'||a==='clearPortion'||a==='open'||a==='menu')sample=''
+ if(a==='go'&&v==='plan'&&screenKey!=='review')state.awaiting=true
+ return false
+}
+document.addEventListener('input',e=>{
+ const el=e.target
+ if(el.type==='search'){
+  const parent=el.closest('.leaf,.sheet'),q=el.value.trim().toLowerCase()
+  if(layer==='extra'&&state.noMatch){state.noMatch=false;$('#additions').innerHTML=servingOptions()}
+  const rows=[...parent.querySelectorAll('.mini,.row')]
+  rows.forEach(r=>r.hidden=!r.textContent.toLowerCase().includes(q))
+  parent.querySelector('.noResults')?.remove()
+  if(rows.length&&rows.every(r=>r.hidden))parent.insertAdjacentHTML('beforeend','<p class="noResults">'+(layer==='extra'?'No extras match that.':pair[page]?.[0]==='foods'?'No foods found. Try a simpler name.':'No cards match.')+'</p>')
+ }
+})
+
+
+;
+// Build notes for the design. The same text ships in the offline review and the source.
+const chapters=[
+ ['Reading the notebook',[
+ ['Canvas and breakpoints','Light only. Use the same oatmeal paper behind and inside the book. Automatic shows a single page below 720 px, then two equal pages with a hairline seam. At 720–779 px they share the available width. At 780 px and wider the open notebook stays 780 px wide and centered. The reference leaf is 390 × 844 px. Let the body scroll independently on each side. Keep the masthead and action bar in view.'],
+ ['Partner pages','Today sits left of This Week, Batch preps left of Review meals, and Pantry left of Shopping List. In Recipe library, Prep, Foods, Notes and Profile, keep the list and its scroll position on the left. Open the selected record on the right. Start with the first available record. With an empty list, offer its first useful action on the right. The household setup index and device list use the same pattern.'],
+ ['Entry and failure','A table painting faces the login, save-result and error pages. On a phone, place it above the form. Keep a pending save in the same tab through login. Use Google and Apple for members. See the Phase 12 supplement for account states. Respect the app’s retry window and distinguish a configuration problem from a connection failure. Page not found returns to the week. Try again reloads the failed page.'],
+ ['Navigation','The menu carries all twelve destinations, including Table scene and Log out. The book icon opens the quick library sheet. Open library leads to the full page. Keep the four supplied scenes and the original Random rotation. Notes is the name throughout. Add an extra is the sole addition flow for a meal, a day or a week.']
+ ]],
+ ['Fields, feedback and sheets',[
+ ['Touch and keyboard','Keep a visible label above every field. Use a 44 px minimum target, 16 px input text, 13 px help and an iris focus outline. Put related amount, unit and gram fields on one line if each fits. Wrap otherwise. A chip shows its pressed state visually and through aria-pressed. Use one choice for mutually exclusive settings. Disable unavailable steps at their limits.'],
+ ['Validation','Trim text, accept decimal points or a single decimal comma, and reject mixed separators, non-finite values and negative amounts. Preserve the entered string on failure. Put a specific message below the field, announce it and focus the first invalid field. Do not clear a draft when its save fails. Revalidate if the household, week or recipe changed.'],
+ ['Saving and retry','Reserve a strip in normal layout directly above the bottom actions and safe area. The scrolling region shrinks to fit it. Use a polite live region for Saving… and step progress. After eight seconds show elapsed time. Lock repeat submits until the response arrives. On failure keep the actions visible and show Try again when the request can be repeated, plus Dismiss. A failed initial read offers Load again. Dismissing an error leaves the last saved values intact.'],
+ ['Notices','Ochre marks an estimate, shortfall or warning. Madder and explicit wording distinguish failure and allergy risk. Keep Always check labels next to the affected meal. Excluded recipes stay unavailable. Never rely on color alone.'],
+ ['Sheets','Dim the originating page and block both leaves beneath the dialog. Cap height at 93%, scroll inside the sheet and keep the close target 44 px. Move focus inside on open, cycle Tab, and return focus to the opener on Close or Escape. Cancel discards an uncommitted edit. Preserve scroll under the sheet. Respect reduced motion.']
+ ]],
+ ['Household and Profile',[
+ ['Setup order','Who eats? → Hard rules → Check the lists → Tastes and targets → Your kitchen. Add 1–12 people, with up to 40 characters per name. Keep the primary person first. Show the selected name above their rules and preferences. Back preserves the draft. Finish setup opens Today.'],
+ ['Hard rules','An allergy, strict diet or never-eat rule blocks meals for that person. Show the blocked terms, identify AI suggestions, allow adding and removing foods, and offer Restore built-in list. Flag an empty list because it blocks nothing. Removing a rule or person requires a second tap. Eating style, dislikes and cuisines guide suggestions only.'],
+ ['Targets and kitchen','All daily targets are optional. Accept zero through 10,000 kcal, 1,000 g protein, 2,000 g carbs, 1,000 g fat and 300 g fiber. Allow 5–480 minutes for each cooking limit. Kitchen and units includes equipment, the weekday and weekend time limits and the lunch preference. Packed lunches uses independent days. Profile links back to setup and to Save button.']
+ ]],
+ ['Library, import and save',[
+ ['Finding recipes','Search name, ingredient or tag. Combine meal, cuisine, time, source and kind. Clearing filters restores all cards. Paste up to five blog or YouTube links. Opening… prevents a second read. Not read yet preserves the link. Check this one stays out of the plan until resolved. Keep the source link available.'],
+ ['Reading and editing','Keep the original ingredient lines beside the normalized amounts. As the recipe lists them shows the full yield. For one serving divides by that yield. Nutrition always says Per serving. Edit title, summary, Good for, kind, yield, total minutes, cuisine, per-serving ingredient name, amount, unit and grams, tags, creator and note. An extra never fills a main meal slot. Delete requires Tap again to delete.'],
+ ['Import a file','Accept JSON Lines or a JSON list. Show upload progress and Keep this page open until it’s done. Separate this file from earlier imports. Report new, existing, filled and skipped lines. An interrupted upload resumes by importing the same file. Preserve edited cards. Stop reading pauses further requests. Carry on reading resumes. Read again retries failures. Offer the skipped lines as a download.'],
+ ['Device setup','Use separate instructions for the iOS Shortcut, Safari bookmark, desktop bookmark bar and Android Chrome. A failed copy selects the visible script. Replacing the save key takes two taps and requires installation on every device. Never display a live key in a shared proof. Copying, dragging, uploading and account actions here are visual demonstrations.'],
+ ['Save result','Ask Save this recipe? if the key needs confirmation. Cancel leaves the library unchanged. Saving… resolves to Saved with Undo and Edit, Already saved with a library link, or Not saved with a retry for a connection failure. Undo removes the new save. Nothing saved yet asks for ingredient lines. Nothing to save points to setup.']
+ ]],
+ ['Today, This Week and planning',[
+ ['Meals','An open row shows servings or leftovers, ingredients, per-serving nutrition, source and actions. Keep unknown ingredients visible under Not counted. Too low for identifies missing nutrient values. The information button explains the USDA source. AI identifies generated meals. Without a key the sample notice remains visible.'],
+ ['Cooking and eating','Cooked opens Take from the pantry. Review each take, mark low staples or add a substitute before Confirm cooked. Undo cooking reverses that operation. Leftovers use Ate it and Not eaten after all, without taking food twice. Skipped offers Not skipped. Who’s eating controls planning. Guests range from 0 to 20. Who ate changes personal Notes in half servings, with the first step from zero going to one. Zero means the person did not eat. Loved it, It was fine and Not again capture feedback.'],
+ ['Extras','Use Add an extra for all courses. Pick a meal, a day or the whole week. When attached to a meal, use its serving count and log the extra with it. Independent extras allow 1–500 servings. Confirm made takes inputs once. Undo made reverses the take. Ate it updates Notes. Remove requires a second tap.'],
+ ['Week and breakfast','Previous and next arrows change the week. An empty week still has shopping for planned batches. Show the planning note, warnings, undo or dismiss notices, prep use, problems and amounts left. My breakfasts rotates choices. Typed breakfasts are reviewed before saving. Household restrictions apply to each morning. Re-plan unlocked preserves locked, cooked, eaten and skipped meals.'],
+ ['Plan my meals','Plan my week opens Anything new? Type, choose photos or enter food by hand. Review estimates and Save N items, or continue without adding food. Batch preps shows what is ready, frozen or planned. Plan my meals starts AI planning. Keep the review page waiting until the plan is returned and saved. A failed run retains the previous plan and offers retry. Save my week finishes review and goes straight to Shopping List. It never submits a second plan.']
+ ]],
+ ['Portion size',[
+ ['Entry and units','Start with the previous amount or a blank field and the base serving in grams. A portion belongs to one scheduled meal and is per person. Accept g, oz and cups. Use 28.349523125 g per ounce. Convert with full precision when switching units. Display up to three decimals. Never compound display rounding.'],
+ ['Cup weights','Prefer a recipe’s measured yield divided by its measured cups. Next use a matching portion for the same food and preparation. Label a fallback Estimated and show grams per cup before saving. The sample breakfast, salad and dinner use 125, 150 and 175 g per cup. These illustrative values apply only to the sample dishes. Without a suitable weight, keep the draft and ask for grams or ounces.'],
+ ['Validation and reset','Require a positive finite amount equivalent to 1–5,000 g per person. Reject empty, zero, invalid or out-of-range input inline. If the base serving weight is unavailable, ask for the recipe yield before scaling. While saving, disable the action. A failed save keeps the old meal and the draft. Retry uses the same edit. Remove portion restores the base serving. A swap clears the old portion.'],
+ ['Planned meal','Multiply each unrounded base ingredient and nutrient by entered grams ÷ base grams. Multiply ingredients by the people and reserved servings. Recompute shopping after pantry coverage, preserving purchases. Show Portion · amount and unit below the meal name and in the week detail. For the example, 300 g ÷ 250 g = 1.2. Two servings need 192 g of radishes and supply 468 kcal each.'],
+ ['After eating','A nutrition correction scales logged nutrients for that meal and updates personal totals. Keep the cooked amounts, stock deductions, linked leftovers and shopping history frozen. For the example, 200 g is 0.8 of a 250 g portion and yields 312 kcal. Undoing a nutrition edit restores the prior numbers.']
+ ]],
+ ['Swap from the library',[
+ ['Eligibility','Open Swap on an unlocked planned meal. Read eligible mains from the household’s library. Omit the current recipe and duplicates. Check meal type, eater rules, cooking time, packed-lunch needs, readiness and completed review. List unavailable recipes under Excluded with the exact reason, for example Contains peanuts · Household allergy. Never offer a bypass. For linked leftovers change the dinner or give lunch its own meal.'],
+ ['Order and selection','Put Choose for me first. After all checks, put this slot’s saved weekly picks first in their original order. Rank other eligible recipes by prep use before expiry, pantry coverage, household preferences, then variety. Break ties by shorter time, title and stable recipe ID. Each row shows one useful reason and time. Choose for me picks the first eligible recipe. Something new remains a separate, explicit action.'],
+ ['Loading, empty and failure','Show Loading recipes… while fetching, then suppress Choose for me if there are no candidates. Keep exclusion reasons and links to the library and Something new. On selection show Finding another meal… and prevent repeat submissions. Recheck eligibility at commit. If stale, refresh the list with reasons. On failure keep the original meal, portions and purchases and offer Try again.'],
+ ['Success','Replace just the selected meal, update dependent uneaten leftovers and recompute pantry coverage, nutrition and the shopping list. Keep the date and eaters. Never alter a dinner whose leftovers were eaten. Return to the open row. Restore original meal reverses the selection in the sample.']
+ ]],
+ ['Made it and Started it',[
+ ['Template and batch','Group templates by kind. Show method, inputs for one batch, yield, cooking time or days to ferment, fridge and freezer days. A batch ranges from 0.25 to 20 times the template. Planning adds missing inputs to shopping. Removing an unmade batch removes its requirements. Undo on a made batch restores the prior state when the app permits it.'],
+ ['Take from the pantry','Show Checking your pantry… before the form. Empty takes count as zero. Reject negative or invalid takes. A shortage is a warning. Count what the user actually took, including substitutions. If the take is unknown or none is recorded, fall back to the recipe amount. Use the recipe weight when the difference is only rounding within 0.5 g. Dry / raw counts directly. Already cooked divides by the usual ratio. The user’s switch overrides the initial guess.'],
+ ['Measured yield','Start with the app’s expected yield for the actual inputs. Follow take changes until the yield is manually edited. Offer grams, ounces and cups independently on the take and yield. Validate a positive finite yield up to 100,000 g. Show the conversion beside any cup entry and retain grams internally. Show a missing-weight warning and require g or oz when no appropriate cup estimate exists.'],
+ ['Sample cup estimates','Dry farro 180 g, dry brown rice 190 g, dry green lentils 190 g and cabbage 90 g per cup follow the app’s table. The illustrative cooked values are 190 g for farro, 195 g for rice and 198 g for lentils. Use a measured batch value when available. Keep raw and cooked values distinct.'],
+ ['Storage and errors','Choosing fridge or freezer updates Use by. Disable freezer where unsupported. Add to pantry commits takes, storage and measured output together. Show Adding it to your pantry… once. If checking fails, reload before showing editable amounts. A failed write retains the draft and offers Try again without duplicating stock. Cancel changes nothing.'],
+ ['Ferments','Use Started it for a ferment. Keep the app’s recipe, salt checks, warnings and restrictions. Show the expected yield, ready date and use-by date. Ready = local start day + template ready days. Use by = ready day + storage days. In this sample Dec 17 + 21 days = Jan 7, followed by 60 fridge days to Mar 8. Exclude the batch from earlier meals. Show it as started until ready. The dates describe the app state and do not certify a batch as safe.']
+ ]],
+ ['Pantry and shopping',[
+ ['Shopping sections','Assign color by section name, independent of position. Use the named heading, rules and right-aligned quantity together. For a staple show Restock with no amount. The checked state combines a checkmark with a struck name.'],
+ ['Pantry','By amount uses a quantity, unit, gram weight and optional use-by date. Weight units set grams automatically. Label estimated values. In, Low and Out describe staples. In covers the ingredient. Low or Out can create a Restock line unless measured stock already covers the need. Distinguish past, today and soon in words. Show Made from and the ready date for prepared food. Save changes validates before replacing the row. Delete takes two taps.'],
+ ['Dry-weight disclosure','Keep the app’s conversion. Expand the chevron beside a converted quantity and show cooked demand, ratio, eligible pantry coverage and dry shortfall. Use a measured batch’s cooked yield ÷ dry or raw input for that batch. Use the usual food ratio for manually entered cooked stock. For farro, 480 g ÷ 2.4 = 200 g dry. Subtract 160 g dry on hand to leave 40 g. A measured 500 g yield from 200 g dry gives a different ratio of 2.5.'],
+ ['Allocation and rounding','Use only prepared food ready and unexpired on the meal date, allocating earlier expiries first. Never count it twice or substitute cooked stock for a dry batch input. Convert remaining demand to dry equivalents and subtract compatible stock. Keep full precision, clamp at zero, round shopping grams and ml up to 5, countable units up to whole items and other units up to hundredths. Fully covered needs disappear on refresh. A checked row stays visible for undo.'],
+ ['Missing data','While calculating, keep the row and show progress. If the amount or ratio is unknown, never divide by zero or imply a precise weight. Keep the original unit and offer Edit. If loading fails retain the last known row and offer Load again. For an empty list say that the pantry covers the week.']
+ ]],
+ ['Foods and Notes',[
+ ['Foods','Search for a replacement and compare values per 100 g. This is right marks Checked by you. Nothing fits marks No match · left out of macros. Never treat missing data as zero. Include portion sizes, all available nutrients and source information.'],
+ ['Notes','Switch people independently from dates. Keep Eaten, Totals, Last 7 days, micronutrients and breakdowns for the selected person. Average only logged days. Label partial values and distinguish a USDA value, a product label and an AI estimate. Do not attach the USDA information button to an AI-only estimate.'],
+ ['Logging','Quick log accepts a short description. Barcode entry offers a camera or a typed number. If the camera fails keep the typed route. Show the product and per-100-g label before choosing a measure or grams. Require a positive amount before Add to notes. Not this one returns to lookup.'],
+ ['Photo proposal','The supplied app has quick log and barcode entry. Photo logging is a new design. Choose an image, show reading progress, then let the person correct the estimated food and servings. Add to notes is the commit. Cancel saves nothing. On failure offer another photo or Quick log. No photos leave this offline preview.']
+ ]]
+]
+function guideAdditions(){
+ return chapters.map(([chapter,entries],i)=>'<section id="chapter-'+i+'"><h2>'+chapter+'</h2>'+entries.map(([t,p])=>'<h3>'+t+'</h3><p>'+p+'</p>'+(t==='Shopping sections'?'<div class="colors">'+Object.entries(colors).map(([name,color])=>'<div><i style="background:'+color+'"></i><b>'+name+'</b><br>'+color+'</div>').join('')+'</div>':'')).join('')+'</section>').join('')
+}
+
+
+;
+// Phase 12 supplement. The original notebook supplies the sample week and shared controls.
+const summaryText='A crisp, lemony salad with white beans and parsley.'
+const methodText='Slice the radishes thinly. Toss with the beans, parsley and lemon dressing just before serving.'
+const gist=()=>state.method??methodText
+const blurb=(summary,method)=>summary||method?'<div class="blurb">'+(summary?textLine(escapeText(summary)):'')+(method?'<p class="method"><b>Method</b> '+escapeText(method)+'</p>':'')+'</div>':''
+const cardBlurb=()=>blurb(summaryText,gist())
+function mealBlurb(i,d,left,swap){
+ if(left)return ''
+ if(swap)return blurb('',recipes[swap.id][3])
+ if(i===1&&d===3)return cardBlurb()
+ return blurb(i===2&&d===3?'A parcel of tender trout with lemon and herbs.':'',methods[i][d])
+}
+function methodEditor(value=state.draft??gist()){
+ return '<label class="entry" for="gist"><span>Method <output class="count" id="length">'+value.length+' / 240</output></span><textarea rows="4" aria-describedby="gistHelp gistError" id="gist">'+escapeText(value)+'</textarea><small id="gistHelp">Optional · Up to 2 sentences and 240 characters. Use your own words.</small><small class="issue" id="gistError" role="alert"></small></label>'
+}
+function validateMethod(force=false){
+ const el=$('#gist')
+ if(!el)return true
+ const s=el.value.trim().replace(/\s+/g,' ')
+ state.draft=el.value
+ $('#length').textContent=el.value.length+' / 240'
+ const problem=el.value.length>240?'Shorten the method to 240 characters or fewer.':s.split(/(?<=[^\d\s][.!?])\s+/).length>2?'Keep the method to one or two sentences.':/https?:|www\.|\/\//i.test(s)?'Remove the link and describe the method in your own words.':''
+ $('#gistError').textContent=problem
+ el.setAttribute('aria-invalid',String(!!problem))
+ if(force&&problem)el.focus()
+ return !problem
+}
+document.addEventListener('input',e=>{if(e.target.id==='gist')validateMethod()})
+const logo=provider=>'<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20">'+(provider==='Apple'?'<path fill="currentColor" d="M17.05 12.54c.03 3.27 2.87 4.36 2.9 4.38-.03.08-.46 1.55-1.5 3.07-.91 1.31-1.85 2.62-3.34 2.65-1.46.03-1.93-.86-3.6-.86-1.67 0-2.19.83-3.57.89-1.44.05-2.53-1.43-3.45-2.74-1.87-2.71-3.3-7.66-1.38-11 1-1.66 2.72-2.72 4.65-2.75 1.42-.03 2.78.94 3.61.94.83 0 2.39-1.16 4.03-.99.68.03 2.62.28 3.88 2.13-.1.06-2.26 1.31-2.23 4.28zM14.62 4.32C15.38 3.4 15.9 2.11 15.76.84c-1.1.05-2.44.74-3.23 1.66-.71.81-1.33 2.11-1.16 3.36 1.22.09 2.47-.62 3.25-1.54z"/>':'<path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.76h3.57c2.09-1.92 3.27-4.75 3.27-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.99 7.28-2.66l-3.57-2.76c-.99.66-2.25 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84A11 11 0 0 0 12 23z"/><path fill="#FBBC05" d="M5.84 14.11a6.6 6.6 0 0 1 0-4.22V7.05H2.18a11 11 0 0 0 0 9.9z"/><path fill="#EA4335" d="M12 5.36c1.62 0 3.06.56 4.2 1.64l3.15-3.15A10.58 10.58 0 0 0 12 1a11 11 0 0 0-9.82 6.05l3.66 2.84C6.71 7.29 9.14 5.36 12 5.36z"/>')+'</svg>'
+const providerButton=(n,k,verb='Continue with')=>btn('go:'+k,logo(n)+verb+' '+n,'provider '+n.toLowerCase())
+const failures={
+ oauth:'Sign-in didn’t finish. Choose a sign-in method to try again.',
+ provider:'That sign-in method isn’t available here. Try a connected account below.',
+ closed:'New accounts are closed. If you already have an account, use the method you signed up with.',
+ unavailable:'We couldn’t reach the sign-in service. Check your connection and try again.',
+ unconfigured:'Sign-in hasn’t been set up yet. Please contact the app owner.',
+ wait:'Too many attempts. Wait 15 minutes before trying again. If this continues, wait an hour.'
+}
+startGroup('Member access')
+for(const k of ['login','loginSave','signing',...Object.keys(failures)]){
+ const save=k==='loginSave'
+ single(k,k,()=>intro(save?'Sign in to save your recipe':'Sign in',
+ (save?textLine('We’ll take you back to the recipe after you sign in.'):'')+
+ (failures[k]?note(failures[k],'bad'):'')+
+ (k==='signing'?'<p role="status">Opening Google…</p>'+L('login','Cancel'):
+ k==='unconfigured'?L('login','Load again'):k==='wait'?'':
+ providerButton('Google',save?'saveAsk':'today')+(k==='provider'?'':providerButton('Apple',save?'saveAsk':'today'))+
+ hint('Returning to your kitchen? Use the same sign-in method as last time.'))))
+}
+const accountLink=()=>R(state.owner?'owner':state.out?'usedUp':state.first?'firstDay':state.shared?'sharedLimit':'account','Account',state.owner?'Owner · Ways to sign in':state.out?'No AI requests left today':state.first?'24 of 30 AI requests left':state.shared?'4 of 10 left · App limit reached':'4 of 10 AI requests left')+(state.owner?R('queue','Shared recipes',pending().length+' to review'):'')
+function allowance(){
+ const total=state.first?30:10,n=state.out?0:state.first?24:4
+ return '<section class="allow">'+head(state.first?'Your first 24 hours':'AI requests today')+'<strong class="'+(n?'':'low')+'">'+n+' of '+total+' left</strong><div class="meter" aria-hidden="true"><i style="width:'+100*n/total+'%"></i></div>'+hint(state.first?'Your daily allowance starts in about 8 hours.':'Resets in about 3 hours.')+(state.shared?note('The app has reached its daily limit. You still have 4 personal requests, but AI is unavailable until the app resets in about 3 hours.'):state.out?note('You’ve used today’s requests. You can still swap meals, edit recipes and use your shopping list.'):'')+hint('Planning a week, reading recipes or pantry photos, and logging food in your own words can use AI requests.')+'</section>'
+}
+const connected=n=>'<div class="idline">'+logo(n)+n+'<span>✓ Connected</span></div>'
+for(const id of ['account','firstDay','usedUp','sharedLimit','taken','linked','logoutFailed','owner']){
+ detail(id,'Account','profile',()=>leaf('Profile','Account',7,
+ (id==='logoutFailed'?note('Couldn’t log out. You’re still signed in.','bad'):'')+
+ hint(state.owner?'App owner':'Personal account')+
+ (state.owner?R('queue','Shared recipes',pending().length+' to review'):allowance())+
+ head('Ways to sign in')+connected('Google')+
+ (id==='taken'?note('That Apple sign-in already opens another account. Your account hasn’t changed.','bad'):'')+
+ (state.linked?connected('Apple'):providerButton('Apple','linked','Connect'))+
+ hint('Connected sign-ins open the same kitchen.'),
+ end(L('profile','Profile')+L('login',id==='logoutFailed'?'Try logging out again':'Log out'))))
+}
+function ideaPanel(){
+ const blocked=state.out||state.shared
+ return stem(mealKey(),'Something new')+textLine('Ask for a new meal for '+mealKey()+'.')+
+ (blocked?note(state.shared?'The app has used today’s AI requests. Try again in about 3 hours.':'No AI requests left today. Your allowance resets in about 3 hours.')+hint('Swap uses saved recipes and costs no AI requests.')+primary('swapHere:'+slot,'Swap from library')+L('account','View account'):
+ hint(state.owner?'Uses 1 AI request.':'Uses 1 AI request · 4 of 10 left today')+primary('replace:3','Get a new idea')+link('close','Cancel'))
+}
+function rankedRows(ids){
+ const pick=slot===0?3:1
+ const rest=ids.filter(id=>id!==pick)
+ return (ids.includes(pick)?head('Picked for this week')+photoChoices([pick]):'')+(rest.length?head('More from your library')+photoChoices(rest):'')
+}
+shownMeal('noAI','No requests left','idea',{out:true})
+shownMeal('withAI','One AI request','idea')
+shownMeal('aiMethod','AI-written dinner','',{slot:2})
+const shareLink=()=>state.later?R(state.submitted?'pending':'share',state.submitted?'Waiting for approval':'Share this recipe',state.submitted?'Only you and the owner can see it':'Send a copy to the owner for review'):''
+const dishes=[
+ ['Radish & herb salad',3,'Lunch · 15 min · Makes 2 servings',summaryText,methodText,'Alex · example.org/radish-salad',salad(2)],
+ ['Warm farro salad',9,'Lunch · 20 min · Makes 2 servings','Warm grains with roasted roots and herbs.','Roast the carrots. Fold them into warm farro with the dressing.','Mara · example.org/farro',linesOf([['Cooked farro','320 g'],['Carrots','300 g'],['Lemon dressing','30 g']])]
+]
+const pending=()=>dishes.map((_,i)=>i).filter(i=>!state.decisions?.[i])
+const snapshot=(i=0,own=false)=>{
+ const [t,n,meta,s,m,by,food]=dishes[i]
+ return head(t)+hint(meta)+blurb(s,own?gist():m)+head('Ingredients')+food+head('Creator and source')+textLine(by)
+}
+startGroup('Sharing · Later')
+for(const id of ['share','shareFailed','pending','shared','declined']){
+ const sent=id==='pending',published=id==='shared',refused=id==='declined',done=sent||published||refused
+ detail(id,'Share this recipe','libraryPage',()=>leaf('Recipe library',sent?'Waiting for approval':published?'Shared recipe':refused?'Not approved':'Share this recipe',3,
+ (sent?note('The owner will review this copy. Your original stays in your library.','good'):published?note('Approved. Everyone using Déjeuner can now see this copy.','good'):refused?note('The owner didn’t approve this copy. Check the source link before sharing again.'):textLine('The owner will review this copy. If approved, everyone using Déjeuner can see it.')+hint('Your notes, account details, ratings and meal plan stay private.'))+
+ snapshot(0,true),done?end(L('recipe','Back to recipe')+(refused?L('editor','Edit card'):'')):id==='shareFailed'?end(L('recipe','Cancel')):bar('pending','Send for review','recipe','Cancel'),id==='shareFailed'?statusBar('Couldn’t send your recipe.','pending'):''))
+}
+function queueBody(){
+ const ids=pending()
+ return (state.result?note(state.result,'good'):'')+
+ (ids.length?hint(ids.length+' waiting · Oldest first')+ids.map(i=>miniature('review'+i,dishes[i][1],dishes[i][0],(i?'Today':'Yesterday')+' · '+dishes[i][5].split(' · ')[1])).join(''):textLine('No recipes are waiting for review.'))
+}
+section('queue','Shared recipes','review0',()=>leaf('Owner','Shared recipes',1,queueBody(),end(L('owner','Account'))))
+for(const id of ['review0','review1','approve','decline','reviewFailed','emptyDetail']){
+ detail(id,'Review recipe','queue',()=>{
+ const i=state.reviewIndex??pending()[0]??0
+ if(!pending().length)return leaf('Owner','All caught up',7,hint('New submissions will appear here.'),end(L('owner','Account')))
+ const approve=id==='approve',reject=id==='decline'
+ return leaf('Shared recipes',approve?'Approve this copy?':reject?'Decline this copy?':'Review recipe',dishes[i][1],
+ (approve?note('Everyone using Déjeuner will be able to see this copy.'):reject?field('Reason for the contributor','Check the source link before sharing again.','textarea','Only the contributor sees this message.'):hint('Check the ingredients, brief method and source before approval.'))+snapshot(i),
+ end(approve||reject?L('review'+i,'Cancel')+primary(approve?'publish':'reject',approve?'Approve and share':'Decline recipe'):btn('go:decline','Decline','link reject')+P('approve','Approve')),
+ id==='reviewFailed'?statusBar('Couldn’t approve. This copy is still waiting.','approve'):'')
+ })
+}
+const revision=[
+ ['Method',[['mealOpen','Open meal row'],['aiMethod','AI-written dinner'],['recipe','Recipe page'],['editor','Card editor'],['invalidMethod','Editor · Too many sentences'],['withoutMethod','Recipe · No method']]],
+ ['Swap',[['swapList','Saved picks first'],['swapEmpty','No eligible recipes']]],
+ ['Sign-in',[['login','Google and Apple'],['loginSave','Finish saving a recipe'],['signing','Opening Google'],['oauth','Sign-in interrupted'],['provider','Provider unavailable'],['closed','New accounts closed'],['unavailable','Connection failed'],['unconfigured','Sign-in not configured'],['wait','Too many attempts']]],
+ ['Profile and AI',[['profile','Profile'],['account','Account and allowance'],['firstDay','First 24 hours'],['usedUp','Daily allowance used'],['withAI','Something new · Available'],['noAI','Something new · Used up'],['sharedLimit','App limit reached'],['taken','Sign-in already in use'],['linked','Both providers connected'],['logoutFailed','Log out failed']]],
+ ['Sharing · Later',[['shareEntry','Recipe · Share action'],['share','Share this recipe'],['shareFailed','Submission failed'],['pending','Waiting for approval'],['shared','Approved copy'],['declined','Declined copy'],['owner','Owner account'],['queue','Owner queue'],['review0','Review submission'],['approve','Confirm approval'],['decline','Decline with reason'],['reviewFailed','Decision failed'],['emptyQueue','Empty queue']]]
+]
+const revIds=revision.flatMap(([,a])=>a.map(([id])=>id))
+function selectMarkup(){
+ const chosen=sample||page
+ return revision.map(([g,ids])=>'<optgroup label="'+g+'">'+ids.map(([id,t])=>'<option value="'+id+'" '+(id===chosen?'selected':'')+'>'+t+'</option>').join('')+'</optgroup>').join('')+
+ (!revIds.includes(chosen)?'<option selected value="'+chosen+'">'+(names[chosen]||chosen)+'</option>':'')
+}
+function selectDelta(id){
+ reset()
+ roots.profile='account';pair.profile=['profile','account']
+ state.later=revision.at(-1)[1].some(([k])=>k===id)
+ state.owner=['owner','queue','review0','review1','approve','decline','reviewFailed','emptyQueue'].includes(id)
+ state.out=id==='usedUp'
+ state.shared=id==='sharedLimit'
+ state.first=id==='firstDay'
+ state.linked=id==='linked'
+ state.submitted=id==='pending'
+ if(id==='emptyQueue')state.decisions={0:true,1:true}
+ if(id==='invalidMethod')state.draft='Slice the radishes. Add the beans. Toss with dressing.'
+ if(id==='withoutMethod')state.method=''
+ if(state.owner){roots.profile='owner';pair.profile=['profile','owner']}
+ const base={shareEntry:'recipe',invalidMethod:'editor',withoutMethod:'recipe',emptyQueue:'queue'}[id]
+ if(base){go(base);sample=id;render()}else go(id)
+}
+function deltaClick(b,a,v){
+ if(a==='go'&&v==='profile'&&!state.owner){
+ const key=state.out?'usedUp':state.shared?'sharedLimit':state.first?'firstDay':'account'
+ roots.profile=key;pair.profile=['profile',key]
+ }
+ if(a==='dismissStatus'&&page==='shareFailed'){go('share');return true}
+ if(a==='dismissStatus'&&page==='reviewFailed'){go('review0');return true}
+ if(a==='reset'){selectDelta('login');return true}
+ if(a==='go'&&v==='login'){selectDelta('login');return true}
+ if(a==='go'&&v==='linked'){state.linked=true;if(state.owner){go('owner');return true}}
+ if(a==='go'&&v==='profile'&&state.owner){pair.profile=['profile','owner'];roots.profile='owner'}
+ if(a==='go'&&v==='pending')state.submitted=true
+ if(a==='go'&&v==='approve'&&page==='reviewFailed')a='publish'
+ if(a==='go'&&v==='account'&&state.out){go('usedUp');return true}
+ if(a==='go'&&v==='account'&&state.first){go('firstDay');return true}
+ if(a==='go'&&v==='account'&&state.shared){go('sharedLimit');return true}
+ if(a==='go'&&v==='recipe'&&b.closest('.end')&&$('#gist')){
+  if(!validateMethod(true))return true
+  state.method=$('#gist').value.trim().replace(/\s+/g,' ');delete state.draft
+ }
+ if(a==='go'&&v==='libraryPage')delete state.draft
+ if(a==='go'&&v==='queue'){state.reviewIndex=pending()[0];delete state.result}
+ if(a==='go'&&/^review[01]$/.test(v))state.reviewIndex=Number(v.slice(-1))
+ if(a==='publish'||a==='reject'){
+  const index=state.reviewIndex??pending()[0]
+  state.decisions??={};state.decisions[index]=a
+  state.result=dishes[index][0]+(a==='publish'?' approved and shared.':' declined.')
+  state.reviewIndex=pending()[0];go('queue');return true
+ }
+ return false
+}
+function decorate(){
+ document.body.classList.toggle('force-spread',mode==='spread')
+ if($('#gist'))validateMethod()
+ for(const img of document.querySelectorAll('img[data-art]')){img.width=img.height=Number(img.dataset.art)>10?1560:300}
+ if(page==='queue'&&notebook()&&state.reviewIndex===1)document.querySelectorAll('.view-queue .mini').forEach(el=>el.classList.toggle('current-choice',el.dataset.do==='go:review1'))
+ if(page==='profile'&&notebook()){
+ const el=$('.view-profile .menurow')
+ if(el)el.classList.add('current-choice')
+ }
+ if(sample==='shareEntry'){
+ const el=$('.view-recipe .scroll');if(el)el.scrollTop=el.scrollHeight
+ }
+ if(sample==='aiMethod'){
+ const el=$('.meal-detail');if(el){el.insertAdjacentHTML('afterbegin',hint('AI-written meal'));el.querySelector('[data-do="source"]')?.remove()}
+ }
+}
+const selectByHash=()=>selectDelta(revIds.includes(location.hash.slice(1))?location.hash.slice(1):'login')
+window.addEventListener('hashchange',selectByHash)
+selectByHash()
+</script></body></html>

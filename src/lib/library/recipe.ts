@@ -139,6 +139,7 @@ export function tagsOf(
 /** The card fields that an AI read decides. */
 export interface ReadFields {
   summary: string;
+  method: string;
   ingredients: StoredIngredient[];
   servings: number;
   cookMinutes: number | null;
@@ -171,6 +172,7 @@ export function readFields(
   });
   return {
     summary: found.summary,
+    method: found.method,
     servings,
     ingredients: found.ingredients.map(({ name, qty, unit, grams, query, line }) => {
       const total = isWeightUnit(unit) && qty ? gramsFor({ qty, unit }) : grams;

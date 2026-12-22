@@ -17,9 +17,6 @@ body{margin:0;padding:16px 0;background:light-dark(#f6f4ef,#252624)}
 #dejeuner-pantry .dp-states{display:flex;align-items:center;border:1px solid var(--dp-hair);border-radius:24px;padding:3px}
 #dejeuner-pantry .dp-states button{border-radius:20px;padding:0 15px;min-height:32px}
 #dejeuner-pantry .dp-states [aria-pressed=true]{background:var(--dp-accent);color:light-dark(#fffef7,#142d24)}
-#dejeuner-pantry .dp-zoom{display:flex;align-items:center;gap:6px;min-height:40px}
-#dejeuner-pantry .dp-zoom:before{display:grid;place-items:center;content:'';width:15px;height:15px;border-radius:4px;border:1px solid var(--dp-hair)}
-#dejeuner-pantry .dp-zoom[aria-pressed=true]:before{content:'✓';font:600 13px/1 sans-serif;background:var(--dp-accent);border-color:transparent;color:light-dark(white,#142d24)}
 #dejeuner-pantry .dp-stage{padding:8px 0 14px}
 #dejeuner-pantry .dp-book{--ink:#292d26;--leaf:#234d3e;--line:rgba(84,70,46,.27);--sub:#53564c;--pad:22px;color-scheme:light;position:relative;margin:auto;display:flex;max-width:780px;box-shadow:0 2px 13px #33230a1a,0 0 0 1px #57411926;font:470 16px/1.35 DPFigtree,sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased}
 #dejeuner-pantry .dp-page{height:844px;flex:1 1 0;min-width:0;position:relative;display:flex;flex-direction:column;isolation:isolate;background:#e6e1d6;overflow:hidden}
@@ -34,12 +31,12 @@ body{margin:0;padding:16px 0;background:light-dark(#f6f4ef,#252624)}
 #dejeuner-pantry .dp-name:first-letter{font-weight:510}
 #dejeuner-pantry .dp-scroll{overflow:auto;scrollbar-width:none;flex:1;min-height:0;padding:0 var(--pad)}
 #dejeuner-pantry .dp-scroll::-webkit-scrollbar{display:none}
-#dejeuner-pantry .dp-picture,#dejeuner-pantry .dp-scene{position:relative;display:block;height:154px;width:calc(100% + 2 * var(--pad));margin-inline:calc(-1 * var(--pad));overflow:hidden;mix-blend-mode:multiply;mask-image:linear-gradient(transparent,#000 13%,#000 86%,transparent);cursor:zoom-in}
-#dejeuner-pantry .dp-book img{display:block;position:absolute;left:50%;top:50%;width:156%;height:auto;max-width:none;transform:translate(-50%,-51%);filter:url(#dp-lift);mask-image:linear-gradient(to right,transparent 13%,#000 23%,#000 77%,transparent 87%);pointer-events:none}
-#dejeuner-pantry .dp-scene{height:137px;cursor:default}
-#dejeuner-pantry .dp-scene img{width:95%;height:296px;transform:translate(-50%,-50%);mask-image:linear-gradient(to right,transparent,#000 7%,#000 93%,transparent)}
-#dejeuner-pantry .dp-whole .dp-picture{height:auto;aspect-ratio:1/1.03;mask-image:none;cursor:zoom-out}
-#dejeuner-pantry .dp-whole .dp-picture img{width:104%;transform:translate(-50%,-50%);mask-image:linear-gradient(to right,transparent 10%,#000 20%,#000 80%,transparent 90%),linear-gradient(transparent 4.5%,#000 10%,#000 91%,transparent 96%);mask-composite:intersect}
+#dejeuner-pantry .dp-picture,#dejeuner-pantry .dp-scene{position:relative;margin-inline:calc(-1 * var(--pad));overflow:hidden;mix-blend-mode:multiply}
+#dejeuner-pantry .dp-book img{display:block;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);max-width:none;filter:url(#dp-lift);pointer-events:none}
+#dejeuner-pantry .dp-scene{height:137px;mask-image:linear-gradient(transparent,#000 13%,#000 86%,transparent)}
+#dejeuner-pantry .dp-scene img{width:95%;height:296px;mask-image:linear-gradient(to right,transparent,#000 7%,#000 93%,transparent)}
+#dejeuner-pantry .dp-picture{aspect-ratio:1/1.03}
+#dejeuner-pantry .dp-picture img{width:104%;height:auto;mask-image:linear-gradient(to right,transparent 10%,#000 20%,#000 80%,transparent 90%),linear-gradient(transparent 4.5%,#000 10%,#000 91%,transparent 96%);mask-composite:intersect}
 #dejeuner-pantry .dp-items,#dejeuner-pantry .dp-empty{border-top:1px solid var(--line)}
 #dejeuner-pantry .dp-tools{height:44px;gap:13px;justify-content:flex-start}
 #dejeuner-pantry .dp-action,#dejeuner-pantry .dp-tools span{font:650 16px/1.35 DPFigtree,sans-serif;color:var(--leaf);text-decoration:underline;text-underline-offset:4px;text-decoration-color:#335b4980;min-height:44px;display:flex;align-items:center;gap:7px}
@@ -80,7 +77,7 @@ body{margin:0;padding:16px 0;background:light-dark(#f6f4ef,#252624)}
   #dejeuner-pantry .dp-states button{padding-inline:11px}
   #dejeuner-pantry .dp-controls{gap:4px 10px;font-size:13px}
 }
-@media(pointer:coarse){#dejeuner-pantry .dp-states button,#dejeuner-pantry .dp-zoom{min-height:44px}}
+@media(pointer:coarse){#dejeuner-pantry .dp-states button{min-height:44px}}
 </style>
 </head>
 <body>
@@ -91,7 +88,6 @@ body{margin:0;padding:16px 0;background:light-dark(#f6f4ef,#252624)}
       <button type="button" data-stock="low" aria-pressed="false">Low</button>
       <button type="button" data-stock="empty" aria-pressed="false">Empty</button>
     </div>
-    <button type="button" class="dp-zoom" aria-pressed="false">Whole painting</button>
   </div>
   <div class="dp-stage">
     <div class="dp-book" data-level="full">
@@ -106,10 +102,10 @@ body{margin:0;padding:16px 0;background:light-dark(#f6f4ef,#252624)}
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6C9 3.7 5 3.7 1.8 4.5v15C5 18.7 9 18.7 12 21c3-2.3 7-2.3 10.2-1.5v-15C19 3.7 15 3.7 12 6Zm0 0v15M17 4.2v7l1.7-1.6 1.5 1.6v-7"/></svg>
         </div>
         <div class="dp-scroll">
-          <button type="button" class="dp-picture" aria-label="Show the whole pantry painting">
+          <div class="dp-picture">
             <img class="dp-full" src="art/pantry-full.webp" width="880" height="880" alt="A green cupboard filled with preserves, fruit and fresh daisies">
             <img class="dp-low" src="art/pantry-low.webp" width="880" height="880" alt="The same cupboard with empty jars, a bare bowl and dried flowers">
-          </button>
+          </div>
           <div class="dp-items">
             <div class="dp-tools"><span>Staples</span><span>Use by</span><span>Edit item</span></div>
             <div class="dp-stocked">
@@ -158,8 +154,6 @@ body{margin:0;padding:16px 0;background:light-dark(#f6f4ef,#252624)}
   const root = document.getElementById('dejeuner-pantry');
   const find = q => root.querySelector(q);
   const book = find('.dp-book');
-  const picture = find('.dp-picture');
-  const zoom = find('.dp-zoom');
   const shelf = find('.dp-left .dp-scroll');
   const list = find('.dp-shopping');
   const states = [...root.querySelectorAll('[data-stock]')];
@@ -195,30 +189,19 @@ body{margin:0;padding:16px 0;background:light-dark(#f6f4ef,#252624)}
   function count(){
     find('.dp-progress').textContent = lines.filter(el=>el.getAttribute('aria-pressed')!=='true').length+' of '+lines.length+' left to pick up';
   }
-  function frame(whole){
-    book.classList.toggle('dp-whole',whole);
-    zoom.setAttribute('aria-pressed',whole);
-    picture.setAttribute('aria-label',whole?'Show the pantry shelves close up':'Show the whole pantry painting');
-    shelf.scrollTop=0;
-  }
-  function show(level,whole,checked){
+  function show(level,checked){
     book.dataset.level=level;
     book.classList.remove('dp-shop');
     states.forEach(el=>el.setAttribute('aria-pressed',el.dataset.stock===level));
-    frame(whole);
+    shelf.scrollTop=0;
     lines.forEach((row,i)=>row.setAttribute('aria-pressed',checked.includes(i)));
     count();
     find('.dp-right .dp-scroll').scrollTop=0;
   }
   states.forEach(btn=>btn.addEventListener('click',()=>{
     const level=btn.dataset.stock;
-    const whole=level==='empty'||(book.dataset.level!=='empty'&&book.classList.contains('dp-whole'));
-    show(level,whole,level==='full'?[1,3]:[]);
+    show(level,level==='full'?[1,3]:[]);
   }));
-  for(const button of [zoom,picture])button.addEventListener('click',()=>{
-    book.classList.remove('dp-shop');
-    frame(!book.classList.contains('dp-whole'));
-  });
   find('.dp-to-shop').addEventListener('click',()=>{
     book.classList.add('dp-shop');
     find('.dp-right .dp-scroll').scrollTop=0;
@@ -227,9 +210,9 @@ body{margin:0;padding:16px 0;background:light-dark(#f6f4ef,#252624)}
   find('.dp-back').addEventListener('click',()=>{
     book.classList.remove('dp-shop');
     shelf.scrollTop=0;
-    picture.focus({preventScroll:true});
+    find('[data-stock][aria-pressed=true]').focus({preventScroll:true});
   });
-  show('full',false,[1,3]);
+  show('full',[1,3]);
 })();
 </script>
 </body>

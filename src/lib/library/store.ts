@@ -464,6 +464,7 @@ export function readUpdate(row: CardRow, found: Extraction): Partial<typeof libr
 }
 
 /**
+    method: row.method || fields.method,
  * Reads cards that have their ingredient lines and no ingredients yet, from those lines: one
  * AI call for all of them, none for any read before, and no page is fetched.
  */

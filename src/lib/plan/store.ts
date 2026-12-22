@@ -224,6 +224,7 @@ function viewOf(
       problem: outlook.problem,
       title: null,
       summary: "",
+      method: null,
       source: null,
       sourceUrl: null,
       sourceType: null,
@@ -244,6 +245,8 @@ function viewOf(
     problem: null,
     title: dish.title,
     summary: dish.summary,
+    // Leftovers are only warmed up.
+    method: row.kind === "leftover" ? null : dish.method || null,
     source: outlook.source,
     sourceUrl: dish.sourceUrl,
     sourceType: dish.sourceType,

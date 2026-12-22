@@ -1,0 +1,1 @@
+ALTER TABLE "settings" ADD COLUMN "basics_asked_at" timestamp with time zone;

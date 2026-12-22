@@ -99,6 +99,8 @@ function Details({ store, plan, meal }: { store: PlanStore; plan: PlanState; mea
         </div>
       )}
 
+      {meal.method && <p data-testid="meal-method">{meal.method}</p>}
+
       {meal.status === "cooked" && (
         <button
           type="button"

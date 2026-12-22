@@ -1,0 +1,1 @@
+ALTER TABLE "library_cards" ADD COLUMN "method" text DEFAULT '' NOT NULL;
