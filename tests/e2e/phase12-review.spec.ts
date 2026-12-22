@@ -355,7 +355,15 @@ test("item 8: Made it marks every invalid field at once", async ({ page }) => {
     const cucumbers = sheet.getByLabel("Amount of cucumbers to take");
     const sugar = sheet.getByLabel("Amount of sugar to take");
     const yielded = sheet.getByLabel(/^How much did it make\?/);
+    const usesAll = sheet.getByText("That uses all of it.");
+    await cucumbers.fill("1000");
+    await expect(usesAll).toHaveCount(1);
+    // "1,000" isn't read as 1 for the hint either; saving refuses it below.
+    await sugar.fill("101");
+    await expect(usesAll).toHaveCount(2);
+    await sugar.fill("101,000");
     await cucumbers.fill("1,000");
+    await expect(usesAll).toHaveCount(0);
     await sugar.fill("-1");
     await yielded.fill("lots");
     await button(sheet, "Add to pantry").click();
@@ -363,6 +371,14 @@ test("item 8: Made it marks every invalid field at once", async ({ page }) => {
     await refused(sugar, /can't be negative/);
     await refused(yielded, /as a number/);
     await expect(sheet.locator('[aria-invalid="true"]').first()).toBeFocused();
+    // The unit list stays beside the box, and the message goes below them both.
+    const unitList = sheet.getByLabel("Yield unit");
+    const message = sheet.getByRole("alert").filter({ hasText: /how much it made/ });
+    const [box, list, said] = await Promise.all([yielded, unitList, message].map(async (part) => (await part.boundingBox())!));
+    expect(list.y).toBeCloseTo(box.y, 0);
+    expect(said.y).toBeGreaterThanOrEqual(Math.max(box.y + box.height, list.y + list.height));
+    expect(said.width).toBeGreaterThan(box.width);
+    await message.scrollIntoViewIfNeeded();
     await look(page, "made-it-invalid");
     await cucumbers.fill("400");
     await refused(sugar, /can't be negative/);
@@ -517,6 +533,90 @@ test("item 12: two pages hide links to the page beside, and the Pantry page is l
   } finally {
     await clearCards();
     await clearPantry();
+    await leave();
+  }
+});
+
+test("item 8: the prep template editor marks every invalid field at once", async ({ page }) => {
+  await logIn(page);
+  const leave = await setUp(page, "metric");
+  try {
+    await page.goto("/prep");
+    await page.getByRole("list", { name: "Grains", exact: true }).getByRole("button", { name: /^Barley/ }).click();
+    await button(page, "Edit").click();
+    const name = page.getByLabel("Name", { exact: true }).first();
+    const minutes = page.getByLabel("Time (minutes)");
+    const fridge = page.getByLabel("Days in fridge");
+    await name.fill("");
+    await minutes.fill("1,2.5");
+    await fridge.fill("-3");
+    await button(page, "Add an ingredient").click();
+    const unnamed = page.getByRole("textbox", { name: /^Name of input/ }).last();
+    const amount = page.getByRole("textbox", { name: /^Amount of input/ });
+    await amount.fill("1,000");
+    // From the yield view, a mistake among the ingredients brings them back.
+    await button(page, "Yield and keeping time").click();
+    await button(page, "Save template").click();
+    await refused(name, /Give it a name/);
+    await refused(unnamed, /needs a name/);
+    await refused(amount, /Write 1000 without the comma/);
+    await refused(minutes, /whole number/);
+    await refused(fridge, /negative/);
+    await expect(name).toBeFocused();
+    await expect(minutes).toHaveValue("1,2.5");
+    await look(page, "prep-editor-invalid");
+
+    // Correcting one field leaves the others marked, and a removed row takes its messages with it.
+    await minutes.fill("40");
+    await expect(minutes).not.toHaveAttribute("aria-invalid", "true");
+    await refused(fridge, /negative/);
+    await refused(amount, /without the comma/);
+    const rows = await page.getByRole("textbox", { name: /^Name of input/ }).count();
+    await button(page, `Remove input ${rows}`).click();
+    await expect(page.getByText(/needs a name|without the comma/)).toHaveCount(0);
+    await refused(name, /Give it a name/);
+    await refused(fridge, /negative/);
+  } finally {
+    await leave();
+  }
+});
+
+test("item 8: the typed breakfasts review marks every invalid field at once", async ({ page }) => {
+  await logIn(page);
+  const leave = await setUp(page, "metric");
+  try {
+    await page.goto("/plan");
+    await button(page, "My breakfasts").click();
+    await button(page, "Type breakfasts in").click();
+    await page.getByLabel("Type breakfasts in").fill("porridge with pear\ntoast with egg");
+    await button(page, "Read my breakfasts").click();
+    const name = (number: number) => page.getByLabel(`Breakfast ${number} name`);
+    const amount = (number: number) => page.getByLabel(`Breakfast ${number} ingredient 1 amount`);
+    const ingredient = page.getByLabel("Breakfast 2 ingredient 1 name");
+    await expect(name(2)).toHaveValue(/toast/i);
+    await name(1).fill("");
+    await amount(1).fill("1,000");
+    await ingredient.fill("");
+    await amount(2).fill("-2");
+    await button(page, "Save breakfasts").click();
+    await refused(name(1), /Give every breakfast a name/);
+    await refused(amount(1), /Write 1000 without the comma/);
+    await refused(ingredient, /needs a name/);
+    await refused(amount(2), /negative/);
+    await expect(name(1)).toBeFocused();
+    await expect(amount(1)).toHaveValue("1,000");
+    await look(page, "breakfast-review-invalid");
+
+    await amount(1).fill("2");
+    await expect(amount(1)).not.toHaveAttribute("aria-invalid", "true");
+    await refused(name(1), /name/);
+    await refused(amount(2), /negative/);
+    // Leaving a breakfast out takes its messages with it.
+    await button(page, "Leave this one out").nth(1).click();
+    await expect(page.getByText(/negative|needs a name/)).toHaveCount(0);
+    await refused(name(1), /name/);
+    await button(page, "Cancel").click();
+  } finally {
     await leave();
   }
 });
