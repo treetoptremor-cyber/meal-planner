@@ -547,27 +547,41 @@ test("round 2, fix 3 and the takes hint: Made it's yield row stays put under an 
 
     const yielded = sheet.getByLabel(/^How much did it make\?/);
     const unit = sheet.getByLabel("Yield unit");
-    const before = { box: (await yielded.boundingBox())!, unit: (await unit.boundingBox())! };
+    // Both boxes measured in one go, so a scroll in between can't skew them.
+    const measure = async () => {
+      const [box, select] = [await yielded.elementHandle(), await unit.elementHandle()];
+      return page.evaluate(([a, b]) => {
+        const r = (el: Element) => { const { x, y, width, height } = el.getBoundingClientRect(); return { x, y, width, height }; };
+        return { box: r(a!), unit: r(b!) };
+      }, [box, select] as const);
+    };
+    const before = await measure();
     await yielded.fill("lots");
     await button(sheet, "Add to pantry").click();
     await refused(yielded, /as a number/);
-    const after = { box: (await yielded.boundingBox())!, unit: (await unit.boundingBox())! };
-    const message = (await sheet.locator(`#${await yielded.getAttribute("aria-describedby")}`).boundingBox())!;
+    await page.waitForTimeout(400);
+    const after = await measure();
+    const describedBy = await yielded.getAttribute("aria-describedby");
+    const message = await page.evaluate((id) => document.getElementById(id!)!.getBoundingClientRect().y, describedBy);
     expect(Math.abs(after.unit.y - after.box.y), "box and unit share a row, top-aligned").toBeLessThanOrEqual(1);
     // Focus scrolls the sheet, so positions are compared with each other, not with the viewport.
     expect(Math.abs((after.unit.y - after.box.y) - (before.unit.y - before.box.y)), "the unit doesn't move against the box").toBeLessThanOrEqual(1);
     expect(Math.abs(after.unit.x - before.unit.x) + Math.abs(after.box.width - before.box.width), "nor sideways").toBeLessThanOrEqual(1);
-    expect(message.y, "the message is below both").toBeGreaterThanOrEqual(Math.max(after.box.y + after.box.height, after.unit.y + after.unit.height) - 1);
+    expect(message, "the message is below both").toBeGreaterThanOrEqual(Math.max(after.box.y + after.box.height, after.unit.y + after.unit.height) - 1);
     await look(page, "round2-made-it-yield-error", sheet);
     await button(sheet, "Cancel").click();
   } finally {
     // Take the planned batch and this test's pantry items away again.
     const batches = page.getByRole("list", { name: "Planned batches", exact: true }).getByRole("button", { name: pickles });
+    await page.goto("/prep");
+    await expect(page.getByRole("list", { name: "Quick pickles", exact: true })).toBeVisible();
     if (await batches.count()) {
-      await page.goto("/prep");
       await batches.first().click();
       await button(page, "Remove batch").click();
       await button(page, "Remove batch").click();
+      await expect(page.getByText("Pickled cucumbers removed.")).toBeVisible();
+      await page.goto("/prep");
+      await expect(batches).toHaveCount(0);
     }
     for (const item of (await (await page.request.get("/api/pantry")).json()).items as { id: number }[]) {
       if (!pantryBefore.includes(item.id)) await page.request.delete(`/api/pantry/${item.id}`);
