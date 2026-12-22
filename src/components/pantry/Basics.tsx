@@ -5,7 +5,7 @@ import { Status } from "@/components/Status";
 import { buttonClass, LoadFailed, Sheet, Toggle } from "@/components/ui";
 import { useServerState } from "@/components/useServerState";
 import type { BasicsState } from "@/lib/pantry/basics";
-import { basicEntry } from "@/lib/pantry/basics-match";
+import { basicEntries } from "@/lib/pantry/basics-match";
 import { sectionColor } from "@/lib/pantry/section-colors";
 import { CATEGORY_LABELS, STOCK_LABELS, STOCK_LEVELS, type PantryItem } from "@/lib/pantry/types";
 import type { PantryStore } from "./usePantry";
@@ -119,6 +119,12 @@ export function BasicsGroup({
     }
   }
 
+  const listed = basics.value?.basics ?? [];
+  const entries = basicEntries(
+    listed.map((basic) => basic.name),
+    store.pantry.items,
+  );
+
   return (
     <>
       <h2 className="section-head !mt-3" style={{ color: sectionColor("spices") }}>
@@ -128,8 +134,8 @@ export function BasicsGroup({
         <>
           <p className="quiet">Tap one to add it, or to change it between in, low and out.</p>
           <ul aria-label="Basics">
-            {basics.value.basics.map((basic) => {
-              const item = basicEntry(basic.name, store.pantry.items);
+            {listed.map((basic, index) => {
+              const item = entries[index];
               return (
                 <li key={basic.name}>
                   <button type="button" className="row !py-1.5" disabled={store.disabled} onClick={() => tap(basic.name, basic.category, item)}>

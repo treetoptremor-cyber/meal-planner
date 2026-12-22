@@ -69,3 +69,5 @@ The app builds and tests without any of these. Add values to `.env.local` (see `
 - [ ] (phase 12) Pick the app icon: one of the two in `design/dejeuner/`. Until you do, the app has no icon of its own
 - [ ] (phase 12) Decide whether to add photo logging to **Notes**. The handoff marks it as proposed, and it adds an AI call, so it waits for your yes
 - [ ] (phase 12) Try the app on your phone and on a tablet or laptop, in both layouts (one page under 720 px wide, two pages from 720 px), and note anything that feels off. The table scene (menu > Table scene) is kept in that browser only, so choose it on each device
+- [ ] (phase 12f) Run `npm run db:migrate` with the production `DATABASE_URL` before deploying (`drizzle/0018_basics_asked.sql`: one new column). The app does not work without it. For a local database, `npm run dev` applies it by itself
+- [ ] (phase 12f) Ask the design agent to review the two kitchen basics screens, which have no proofs: the question on **Plan my week** and the **Basics** group on the Pantry page (screenshots in `verification/phase-12f/`)
