@@ -159,7 +159,8 @@ it("rolls both portions and a purchase back on a history failure, then refreshes
   expect(await db.select().from(mealSwaps)).toHaveLength(0);
   const result = await swapMeal(41);
   expect(result.shopping).toContainEqual(bought);
-  expect(result.shopping.find(s => s.name === "apple")?.qty).toBe(140);
+  // Review item 7: apples are counted. 140 g short at 182 g an apple rounds up to 1.
+  expect(result.shopping.find(s => s.name === "apple")).toMatchObject({ qty: 1, unit: "item" });
   for (const row of [meal(result, 41), meal(await getPlanState(next), 42)]) {
     expect(row.portion?.current).toBeNull();
     expect(row.macros?.totals.kcal).toBe(52);

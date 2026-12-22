@@ -787,9 +787,16 @@ describe("Done when: swap, lock, re-plan on a breakfast", () => {
     const qty = (s: PlanState, name: string) => s.shopping.filter((item) => item.name.toLowerCase().includes(name)).reduce((sum, item) => sum + (item.qty ?? 0), 0);
     const food = target.title === "Oats and pear" ? "pear" : "rye";
     const before = qty(state, food);
+    // Review item 7: pears are counted (178 g each when the recipe gives no count), rye bread is weighed.
+    const pearGrams = (s: PlanState) => meals(s).filter((meal) => meal.title === "Oats and pear" && meal.status === "planned").reduce((sum, meal) => sum + meal.servings * 100, 0);
+    const pearsBefore = pearGrams(state);
     state = await updateMeal(target.id, { guests: 2 });
     expect(at(state, 2, "breakfast").servings).toBe(4);
-    expect(qty(state, food)).toBeCloseTo(before + 200, 0);
+    if (food === "pear") {
+      expect(pearGrams(state)).toBe(pearsBefore + 200);
+      expect(state.shopping.find((item) => item.name.toLowerCase().includes("pear"))?.unit).toBe("item");
+      expect(qty(state, food)).toBe(Math.ceil(pearGrams(state) / 178));
+    } else expect(qty(state, food)).toBeCloseTo(before + 200, 0);
     state = await updateMeal(target.id, { attendees: [ana], guests: 0 });
     expect(at(state, 2, "breakfast").servings).toBe(1);
     expect(meals(state).filter((meal) => meal.slot === "dinner").map((meal) => meal.servings)).toEqual(dinners);

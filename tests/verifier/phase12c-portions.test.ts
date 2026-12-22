@@ -84,7 +84,8 @@ it("retains purchases, exact sizes and all the original ingredients through repe
   const swapped = await swapMeal(91);
   expect(meal(swapped).portion?.current).toBeNull();
   expect(swapped.shopping).toContainEqual({ ...purchase, checked: true });
-  expect(swapped.shopping.find(s => s.name === "apple")?.qty).toBe(250);
+  // Review item 7: apples are counted. 2 × 125 g = 250 g at 182 g an apple rounds up to 2.
+  expect(swapped.shopping.find(s => s.name === "apple")).toMatchObject({ qty: 2, unit: "item" });
 });
 
 it("validates unit boundaries on the server and preserves exact conversions without a new call", async () => {
