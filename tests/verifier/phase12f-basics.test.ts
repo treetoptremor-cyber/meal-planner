@@ -12,7 +12,7 @@ import { BASICS } from "@/lib/pantry/basics";
 import { getBasics, saveBasics } from "@/lib/pantry/basics-store";
 import { addItems, deleteItem, listPantry, updateItem } from "@/lib/pantry/store";
 import { generatePlan } from "@/lib/plan/store";
-import { shoppingList, type Need, type Stocked } from "@/lib/plan/shopping";
+import { shoppingList, type Need } from "@/lib/plan/shopping";
 
 const session = vi.hoisted(() => ({ signedIn: true }));
 vi.mock("next/headers", () => ({
@@ -143,7 +143,7 @@ describe("answering", () => {
   });
 
   it("asks only a pantry with no staple; tracked food alone still gets asked", async () => {
-    await addItems([{ name: "rice", category: "grains", kind: "tracked", qty: 500, unit: "g", grams: 500, status: "in", useBy: null }], "manual");
+    await addItems([{ name: "rice", category: "grains_pasta", kind: "tracked", qty: 500, unit: "g", grams: 500, status: "in", useBy: null }], "manual");
     expect((await getBasics()).needed).toBe(true);
     await addItems([{ name: "saffron", category: "spices", kind: "staple", qty: null, unit: null, grams: null, status: "out", useBy: null }], "manual");
     expect((await getBasics()).needed).toBe(false);
@@ -168,7 +168,7 @@ describe("answering", () => {
 describe("the first shopping list doesn't ask for basics the user ticked", () => {
   const all = BASICS.map((basic) => basic.name);
   const need = (name: string): Need => ({ name, qty: 1, unit: "tsp", grams: 5, date: "2026-12-15" });
-  async function stockedFromBasics(): Promise<Stocked[]> {
+  async function stockedFromBasics() {
     await saveBasics(all);
     return listPantry();
   }

@@ -27,7 +27,7 @@ async function login(page: Page) {
   await expect(page).not.toHaveURL(/\/login/);
 }
 
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async () => {
   expect(await answers(), `something is already running on port ${PORT}`).toBe(false);
   log = "";
   server = spawn(process.execPath, [path.resolve("node_modules/next/dist/bin/next"), "start", "--port", `${PORT}`], {
