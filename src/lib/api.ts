@@ -110,8 +110,18 @@ export function progressRoute<C>(handler: (request: Request, report: Report, con
   };
 }
 
-export async function readBody<S extends z.ZodType>(request: Request, schema: S, maxBytes = MAX_JSON_BYTES): Promise<z.infer<S>> {
+async function bodyText(request: Request, maxBytes: number): Promise<string> {
   const body = await readCapped(request, maxBytes);
   if (!body) throw new UserError("That's too much to send at once.", 413);
-  return schema.parse(JSON.parse(new TextDecoder().decode(body)));
+  return new TextDecoder().decode(body);
+}
+
+export async function readBody<S extends z.ZodType>(request: Request, schema: S, maxBytes = MAX_JSON_BYTES): Promise<z.infer<S>> {
+  return schema.parse(JSON.parse(await bodyText(request, maxBytes)));
+}
+
+/** As `readBody`, but `null` when nothing was sent: a bodyless POST still arrives with an empty stream. */
+export async function readOptionalBody<S extends z.ZodType>(request: Request, schema: S): Promise<z.infer<S> | null> {
+  const text = await bodyText(request, MAX_JSON_BYTES);
+  return text ? schema.parse(JSON.parse(text)) : null;
 }

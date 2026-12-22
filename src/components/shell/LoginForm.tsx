@@ -12,8 +12,8 @@ const PROBLEMS: Record<string, string> = {
 
 /**
  * The password form. It works as a plain form post too; with scripts it sends the same request in
- * place so a connection failure can say "Login unavailable". A wrong password puts focus back in
- * Password.
+ * place so a connection or server failure can say "Login unavailable". A wrong password puts focus
+ * back in Password.
  */
 export function LoginForm({ problem, saving }: { problem: string | null; saving: boolean }) {
   const password = useRef<HTMLInputElement>(null);
@@ -33,12 +33,17 @@ export function LoginForm({ problem, saving }: { problem: string | null; saving:
     const form = event.currentTarget;
     try {
       const response = await fetch(form.action, { method: "POST", body: new URLSearchParams(new FormData(form) as unknown as Record<string, string>) });
-      window.location.assign(response.url);
+      // Only a redirect to a page says where to go. Anything else is an error, and its address is
+      // this endpoint, which has no page to show.
+      if (response.redirected && !new URL(response.url).pathname.startsWith("/api/")) {
+        return window.location.assign(response.url);
+      }
     } catch {
-      setOffline(true);
-      setSending(false);
-      password.current?.focus();
+      // Told below, as any other failure.
     }
+    setOffline(true);
+    setSending(false);
+    password.current?.focus();
   }
 
   return (

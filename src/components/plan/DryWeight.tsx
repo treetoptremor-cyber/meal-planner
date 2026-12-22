@@ -2,34 +2,39 @@ import { useState } from "react";
 import { Icon } from "@/components/shell/Icons";
 import { buttonClass, Field, inputClass, Notice } from "@/components/ui";
 import { readNumber } from "@/lib/number-input";
+import { formatAmount } from "@/lib/pantry/amounts";
 import { displayAmount as n } from "@/lib/plan/portion";
 import type { DryWeight, PlanState, ShoppingView } from "@/lib/plan/types";
 import type { PlanStore } from "./Week";
 
-function Steps({ detail, rounded }: { detail: DryWeight; rounded: number }) {
+type Units = PlanState["units"];
+
+/** Every step in the household's units, worked from the unrounded grams and formatted as the row is. */
+function Steps({ detail, rounded, units }: { detail: DryWeight; rounded: number; units: Units }) {
   const { cooked, prepared, dry, ratio, measuredYield, onHand, short } = detail;
   const left = cooked - prepared;
+  const w = (grams: number) => formatAmount(grams, "g", units);
   return (
     <div className="grid gap-1 pb-3 text-sm">
       {detail.dryCover?.map((lot, i) => <p key={i}>
-        {n(lot.cooked)} g prepared ÷ {n(lot.ratio)} covers {n(lot.cooked / lot.ratio)} g dry.
+        {w(lot.cooked)} prepared ÷ {n(lot.ratio)} covers {w(lot.cooked / lot.ratio)} dry.
       </p>)}
-      {prepared > 0 && <p>{n(cooked)} g cooked needed, less {n(prepared)} g prepared and in date. {n(left)} g cooked still needed.</p>}
+      {prepared > 0 && <p>{w(cooked)} cooked needed, less {w(prepared)} prepared and in date. {w(left)} cooked still needed.</p>}
       {left > 0 && (detail.steps ?? [{ cooked: left, ratio, measuredYield }]).map((step, index) => (
         <div key={index}>
-          {step.measuredYield && <p>Measured batch · {n(step.measuredYield)} g cooked ÷ {n(step.measuredYield / step.ratio)} g dry = {n(step.ratio)}</p>}
-          <p>{n(step.cooked)} g cooked ÷ {n(step.ratio)} = {n(step.cooked / step.ratio)} g dry.</p>
+          {step.measuredYield && <p>Measured batch · {w(step.measuredYield)} cooked ÷ {w(step.measuredYield / step.ratio)} dry = {n(step.ratio)}</p>}
+          <p>{w(step.cooked)} cooked ÷ {n(step.ratio)} = {w(step.cooked / step.ratio)} dry.</p>
         </div>
       ))}
-      {dry > 0 && <p>{n(dry)} g needed dry{left > 0 ? " as well" : ""}.</p>}
-      <p>You have {n(onHand)} g dry in the pantry, so you need {n(short)} g more.
-        {Math.abs(short - rounded) > 0.001 && ` Rounded up to ${n(rounded)} g.`}</p>
+      {dry > 0 && <p>{w(dry)} needed dry{left > 0 ? " as well" : ""}.</p>}
+      <p>You have {w(onHand)} dry in the pantry, so you need {w(short)} more.
+        {w(short) !== w(rounded) && ` Rounded up to ${w(rounded)}.`}</p>
     </div>
   );
 }
 
 /** Refresh the same plan when opening the calculation. Keep its last row through a failed read. */
-export function DryDisclosure({ item, store, week }: { item: ShoppingView; store: PlanStore; week: string }) {
+export function DryDisclosure({ item, store, week, units }: { item: ShoppingView; store: PlanStore; week: string; units: Units }) {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -57,25 +62,31 @@ export function DryDisclosure({ item, store, week }: { item: ShoppingView; store
     {open && <div className="col-span-full">
       {loading ? <p className="quiet" role="status">Working out the dry weight…</p>
         : failed ? <Notice tone="bad">Couldn’t load the dry weight. <button className="link" type="button" onClick={load}>Load again</button></Notice>
-          : <Steps detail={item.dryWeight} rounded={item.unit === "g" ? item.qty! : item.dryWeight.short} />}
+          : <Steps detail={item.dryWeight} units={units}
+              rounded={item.unit === "g" ? item.qty! : (item.grams ?? item.dryWeight.short)} />}
     </div>}
   </>;
 }
 
-export function EditPurchase({ disabled, onBuy }: { disabled: boolean; onBuy: (grams: number) => void }) {
+export function EditPurchase({ units, disabled, onBuy }: { units: Units; disabled: boolean; onBuy: (grams: number) => void }) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState("");
   const [error, setError] = useState("");
+  // Typed in the household's weight unit, saved in grams. The server takes at most a tonne.
+  const [unit, perUnit, max] = units === "us" ? ["ounces", 28.349523, 35_000] as const : ["grams", 1, 1_000_000] as const;
   return <div className="col-span-full pb-2">
     <p className="text-sm text-amber-800">Couldn’t work out the dry weight. Enter what you bought.</p>
     {!editing ? <button type="button" className="link" onClick={() => setEditing(true)}>Edit</button> :
-      <form onSubmit={(event) => {
+      <form noValidate onSubmit={(event) => {
         event.preventDefault();
-        const result = readNumber(text, { what: "the weight in grams", max: 1_000_000 });
-        if ("error" in result) return setError(result.error);
-        onBuy(result.value);
+        const result = readNumber(text, { what: `the weight in ${unit}`, max });
+        if ("error" in result) {
+          setError(result.error);
+          return event.currentTarget.querySelector("input")?.focus();
+        }
+        onBuy(result.value * perUnit);
       }}>
-        <Field label="Weight in grams" error={error}><input className={inputClass} inputMode="decimal" value={text}
+        <Field label={`Weight in ${unit}`} error={error}><input className={inputClass} inputMode="decimal" value={text}
           onChange={(event) => { setText(event.target.value); setError(""); }} /></Field>
         <div className="tools">
           <button type="submit" disabled={disabled} className={buttonClass.primary}>Add to pantry</button>

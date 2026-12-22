@@ -12,7 +12,7 @@ import { prepSafe, usesPrep, weekPreps, type WeekPrep } from "./preps";
 import { beforeLeftovers, doesntKeep, forLunch, packedOn, packsWell, tasteFor } from "./shortlist";
 import { tasteModel } from "./taste";
 import type { Dish } from "./types";
-import { weekday } from "./week";
+import { dayName, weekday } from "./week";
 
 export interface SwapList {
   eligible: { key: string; title: string; minutes: number | null; reason: string }[];
@@ -58,8 +58,14 @@ export function rankSwaps(row: MealRow, board: Board, ctx: Context) {
   const others = board.rows.flatMap(other => {
     if (other.id === row.id || other.kind !== "idea" || other.status === "skipped") return [];
     const dish = dishOf(other, ctx);
-    return dish ? [{ title: normalizeText(dish.title), shape: shapeOf(dish) }] : [];
+    return dish ? [{ title: normalizeText(dish.title), shape: shapeOf(dish), sig: signature(dish), cardId: other.cardId, date: other.date }] : [];
   });
+  /** The days this week that already have this recipe, in order. */
+  const plannedOn = ({ card, dish }: Choice) => {
+    const sig = signature(dish);
+    const dates = others.filter(o => o.sig === sig || (card && o.cardId === card.id)).map(o => o.date);
+    return [...new Set(dates)].sort().map(dayName);
+  };
   const stored = row.slot === "lunch" ? row.lunchPicks.map(p => p.pick) : row.altCards;
 
   function exclusion({ card, dish, prep }: Choice): string | null {
@@ -99,7 +105,7 @@ export function rankSwaps(row: MealRow, board: Board, ctx: Context) {
   }
 
   const current = dishOf(row, ctx);
-  const seen = new Set(current ? [signature(current)] : []);
+  const currentSig = current ? signature(current) : null;
   const ranked = choices(row, board, ctx).filter(({ card }) => !card || card.id !== row.cardId).map(choice => {
     const { card, dish } = choice;
     const pick = row.seen.includes(choice.key) ? -1 : stored.findIndex(id => id === (card?.id ?? "bowl"));
@@ -112,23 +118,31 @@ export function rankSwaps(row: MealRow, board: Board, ctx: Context) {
     const title = normalizeText(dish.title);
     const variety = others.reduce((sum, o) => sum + (o.title === title ? 10 : repeats(shape, o.shape)), 0)
       + (row.slot === "breakfast" ? 0 : learned.restPenalty(dish, card?.id ?? null, row.date));
-    const reason = used.length ? `Uses ${used[0].name}` : stocked.length ? `Uses your ${stocked[0]}`
+    const days = plannedOn(choice);
+    const reason = days.length ? `Also on ${days.length > 2 ? `${days.length} other days` : days.join(" and ")}`
+      : used.length ? `Uses ${used[0].name}` : stocked.length ? `Uses your ${stocked[0]}`
       : packed ? "Packs well" : liked > 0 ? "Fits your preferences" : pick >= 0 ? "Picked for this week"
       : !variety ? "Adds variety this week" : `Fits your ${taste.maxMinutes} min limit`;
-    return { ...choice, pick: pick < 0 ? Number.MAX_SAFE_INTEGER : pick, used: used.length,
+    return { ...choice, pick: pick < 0 ? Number.MAX_SAFE_INTEGER : pick, planned: days.length ? 1 : 0, used: used.length,
       coverage, liked, variety, reason, excluded: exclusion(choice) };
   }).sort((a,b) =>
-    a.pick - b.pick || b.used - a.used || b.coverage - a.coverage || b.liked - a.liked || a.variety - b.variety ||
+    a.pick - b.pick || a.planned - b.planned || b.used - a.used || b.coverage - a.coverage || b.liked - a.liked || a.variety - b.variety ||
     (a.dish.cookMinutes ?? Infinity) - (b.dish.cookMinutes ?? Infinity) ||
     a.dish.title.localeCompare(b.dish.title, "en") || (a.card?.id ?? 0) - (b.card?.id ?? 0) || a.key.localeCompare(b.key));
 
   const list: SwapList = { eligible: [], excluded: [], remaining: 0 };
   const eligible = new Map<string, Choice>();
+  // One row for each set of copies: the first that can be chosen, if any can.
+  const shown = new Map<string, (typeof ranked)[number]>();
+  for (const option of ranked) {
+    const sig = signature(option.dish);
+    const held = shown.get(sig);
+    if (!held || (held.excluded && !option.excluded)) shown.set(sig, option);
+  }
   for (const option of ranked) {
     const { dish, key, reason, excluded } = option;
     const sig = signature(dish);
-    if (seen.has(sig)) continue;
-    seen.add(sig);
+    if (sig === currentSig || shown.get(sig) !== option) continue;
     if (excluded) {
       if (list.excluded.length < 10) list.excluded.push({ title: dish.title, reason: excluded });
       else list.remaining++;

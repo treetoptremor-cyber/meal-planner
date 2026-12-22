@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { apiRoute, readBody } from "@/lib/api";
+import { apiRoute, readOptionalBody } from "@/lib/api";
 import { listSwaps, swapMeal } from "@/lib/plan/store";
 import { mealId } from "@/lib/plan/validation";
 
@@ -17,7 +17,7 @@ export const GET = apiRoute<Context>(async (request, { params }) =>
 
 export const POST = apiRoute<Context>(async (request, { params }) => {
   const id = mealId.parse((await params).id);
-  const body = request.body ? await readBody(request, selection) : null;
+  const body = await readOptionalBody(request, selection);
   const choice = body ? ("choice" in body ? body.choice : `card:${body.cardId}`) : undefined;
   return swapMeal(id, choice, dinner(request));
 });

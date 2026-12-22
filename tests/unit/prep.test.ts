@@ -281,7 +281,8 @@ describe("templates", () => {
     expect(template(state, "Freekeh")).toMatchObject({ guess: true, mainInput: "freekeh" });
 
     const id = await plan("Freekeh");
-    expect(buying(await getPlanState(WEEK))).toMatchObject({ freekeh: [1, "cup"] });
+    // The template says a cup; a grain is bought by weight.
+    expect(buying(await getPlanState(WEEK))).toMatchObject({ freekeh: [180, "g"] });
     await stock(item("freekeh", 500), item("salt", 100));
     await make(id);
     expect(await amounts()).toEqual({ freekeh: 320, salt: 97, "cooked freekeh": 504 });

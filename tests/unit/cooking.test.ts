@@ -487,7 +487,8 @@ describe("ticking off the shopping list", () => {
     ]);
     const state = await getPlanState(WEEK);
     for (const line of state.shopping) await setChecked(line.id, true, TODAY);
-    expect(await amounts()).toEqual({ carrots: [3, "item", 180], rice: [1, "cup", 180] });
+    // Rice is solid, so it is bought by weight, not by the cup.
+    expect(await amounts()).toEqual({ carrots: [3, "item", 180], rice: [180, "g", 180] });
     expect((await named("carrots")).useBy).toBe("2027-01-04");
     expect((await getPlanState(WEEK)).shopping.every((line) => line.checked)).toBe(true);
   });
@@ -507,7 +508,8 @@ describe("ticking off the shopping list", () => {
     await tuesday([["cumin", 1, "tsp", 2]]);
     const [line] = buying(await getPlanState(WEEK), "cumin");
     await setChecked(line.id, true, TODAY);
-    expect(await listPantry()).toMatchObject([{ name: "cumin", kind: "staple", qty: null, status: "in", grams: 8 }]);
+    // 8 g, asked for by weight and so rounded up to the next 5 g.
+    expect(await listPantry()).toMatchObject([{ name: "cumin", kind: "staple", qty: null, status: "in", grams: 10 }]);
   });
 
   it("lists more of a food on its own line after one was ticked, and merges on unticking", async () => {

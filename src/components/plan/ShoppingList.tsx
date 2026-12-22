@@ -60,8 +60,8 @@ export function ShoppingList({ store, plan, full = true }: { store: PlanStore; p
                         item.qty !== null && item.unit !== null ? formatAmount(item.qty, item.unit, plan.units) : "Restock"}
                     </span>
                   </button>
-                  <DryDisclosure item={item} store={store} week={plan.week} />
-                  {item.uncertain && <EditPurchase disabled={store.disabled} onBuy={(grams) => tick(item, grams)} />}
+                  <DryDisclosure item={item} store={store} week={plan.week} units={plan.units} />
+                  {item.uncertain && <EditPurchase units={plan.units} disabled={store.disabled} onBuy={(grams) => tick(item, grams)} />}
                 </li>
               ))}
             </ul>

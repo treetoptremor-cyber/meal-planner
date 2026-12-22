@@ -4,6 +4,7 @@
 import { gramsFor, gramsPerUnit, isWeightUnit } from "@/lib/pantry/amounts";
 import type { Category, ItemKind, StockLevel, Unit } from "@/lib/pantry/types";
 import type { DryWeight } from "./types";
+import { asBought, type Amount } from "./buying";
 import { asDry, conversion, formOfItem, formOfNeed, keysOf, type PrepInfo } from "./cover";
 import { isWater, matchKey, sectionOf } from "./foods";
 
@@ -56,13 +57,6 @@ export interface ShoppingEntry {
   /** What that amount weighs, if known. */
   grams: number | null;
   section: Category;
-}
-
-/** An amount to buy; `each` is what one of the unit weighs, if known. */
-interface Amount {
-  qty: number;
-  unit: Unit;
-  each: number | null;
 }
 
 const COUNTED = new Set<Unit>(["item", "bunch", "head", "clove", "slice", "can", "jar", "bottle", "bag", "box", "package"]);
@@ -317,9 +311,9 @@ export function shoppingList(
     if (!wanted.length) continue;
     if (raw.length) {
       const short = shortfall(wanted, raw);
-      if (short) add(key, wanted[0].name, short, raw[0].category);
+      if (short) add(key, wanted[0].name, asBought(short, wanted, raw), raw[0].category);
     } else if (!staples.length) {
-      add(key, wanted[0].name, amountFor(wanted), sectionOf(wanted[0].name));
+      add(key, wanted[0].name, asBought(amountFor(wanted), wanted, raw), sectionOf(wanted[0].name));
     } else if (tracked.length || used.has(key)) {
       add(key, staples[0].name, null, staples[0].category);
     }
