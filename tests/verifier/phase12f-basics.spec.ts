@@ -215,9 +215,10 @@ test("basics ticked under the list's name aren't bought under a recipe's usual w
   const wordings = ["red pepper flakes", "fine sea salt", "low-sodium soy sauce", "neutral oil"].filter((name) => used.has(name));
   expect(wordings.length, "the saved recipes were planned").toBeGreaterThan(0);
   await page.goto("/shopping");
-  const flakes = page.getByText(/red pepper flakes/i).first();
-  await expect(flakes).toBeAttached();
-  await flakes.scrollIntoViewIfNeeded();
+  // The screenshot shows the end of the list, where spices and oils are; it doesn't depend on what is listed.
+  const last = page.getByRole("checkbox").last();
+  await expect(last).toBeAttached();
+  await last.scrollIntoViewIfNeeded();
   await look(page, page.locator("main"), "verifier-shopping-after-basics-375x812");
   const listed = week.shopping.map((line) => line.name);
   expect(listed.filter((name) => wordings.includes(name)), "ticked basics on the first list").toEqual([]);

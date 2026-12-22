@@ -246,3 +246,56 @@ describe("hard rules with a pantry of basics (hostile AI)", () => {
     expect(JSON.stringify(rows.map((row) => [row.idea, row.alternates])).toLowerCase()).not.toMatch(FORBIDDEN);
   });
 });
+
+describe("re-verify: the everyday-names table never lets a different food stand in", () => {
+  const need = (name: string): Need => ({ name, qty: 1, unit: "tbsp", grams: 15, date: "2026-12-15" });
+  const staple = (name: string, category: "spices" | "oils_condiments", status: "in" | "low" | "out" = "in") =>
+    ({ name, category, kind: "staple", qty: null, unit: null, grams: null, status, useBy: null }) as const;
+  async function listFor(pantry: ReturnType<typeof staple>[], needs: string[]) {
+    if (pantry.length) await addItems([...pantry], "manual");
+    return shoppingList(needs.map(need), await listPantry()).map((line) => line.name).sort();
+  }
+
+  it.each([
+    [["olive oil"], ["sesame oil", "toasted sesame oil", "peanut oil"]],
+    [["vegetable oil"], ["olive oil", "sesame oil", "coconut oil"]],
+    [["oil"], ["olive oil", "sesame oil"]],
+    [["vinegar"], ["rice vinegar", "rice wine vinegar", "red wine vinegar", "apple cider vinegar", "balsamic vinegar"]],
+    [["soy sauce"], ["fish sauce", "tamari", "dark soy sauce", "gluten-free soy sauce", "oyster sauce", "worcestershire sauce"]],
+    [["salt"], ["garlic salt", "celery salt"]],
+    [["paprika"], ["smoked paprika"]],
+    [["chili flakes"], ["chili powder", "chili oil"]],
+    [["mustard"], ["dijon mustard", "mustard seeds"]],
+    [["honey"], ["hot honey"]],
+  ])("with %j at home, %j are all still bought", async (home, needs) => {
+    const category = (name: string) => (/salt|paprika|chili|pepper/.test(name) ? "spices" : "oils_condiments");
+    const list = await listFor(home.map((name) => staple(name, category(name))), needs);
+    expect(list).toEqual(needs.map((name) => name.toLowerCase()).sort());
+  });
+
+  it("judgment calls: plain oil and light soy sauce are covered; sunflower, corn and grapeseed oil are bought", async () => {
+    const list = await listFor(
+      [staple("vegetable oil", "oils_condiments"), staple("soy sauce", "oils_condiments")],
+      ["oil", "light soy sauce", "sunflower oil", "corn oil", "grapeseed oil"],
+    );
+    expect(list).toEqual(["corn oil", "grapeseed oil", "sunflower oil"]);
+  });
+
+  it("a variant at home that is low comes back as one line, not one per name", async () => {
+    const list = await listFor([staple("red pepper flakes", "spices", "low")], ["chili flakes", "crushed red pepper", "red pepper flakes"]);
+    expect(list).toHaveLength(1);
+  });
+
+  it("with nothing at home the list keeps each recipe's own name, as before", async () => {
+    const list = await listFor([], ["red pepper flakes", "fine sea salt"]);
+    expect(list).toEqual(["fine sea salt", "red pepper flakes"]);
+  });
+
+  it("the hard-rule code never reads the everyday-names table", async () => {
+    const { readFileSync, readdirSync } = await import("node:fs");
+    const dir = "src/lib/household";
+    for (const file of readdirSync(dir).filter((name) => name.endsWith(".ts"))) {
+      expect(readFileSync(`${dir}/${file}`, "utf8"), file).not.toMatch(/basics-match|keyAgainst|basicOf/);
+    }
+  });
+});
