@@ -3,7 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { RecordView } from "@/components/shell/Record";
-import { useNotebook } from "@/components/shell/context";
+import { useNotebook, useSpread } from "@/components/shell/context";
 import { ActionBar } from "@/components/shell/ActionBar";
 import { Icon } from "@/components/shell/Icons";
 import { Status } from "@/components/Status";
@@ -39,6 +39,7 @@ function FoodRecord({ store, food, close }: { store: Store; food: IngredientFood
   const [nutrients, showNutrients] = useState(false);
   const notebook = useNotebook();
   const body = notebook?.[notebook.spread ? "right" : "left"].body;
+  const spread = useSpread();
   const searching = !!results?.candidates.length && !candidate;
   const title = nutrients ? "All nutrients per 100 g" : (candidate?.description ?? (searching ? "Search results" : food.name));
   useEffect(() => {
@@ -183,10 +184,11 @@ function FoodRecord({ store, food, close }: { store: Store; food: IngredientFood
             ))}
         </div>
       )}
-      <ActionBar>
-        <button type="button" className="link" onClick={close}>
+      {/* With two pages the list is beside, so only the steps within this record have buttons. */}
+      {(!spread || nutrients || candidate) && <ActionBar>
+        {!spread && <button type="button" className="link" onClick={close}>
           Foods
-        </button>
+        </button>}
         {nutrients && (
           <button type="button" className="link" onClick={() => showNutrients(false)}>
             Back to match
@@ -197,7 +199,7 @@ function FoodRecord({ store, food, close }: { store: Store; food: IngredientFood
             Search results
           </button>
         )}
-      </ActionBar>
+      </ActionBar>}
     </>
   );
 }

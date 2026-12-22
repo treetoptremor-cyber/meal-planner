@@ -497,7 +497,8 @@ export function Diary() {
               {diary.nutritionMock && (
                 <p className="field-help mt-3">No FoodData Central key is set, so nutrition values are examples.</p>
               )}
-              {view !== "quick" && (
+              {/* With two pages the notes are beside, so nothing leads back to them. */}
+              {!spread && view !== "quick" && (
                 <ActionBar>
                   <button type="button" className="link" disabled={store.disabled} onClick={close}>
                     Notes

@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { SceneStrip } from "@/components/Painting";
 import { ActionBar } from "@/components/shell/ActionBar";
-import { useLeafSide, useNotebook } from "@/components/shell/context";
+import { useLeafSide, useNotebook, useSpread } from "@/components/shell/context";
 import { useRefreshWhenSaved } from "@/components/shell/sync";
 import { Status } from "@/components/Status";
 import { Icon } from "@/components/shell/Icons";
@@ -236,6 +236,7 @@ function WeekRecord({ plan }: { plan: PlanState }) {
   const [expanded, setExpanded] = useState<string | null>(null);
   const [previous, setPrevious] = useState<WeekView>("index");
   const side = useLeafSide();
+  const spread = useSpread();
   const leaf = useNotebook()?.[side].body;
   const savedScroll = useRef(0);
   const index = view === "index";
@@ -442,7 +443,8 @@ function WeekRecord({ plan }: { plan: PlanState }) {
               <SceneStrip />
             </div>
           )}
-          <WeekArrows plan={plan} tabs={!past} />
+          {/* With two pages Today is already beside, so the arrows are headed by the week's dates. */}
+          <WeekArrows plan={plan} tabs={!past && !spread} />
           {plan.noBreakfasts && (
             <button type="button" className="row" onClick={() => show("before")}>
               Before breakfasts

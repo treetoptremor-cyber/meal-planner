@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { RecordView } from "@/components/shell/Record";
-import { useNotebook } from "@/components/shell/context";
+import { useNotebook, useSpread } from "@/components/shell/context";
 import { ActionBar } from "@/components/shell/ActionBar";
 import { Icon } from "@/components/shell/Icons";
 import { Dish } from "@/components/Painting";
@@ -217,7 +217,10 @@ function Recipe({ store, listed, edit, close }: RecordProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [due]);
 
-  const back = (
+  // With two pages the library is beside, so there is nothing to go back to. The gap keeps
+  // the other action where it was.
+  const spread = useSpread();
+  const back = spread ? <span /> : (
     <button type="button" className="link" onClick={close}>
       Back to Library
     </button>
@@ -238,7 +241,7 @@ function Recipe({ store, listed, edit, close }: RecordProps) {
         ) : (
           <p role="status">Opening…</p>
         )}
-        <ActionBar>{back}</ActionBar>
+        {!spread && <ActionBar>{back}</ActionBar>}
       </>
     );
   if (view === "edit") return <CardEditor store={store} card={card} onClose={() => setView("recipe")} />;
@@ -418,6 +421,7 @@ function Recipe({ store, listed, edit, close }: RecordProps) {
 }
 
 function AddLinks({ store, close }: { store: LibraryStore; close: () => void }) {
+  const spread = useSpread();
   const [links, setLinks] = useState("");
   const [results, setResults] = useState<LinkResult[]>([]);
 
@@ -471,11 +475,13 @@ function AddLinks({ store, close }: { store: LibraryStore; close: () => void }) 
       <Link href="/library/import" className="row justify-between">
         Import a file <Icon name="next" size={14} />
       </Link>
-      <ActionBar>
-        <button type="button" className="link" onClick={close}>
-          Back to Library
-        </button>
-      </ActionBar>
+      {!spread && (
+        <ActionBar>
+          <button type="button" className="link" onClick={close}>
+            Back to Library
+          </button>
+        </ActionBar>
+      )}
     </form>
   );
 }

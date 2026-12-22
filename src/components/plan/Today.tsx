@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { SceneStrip } from "@/components/Painting";
 import { ActionBar } from "@/components/shell/ActionBar";
+import { useSpread } from "@/components/shell/context";
 import { Icon } from "@/components/shell/Icons";
 import { Status } from "@/components/Status";
 import { buttonClass, LoadFailed } from "@/components/ui";
@@ -22,6 +23,7 @@ const heading = (date: string) =>
  */
 export function Today() {
   const { store, firstWeek } = usePlanStore();
+  const spread = useSpread();
   const { plan } = store;
   const today = localToday();
   const [date, setDate] = useState(today);
@@ -68,7 +70,7 @@ export function Today() {
                   Today
                 </button>
               )}
-              <Link href="/">This Week</Link>
+              {!spread && <Link href="/">This Week</Link>}
             </div>
             <button type="button" className="counter-button" aria-label="Next day" disabled={store.disabled} onClick={() => step(1)}>
               <Icon name="next" size={16} />

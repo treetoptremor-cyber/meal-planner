@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Dish } from "@/components/Painting";
 import { ActionBar } from "@/components/shell/ActionBar";
-import { useNotebook } from "@/components/shell/context";
+import { useNotebook, useSpread } from "@/components/shell/context";
 import { Icon } from "@/components/shell/Icons";
 import { RecordView } from "@/components/shell/Record";
 import { Status } from "@/components/Status";
@@ -88,7 +88,9 @@ function PlannedBatch({ store, batch, close, startMaking, removed }: RecordProps
   const { recipe } = batch;
   const ferment = recipe.kind === "ferment";
   const url = store.at(`/api/prep/batches/${batch.id}`);
-  const back = <button type="button" className="link" disabled={store.disabled} onClick={close}>Prep</button>;
+  // With two pages the Prep list is beside, so no button leads back to it.
+  const spread = useSpread();
+  const back = spread ? <span /> : <button type="button" className="link" disabled={store.disabled} onClick={close}>Prep</button>;
 
   if (removing) return (
     <>
@@ -104,7 +106,7 @@ function PlannedBatch({ store, batch, close, startMaking, removed }: RecordProps
           setRemoving(false);
         }}>Cancel</button>
       </div>
-      <ActionBar>{back}</ActionBar>
+      {!spread && <ActionBar>{back}</ActionBar>}
       <Status store={store} />
     </>
   );
@@ -156,6 +158,7 @@ function PlannedBatch({ store, batch, close, startMaking, removed }: RecordProps
 }
 
 function MadeBatch({ store, batch, close }: RecordProps & { batch: BatchView }) {
+  const spread = useSpread();
   const { recipe, madeOn, readyOn, storage } = batch;
   const kept = storage === "freezer" ? recipe.freezerDays : recipe.fridgeDays;
   return (
@@ -174,7 +177,7 @@ function MadeBatch({ store, batch, close }: RecordProps & { batch: BatchView }) 
       )}
       <Link className="row" href={`/?week=${batch.week}`}><span className="main">This week’s meals</span><Icon name="next" /></Link>
       <ActionBar>
-        <button type="button" className="link" disabled={store.disabled} onClick={close}>Prep</button>
+        {spread ? <span /> : <button type="button" className="link" disabled={store.disabled} onClick={close}>Prep</button>}
         <button type="button" className="link" aria-label={`Undo making ${recipe.name}`} disabled={store.disabled}
           onClick={() => void store.send("DELETE", store.at(`/api/prep/batches/${batch.id}/make`), undefined, "Putting it back…", close)}>
           Undo
@@ -186,6 +189,7 @@ function MadeBatch({ store, batch, close }: RecordProps & { batch: BatchView }) 
 }
 
 function Template({ store, template, close }: RecordProps & { template: TemplateView }) {
+  const spread = useSpread();
   const [editing, setEditing] = useState(false);
   const { needed } = template;
   const size = useSize(needed?.scale || 1);
@@ -226,7 +230,7 @@ function Template({ store, template, close }: RecordProps & { template: Template
             </Tools>
           </div>
           <ActionBar>
-            <button type="button" className="link" disabled={store.disabled} onClick={close}>Back</button>
+            {spread ? <span /> : <button type="button" className="link" disabled={store.disabled} onClick={close}>Back</button>}
             <button type="button" className={buttonClass.primary} disabled={store.disabled} onClick={() => size.submit((scale) => {
               const body = { recipeId: template.id, scale, day: localToday() };
               void store.send("POST", store.at("/api/prep/batches"), body, "Planning the batch…", close);
@@ -363,7 +367,7 @@ export function Prep() {
               <span className="main">Plan this batch</span><Icon name="next" />
             </button>
           </>}
-          <ActionBar><button className="link" type="button" onClick={close} disabled={store.disabled}>Prep</button></ActionBar>
+          {!spread && <ActionBar><button className="link" type="button" onClick={close} disabled={store.disabled}>Prep</button></ActionBar>}
           <Status store={store} />
         </>}
         {template && <Template key={template.id} store={store} template={template} close={close} />}

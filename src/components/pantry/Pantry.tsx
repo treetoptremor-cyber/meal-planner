@@ -8,7 +8,7 @@ import { Dish } from "@/components/Painting";
 import { MakePanel } from "@/components/prep/MakePanel";
 import { usePrep, type PrepStore } from "@/components/prep/usePrep";
 import { ActionBar } from "@/components/shell/ActionBar";
-import { useNotebook } from "@/components/shell/context";
+import { useNotebook, useSpread } from "@/components/shell/context";
 import { Icon } from "@/components/shell/Icons";
 import { useRefreshWhenSaved } from "@/components/shell/sync";
 import { Status } from "@/components/Status";
@@ -76,10 +76,11 @@ function ItemEditor({ store, item, onClose }: { store: PantryStore; item: Pantry
 }
 
 function PantryBar({ onClose }: { onClose: () => void }) {
+  const spread = useSpread();
   return (
     <ActionBar>
       <button type="button" className="link" onClick={onClose}>Pantry</button>
-      <Link className="link" href="/shopping">Shopping List</Link>
+      {!spread && <Link className="link" href="/shopping">Shopping List</Link>}
     </ActionBar>
   );
 }
@@ -142,6 +143,7 @@ export function Pantry({ initial, initialMode }: { initial: PantryState; initial
   const shelf = items.filter((item) => !item.madeFrom);
   const empty = !items.length && !planned.length;
   const body = useNotebook()?.left.body;
+  const spread = useSpread();
   useLayoutEffect(() => { body?.scrollTo({ top: 0 }); }, [body, view]);
 
   const refresh = () => void store.send("GET", "/api/pantry", undefined, "");
@@ -246,6 +248,8 @@ export function Pantry({ initial, initialMode }: { initial: PantryState; initial
           </>
         ) : (
           <>
+            {/* The facing page is headed Shopping List, so this one says what it is. */}
+            {spread && <p className="kicker pb-1 !text-[var(--muted)]">Pantry</p>}
             <Image src={SCENE_PAINTINGS[11]} alt="" unoptimized loading="eager" className="scene-front !mx-0 !h-[154px] !w-full border-b border-stone-200 object-cover" />
             <Tools>
               <button type="button" className="link" onClick={() => setView("staples")}>Staples</button>
@@ -281,7 +285,7 @@ export function Pantry({ initial, initialMode }: { initial: PantryState; initial
           <button type="button" className={buttonClass.primary} disabled={store.disabled} onClick={() => setAdding(true)}>
             <span aria-hidden="true">＋ </span>Add food
           </button>
-          <Link className="link" href="/shopping"><Icon name="basket" />Shopping List</Link>
+          {!spread && <Link className="link" href="/shopping"><Icon name="basket" />Shopping List</Link>}
         </ActionBar>
       </>
     );

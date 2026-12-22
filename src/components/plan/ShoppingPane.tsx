@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { SCENE_PAINTINGS } from "@/art";
 import { Dish } from "@/components/Painting";
 import { ActionBar } from "@/components/shell/ActionBar";
+import { useSpread } from "@/components/shell/context";
 import { Icon } from "@/components/shell/Icons";
 import { useRefreshWhenSaved } from "@/components/shell/sync";
 import { Status } from "@/components/Status";
@@ -21,6 +22,7 @@ export function ShoppingPane({ pantry }: { pantry: PantryState }) {
   const { plan } = store;
   const view = useSearchParams().get("view");
   const restock = view === "restock";
+  const spread = useSpread();
   const aisle = sections.findIndex((_, index) => view === "aisles" + index);
   const aisleItems = plan?.shopping.filter((item) => Math.floor(CATEGORIES.indexOf(item.section) / 4) === aisle) ?? [];
   useRefreshWhenSaved("/api/prep/batches/", () => {
@@ -49,7 +51,7 @@ export function ShoppingPane({ pantry }: { pantry: PantryState }) {
         {(plan.planned || !empty) && <ShoppingList store={store} plan={plan} />}
         {plan.planned && empty && <Dish n={5} size={170} className="mx-auto my-5" />}
         {!plan.planned && <Link href={`/plan?week=${plan.week}`} className="row">{empty ? "Plan my week" : "Batch preps"}</Link>}
-        {!plan.planned && !pantry.items.length && <Link className="row" href="/pantry">Fill your pantry</Link>}
+        {!spread && !plan.planned && !pantry.items.length && <Link className="row" href="/pantry">Fill your pantry</Link>}
         {!empty && (
           <div className="tools">
             {sections.map((name, index) => (
@@ -62,7 +64,7 @@ export function ShoppingPane({ pantry }: { pantry: PantryState }) {
       <WeekArrows plan={plan} />
       <ActionBar>
         <Link className="link" href={`/?week=${plan.week}`}>This Week</Link>
-        <Link className="link" href="/pantry">View pantry <Icon name="arrow" /></Link>
+        {!spread && <Link className="link" href="/pantry">View pantry <Icon name="arrow" /></Link>}
       </ActionBar>
       <Status store={store} />
     </section>

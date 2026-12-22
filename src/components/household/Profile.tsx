@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { ActionBar } from "@/components/shell/ActionBar";
-import { useNotebook } from "@/components/shell/context";
+import { useNotebook, useSpread } from "@/components/shell/context";
 import { RecordView } from "@/components/shell/Record";
 import { RecordRow } from "@/components/shell/RecordRow";
 import { Icon } from "@/components/shell/Icons";
@@ -50,8 +50,10 @@ function PersonDetails({
   const [problems, setProblems] = useState<TargetProblems>({});
   const [saved, setSaved] = useState(false);
   const tastes = edit ?? tasteDraft(person);
+  // With two pages the list of people is beside, so nothing here leads back to it.
+  const spread = useSpread();
   const visit = (page: Section, key?: string) => open({ page, person: person.id, rule: key });
-  const back = (
+  const back = spread ? <span /> : (
     <button type="button" className="link" onClick={close}>
       Profile
     </button>
@@ -108,7 +110,7 @@ function PersonDetails({
         <button type="button" className="link" onClick={() => visit("rules")}>
           Hide list
         </button>
-        <ActionBar>{back}</ActionBar>
+        {!spread && <ActionBar>{back}</ActionBar>}
       </>
     );
   if (view.page === "rules" || view.page === "blocked")
@@ -120,7 +122,7 @@ function PersonDetails({
         <AddRules store={store} person={person} draft={rule} onDraft={setRule} onAdded={() => void store.suggest()} />
         <RuleList store={store} person={person} review removable onReview={(key) => visit("blocked", key)} />
         <LabelNote />
-        <ActionBar>{back}</ActionBar>
+        {!spread && <ActionBar>{back}</ActionBar>}
       </>
     );
   return (
@@ -137,7 +139,7 @@ function PersonDetails({
           onOpen={() => visit("rules")}
         />
         <RecordRow title="Tastes and targets" onOpen={() => visit("tastes")} />
-        <RecordRow title="Close" onOpen={close} />
+        {!spread && <RecordRow title="Close" onOpen={close} />}
       </div>
     </>
   );
@@ -148,6 +150,7 @@ function Kitchen({ store, close }: { store: HouseholdStore; close: () => void })
   const draft = edit ?? kitchenDraft(store.household.settings);
   const [saved, setSaved] = useState(false);
   const [problems, setProblems] = useState<KitchenProblems>({});
+  const spread = useSpread();
   function save() {
     const wrong = kitchenProblem(draft);
     setProblems(wrong ?? {});
@@ -178,9 +181,11 @@ function Kitchen({ store, close }: { store: HouseholdStore; close: () => void })
         }}
       />
       <ActionBar>
-        <button type="button" className="link" onClick={close}>
-          Profile
-        </button>
+        {spread ? <span /> : (
+          <button type="button" className="link" onClick={close}>
+            Profile
+          </button>
+        )}
         <button type="button" className={buttonClass.primary} disabled={store.disabled} onClick={save}>
           Save kitchen settings
         </button>
@@ -296,7 +301,7 @@ export function Profile({ initial }: { initial: Household }) {
               ))}
             </>
           )}
-          {(view?.page === "add" || view?.page === "packed") && (
+          {!spread && (view?.page === "add" || view?.page === "packed") && (
             <ActionBar>
               <button type="button" className="link" onClick={close}>
                 Profile

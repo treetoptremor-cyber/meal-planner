@@ -35,6 +35,11 @@ export const LeafContext = createContext<Side>("left");
 
 export const useNotebook = () => useContext(NotebookContext);
 export const useLeafSide = () => useContext(LeafContext);
+/**
+ * Whether the facing page is there too. A link to what it already shows (a list beside its record,
+ * say) is left out then; a phone, with one page, keeps it.
+ */
+export const useSpread = () => Boolean(useContext(NotebookContext)?.spread);
 
 const QUERY = "(min-width: 720px)";
 const subscribe = (listener: () => void) => {

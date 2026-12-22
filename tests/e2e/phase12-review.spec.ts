@@ -431,7 +431,7 @@ test("item 12: two pages hide links to the page beside, and the Pantry page is l
       await page.goto(path);
       await expect(right.getByRole("heading", { name: "Shopping List" })).toBeAttached();
       await expect(left.getByRole("button", { name: "Add food" })).toBeVisible();
-      await expect(left.locator(".leaf-scroll").getByText("Pantry", { exact: true })).toBeVisible();
+      await expect(left.locator(".leaf-scroll .kicker").filter({ hasText: /^Pantry$/ })).toBeVisible();
       await expect(link("Shopping List")).toHaveCount(0);
       await expect(link(/^View pantry/)).toHaveCount(0);
       await expect(right.getByRole("link", { name: "This Week" })).toBeVisible();
@@ -471,7 +471,7 @@ test("item 12: two pages hide links to the page beside, and the Pantry page is l
     await page.setViewportSize({ width: 375, height: 812 });
     await page.goto("/pantry");
     await expect(link("Shopping List")).toBeVisible();
-    await expect(page.locator(".leaf-scroll").getByText("Pantry", { exact: true })).toHaveCount(0);
+    await expect(page.locator(".leaf-scroll .kicker").filter({ hasText: /^Pantry$/ })).toHaveCount(0);
     await page.goto("/shopping");
     await expect(link(/^View pantry/)).toBeVisible();
     await page.goto("/");
