@@ -7,6 +7,7 @@ import { Icon } from "@/components/shell/Icons";
 import { buttonClass, Field, focusFirstInvalid, inputClass, LoadFailed, Notice, Sheet, Toggle } from "@/components/ui";
 import { readNumber } from "@/lib/number-input";
 import { addDays, formatDate, localToday } from "@/lib/pantry/amounts";
+import { newRequestId } from "@/lib/request-id";
 import type { BatchView, MadePreview, MainTake, PartTake, Storage } from "@/lib/prep/types";
 import { partUsed, takenOfMain, usualYield, type Takes } from "@/lib/prep/used";
 import type { Unit } from "@/lib/pantry/types";
@@ -172,25 +173,23 @@ export function MakePanel({ store, batch, onClose, onSaved = onClose }: {
   const ferment = preview.kind === "ferment";
   // Until a weight is typed, it follows the amount of the main ingredient taken.
   const entered = takes.read();
-  const expected = "error" in entered ? preview.yieldGrams : usualYield(preview.main, flagged(entered.takes), preview.yieldGrams, preview.parts);
+  const expected = "errors" in entered ? preview.yieldGrams : usualYield(preview.main, flagged(entered.takes), preview.yieldGrams, preview.parts);
   const output = measure("g", expected, weight, unit, 1, preview.yieldCup);
 
   function confirm() {
+    // Everything is checked at once; focus goes to the first field that needs fixing.
     const read = takes.read();
-    if ("error" in read) return takes.fail(read);
     const grams = readNumber(weight?.text ?? String(expected), { what: "how much it made, in grams" });
-    if ("error" in grams) {
-      setYieldError(grams.error);
+    const wrongYield = "error" in grams ? grams.error
+      : output.warning || !output.weight || output.weight > 100_000 ? (output.warning ?? "Enter a yield above zero and up to 100,000 g.")
+      : null;
+    setYieldError(wrongYield);
+    if ("errors" in read) return takes.fail(read);
+    if (wrongYield !== null || output.weight === null) {
       setTimeout(() => focusFirstInvalid(yieldField.current), 0);
       return;
     }
-    if (output.warning || !output.weight || output.weight > 100_000) {
-      setYieldError(output.warning ?? "Enter a yield above zero and up to 100,000 g.");
-      setTimeout(() => focusFirstInvalid(yieldField.current), 0);
-      return;
-    }
-    setYieldError(null);
-    const body = { ...read, takes: flagged(read.takes), storage, yieldGrams: output.weight, today: localToday(), requestId: crypto.randomUUID() };
+    const body = { ...read, takes: flagged(read.takes), storage, yieldGrams: output.weight, today: localToday(), requestId: newRequestId() };
     void store.send("POST", store.at(url), body, "Adding it to your pantry…", onSaved);
   }
 

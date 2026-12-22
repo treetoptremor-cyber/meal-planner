@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Icon } from "@/components/shell/Icons";
 import { buttonClass, Field, inputClass, Notice } from "@/components/ui";
 import { readNumber } from "@/lib/number-input";
-import { formatAmount } from "@/lib/pantry/amounts";
+import { formatAmount, gramsFor, isWeightUnit } from "@/lib/pantry/amounts";
 import { displayAmount as n } from "@/lib/plan/portion";
 import type { DryWeight, PlanState, ShoppingView } from "@/lib/plan/types";
 import type { PlanStore } from "./Week";
@@ -63,7 +63,8 @@ export function DryDisclosure({ item, store, week, units }: { item: ShoppingView
       {loading ? <p className="quiet" role="status">Working out the dry weight…</p>
         : failed ? <Notice tone="bad">Couldn’t load the dry weight. <button className="link" type="button" onClick={load}>Load again</button></Notice>
           : <Steps detail={item.dryWeight} units={units}
-              rounded={item.unit === "g" ? item.qty! : (item.grams ?? item.dryWeight.short)} />}
+              // What the row asks for, in grams.
+              rounded={(isWeightUnit(item.unit) ? gramsFor(item) : null) ?? item.dryWeight.short} />}
     </div>}
   </>;
 }

@@ -18,7 +18,7 @@ import { sectionColor } from "@/lib/pantry/section-colors";
 import { CATEGORIES, CATEGORY_LABELS, STOCK_LABELS, STOCK_LEVELS, type PantryItem, type PantryState } from "@/lib/pantry/types";
 import { describeAmount, UseBy } from "./describe";
 import { Intake, type IntakeMode } from "./Intake";
-import { ItemFields, itemForm, readItemForm, type ItemErrors, type ItemForm } from "./ItemFields";
+import { ItemFields, itemForm, readItemForm, stillWrong, type ItemErrors, type ItemForm } from "./ItemFields";
 import { usePantry, type PantryStore } from "./usePantry";
 
 type View = "pantry" | "staples" | "dates" | "edit" | { type: "edit" | "details"; id: number };
@@ -31,8 +31,8 @@ function ItemEditor({ store, item, onClose }: { store: PantryStore; item: Pantry
 
   async function save() {
     const read = readItemForm(form, item);
-    if ("error" in read) {
-      setErrors({ [read.field]: read.error });
+    if ("errors" in read) {
+      setErrors(read.errors);
       requestAnimationFrame(() => focusFirstInvalid(root.current));
       return;
     }
@@ -61,7 +61,8 @@ function ItemEditor({ store, item, onClose }: { store: PantryStore; item: Pantry
   return (
     <div ref={root}>
       <PageHead kicker="Pantry" title={item.kind === "staple" ? "Edit staple" : "Edit item"} dish={3} />
-      <ItemFields form={form} base={item} onChange={(next) => { setErrors({}); setForm(next); }} errors={errors} />
+      <ItemFields form={form} base={item} errors={errors}
+        onChange={(next) => { setErrors((current) => stillWrong(current, form, next)); setForm(next); }} />
       <button type="button" className="link" disabled={store.disabled} onClick={() => {
         root.current?.closest(".leaf-scroll")?.scrollTo({ top: 0 });
         setDeleting(true);

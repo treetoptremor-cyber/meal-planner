@@ -5,21 +5,31 @@ import { buttonClass, Field, focusFirstInvalid, Notice } from "@/components/ui";
 import {
   displayAmount, measuredBasis, portionError, UNKNOWN_BASE, UNKNOWN_CUP, weightOf, type PortionUnit,
 } from "@/lib/plan/portion";
+import { readNumber, type NumberRules } from "@/lib/number-input";
 import type { MealView } from "@/lib/plan/types";
 import type { PortionEdit } from "@/lib/plan/validation";
 import type { PlanStore } from "./Week";
 
-function numberOf(text: string) {
-  const trimmed = text.trim();
-  if (!/^(?:\d+[.,]?\d*|[.,]\d+)$/.test(trimmed)) return null;
-  const parsed = Number(trimmed.replace(",", "."));
-  return Number.isFinite(parsed) ? parsed : null;
+/** What a box holds: the number, or what is wrong with it. Zero is left to the range checks. */
+function numberOf(text: string, what = "an amount") {
+  const rules: NumberRules = { what, allowZero: true };
+  const read = readNumber(text, rules);
+  return "value" in read ? { value: read.value, error: null } : { value: null, error: read.error };
+}
+
+/** "6 oz (170 g)": the recipe's serving in the unit being typed, with grams beside ounces and cups. */
+function serving(baseGrams: number, unit: PortionUnit, perUnit: number | null) {
+  const grams = `${displayAmount(baseGrams)} g`;
+  if (unit === "g" || !perUnit) return grams;
+  const amount = Number((baseGrams / perUnit).toFixed(unit === "oz" ? 1 : 2));
+  return `${amount} ${unit === "oz" ? "oz" : amount === 1 ? "cup" : "cups"} (${grams})`;
 }
 
 export function PortionForm({ meal, store, onClose }: { meal: MealView; store: PlanStore; onClose: () => void }) {
   const portion = meal.portion!;
   const { current, measured } = portion;
-  const [unit, setUnit] = useState<PortionUnit>(current?.unit ?? "g");
+  // A meal with a portion keeps its unit; otherwise it starts on the household's.
+  const [unit, setUnit] = useState<PortionUnit>(current?.unit ?? (store.plan?.units === "us" ? "oz" : "g"));
   const [entry, setEntry] = useState({
     text: current ? displayAmount(current.amount) : "",
     amount: current?.amount ?? null,
@@ -29,8 +39,10 @@ export function PortionForm({ meal, store, onClose }: { meal: MealView; store: P
   const [volume, setVolume] = useState(measured?.cups ? String(measured.cups) : "");
   const [submitted, setSubmitted] = useState(false);
   const [showYield, setShowYield] = useState(!portion.baseGrams);
-  const grams = numberOf(weight);
-  const cups = numberOf(volume);
+  const weightRead = numberOf(weight, "the weight in grams");
+  const volumeRead = numberOf(volume, "the number of cups");
+  const grams = weightRead.value;
+  const cups = volumeRead.value;
   const badWeight = !!(weight.trim() || volume.trim() || !portion.baseGrams) && (!grams || grams < 1 || grams > 5000);
   const badVolume = !!volume.trim() && (!cups || cups < 0.001 || cups > 5000);
   const yieldData = !badWeight && !badVolume && grams ? { grams, cups } : undefined;
@@ -41,12 +53,17 @@ export function PortionForm({ meal, store, onClose }: { meal: MealView; store: P
   const total = entry.amount !== null && from ? entry.amount * from : null;
   const display = unit === entry.from || total === null || !to ? entry.text : displayAmount(total / to);
   const unknownCup = !to || (!from && entry.amount !== null);
+  // What is wrong with the amount itself shows whether or not the cup weight is known.
   const amountError = submitted && entry.amount === null
-    ? "Enter a number with one decimal point or comma."
-    : unknownCup && !badWeight && !badVolume
-      ? UNKNOWN_CUP
-      : submitted && !unknownCup ? portionError(total) : null;
-  const weightError = !baseGrams && !weight.trim() ? UNKNOWN_BASE : submitted && badWeight ? "Enter 1 to 5,000 g." : null;
+    ? numberOf(entry.text).error
+    : submitted && entry.amount === 0
+      ? portionError(0)
+      : unknownCup && !badWeight && !badVolume
+        ? UNKNOWN_CUP
+        : submitted && !unknownCup ? portionError(total) : null;
+  const weightError = !baseGrams && !weight.trim() ? UNKNOWN_BASE
+    : submitted && badWeight ? (weight.trim() && weightRead.error) || "Enter 1 to 5,000 g." : null;
+  const volumeError = submitted && badVolume ? volumeRead.error || "Enter 0.001 to 5,000 cups." : null;
   const save = (edit: PortionEdit) =>
     void store.send("PATCH", `/api/plan/meals/${meal.id}/portion`, edit, "Saving portion…", onClose);
   function changed() {
@@ -84,7 +101,7 @@ export function PortionForm({ meal, store, onClose }: { meal: MealView; store: P
               onChange={(event) => {
                 const text = event.target.value;
                 changed();
-                setEntry({ text, amount: numberOf(text), from: unit });
+                setEntry({ text, amount: numberOf(text).value, from: unit });
               }}
             />
           </Field>
@@ -105,7 +122,7 @@ export function PortionForm({ meal, store, onClose }: { meal: MealView; store: P
         <div aria-live="polite">
           {baseGrams && (
             <p className="field-help mt-1.5">
-              One serving is {displayAmount(baseGrams)} g.{" "}
+              One serving is {serving(baseGrams, unit, to)}.{" "}
               {unit === "cup" && cup && (
                 <span>{cup.source === "estimated" ? "Estimated at " : cup.source === "measured" ? "Measured at " : ""}
                   {displayAmount(cup.grams)} g per cup.</span>
@@ -122,7 +139,7 @@ export function PortionForm({ meal, store, onClose }: { meal: MealView; store: P
             <input className="input" inputMode="decimal" value={weight} disabled={store.disabled}
               onChange={(event) => { changed(); setWeight(event.target.value); }} />
           </Field>
-          <Field label="Cups per serving" error={submitted && badVolume ? "Enter 0.001 to 5,000 cups." : null}>
+          <Field label="Cups per serving" error={volumeError}>
             <input className="input" inputMode="decimal" value={volume} disabled={store.disabled}
               onChange={(event) => { changed(); setVolume(event.target.value); }} />
           </Field>

@@ -1,6 +1,6 @@
 "use client";
 
-import { readNumber } from "@/lib/number-input";
+import { readNumber, type NumberRules } from "@/lib/number-input";
 import { useId, useState, type FormEvent } from "react";
 import { ActionBar } from "@/components/shell/ActionBar";
 import { Icon } from "@/components/shell/Icons";
@@ -77,6 +77,13 @@ function amount(value: string): number | null {
   return "value" in read ? read.value : NaN;
 }
 
+/** As `amount`, but saying what is wrong. Every box here may be left empty. */
+function optionalNumber(value: string, rules: NumberRules): { value: number | null; error?: string } {
+  if (!value.trim()) return { value: null };
+  const read = readNumber(value, rules);
+  return "value" in read ? { value: read.value } : { value: null, error: read.error };
+}
+
 export function CardEditor({ store, card, onClose }: { store: LibraryStore; card: LibraryCard; onClose: () => void }) {
   const [form, setForm] = useState({
     title: card.title,
@@ -92,11 +99,21 @@ export function CardEditor({ store, card, onClose }: { store: LibraryStore; card
   });
   const [rows, setRows] = useState(() => rowsOf(card));
   const [nextKey, setNextKey] = useState(card.ingredients.length);
-  const set = (patch: Partial<typeof form>) => setForm({ ...form, ...patch });
-  const setRow = (key: number, patch: Partial<Row>) => setRows(rows.map((row) => (row.key === key ? { ...row, ...patch } : row)));
-
   const [ingredientsOpen, setIngredientsOpen] = useState(false);
-  const [error, setError] = useState<{ key: string; message: string }>();
+  /** A message for each field that needs fixing, by field. */
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  // Editing a field takes its message away and leaves the others.
+  const edited = (keys: string[]) =>
+    setErrors((current) => Object.fromEntries(Object.entries(current).filter(([key]) => !keys.includes(key))));
+  const set = (patch: Partial<typeof form>) => {
+    edited(Object.keys(patch));
+    setForm({ ...form, ...patch });
+  };
+  const setRow = (key: number, patch: Partial<Row>) => {
+    edited(Object.keys(patch).map((field) => `row:${key}:${field}`));
+    setRows(rows.map((row) => (row.key === key ? { ...row, ...patch } : row)));
+  };
+  const rowsWrong = Object.keys(errors).some((key) => key.startsWith("row:"));
   const formId = useId();
   const notebook = useNotebook();
   const body = notebook?.[notebook.spread ? "right" : "left"].body;
@@ -104,63 +121,61 @@ export function CardEditor({ store, card, onClose }: { store: LibraryStore; card
     setIngredientsOpen(show);
     body?.scrollTo({ top: 0 });
   };
-  const errorAt = (key: string) => (error?.key === key ? error.message : null);
+  const errorAt = (key: string) => errors[key] ?? null;
 
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const root = event.currentTarget;
-    const fail = (key: string, message: string) => {
-      setError({ key, message });
-      setIngredientsOpen(key.startsWith("row:"));
-      requestAnimationFrame(() => focusFirstInvalid(root));
+    const wrong: Record<string, string> = {};
+    const note = (key: string, message: string | undefined) => {
+      if (message) wrong[key] ??= message;
     };
     const ingredients: CardDraft["ingredients"] = [];
     const rowKeys: number[] = [];
     for (const row of rows) {
       const name = row.name.trim();
       if (!name && !row.qty.trim() && !row.grams?.trim()) continue;
-      if (!name) return fail(`row:${row.key}:name`, "Every ingredient needs a name.");
-      const qty = amount(row.qty);
-      const grams = isWeightUnit(row.unit) || row.grams === null ? null : amount(row.grams);
-      if (Number.isNaN(qty))
-        return fail(`row:${row.key}:qty`, "Enter an amount above zero with one decimal point or comma, or leave it empty.");
-      if (Number.isNaN(grams))
-        return fail(`row:${row.key}:grams`, "Enter a weight above zero with one decimal point or comma, or leave it empty.");
+      const qty = optionalNumber(row.qty, { what: "the amount" });
+      const grams = optionalNumber(isWeightUnit(row.unit) ? "" : (row.grams ?? ""), { what: "the weight in grams" });
+      note(`row:${row.key}:qty`, qty.error);
+      note(`row:${row.key}:grams`, grams.error);
       rowKeys.push(row.key);
-      ingredients.push({ name, qty, unit: qty === null ? null : row.unit, grams });
+      ingredients.push({ name, qty: qty.value, unit: qty.value === null ? null : row.unit, grams: grams.value });
     }
-    const cookMinutes = amount(form.cookMinutes);
-    const servings = amount(form.servings);
+    const cookMinutes = optionalNumber(form.cookMinutes, { what: "the total time in minutes", whole: true, max: LIBRARY_LIMITS.cookMinutes });
+    const servings = optionalNumber(form.servings, { what: "the servings", whole: true, max: 1000 });
+    note("cookMinutes", cookMinutes.error);
+    note("servings", servings.error);
     const draft: CardDraft = {
       title: form.title,
       summary: form.summary,
       creator: form.creator || null,
       cuisine: form.cuisine || null,
       tags: tagList(form.tags),
-      cookMinutes,
+      cookMinutes: cookMinutes.value,
       mealTypes: form.mealTypes,
       note: form.note,
       ingredients,
       course: form.course,
-      servings,
+      servings: servings.value,
     };
-    const checked = cardBody.safeParse(draft);
-    if (!checked.success) {
-      const issue = checked.error.issues[0];
+    for (const issue of cardBody.safeParse(draft).error?.issues ?? []) {
       const [field, index, part] = issue.path;
-      if (field === "ingredients") return fail(`row:${rowKeys[Number(index)]}:${String(part)}`, issue.message);
-      if (field === "cookMinutes")
-        return fail("cookMinutes", `Give the time in whole minutes up to ${LIBRARY_LIMITS.cookMinutes}, or leave it empty.`);
-      if (field === "servings")
-        return fail("servings", "Give the servings as a whole number from 1 to 1,000, or leave it empty.");
-      return fail(String(field), issue.message);
+      note(field === "ingredients" ? `row:${rowKeys[Number(index)]}:${String(part)}` : String(field), issue.message);
     }
-    setError(undefined);
+    setErrors(wrong);
+    const keys = Object.keys(wrong);
+    if (keys.length) {
+      // The ingredients are a view of their own: open it when everything to fix is in there.
+      setIngredientsOpen(keys.every((key) => key.startsWith("row:")));
+      requestAnimationFrame(() => focusFirstInvalid(root));
+      return;
+    }
     void store.send("PUT", `/api/library/${card.id}`, draft, "Saving…", onClose);
   }
 
   return (
-    <form id={formId} className="flex flex-col gap-3" onSubmit={save} noValidate onChange={() => setError(undefined)}>
+    <form id={formId} className="flex flex-col gap-3" onSubmit={save} noValidate>
       <PageHead
         kicker="Recipe library"
         title={ingredientsOpen ? "Ingredients for one serving" : form.course === "main" ? "Edit card" : "Extra"}
@@ -271,6 +286,7 @@ export function CardEditor({ store, card, onClose }: { store: LibraryStore; card
           <button type="button" className="row justify-between" onClick={() => showIngredients(true)}>
             Ingredients for one serving <Icon name="next" size={14} />
           </button>
+          {rowsWrong && <p role="alert" className="field-error">Check the ingredients.</p>}
           <Field error={errorAt("tags")} label="Tags" hint="Separate with commas.">
             <input className={inputClass} value={form.tags} onChange={(event) => set({ tags: event.target.value })} />
           </Field>

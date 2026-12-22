@@ -49,6 +49,9 @@ test("edit a lunch portion, retry the same draft, and undo a nutrition correctio
     await row.locator(".meal-head").click();
     await open();
     await expect(amount).toHaveValue("");
+    // The household is on US units, so the sheet starts on ounces. These steps work from grams.
+    await expect(unit).toHaveValue("oz");
+    await unit.selectOption("g");
     await capture(page, "portion");
     for (const value of ["", "0", "-1", "1,2.5", "6000"]) {
       await amount.fill(value);

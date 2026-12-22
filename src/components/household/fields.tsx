@@ -47,16 +47,20 @@ export function tasteDraft({ preferences, macroTargets }: Person): TasteDraft {
   };
 }
 
-/** The request body for a draft, or a message explaining what to fix. */
+export type TargetProblems = Partial<Record<MacroKey, string>>;
+
+/** The request body for a draft, or what to fix, for every field that needs it. */
 export function tastePatch(draft: TasteDraft) {
   const targets: MacroTargets = {};
+  const problems: TargetProblems = {};
   for (const key of MACRO_KEYS) {
     const text = draft.targets[key].trim();
     if (!text) continue;
     const read = readNumber(text, { what: MACRO_LABELS[key], allowZero: true, max: MACRO_LIMITS[key] });
-    if ("error" in read) return { error: read.error, field: key };
-    targets[key] = read.value;
+    if ("error" in read) problems[key] = read.error;
+    else targets[key] = read.value;
   }
+  if (Object.keys(problems).length) return { problems };
   return {
     body: {
       preferences: {
@@ -69,16 +73,15 @@ export function tastePatch(draft: TasteDraft) {
   };
 }
 
-export type TargetError = { field: MacroKey; error: string };
-
 export function TasteFields({
   draft,
   onChange,
-  problem,
+  problems,
 }: {
   draft: TasteDraft;
-  problem?: TargetError;
-  onChange: (draft: TasteDraft) => void;
+  problems?: TargetProblems;
+  /** `edited` names the target typed in, whose message no longer applies. */
+  onChange: (draft: TasteDraft, edited?: MacroKey) => void;
 }) {
   const set = (patch: Partial<TasteDraft>) => onChange({ ...draft, ...patch });
   return (
@@ -125,12 +128,12 @@ export function TasteFields({
         <legend className="section-head !mt-0 mb-2">Daily targets (optional)</legend>
         <div className="flex flex-wrap gap-2">
           {MACRO_KEYS.map((key) => (
-            <Field key={key} label={MACRO_LABELS[key]} error={problem?.field === key ? problem.error : undefined}>
+            <Field key={key} label={MACRO_LABELS[key]} error={problems?.[key]}>
               <input
                 className={inputClass}
                 inputMode="decimal"
                 value={draft.targets[key]}
-                onChange={(event) => set({ targets: { ...draft.targets, [key]: event.target.value } })}
+                onChange={(event) => onChange({ ...draft, targets: { ...draft.targets, [key]: event.target.value } }, key)}
               />
             </Field>
           ))}
@@ -169,21 +172,25 @@ export const kitchenBody = (draft: KitchenDraft) => ({
   leftoversDefault: draft.leftoversDefault,
 });
 
-export function kitchenProblem(draft: KitchenDraft) {
+export type KitchenProblems = Partial<Record<"weekday" | "weekend", string>>;
+
+export function kitchenProblem(draft: KitchenDraft): KitchenProblems | undefined {
+  const problems: KitchenProblems = {};
   for (const field of ["weekday", "weekend"] as const) {
     const read = readNumber(draft[field], { what: "cooking time in minutes", min: 5, max: 480, whole: true });
-    if ("error" in read) return { field, error: read.error };
+    if ("error" in read) problems[field] = read.error;
   }
+  return Object.keys(problems).length ? problems : undefined;
 }
 
 export function KitchenFields({
   draft,
   onChange,
-  problem,
+  problems,
 }: {
   draft: KitchenDraft;
-  problem?: ReturnType<typeof kitchenProblem>;
-  onChange: (draft: KitchenDraft) => void;
+  problems?: KitchenProblems;
+  onChange: (draft: KitchenDraft, edited?: keyof KitchenProblems) => void;
 }) {
   const set = (patch: Partial<KitchenDraft>) => onChange({ ...draft, ...patch });
   return (
@@ -200,20 +207,20 @@ export function KitchenFields({
         </div>
       </fieldset>
       <div className="flex flex-col gap-3">
-        <Field label="Weekday cooking limit (minutes)" error={problem?.field === "weekday" ? problem.error : undefined}>
+        <Field label="Weekday cooking limit (minutes)" error={problems?.weekday}>
           <input
             className={inputClass}
             inputMode="numeric"
             value={draft.weekday}
-            onChange={(event) => set({ weekday: event.target.value })}
+            onChange={(event) => onChange({ ...draft, weekday: event.target.value }, "weekday")}
           />
         </Field>
-        <Field label="Weekend cooking limit (minutes)" error={problem?.field === "weekend" ? problem.error : undefined}>
+        <Field label="Weekend cooking limit (minutes)" error={problems?.weekend}>
           <input
             className={inputClass}
             inputMode="numeric"
             value={draft.weekend}
-            onChange={(event) => set({ weekend: event.target.value })}
+            onChange={(event) => onChange({ ...draft, weekend: event.target.value }, "weekend")}
           />
         </Field>
       </div>

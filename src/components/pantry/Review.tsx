@@ -1,11 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ActionBar } from "@/components/shell/ActionBar";
 import { buttonClass, focusFirstInvalid, Notice, PageHead } from "@/components/ui";
 import type { ItemDraft, ParseResult } from "@/lib/pantry/types";
 import { describeAmount, UseBy } from "./describe";
-import { ItemFields, itemForm, readItemForm, type ItemErrors, type ItemForm } from "./ItemFields";
+import { ItemFields, itemForm, readItemForm, stillWrong, type ItemErrors, type ItemForm } from "./ItemFields";
 import type { PantryStore } from "./usePantry";
 
 interface Row {
@@ -36,18 +36,17 @@ export function Review({
   const change = (key: number, patch: Partial<Row>) =>
     setRows((current) => current.map((row) => (row.key === key ? { ...row, ...patch } : row)));
 
+  const list = useRef<HTMLUListElement>(null);
+
   async function save() {
-    const items: ItemDraft[] = [];
-    for (const row of rows) {
-      const read = readItemForm(row.form, row.base);
-      if ("error" in read) {
-        // Opened, with the message under its field and focus there; what was typed stays.
-        change(row.key, { open: true, errors: { [read.field]: read.error } });
-        setTimeout(() => focusFirstInvalid(document.querySelector(`[data-row="${row.key}"]`)), 0);
-        return;
-      }
-      items.push(read.item);
+    const read = rows.map((row) => ({ row, result: readItemForm(row.form, row.base) }));
+    if (read.some(({ result }) => "errors" in result)) {
+      // Each row that needs it is opened, with its messages under the fields; what was typed stays.
+      setRows(read.map(({ row, result }) => ("errors" in result ? { ...row, open: true, errors: result.errors } : row)));
+      setTimeout(() => focusFirstInvalid(list.current), 0);
+      return;
     }
+    const items: ItemDraft[] = read.flatMap(({ result }) => ("item" in result ? [result.item] : []));
     await store.send("POST", "/api/pantry", { source: result.source, items }, "Saving…", () => onDone(true));
   }
 
@@ -111,7 +110,7 @@ export function Review({
           </button>
         </>
       )}
-      <ul className="flex flex-col gap-2" aria-label="Items to save">
+      <ul ref={list} className="flex flex-col gap-2" aria-label="Items to save">
         {rows.map((row) => {
           const read = readItemForm(row.form, row.base);
           const item = "item" in read ? read.item : row.base;
@@ -128,7 +127,7 @@ export function Review({
                   <ItemFields
                     form={row.form}
                     base={row.base}
-                    onChange={(form) => change(row.key, { form, errors: {} })}
+                    onChange={(form) => change(row.key, { form, errors: stillWrong(row.errors ?? {}, row.form, form) })}
                     errors={row.errors}
                   />
                 </div>

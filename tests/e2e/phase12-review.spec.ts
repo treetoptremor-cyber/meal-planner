@@ -252,10 +252,10 @@ test("item 8: pantry item fields, the review list and the card editor mark every
     await expect(rows.nth(0).getByLabel("Amount", { exact: true })).toBeFocused();
 
     // The card editor: the card's own fields, and its ingredients.
-    const links = "https://recipes.example.com/lentil-apple-salad-93";
-    expect((await page.request.post("/api/library", { data: { links } })).ok()).toBe(true);
-    const { cards } = (await (await page.request.get("/api/library")).json()) as { cards: { id: number }[] };
-    await page.goto(`/library?edit=${cards.at(-1)!.id}`);
+    const d = { title: "Review editor soup", url: "https://recipes.example.test/review-editor-soup", keywords: "Dinner, Main", total_time: "15 minutes", yield: "2", ingredients: ["200 g rice", "100 g carrots"] };
+    expect((await page.request.post("/api/save", { data: { confirmed: true, d } })).ok()).toBe(true);
+    const { cards } = (await (await page.request.get("/api/library")).json()) as { cards: { id: number; title: string }[] };
+    await page.goto(`/library?edit=${cards.find((card) => card.title === d.title)!.id}`);
     const title = page.getByLabel("Title");
     const servings = page.getByLabel("Makes (servings)");
     const minutes = page.getByLabel("Total minutes");
@@ -269,7 +269,7 @@ test("item 8: pantry item fields, the review list and the card editor mark every
     await button(page, "Save card").click();
     await refused(title, /./);
     await refused(servings, /whole number/);
-    await refused(minutes, /whole minutes|without the comma/);
+    await refused(minutes, /Write 1000 without the comma/);
     await expect(title).toBeFocused();
     await expect(page.getByText("Check the ingredients.")).toBeVisible();
     await button(page, "Ingredients for one serving").click();

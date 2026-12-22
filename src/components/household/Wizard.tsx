@@ -3,14 +3,15 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ActionBar } from "@/components/shell/ActionBar";
-import { buttonClass, PageHead, Toggle, focusFirstInvalid } from "@/components/ui";
+import { buttonClass, PageHead, Toggle, focusFirstInvalid, without } from "@/components/ui";
 import type { Household, Person } from "@/lib/household/types";
 import {
   kitchenBody,
   kitchenDraft,
   KitchenFields,
   kitchenProblem,
-  type TargetError,
+  type KitchenProblems,
+  type TargetProblems,
   tasteDraft,
   TasteFields,
   tastePatch,
@@ -68,8 +69,9 @@ export function Wizard({ initial, initialStep }: { initial: Household; initialSt
   const [names, setNames] = useState<Record<number, string | undefined>>({});
   const [ruleDrafts, setRuleDrafts] = useState<Record<number, RuleDraft>>({});
   const [tastes, setTastes] = useState<Record<number, TasteDraft>>({});
-  const [targetError, setTargetError] = useState<TargetError & { person: number }>();
-  const [kitchenError, setKitchenError] = useState<ReturnType<typeof kitchenProblem>>();
+  const [nameErrors, setNameErrors] = useState<Record<number, string>>({});
+  const [targetErrors, setTargetErrors] = useState<Record<number, TargetProblems>>({});
+  const [kitchenErrors, setKitchenErrors] = useState<KitchenProblems>({});
   const [kitchenEdit, setKitchen] = useState<KitchenDraft>();
   const kitchen = kitchenEdit ?? kitchenDraft(household.settings);
 
@@ -89,8 +91,15 @@ export function Wizard({ initial, initialStep }: { initial: Household; initialSt
     return saved;
   }
 
+  const toFirstInvalid = () => requestAnimationFrame(() => focusFirstInvalid(document));
+
   // Each "save" also commits anything typed but not yet added, so nothing is silently dropped.
   async function savePeople() {
+    const blank = latest.current.people.filter((member) => names[member.id]?.trim() === "");
+    if (blank.length) {
+      setNameErrors(Object.fromEntries(blank.map((member) => [member.id, "Enter a name."])));
+      return void toFirstInvalid();
+    }
     if (newName.trim()) {
       if (!(await save("POST", "/api/people", { name: newName }))) return;
       setNewName("");
@@ -126,29 +135,30 @@ export function Wizard({ initial, initialStep }: { initial: Household; initialSt
   }
 
   async function saveTastes() {
-    for (const member of latest.current.people) {
+    // Everyone is checked before anyone is saved, so every field to fix is marked at once.
+    const patches = latest.current.people.flatMap((member) => {
       const draft = tastes[member.id];
-      if (!draft) continue;
-      const patch = tastePatch(draft);
-      if (!patch.body || !(await save("PATCH", `/api/people/${member.id}`, patch.body))) {
-        setSelected(member.id);
-        if (patch.error) {
-          setTargetError({ field: patch.field, error: patch.error, person: member.id });
-          requestAnimationFrame(() => focusFirstInvalid(document));
-        }
-        return;
-      }
+      return draft ? [{ id: member.id, patch: tastePatch(draft) }] : [];
+    });
+    const errors = Object.fromEntries(patches.flatMap(({ id, patch }) => (patch.problems ? [[id, patch.problems]] : [])));
+    setTargetErrors(errors);
+    const wrong = latest.current.people.find((member) => errors[member.id]);
+    if (wrong) {
+      if (!errors[selected]) setSelected(wrong.id);
+      return void toFirstInvalid();
+    }
+    for (const { id, patch } of patches) {
+      if (!(await save("PATCH", `/api/people/${id}`, patch.body))) return setSelected(id);
     }
     setTastes({});
     go(KITCHEN);
   }
 
   async function finish() {
-    const problem = kitchenProblem(kitchen);
-    if (problem) {
-      setKitchenError(problem);
-      requestAnimationFrame(() => focusFirstInvalid(document));
-      return;
+    const problems = kitchenProblem(kitchen);
+    if (problems) {
+      setKitchenErrors(problems);
+      return void toFirstInvalid();
     }
     if (!(await save("PUT", "/api/settings", kitchenBody(kitchen)))) return;
     if (!(await save("POST", "/api/onboarding/complete"))) return;
@@ -194,7 +204,11 @@ export function Wizard({ initial, initialStep }: { initial: Household; initialSt
                 store={store}
                 person={member}
                 draft={names[member.id]}
-                onDraft={(name) => setNames((current) => ({ ...current, [member.id]: name }))}
+                error={nameErrors[member.id]}
+                onDraft={(name) => {
+                  setNameErrors((current) => without(current, member.id));
+                  setNames((current) => ({ ...current, [member.id]: name }));
+                }}
               />
             </div>
           ))}
@@ -244,9 +258,9 @@ export function Wizard({ initial, initialStep }: { initial: Household; initialSt
           <TasteFields
             key={person.id}
             draft={tastes[person.id] ?? tasteDraft(person)}
-            problem={targetError?.person === person.id ? targetError : undefined}
-            onChange={(draft) => {
-              setTargetError(undefined);
+            problems={targetErrors[person.id]}
+            onChange={(draft, edited) => {
+              if (edited) setTargetErrors((current) => ({ ...current, [person.id]: without(current[person.id] ?? {}, edited) }));
               setTastes((current) => ({ ...current, [person.id]: draft }));
             }}
           />
@@ -256,9 +270,9 @@ export function Wizard({ initial, initialStep }: { initial: Household; initialSt
       {step === KITCHEN && (
         <KitchenFields
           draft={kitchen}
-          problem={kitchenError}
-          onChange={(next) => {
-            setKitchenError(undefined);
+          problems={kitchenErrors}
+          onChange={(next, edited) => {
+            if (edited) setKitchenErrors((current) => without(current, edited));
             setKitchen(next);
           }}
         />

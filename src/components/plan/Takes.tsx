@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useRef, useState, type ReactNode } from "react";
-import { buttonClass, Field, focusFirstInvalid, inputClass, Sheet, Toggle } from "@/components/ui";
+import { buttonClass, Field, focusFirstInvalid, inputClass, Sheet, Toggle, without } from "@/components/ui";
 import { readNumber } from "@/lib/number-input";
 import { Conversion, takeMeasure, UnitSelect, type Edit } from "@/components/prep/Measures";
 import type { TakeMeasure } from "@/lib/prep/measure";
@@ -117,28 +117,32 @@ export function useTakes(
     return info && takeMeasure(line.unit, line.take, typed[line.itemId], units[line.itemId] ?? line.unit, info, info.cooked);
   };
 
-  /** A message for a line that was typed wrong, shown under it once something tries to save. */
+  /** A message for each line that was typed wrong, shown under it once something tries to save. */
   const [errors, setErrors] = useState<Record<number, string>>({});
   const list = useRef<HTMLUListElement>(null);
 
-  function read(): Required<CookEdits> | { error: string; itemId: number } {
+  function read(): Required<CookEdits> | { errors: Record<number, string> } {
     // An empty box counts as nothing taken; anything typed must be a plain, non-negative number.
     const takes: { itemId: number; qty: number }[] = [];
+    const wrong: Record<number, string> = {};
     for (const line of lines) {
       const value = amountOf(line);
       const text = typed[line.itemId]?.text ?? String(line.take ?? "");
-      if (value?.warning) return { error: value.warning, itemId: line.itemId };
+      if (value?.warning) {
+        wrong[line.itemId] = value.warning;
+        continue;
+      }
       if (!text.trim()) {
         takes.push({ itemId: line.itemId, qty: 0 });
         continue;
       }
       const number = readNumber(text, { what: `how much ${line.name} you took`, allowZero: true, max: 1_000_000 });
-      if ("error" in number) return { error: number.error, itemId: line.itemId };
-      if (value && (value.qty === null || !Number.isFinite(value.qty) || value.qty > 1_000_000)) {
-        return { error: "Check the amount and unit.", itemId: line.itemId };
-      }
-      takes.push({ itemId: line.itemId, qty: value?.qty ?? number.value });
+      if ("error" in number) wrong[line.itemId] = number.error;
+      else if (value && (value.qty === null || !Number.isFinite(value.qty) || value.qty > 1_000_000)) {
+        wrong[line.itemId] = "Check the amount and unit.";
+      } else takes.push({ itemId: line.itemId, qty: value?.qty ?? number.value });
     }
+    if (Object.keys(wrong).length) return { errors: wrong };
     // Only the answers given: a staple left alone keeps whatever the pantry says by then.
     const staples = (preview?.staples ?? []).flatMap(({ itemId, status }) =>
       levels[itemId] && levels[itemId] !== status ? [{ itemId, status: levels[itemId] }] : [],
@@ -155,6 +159,7 @@ export function useTakes(
             const value = amountOf(line);
             const info = weights?.(line);
             const unit = units[line.itemId] ?? line.unit;
+            const messageId = `${errorId}${line.itemId}-error`;
             const haveTaken = value?.qty ?? Number((typed[line.itemId]?.text ?? String(line.take ?? "")).replace(",", "."));
             return (
             <li key={line.itemId} className="flex flex-col gap-2 border-b border-stone-200 pb-3">
@@ -175,19 +180,19 @@ export function useTakes(
                   inputMode="decimal"
                   aria-label={`Amount of ${line.name} to take`}
                   aria-invalid={errors[line.itemId] ? true : undefined}
-                  aria-describedby={errors[line.itemId] && !value?.warning ? errorId : undefined}
+                  aria-describedby={errors[line.itemId] && !value?.warning ? messageId : undefined}
                   value={value?.shown ?? typed[line.itemId]?.text ?? String(line.take ?? "")}
                   onChange={(event) => {
                     setTyped({ ...typed, [line.itemId]: { unit, text: event.target.value } });
-                    setErrors({});
+                    setErrors((current) => without(current, line.itemId));
                   }}
                 />
                 {value && <UnitSelect native={line.unit} label={`Unit for ${line.name} taken`} unit={unit}
-                  onChange={(next) => { setUnits({ ...units, [line.itemId]: next }); setErrors({}); }} />}
+                  onChange={(next) => { setUnits({ ...units, [line.itemId]: next }); setErrors((current) => without(current, line.itemId)); }} />}
               </div>
               {value && <Conversion value={value} measured={!!info?.measuredCup && value.cup === info.measuredCup} />}
               {errors[line.itemId] && !value?.warning && (
-                <p id={errorId} role="alert" className="field-error">
+                <p id={messageId} role="alert" className="field-error">
                   {errors[line.itemId]}
                 </p>
               )}
@@ -205,7 +210,7 @@ export function useTakes(
       ) : (
         <p>Nothing to take from the pantry.</p>
       )}
-      {note && entered && !("error" in entered) && note(entered.takes)}
+      {note && entered && !("errors" in entered) && note(entered.takes)}
 
       {others.length > 0 &&
         (pickOther ? (
@@ -253,9 +258,9 @@ export function useTakes(
     </>
   );
 
-  /** Puts a refusal under its field, announced, and moves focus there. What was typed stays. */
-  const fail = (refusal: { error: string; itemId: number }) => {
-    setErrors({ [refusal.itemId]: refusal.error });
+  /** Puts each refusal under its field, announced, and focuses the first. What was typed stays. */
+  const fail = (refusal: { errors: Record<number, string> }) => {
+    setErrors(refusal.errors);
     setTimeout(() => focusFirstInvalid(list.current), 0);
   };
 

@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { buttonClass, Field, focusFirstInvalid, inputClass, Toggle } from "@/components/ui";
 import { localToday } from "@/lib/pantry/amounts";
 import { PANTRY_LIMITS, type ParseResult } from "@/lib/pantry/types";
-import { EMPTY_ITEM, ItemFields, itemForm, readItemForm, type ItemErrors } from "./ItemFields";
+import { EMPTY_ITEM, ItemFields, itemForm, readItemForm, stillWrong, type ItemErrors } from "./ItemFields";
 import { shrinkPhoto } from "./photos";
 import { Review } from "./Review";
 import type { PantryStore } from "./usePantry";
@@ -66,8 +66,8 @@ export function Intake({
 
   async function addByHand() {
     const read = readItemForm(manual, EMPTY_ITEM);
-    if ("error" in read) {
-      setErrors({ [read.field]: read.error });
+    if ("errors" in read) {
+      setErrors(read.errors);
       setTimeout(() => focusFirstInvalid(handRoot.current), 0);
       return;
     }
@@ -190,7 +190,8 @@ export function Intake({
       {mode === "manual" && (
         <>
           <div ref={handRoot}>
-            <ItemFields form={manual} base={EMPTY_ITEM} onChange={setManual} errors={errors} />
+            <ItemFields form={manual} base={EMPTY_ITEM} errors={errors}
+              onChange={(next) => { setErrors((current) => stillWrong(current, manual, next)); setManual(next); }} />
           </div>
           <button type="button" className={buttonClass.primary} disabled={store.disabled} onClick={() => void addByHand()}>
             Add item

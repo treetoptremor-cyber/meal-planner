@@ -62,28 +62,34 @@ const estimate = (form: ItemForm, base: ItemDraft) => {
 /** The field a message belongs under. */
 export type ItemErrors = Partial<Record<"name" | "qty" | "grams", string>>;
 
-/** The item a form describes, or a message saying what to fix and under which field. `base` is what it started as. */
-export function readItemForm(form: ItemForm, base: ItemDraft): { item: ItemDraft } | { error: string; field: keyof ItemErrors } {
+/** The messages still to show after an edit: those under fields that weren't touched. */
+export const stillWrong = (errors: ItemErrors, before: ItemForm, after: ItemForm): ItemErrors =>
+  Object.fromEntries(Object.entries(errors).filter(([field]) => before[field as keyof ItemErrors] === after[field as keyof ItemErrors]));
+
+/** The item a form describes, or what to fix under every field that needs it. `base` is what it started as. */
+export function readItemForm(form: ItemForm, base: ItemDraft): { item: ItemDraft } | { errors: ItemErrors } {
   const name = form.name.trim();
-  if (!name) return { error: "Enter a name.", field: "name" };
+  const errors: ItemErrors = {};
+  if (!name) errors.name = "Enter a name.";
   const tracked = form.kind === "tracked";
   let qty: number | null = null;
   if (tracked) {
-    const read = readNumber(form.qty, { what: `an amount for ${name}`, max: PANTRY_LIMITS.maxQty });
-    if ("error" in read) return { error: read.error, field: "qty" };
-    qty = read.value;
+    const read = readNumber(form.qty, { what: `an amount for ${name || "this item"}`, max: PANTRY_LIMITS.maxQty });
+    if ("error" in read) errors.qty = read.error;
+    else qty = read.value;
   }
   let grams = estimate(form, base);
   if (tracked && !isWeightUnit(form.unit) && form.grams !== null) {
     const typed = form.grams.trim();
     if (typed) {
-      const read = readNumber(typed, { what: `the weight of ${name} in grams`, max: PANTRY_LIMITS.maxGrams });
-      if ("error" in read) return { error: read.error, field: "grams" };
-      grams = read.value;
+      const read = readNumber(typed, { what: `the weight of ${name || "this item"} in grams`, max: PANTRY_LIMITS.maxGrams });
+      if ("error" in read) errors.grams = read.error;
+      else grams = read.value;
     } else {
       grams = null;
     }
   }
+  if (Object.keys(errors).length) return { errors };
   return {
     item: {
       name,

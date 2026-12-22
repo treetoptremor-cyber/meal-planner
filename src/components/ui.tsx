@@ -64,6 +64,13 @@ export function Field({
   );
 }
 
+/** The problems left once one field has been edited. */
+export function without<T extends object>(problems: T, key: keyof T): T {
+  const rest = { ...problems };
+  delete rest[key];
+  return rest;
+}
+
 /** Moves focus to the first field inside `root` that is marked invalid. Call it after a failed check. */
 export function focusFirstInvalid(root: ParentNode | null | undefined): boolean {
   const field = root?.querySelector<HTMLElement>('[aria-invalid="true"]');

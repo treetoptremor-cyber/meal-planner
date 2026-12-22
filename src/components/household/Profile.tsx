@@ -7,7 +7,7 @@ import { useNotebook } from "@/components/shell/context";
 import { RecordView } from "@/components/shell/Record";
 import { RecordRow } from "@/components/shell/RecordRow";
 import { Icon } from "@/components/shell/Icons";
-import { buttonClass, focusFirstInvalid, Toggle, PageHead, Notice } from "@/components/ui";
+import { buttonClass, focusFirstInvalid, Toggle, PageHead, Notice, without } from "@/components/ui";
 import type { Household, Person } from "@/lib/household/types";
 import { DAY_NAMES } from "@/lib/plan/week";
 import {
@@ -20,7 +20,8 @@ import {
   tastePatch,
   type KitchenDraft,
   type TasteDraft,
-  type TargetError,
+  type KitchenProblems,
+  type TargetProblems,
 } from "./fields";
 import { AddPerson, PersonBasics } from "./PersonBasics";
 import { AddRules, EMPTY_RULE_DRAFT, LabelNote, PendingSuggestions, RuleList, TermList } from "./Rules";
@@ -46,7 +47,7 @@ function PersonDetails({
   const [name, setName] = useState<string>();
   const [rule, setRule] = useState(EMPTY_RULE_DRAFT);
   const [edit, setEdit] = useState<TasteDraft>();
-  const [problem, setProblem] = useState<TargetError>();
+  const [problems, setProblems] = useState<TargetProblems>({});
   const [saved, setSaved] = useState(false);
   const tastes = edit ?? tasteDraft(person);
   const visit = (page: Section, key?: string) => open({ page, person: person.id, rule: key });
@@ -58,8 +59,8 @@ function PersonDetails({
 
   async function saveTastes() {
     const patch = tastePatch(tastes);
-    if (!patch.body) {
-      setProblem(patch);
+    setProblems(patch.problems ?? {});
+    if (patch.problems) {
       requestAnimationFrame(() => focusFirstInvalid(document));
       return;
     }
@@ -80,9 +81,9 @@ function PersonDetails({
         )}
         <TasteFields
           draft={tastes}
-          problem={problem}
-          onChange={(next) => {
-            setProblem(undefined);
+          problems={problems}
+          onChange={(next, edited) => {
+            if (edited) setProblems((current) => without(current, edited));
             setEdit(next);
             setSaved(false);
           }}
@@ -146,11 +147,11 @@ function Kitchen({ store, close }: { store: HouseholdStore; close: () => void })
   const [edit, setEdit] = useState<KitchenDraft>();
   const draft = edit ?? kitchenDraft(store.household.settings);
   const [saved, setSaved] = useState(false);
-  const [problem, setProblem] = useState<ReturnType<typeof kitchenProblem>>();
+  const [problems, setProblems] = useState<KitchenProblems>({});
   function save() {
-    const error = kitchenProblem(draft);
-    if (error) {
-      setProblem(error);
+    const wrong = kitchenProblem(draft);
+    setProblems(wrong ?? {});
+    if (wrong) {
       requestAnimationFrame(() => focusFirstInvalid(document));
       return;
     }
@@ -169,9 +170,9 @@ function Kitchen({ store, close }: { store: HouseholdStore; close: () => void })
       )}
       <KitchenFields
         draft={draft}
-        problem={problem}
-        onChange={(next) => {
-          setProblem(undefined);
+        problems={problems}
+        onChange={(next, edited) => {
+          if (edited) setProblems((current) => without(current, edited));
           setEdit(next);
           setSaved(false);
         }}

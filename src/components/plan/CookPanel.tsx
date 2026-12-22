@@ -40,7 +40,7 @@ export function CookPanel({
 
   function confirm() {
     const read = takes.read();
-    if ("error" in read) return takes.fail(read);
+    if ("errors" in read) return takes.fail(read);
     void store.send("POST", url, read, "Updating your pantry…", onClose);
   }
 

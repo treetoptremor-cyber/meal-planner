@@ -2,6 +2,7 @@
 
 import { ConfirmButton, Field, inputClass, Toggle } from "@/components/ui";
 import { LIMITS, type Person } from "@/lib/household/types";
+import { useState } from "react";
 import type { HouseholdStore } from "./useHousehold";
 
 /** Rename, choose the primary person, or remove. */
@@ -10,13 +11,17 @@ export function PersonBasics({
   person,
   draft,
   onDraft,
+  error,
 }: {
   store: HouseholdStore;
   person: Person;
   /** Unsaved name, if the user is editing it. */
   draft: string | undefined;
   onDraft: (name: string | undefined) => void;
+  /** What a form this sits in found wrong with the name. */
+  error?: string;
 }) {
+  const [refused, setRefused] = useState<string>();
   const name = draft ?? person.name;
   const url = `/api/people/${person.id}`;
   return (
@@ -25,16 +30,23 @@ export function PersonBasics({
         className="flex flex-col gap-2"
         onSubmit={(event) => {
           event.preventDefault();
+          if (!name.trim()) {
+            setRefused("Enter a name.");
+            return event.currentTarget.querySelector("input")?.focus();
+          }
           void store.send("PATCH", url, { name }, "Saving…", () => onDraft(undefined));
         }}
       >
-        <Field label="Name">
+        <Field label="Name" error={error ?? refused}>
           <input
             aria-label={`Name of ${person.name}`}
             className={inputClass}
             value={name}
             maxLength={LIMITS.nameLength}
-            onChange={(event) => onDraft(event.target.value)}
+            onChange={(event) => {
+              setRefused(undefined);
+              onDraft(event.target.value);
+            }}
           />
         </Field>
         {name !== person.name && (
