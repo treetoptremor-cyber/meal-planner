@@ -446,3 +446,132 @@ test("item 12: two pages at 780 and the phone at 375", async ({ page }) => {
     await leave();
   }
 });
+
+// ---------------------------------------------------------------- round 2: the three fixes and the takes hint, more widely
+
+test("round 2, fix 1: the prep editor marks four wrong fields across both parts at once, keeps the text, and clears only the edited one", async ({ page }) => {
+  test.setTimeout(60_000);
+  await logIn(page);
+  const leave = await setUp(page, "metric");
+  try {
+    await page.goto("/prep");
+    await page.getByRole("list", { name: "Grains", exact: true }).getByRole("button", { name: /^Barley/ }).click();
+    await button(page, "Edit").click();
+    const name = page.getByLabel("Name", { exact: true });
+    const salt = page.getByLabel("Amount of salt");
+    const minutes = page.getByLabel("Time (minutes)");
+    const fridge = page.getByLabel("Days in fridge");
+    await name.fill("");
+    await salt.fill("1,000");
+    await minutes.fill("1,2.5");
+    await fridge.fill("-3");
+    await button(page, "Save template").click();
+    await refused(name, /Give it a name/);
+    await refused(salt, /Write 1000 without the comma/);
+    await refused(minutes, /whole number, such as 2 or 30/);
+    await refused(fridge, /negative/);
+    await expect(name).toBeFocused();
+    for (const [field, text] of [[salt, "1,000"], [minutes, "1,2.5"], [fridge, "-3"]] as const) await expect(field).toHaveValue(text);
+    await look(page, "round2-prep-editor-four-invalid");
+    await name.fill("Barley");
+    await expect(name).not.toHaveAttribute("aria-invalid", "true");
+    await refused(salt, /Write 1000/);
+    await refused(fridge, /negative/);
+    await button(page, "Cancel").click();
+  } finally {
+    await leave();
+  }
+});
+
+test("round 2, fix 2: the breakfast review marks the name, a refused amount and a nameless ingredient at once", async ({ page }) => {
+  await logIn(page);
+  const leave = await setUp(page, "metric");
+  try {
+    await page.goto("/plan");
+    await button(page, "My breakfasts").click();
+    await button(page, "Type breakfasts in").click();
+    await page.getByLabel("Type breakfasts in").fill("porridge with pear");
+    await button(page, "Read my breakfasts").click();
+    const title = page.getByLabel("Breakfast 1 name");
+    await expect(title).toHaveValue(/porridge/i);
+    const amount = page.getByLabel("Breakfast 1 ingredient 1 amount");
+    const second = page.getByLabel("Breakfast 1 ingredient 2 name");
+    await title.fill("");
+    await amount.fill("1,000");
+    await second.fill("");
+    await button(page, "Save breakfasts").click();
+    await refused(title, /name/i);
+    await refused(amount, /Write 1000 without the comma/);
+    await refused(second, /needs a name/);
+    await expect(title).toBeFocused();
+    await look(page, "round2-breakfast-three-invalid");
+    await title.fill("Porridge");
+    await refused(amount, /Write 1000/);
+    await refused(second, /needs a name/);
+    expect((await (await page.request.get("/api/breakfasts")).json()).mine.some((b: { title: string }) => /porridge/i.test(b.title))).toBe(false);
+    await button(page, "Cancel").click();
+  } finally {
+    await leave();
+  }
+});
+
+const pickles = /^Pickled cucumbers/;
+test("round 2, fix 3 and the takes hint: Made it's yield row stays put under an error, and \"1,000\" is no amount for the hint", async ({ page }) => {
+  test.setTimeout(60_000);
+  await logIn(page);
+  const leave = await setUp(page, "metric");
+  const pantryBefore = ((await (await page.request.get("/api/pantry")).json()).items as { id: number }[]).map((i) => i.id);
+  try {
+    const items = [
+      { name: "cucumbers", category: "produce", kind: "tracked", qty: 500, unit: "g", grams: 500, status: "in", useBy: null },
+      { name: "sugar", category: "other", kind: "tracked", qty: 100, unit: "g", grams: 100, status: "in", useBy: null },
+    ];
+    expect((await page.request.post("/api/pantry", { data: { source: "manual", items } })).ok()).toBe(true);
+    await page.goto("/prep");
+    await page.getByRole("list", { name: "Quick pickles", exact: true }).getByRole("button", { name: pickles }).click();
+    await button(page, "Plan this batch").click();
+    await page.getByRole("list", { name: "Planned batches", exact: true }).getByRole("button", { name: pickles }).first().click();
+    await button(page, "Made it").click();
+    const sheet = page.getByRole("dialog");
+    const cucumbers = sheet.getByLabel("Amount of cucumbers to take");
+    const row = cucumbers.locator("xpath=ancestor::li[1]");
+    const hint = row.getByText("That uses all of it.");
+    // The hint reads the number as saving does.
+    await cucumbers.fill("1,000");
+    await expect(hint).toHaveCount(0);
+    await cucumbers.fill("1000");
+    await expect(hint).toBeVisible();
+    await cucumbers.fill("0,5");
+    await expect(hint).toHaveCount(0);
+    await cucumbers.fill("400");
+
+    const yielded = sheet.getByLabel(/^How much did it make\?/);
+    const unit = sheet.getByLabel("Yield unit");
+    const before = { box: (await yielded.boundingBox())!, unit: (await unit.boundingBox())! };
+    await yielded.fill("lots");
+    await button(sheet, "Add to pantry").click();
+    await refused(yielded, /as a number/);
+    const after = { box: (await yielded.boundingBox())!, unit: (await unit.boundingBox())! };
+    const message = (await sheet.locator(`#${await yielded.getAttribute("aria-describedby")}`).boundingBox())!;
+    expect(Math.abs(after.unit.y - after.box.y), "box and unit share a row, top-aligned").toBeLessThanOrEqual(1);
+    // Focus scrolls the sheet, so positions are compared with each other, not with the viewport.
+    expect(Math.abs((after.unit.y - after.box.y) - (before.unit.y - before.box.y)), "the unit doesn't move against the box").toBeLessThanOrEqual(1);
+    expect(Math.abs(after.unit.x - before.unit.x) + Math.abs(after.box.width - before.box.width), "nor sideways").toBeLessThanOrEqual(1);
+    expect(message.y, "the message is below both").toBeGreaterThanOrEqual(Math.max(after.box.y + after.box.height, after.unit.y + after.unit.height) - 1);
+    await look(page, "round2-made-it-yield-error", sheet);
+    await button(sheet, "Cancel").click();
+  } finally {
+    // Take the planned batch and this test's pantry items away again.
+    const batches = page.getByRole("list", { name: "Planned batches", exact: true }).getByRole("button", { name: pickles });
+    if (await batches.count()) {
+      await page.goto("/prep");
+      await batches.first().click();
+      await button(page, "Remove batch").click();
+      await button(page, "Remove batch").click();
+    }
+    for (const item of (await (await page.request.get("/api/pantry")).json()).items as { id: number }[]) {
+      if (!pantryBefore.includes(item.id)) await page.request.delete(`/api/pantry/${item.id}`);
+    }
+    await leave();
+  }
+});
