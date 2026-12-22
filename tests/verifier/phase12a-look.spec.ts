@@ -425,7 +425,7 @@ for (const address of ["/shopping", "/pantry"]) {
     });
 
     // Ticking an item on the Shopping List puts it in the pantry; the Pantry page beside it should say so.
-    const row = right.getByRole("checkbox", { name: new RegExp(`^${literal(toTick.name)}(?:\\s+[\\d.¼½¾⅓⅔]|$)`, "i") });
+    const row = right.getByRole("checkbox", { name: new RegExp(`^${literal(toTick.name)}(?:\\s+[×\\d.¼½¾⅓⅔]|$)`, "i") });
     await row.click();
     await expect(row).toHaveAttribute("aria-checked", "true");
     created.ticked.push(toTick.id);
@@ -455,7 +455,7 @@ for (const address of ["/shopping", "/pantry"]) {
     );
     created.pantry.push(...added.map((item) => item.id));
     expect((await listed()).some((item) => item.id === toAdd.id || item.name === toAdd.name), "the server's list dropped it").toBe(false);
-    const addedRow = right.getByRole("checkbox", { name: new RegExp(`^${literal(toAdd.name)}(?:\\s+[\\d.¼½¾⅓⅔]|$)`, "i") });
+    const addedRow = right.getByRole("checkbox", { name: new RegExp(`^${literal(toAdd.name)}(?:\\s+[×\\d.¼½¾⅓⅔]|$)`, "i") });
     const shoppingDropsAdded = await expect(addedRow)
       .toHaveCount(0, { timeout: 3000 })
       .then(() => true)

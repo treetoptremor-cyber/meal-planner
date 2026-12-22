@@ -47,6 +47,9 @@ test("portion sheet keeps exact drafts, accepts decimal commas and returns focus
     await row.locator(".meal-head").click();
     await row.getByRole("button", { name: "Portion size" }).click();
     await expect(amount).toHaveValue("");
+    // Review item 9: in US units the sheet starts on ounces, so grams are chosen first.
+    await expect(unit).toHaveValue("oz");
+    await unit.selectOption("g");
     await amount.fill("300.1234");
     for (let i = 0; i < 4; i++) {
       await unit.selectOption("oz");
