@@ -141,6 +141,13 @@
       "when": 1797957956258,
       "tag": "0019_meal_portion",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797970418272,
+      "tag": "0020_meal_allowed",
+      "breakpoints": true
     }
   ]
 }

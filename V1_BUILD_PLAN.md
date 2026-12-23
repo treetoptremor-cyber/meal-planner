@@ -658,6 +658,14 @@ Added 2026-12-21. It runs after the production review's fixes pass (`verificatio
 
 Add to `USER_TODO.md`: pick the app icon in `design/dejeuner/`; decide whether to add photo logging to Notes; try the app on a phone and on a tablet or laptop in both layouts.
 
+#### 12g: Type your own dish
+
+- **Type your own dish** in the Swap sheet, on a meal that needs a pick, and on a leftover lunch takes free text (up to 400 characters; a name is enough). It works for breakfast, lunch and dinner, from Today, This Week and Review.
+- **Typed dishes are drafts until saved.** They show as **Not saved yet**, survive a reload in the same tab, and **Save N dishes** saves them all at once: one AI call for every card, all or nothing.
+- **Each dish becomes a library card**, with no review step, and is treated like any other recipe: Swap and automatic planning can choose it. A dish already in the library uses its own card with no call.
+- **A dish that breaks someone's hard rule is planned only after a warning** that names the person and the food. The agreement is stored on the meal (`plan_meals.allowed`) for that person and rule only, and the warning stays on the meal. Automatic planning, Swap and carried leftovers never use that agreement.
+- **Every dish gets a painting by what it is**, from the design agent's table (`src/lib/paintings.json`), and no two in a row are the same.
+
 ### Phase 13: Quick recipe, and the week chosen by code
 Added on 2026-12-19, while Phase 12 was being built. It needs Phase 12. Where this phase differs from an earlier phase or from §1–§2a, this phase wins.
 

@@ -3,11 +3,10 @@
 import Image from "next/image";
 import { DISH_PAINTINGS, SCENE_PAINTINGS, type DishNumber } from "@/art";
 import { useTableScene } from "@/components/shell/scene";
-import { paintingFor, type PaintingKind } from "@/lib/art";
 
 /** A dish painting. Decoration only, so it has no alt text; the dish is named beside it. */
-export function Dish({ n, kind, size = 77, className = "" }: { n?: DishNumber; kind?: PaintingKind; size?: number; className?: string }) {
-  const art = DISH_PAINTINGS[n ?? paintingFor(kind ?? "dinner")];
+export function Dish({ n, size = 77, className = "" }: { n: DishNumber; size?: number; className?: string }) {
+  const art = DISH_PAINTINGS[n];
   return (
     <Image
       src={art}

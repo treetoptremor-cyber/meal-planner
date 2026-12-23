@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import type { DishNumber } from "@/art";
 import { Dish } from "@/components/Painting";
+import { paintingsFor } from "@/lib/art";
 import { Icon } from "@/components/shell/Icons";
 import { Status } from "@/components/Status";
 import { buttonClass, ConfirmButton, Field, inputClass, Notice, Sheet } from "@/components/ui";
@@ -188,7 +190,7 @@ function Details({
   );
 }
 
-function Extra({ store, plan, extra }: { store: PlanStore; plan: PlanState; extra: ExtraView }) {
+function Extra({ store, plan, extra, painting }: { store: PlanStore; plan: PlanState; extra: ExtraView; painting: DishNumber }) {
   const [open, setOpen] = useState(false);
   const eaters = plan.people.filter((person) => extra.ate.includes(person.id)).map((person) => person.name);
   const facts = [
@@ -205,7 +207,7 @@ function Extra({ store, plan, extra }: { store: PlanStore; plan: PlanState; extr
         disabled={store.disabled}
         onClick={() => setOpen(!open)}
       >
-        <Dish kind="extra" size={44} />
+        <Dish n={painting} size={44} />
         <span className="main">
           <span className="kicker !text-[var(--muted)]">Extra</span>
           <span className="block font-serif text-[18px] leading-[1.25]">{extra.title}</span>
@@ -221,10 +223,11 @@ function Extra({ store, plan, extra }: { store: PlanStore; plan: PlanState; extr
 
 function List({ store, plan, extras }: { store: PlanStore; plan: PlanState; extras: ExtraView[] }) {
   if (!extras.length) return null;
+  const paintings = paintingsFor(extras.map((extra) => extra.painting));
   return (
     <ul aria-label="Extras" className="flex flex-col">
-      {extras.map((extra) => (
-        <Extra key={extra.id} store={store} plan={plan} extra={extra} />
+      {extras.map((extra, index) => (
+        <Extra key={extra.id} store={store} plan={plan} extra={extra} painting={paintings[index]} />
       ))}
     </ul>
   );

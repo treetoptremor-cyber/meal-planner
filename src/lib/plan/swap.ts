@@ -1,5 +1,6 @@
 // Build one server-side ranking for both the sheet and commit. Exclusions deliberately
 // carry no choice key, ingredients, links or other recipe details to the browser.
+import { paintingPair, type PaintingPair } from "@/lib/art";
 import { normalizeText } from "@/lib/cache/normalize";
 import { findViolations } from "@/lib/household/match";
 import { addDays } from "@/lib/pantry/amounts";
@@ -15,7 +16,7 @@ import type { Dish } from "./types";
 import { dayName, weekday } from "./week";
 
 export interface SwapList {
-  eligible: { key: string; title: string; minutes: number | null; reason: string }[];
+  eligible: { key: string; title: string; minutes: number | null; reason: string; painting: PaintingPair }[];
   excluded: { title: string; reason: string }[];
   remaining: number;
 }
@@ -41,7 +42,7 @@ function choices(row: MealRow, board: Board, ctx: Context): Choice[] {
 }
 
 // Distinct recipes can share a title. Collapse copies with the same title and ingredients.
-const signature = (dish: Dish) =>
+export const signature = (dish: Dish) =>
   JSON.stringify([normalizeText(dish.title), dish.ingredients.map(i => normalizeText(i.name)).sort()]);
 
 export function rankSwaps(row: MealRow, board: Board, ctx: Context) {
@@ -140,7 +141,7 @@ export function rankSwaps(row: MealRow, board: Board, ctx: Context) {
     if (!held || (held.excluded && !option.excluded)) shown.set(sig, option);
   }
   for (const option of ranked) {
-    const { dish, key, reason, excluded } = option;
+    const { card, dish, key, reason, excluded } = option;
     const sig = signature(dish);
     if (sig === currentSig || shown.get(sig) !== option) continue;
     if (excluded) {
@@ -148,7 +149,8 @@ export function rankSwaps(row: MealRow, board: Board, ctx: Context) {
       else list.remaining++;
     } else {
       eligible.set(key, option);
-      list.eligible.push({ key, title: dish.title, minutes: dish.cookMinutes, reason });
+      const painting = paintingPair({ ...dish, tags: card?.tags, course: card?.course, slot: row.slot });
+      list.eligible.push({ key, title: dish.title, minutes: dish.cookMinutes, reason, painting });
     }
   }
   return { list, eligible };

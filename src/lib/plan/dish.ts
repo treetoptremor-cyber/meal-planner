@@ -17,7 +17,14 @@ export const needsFor = (dish: Dish, servings: number): Need[] =>
     query,
   }));
 
-export function dishFromCard(card: typeof libraryCards.$inferSelect): Dish {
+/** The parts of a card that make a dish, so one not saved yet can be checked too. */
+export type CardParts = Pick<
+  typeof libraryCards.$inferSelect,
+  | "title" | "summary" | "method" | "cuisine" | "cookMinutes" | "ingredients" | "sourceLines" | "tags" | "note"
+  | "partial" | "aiRead" | "sourceUrl" | "sourceType"
+>;
+
+export function dishFromCard(card: CardParts): Dish {
   // Until the AI has read a card, its ingredients are its own lines, whole, so hard rules see every word.
   const unread = !card.aiRead && !card.ingredients.length;
   return {

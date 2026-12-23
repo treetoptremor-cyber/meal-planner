@@ -1,4 +1,5 @@
 // Shared by server and browser code, so this file must not import anything server-only.
+import type { PaintingPair } from "@/lib/art";
 import type { MacroKey, MacroTargets } from "@/lib/household/types";
 import type { FoodPortion } from "@/lib/adapters/nutrition/types";
 import type { MicroTotal } from "@/lib/nutrition/micros";
@@ -48,6 +49,7 @@ export interface EntryView {
   /** Nutrients whose total is too low. */
   incomplete: MacroKey[];
   note: string | null;
+  painting: PaintingPair;
 }
 
 export interface DaySummary {

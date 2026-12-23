@@ -7,6 +7,7 @@ export function putCard(row: MealRow, card: { id: number; dish: Dish }): void {
   row.cardId = card.id;
   row.idea = card.dish;
   row.source = "library";
+  row.allowed = [];
 }
 
 export function putIdea(row: MealRow, dish: Dish): void {
@@ -14,6 +15,7 @@ export function putIdea(row: MealRow, dish: Dish): void {
   row.cardId = null;
   row.idea = dish;
   row.source = "ai";
+  row.allowed = [];
 }
 
 /** A breakfast made from a batch of prepped food. */
@@ -22,4 +24,5 @@ export function putPrep(row: MealRow, dish: Dish): void {
   row.cardId = null;
   row.idea = dish;
   row.source = "prep";
+  row.allowed = [];
 }

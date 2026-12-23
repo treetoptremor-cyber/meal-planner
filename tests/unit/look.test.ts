@@ -1,8 +1,8 @@
 // Phase 12a: the design tokens and the table-scene rotation.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { SCENES } from "@/art";
-import { paintingFor } from "@/lib/art";
+import { DISH_PAINTINGS, SCENES } from "@/art";
+import { paintingPair, paintingsFor } from "@/lib/art";
 import { SECTION_COLORS, sectionColor } from "@/lib/pantry/section-colors";
 import { CATEGORIES, CATEGORY_LABELS } from "@/lib/pantry/types";
 import { nextRandom } from "@/components/shell/scene";
@@ -81,8 +81,37 @@ describe("paintings", () => {
     expect(files.reduce((total, name) => total + statSync(`src/art/${name}`).size, 0)).toBeLessThan(3 * 1024 * 1024);
   });
 
-  it("a meal uses its slot's painting from the handoff, and an extra the bread painting", () => {
-    expect([paintingFor("breakfast"), paintingFor("lunch"), paintingFor("dinner"), paintingFor("extra")]).toEqual([4, 3, 10, 5]);
+  it("use the design agent's table, unchanged", () => {
+    const text = (path: string) => JSON.parse(readFileSync(path, "utf8"));
+    expect(text("src/lib/paintings.json")).toEqual(text("design/dejeuner/phase-12/paintings.json"));
+  });
+
+  // The examples in design/dejeuner/phase-12/match.cjs.
+  it.each([
+    [{ title: "Warm farro salad" }, 9],
+    [{ title: "Fish stew" }, 8],
+    [{ title: "House special", ingredients: [{ name: "Water", grams: 450 }, { name: "pork", grams: 160 }, { name: "rice", grams: 90 }] }, 6],
+    [{ title: "Pear & honey toast" }, 4],
+    [{ title: "Radish & herb salad", course: "main" }, 3],
+    [{ course: "bread", title: "Apple loaf" }, 5],
+    [{ title: "Eggplant", slot: "lunch" }, 9],
+    [{ title: "BéEf stir-fry" }, 8],
+    [{ title: "Hamlet", tags: ["fresh SALMON"] }, 10],
+    [{ title: "Apple cider", course: "drink" }, 7],
+    [{ course: "other", mealTypes: ["dinner", "lunch"] }, 9],
+    [{ course: "snack", slot: "dinner" }, 4],
+    [{ slot: "dinner", mealTypes: ["breakfast"] }, 8],
+    [{ course: "dressing", title: "Salad with pear" }, 2],
+    [{}, 9],
+  ])("%o gets painting %i, and a different one beside it", (dish, id) => {
+    const pair = paintingPair(dish);
+    expect(pair[0]).toBe(id);
+    expect(pair[1]).not.toBe(id);
+    expect(DISH_PAINTINGS[pair[1]]).toBeTruthy();
+  });
+
+  it("never repeat side by side", () => {
+    expect(paintingsFor(["Cod", "Trout", "Tuna", "Farro", ""].map((title) => paintingPair({ title })))).toEqual([10, 9, 10, 9, 8]);
   });
 });
 

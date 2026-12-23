@@ -7,7 +7,8 @@ import { useNotebook, useSpread } from "@/components/shell/context";
 import { ActionBar } from "@/components/shell/ActionBar";
 import { Icon } from "@/components/shell/Icons";
 import { Dish } from "@/components/Painting";
-import { paintingFor } from "@/lib/art";
+import type { DishNumber } from "@/art";
+import { paintingsFor } from "@/lib/art";
 import { Status } from "@/components/Status";
 import { buttonClass, Field, inputClass, LoadFailed, Notice, Toggle, PageHead, Tools } from "@/components/ui";
 import { useServerState } from "@/components/useServerState";
@@ -134,11 +135,6 @@ function Check({ store, card }: { store: LibraryStore; card: LibraryCard }) {
   );
 }
 
-function dishFor(card: LibraryCard) {
-  const slot = card.mealTypes.find((type) => type === "breakfast" || type === "lunch" || type === "dinner");
-  return paintingFor(isExtraCourse(card.course) ? "extra" : (slot ?? "dinner"));
-}
-
 function facts(card: LibraryCard) {
   const kcal = card.macros?.totals.kcal;
   return [
@@ -154,7 +150,7 @@ function facts(card: LibraryCard) {
     .join(" · ");
 }
 
-function CardRow({ card, open, disabled, select }: { card: LibraryCard; open: boolean; disabled: boolean; select: () => void }) {
+function CardRow({ card, painting, open, disabled, select }: { card: LibraryCard; painting: DishNumber; open: boolean; disabled: boolean; select: () => void }) {
   const status = card.check
     ? "Check this one"
     : card.state === "blank"
@@ -167,7 +163,7 @@ function CardRow({ card, open, disabled, select }: { card: LibraryCard; open: bo
   return (
     <li className="min-w-0 [overflow-wrap:anywhere]">
       <button type="button" className="row" aria-expanded={open} disabled={disabled} onClick={select}>
-        <Dish n={dishFor(card)} size={64} />
+        <Dish n={painting} size={64} />
         <div className="main">
           <span className="block font-serif text-[21px] leading-tight text-[var(--green)]">{card.title}</span>
           {status && <small>{status}</small>}
@@ -178,10 +174,11 @@ function CardRow({ card, open, disabled, select }: { card: LibraryCard; open: bo
   );
 }
 
-type RecordProps = { store: LibraryStore; listed: LibraryCard; edit: boolean; close: () => void };
+/** `painting` is the one it had in the list, so opening a recipe never changes its picture. */
+type RecordProps = { store: LibraryStore; listed: LibraryCard; painting: DishNumber; edit: boolean; close: () => void };
 
 /** Only fetch a slim card's details when opened. A failed read must not stay on Opening… forever. */
-function Recipe({ store, listed, edit, close }: RecordProps) {
+function Recipe({ store, listed, painting, edit, close }: RecordProps) {
   const [fetched, setFetched] = useState<{ of: LibraryCard; card: LibraryCard | null }>();
   const [attempt, setAttempt] = useState(0);
   const { request, ready } = store;
@@ -228,7 +225,7 @@ function Recipe({ store, listed, edit, close }: RecordProps) {
   if (!card)
     return (
       <>
-        <PageHead kicker="Recipe library" title={listed.title} dish={dishFor(listed)} />
+        <PageHead kicker="Recipe library" title={listed.title} dish={painting} />
         {card === null ? (
           <LoadFailed
             what="This recipe"
@@ -281,7 +278,7 @@ function Recipe({ store, listed, edit, close }: RecordProps) {
   );
   return (
     <>
-      <PageHead kicker="Recipe library" title={title} dish={dishFor(card)} />
+      <PageHead kicker="Recipe library" title={title} dish={painting} />
       <div className="flex flex-col gap-3 [overflow-wrap:anywhere]">
         {title !== card.title && view !== "lines" && <h2 className="text-[21px]">{card.title}</h2>}
         {view === "lines" ? (
@@ -656,6 +653,7 @@ export function Library({ initial, focus }: { initial: LibraryState; focus?: { i
   const applied = known ? filter : { ...filter, cuisine: "" };
   const matching = filterCards(cards, applied);
   const shown = matching.filter((card, index) => index < limit || card.id === focus?.id);
+  const paintings = paintingsFor(shown.map((card) => card.painting));
   const selected = shown.find((card) => card.id === choice) ?? (spread ? shown[0] : undefined);
   const add = choice === "add" || (spread && !cards.length);
   const showRecord = spread || !!selected || add;
@@ -736,8 +734,9 @@ export function Library({ initial, focus }: { initial: LibraryState; focus?: { i
                 </>
               )}
               <ul className="rows" aria-label="Recipes">
-                {shown.map((card) => (
+                {shown.map((card, index) => (
                   <CardRow
+                    painting={paintings[index]}
                     key={card.id}
                     card={card}
                     disabled={store.disabled}
@@ -775,6 +774,7 @@ export function Library({ initial, focus }: { initial: LibraryState; focus?: { i
             <Recipe
               key={selected.id}
               listed={selected}
+              painting={paintings[shown.indexOf(selected)]}
               store={store}
               edit={selected.id === focus?.id && focus.edit}
               close={close}

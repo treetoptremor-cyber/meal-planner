@@ -7,7 +7,7 @@ import { SCENE_PAINTINGS, SCENES } from "@/art";
 import { Dish } from "@/components/Painting";
 import { buttonClass, Sheet } from "@/components/ui";
 import { isExtraCourse, MEAL_TYPE_LABELS, type LibraryCard, type LibraryState } from "@/lib/library/types";
-import { paintingFor, type PaintingKind } from "@/lib/art";
+import { paintingsFor } from "@/lib/art";
 import { Icon } from "./Icons";
 import { DESTINATIONS } from "./nav";
 import { chooseScene, useTableScene, type SceneMode } from "./scene";
@@ -123,11 +123,6 @@ export function MenuSheet({ open, onClose }: { open: boolean; onClose: () => voi
   );
 }
 
-const kindOf = (card: LibraryCard): PaintingKind => {
-  if (isExtraCourse(card.course)) return "extra";
-  return card.mealTypes.find((type): type is "breakfast" | "lunch" | "dinner" => type === "breakfast" || type === "lunch" || type === "dinner") ?? "dinner";
-};
-
 /** A quick look at the library: a few recipes, Check these, and the way to the full page. */
 export function LibrarySheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [state, setState] = useState<{ cards: LibraryCard[] } | "failed" | null>(null);
@@ -148,6 +143,7 @@ export function LibrarySheet({ open, onClose }: { open: boolean; onClose: () => 
 
   const cards = typeof state === "object" && state ? state.cards : [];
   const recent = cards.filter((card) => !card.check && card.state !== "blank").slice(0, 3);
+  const paintings = paintingsFor(recent.map((card) => card.painting));
   const checking = cards.filter((card) => card.check).length;
   return (
     <Sheet open={open} onClose={onClose} kicker="Your kitchen" title="Recipe library">
@@ -164,9 +160,9 @@ export function LibrarySheet({ open, onClose }: { open: boolean; onClose: () => 
           The library didn&apos;t load. Open the full library to try again.
         </p>
       )}
-      {recent.map((card) => (
+      {recent.map((card, index) => (
         <Link key={card.id} href={`/library?card=${card.id}`} className="sheet-row min-h-[88px]" onClick={onClose}>
-          <Dish n={paintingFor(kindOf(card))} size={70} />
+          <Dish n={paintings[index]} size={70} />
           <span className="min-w-0 flex-1">
             <span className="block font-display text-[19px] leading-tight text-emerald-800">{card.title}</span>
             <small className="field-help block">

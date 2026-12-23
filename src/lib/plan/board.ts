@@ -1,16 +1,17 @@
 // Who eats what in a week, how many servings that makes, and what may be shown. These are
 // the rules of plan §4 phase 5, over rows held in memory.
 import type { libraryCards, planMeals } from "@/lib/db/schema";
+import { findViolations } from "@/lib/household/match";
 import { hardRulesForEaters } from "@/lib/household/rules";
 import type { HardRule, Person, Settings } from "@/lib/household/types";
 import { addDays } from "@/lib/pantry/amounts";
 import type { PantryItem } from "@/lib/pantry/types";
 import { emptyBook, settled, type PrepBook } from "@/lib/prep/book";
 import type { Planned } from "@/lib/prep/week";
-import { dishFromCard, isSafe } from "./dish";
+import { checkedTexts, dishFromCard, insideDish, isSafe } from "./dish";
 import { factorOf } from "./portion";
 import type { History } from "./taste";
-import type { Dish, MealKind, MealSource, Slot } from "./types";
+import type { AllowedBreak, Dish, MealKind, MealSource, Slot } from "./types";
 import { dayName } from "./week";
 
 export type MealRow = typeof planMeals.$inferSelect;
@@ -81,6 +82,7 @@ export const blankRow = (
   prepContents: [],
   altCards: [],
   lunchPicks: [],
+  allowed: [],
 });
 
 const everyRow = (board: Board) =>
@@ -165,10 +167,36 @@ function whyHidden(dish: Dish, who: string, ids: readonly number[], ctx: Context
   return onItsOwn ? `would use prepped food that isn't safe for ${who}` : `isn't safe for ${who}`;
 }
 
+/** The household without the rules the user accepted breaking for one meal. Everyone else's still count. */
+export const peopleAllowing = (people: readonly Person[], allowed: readonly AllowedBreak[]): readonly Person[] =>
+  allowed.length
+    ? people.map((person) => ({
+        ...person,
+        hardRules: person.hardRules.filter(
+          (rule) => !allowed.some((entry) => entry.person === person.id && entry.rule === rule.key),
+        ),
+      }))
+    : people;
+
+/** Every rule of these people that the dish breaks, each with the word that broke it. */
+export const breaksOf = (dish: Dish, ids: readonly number[], ctx: Context, preps: PrepBook) => {
+  const texts = [...checkedTexts(dish), ...insideDish(dish, preps)];
+  return ctx.people
+    .filter((person) => ids.includes(person.id))
+    .flatMap((person) => findViolations(texts, person.hardRules).map(({ rule, term }) => ({ person, rule, term })));
+};
+
 /** "Ana and Bo": those among `ids` whose own rules the dish breaks. */
-function unsafeFor(dish: Dish, ids: readonly number[], ctx: Context, preps: PrepBook): string | null {
-  if (isSafe(dish, hardRulesForEaters(ctx.people, ids), preps)) return null;
-  const names = ctx.people
+export function unsafeFor(
+  dish: Dish,
+  ids: readonly number[],
+  ctx: Context,
+  preps: PrepBook,
+  allowed: readonly AllowedBreak[] = [],
+): string | null {
+  const people = peopleAllowing(ctx.people, allowed);
+  if (isSafe(dish, hardRulesForEaters(people, ids), preps)) return null;
+  const names = people
     .filter((person) => ids.includes(person.id) && !isSafe(dish, person.hardRules, preps))
     .map((person) => person.name);
   return names.join(" and ") || "everyone eating it";
@@ -177,7 +205,8 @@ function unsafeFor(dish: Dish, ids: readonly number[], ctx: Context, preps: Prep
 /**
  * What may be shown for a meal. This is the gate every meal passes on its way to the screen:
  * a dish that breaks a rule of someone it is for never leaves the server (plan §3.2), even
- * if it was fine when it was planned.
+ * if it was fine when it was planned. The one exception is a dish the user typed in and chose
+ * to plan anyway: exactly the rules they accepted, for the people they accepted them for.
  */
 export function outlookFor(row: MealRow, board: Board, ctx: Context): Outlook {
   if (row.kind === "leftover") {
@@ -187,7 +216,7 @@ export function outlookFor(row: MealRow, board: Board, ctx: Context): Outlook {
     const from = outlookFor(dinner, board, ctx);
     if (!from.dish) return hidden(`Waiting for a pick for ${dayName(dinner.date)} dinner.`);
     const dish = row.portion?.cookedDish ?? from.dish;
-    const who = unsafeFor(dish, eatersOf(row, ctx.people), ctx, prepsFor(dinner, ctx));
+    const who = unsafeFor(dish, eatersOf(row, ctx.people), ctx, prepsFor(dinner, ctx), dinner.allowed);
     if (who) {
       const why = whyHidden(dish, who, eatersOf(row, ctx.people), ctx);
       return hidden(`${dayName(dinner.date)}'s dinner ${why}. Switch this lunch to its own idea.`);
@@ -197,7 +226,7 @@ export function outlookFor(row: MealRow, board: Board, ctx: Context): Outlook {
   const dish = dishOf(row, ctx);
   if (!dish) return hidden("Needs a pick.");
   const eaters = requiredEaters(row, board, ctx);
-  const who = unsafeFor(dish, eaters, ctx, prepsFor(row, ctx));
+  const who = unsafeFor(dish, eaters, ctx, prepsFor(row, ctx), row.allowed);
   if (who) return hidden(`Needs a pick. The planned meal ${whyHidden(dish, who, eaters, ctx)}.`);
   return { dish, source: row.source ?? "ai", problem: null };
 }

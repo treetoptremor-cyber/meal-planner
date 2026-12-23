@@ -5,6 +5,7 @@ import { isDeepStrictEqual } from "node:util";
 import { AiError, getAi } from "@/lib/adapters/ai";
 import { getNutrition } from "@/lib/adapters/nutrition";
 import { normalizeIngredientName, normalizeText } from "@/lib/cache/normalize";
+import { paintingPair } from "@/lib/art";
 import { atomic, getDb } from "@/lib/db";
 import { cookEvents, intakeLogs, mealSwaps, planMeals, plans, prepBatches, prepRecipes, shoppingItems } from "@/lib/db/schema";
 import { UserError } from "@/lib/errors";
@@ -31,6 +32,8 @@ import {
   prepsFor,
   rulesFor,
   servingsOf,
+  breaksOf,
+  unsafeFor,
   recipeServings,
   type Board,
   type Context,
@@ -92,7 +95,7 @@ async function loadHistory(): Promise<History> {
 }
 
 /** Remembers that the user didn't want `dish` for this meal. Prepped food says nothing about taste. */
-async function recordSwap(row: MealRow, before: { cardId: number | null; source: MealRow["source"] }, dish: Dish) {
+export async function recordSwap(row: MealRow, before: { cardId: number | null; source: MealRow["source"] }, dish: Dish) {
   if (before.source === "prep") return;
   await (await getDb()).insert(mealSwaps).values({ planMealId: row.id, cardId: before.cardId, dish });
 }
@@ -181,6 +184,7 @@ function myBreakfastsOf(ctx: Context): { views: BreakfastView[]; warnings: strin
         summary: dish.summary,
         keyIngredients: (main.length ? main : dish.ingredients).slice(0, 4).map((item) => item.name),
         breaks: whyNot(dish, ctx),
+        painting: paintingPair({ ...dish, tags: card.tags, course: card.course, slot: "breakfast" }),
       },
     ];
   });
@@ -206,6 +210,8 @@ function viewOf(
   const servings = servingsOf(row, board, ctx);
   const dinner = row.kind === "leftover" ? findRow(board, row.leftoverOf) : null;
   const eaters = eatersOf(row, ctx.people);
+  const from = dinner ?? row;
+  const card = from.cardId === null ? undefined : ctx.cards.get(from.cardId);
   const base = {
     id: row.id,
     date: row.date,
@@ -222,6 +228,8 @@ function viewOf(
     leftoverFrom: dinner?.date ?? null,
     leftoversEaten: leftoversEaten(row, board),
     ate,
+    breaks: [],
+    painting: paintingPair({ slot: row.slot }),
   };
   const { dish } = outlook;
   if (!dish) {
@@ -257,6 +265,11 @@ function viewOf(
     },
     state: "ready",
     problem: null,
+    // Only what the user accepted can be broken here: anything else keeps the dish hidden.
+    breaks: from.allowed.length
+      ? breaksOf(dish, eaters, ctx, prepsFor(from, ctx)).map(({ person, rule, term }) => `${person.name}: ${rule.label} (${term})`)
+      : [],
+    painting: paintingPair({ ...dish, tags: card?.tags, course: card?.course, slot: row.slot }),
     title: dish.title,
     summary: dish.summary,
     // Leftovers are only warmed up.
@@ -487,7 +500,7 @@ async function save(rows: MealRow[]): Promise<void> {
 }
 
 /** A swap also replaces the recipe of any linked lunch, even across a week boundary. */
-async function saveReplacement(row: MealRow) {
+export async function saveReplacement(row: MealRow) {
   await (await getDb()).transaction(async (tx) => {
     await tx.update(planMeals).set(columns(row)).where(eq(planMeals.id, row.id));
     if (row.slot === "dinner") {
@@ -540,7 +553,9 @@ export const generatePlan = (week: string, report: Report = () => {}, options: G
       const lunchId = -(3 * day + 2);
       const dinner = draft(lunchId - 1, date, "dinner", "idea");
       // Monday's lunch comes from last Sunday, unless there was no such dinner.
-      const from = day ? -(3 * day) : previousSunday && previousSunday.status !== "skipped" ? previousSunday.id : null;
+      // A dinner planned despite someone's rules is never carried on by itself.
+      const sunday = previousSunday?.status !== "skipped" && !previousSunday?.allowed.length ? previousSunday : null;
+      const from = day ? -(3 * day) : (sunday?.id ?? null);
       const lunch =
         leftovers && from !== null
           ? draft(lunchId, date, "lunch", "leftover", from)
@@ -625,7 +640,7 @@ export const replanWeek = (week: string, report: Report = () => {}, today?: stri
     // A lunch on leftovers may still remember an idea of its own; that goes too.
     const resting = board.rows.filter((row) => row.kind === "leftover" && row.status === "planned" && !row.locked);
     for (const row of [...open, ...resting]) {
-      Object.assign(row, { portion: null, cardId: null, idea: null, source: null, alternates: [], seen: [], altCards: [] });
+      Object.assign(row, { portion: null, cardId: null, idea: null, source: null, alternates: [], seen: [], altCards: [], allowed: [] });
     }
     const { note } = open.length ? await fillWeek(open, board, ctx, { recentCards, avoid, report }) : { note: plan.note };
     planStep.saving(report);
@@ -863,8 +878,7 @@ export const updateMeal = (id: number, patch: MealPatch) =>
         if (doesntKeep(dinner.cardId === null ? null : ctx.cards.get(dinner.cardId))) {
           throw new UserError(`${dayName(date)}'s dinner doesn't keep overnight. Swap the dinner first to have it for lunch.`);
         }
-        const lunchRules = rulesFor({ ...row, kind: "leftover" }, board, ctx);
-        if (dish && !isSafe(dish, lunchRules, prepsFor(dinner, ctx))) {
+        if (dish && unsafeFor(dish, eatersOf(row, ctx.people), ctx, prepsFor(dinner, ctx), dinner.allowed)) {
           throw new UserError(`${dayName(date)}'s dinner isn't safe for everyone at this lunch.`);
         }
         row.kind = "leftover";

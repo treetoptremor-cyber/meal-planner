@@ -5,18 +5,21 @@ import { useEffect, useRef, useState } from "react";
 import { Dish } from "@/components/Painting";
 import { Icon } from "@/components/shell/Icons";
 import { buttonClass, Notice } from "@/components/ui";
+import { paintingsFor } from "@/lib/art";
 import type { SwapList } from "@/lib/plan/swap";
 import type { MealView, PlanState } from "@/lib/plan/types";
 import type { PlanStore } from "./Week";
 
 const PAGE = 20;
 
-export function SwapPicker({ store, meal, close, onSaving, somethingNew }: {
+export function SwapPicker({ store, meal, close, onSaving, somethingNew, typeOwn }: {
   store: PlanStore;
   meal: MealView;
   close: () => void;
   onSaving: (busy: boolean) => void;
   somethingNew: () => void;
+  /** Left out where no dish can be typed in. */
+  typeOwn?: false | (() => void);
 }) {
   const dinner = meal.kind === "leftover";
   const url = `/api/plan/meals/${meal.id}/swap${dinner ? "?dinner=1" : ""}`;
@@ -73,6 +76,7 @@ export function SwapPicker({ store, meal, close, onSaving, somethingNew }: {
 
   const first = list?.eligible[0];
   const disabled = saving || store.disabled;
+  const paintings = paintingsFor((list?.eligible ?? []).map((option) => option.painting));
   return (
     <div className="swap-picker" ref={top}>
       {failed && <>
@@ -84,14 +88,22 @@ export function SwapPicker({ store, meal, close, onSaving, somethingNew }: {
         <p className="quiet" role="status">{saving ? "Finding another meal…" : "Loading recipes…"}</p>
         <progress aria-label={saving ? "Saving" : "Loading"} />
       </div>}
+      {typeOwn && !saving && (
+        <button type="button" className="row" disabled={disabled} onClick={typeOwn}>
+          <span className="main">
+            Type your own dish<span className="block quiet">AI writes the recipe card when you save</span>
+          </span>
+          <Icon name="next" size={16} />
+        </button>
+      )}
       {list && !saving && (first ? <>
         <div className="flex justify-center py-2">
           <button type="button" className={buttonClass.primary} disabled={disabled} onClick={() => void choose(first.key)}>Choose for me</button>
         </div>
         <h3>Recipe library</h3>
-        {list.eligible.slice(0, limit).map(option => (
+        {list.eligible.slice(0, limit).map((option, index) => (
           <button key={option.key} type="button" className="row" disabled={disabled} onClick={() => void choose(option.key)}>
-            <Dish kind={dinner ? "dinner" : meal.slot} size={72} />
+            <Dish n={paintings[index]} size={72} />
             <span className="main">
               <span className="swap-title">{option.title}</span>
               <span className="quiet block">{option.minutes === null ? "Time unknown" : `${option.minutes} min`} · {option.reason}</span>

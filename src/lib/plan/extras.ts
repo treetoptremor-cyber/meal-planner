@@ -3,6 +3,7 @@
 // day and slot rather than on a meal row, so it stays put through swaps and re-plans. Whether
 // it may be shown is decided here, against the rules of the people it is for.
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { paintingPair } from "@/lib/art";
 import { normalizeIngredientName } from "@/lib/cache/normalize";
 import { getDb } from "@/lib/db";
 import { planExtras } from "@/lib/db/schema";
@@ -194,6 +195,7 @@ export function extraView(
 ): ExtraView {
   const dish = extraDish(extra, ctx);
   const servings = extraServings(extra, board, ctx);
+  const card = ctx.cards.get(extra.cardId);
   const counted = countedList(dish.ingredients, ctx.preps);
   const keyOf = (name: string) => normalizeIngredientName(name);
   const main = dish.ingredients.filter((item) => !["spices", "oils_condiments"].includes(sectionOf(item.name)));
@@ -216,5 +218,6 @@ export function extraView(
     checkLabels: rulesForPlace(extra, board, ctx).some((rule) => rule.kind === "allergy"),
     eaters: peopleFor(extra, board, ctx),
     ate,
+    painting: paintingPair({ ...dish, tags: card?.tags, course: card?.course, slot: extra.slot }),
   };
 }

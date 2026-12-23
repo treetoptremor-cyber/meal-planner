@@ -5,6 +5,7 @@ import { getAi, type AiAdapter } from "@/lib/adapters/ai";
 import { FetchError } from "@/lib/adapters/fetcher";
 import { getNutrition } from "@/lib/adapters/nutrition";
 import { getYouTube } from "@/lib/adapters/youtube";
+import { paintingPair } from "@/lib/art";
 import { normalizeIngredientName } from "@/lib/cache/normalize";
 import { getDb } from "@/lib/db";
 import { deletedLinks, imports, libraryCards, settings } from "@/lib/db/schema";
@@ -113,6 +114,7 @@ function viewOf({ row, needsLookup }: ListedCard): LibraryCard {
     partial: row.partial,
     readProblem: row.readProblem,
     needsLookup,
+    painting: paintingPair(row),
     course: row.course,
     servings: row.servings,
     check: row.check,
@@ -295,6 +297,14 @@ export interface NewCard {
   tags: string[];
   /** For one serving. */
   ingredients: StoredIngredient[];
+  method?: string;
+  cookMinutes?: number | null;
+  course?: Course;
+  /** How many servings the whole recipe makes. */
+  servings?: number;
+  note?: string;
+  /** The user's own words, which hard rules are checked against too. */
+  sourceLines?: string[];
 }
 
 /**
@@ -314,13 +324,13 @@ export async function createCards(cards: readonly NewCard[]): Promise<number[]> 
     const [saved] = await db
       .insert(libraryCards)
       .values({
+        cookMinutes: null,
+        note: "",
+        sourceLines: [],
         ...card,
         sourceUrl: null,
         sourceType: "manual",
         creator: null,
-        cookMinutes: null,
-        note: "",
-        sourceLines: [],
         partial: false,
         readProblem: null,
         edited: true,
