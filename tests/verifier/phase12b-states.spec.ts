@@ -3,17 +3,16 @@
 // - the guide's "Validation" on more forms than the pantry edit (daily targets, Add food by hand),
 //   with focus on the first invalid field, and a failed *server* save keeping what was typed;
 // - the saving strip: Try again repeats the same request, Dismiss keeps the last saved values;
-// - "Too many tries" reached through the login form itself, with focus in Password;
 // - the guide's "a visible label above every field" in the card editor and on Profile.
 import { expect, test, type Page } from "@playwright/test";
-import { E2E_PASSWORD } from "../e2e/env";
+import { E2E_OWNER } from "../e2e/env";
 
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 
 async function logIn(page: Page) {
   await page.goto("/login");
-  await page.getByLabel("Password").fill(E2E_PASSWORD);
-  await button(page, "Log in").click();
+  await page.getByLabel("Email").fill(E2E_OWNER);
+  await button(page, "Sign in for testing").click();
   await expect(page.getByRole("heading", { name: "Your week" })).toBeVisible();
 }
 
@@ -131,23 +130,6 @@ test("a failed save, then Dismiss, keeps the last saved values", async ({ page }
   const { items } = (await (await page.request.get("/api/pantry")).json()) as { items: { name: string; status: string }[] };
   expect(items.find((item) => item.name === "Verifier dismiss salt")!.status).toBe("in");
   await removePantry(page, /^Verifier dismiss salt$/);
-});
-
-test("repeated wrong passwords in the form show Too many tries, with focus in Password", async ({ browser, baseURL }) => {
-  const context = await browser.newContext({ baseURL, extraHTTPHeaders: { "x-forwarded-for": "198.51.100.12" } });
-  const page = await context.newPage();
-  await page.goto("/login");
-  for (let attempt = 1; attempt <= 12; attempt++) {
-    await page.getByLabel("Password").fill(`verifier wrong ${attempt}`);
-    const loaded = page.waitForEvent("load");
-    await button(page, "Log in").click();
-    await loaded;
-    await expect(page.locator(".notice[role=alert]")).toBeVisible();
-    if (await page.getByText(/Too many tries/).count()) break;
-  }
-  await expect(page.getByText(/Too many tries/)).toBeVisible();
-  await expect(page.getByLabel("Password")).toBeFocused();
-  await context.close();
 });
 
 /** Every visible text field and select inside `root` with no visible label of its own. */

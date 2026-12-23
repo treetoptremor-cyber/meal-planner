@@ -1,64 +1,63 @@
-// Phase 12b behaviour: the login problems, number entry that follows the design guide's
+// Phase 12b behaviour: the sign-in problems, number entry that follows the design guide's
 // "Validation", the saving strip after eight seconds, and the page that is not found.
 import { expect, test, type Page } from "@playwright/test";
-import { withServerWithoutPassword } from "../shots/support";
-import { E2E_PASSWORD, E2E_PORT } from "./env";
+import { withServer } from "../shots/support";
+import { E2E_OWNER, E2E_PORT } from "./env";
 
 const logIn = async (page: Page) => {
   await page.goto("/login");
-  await page.getByLabel("Password").fill(E2E_PASSWORD);
-  await page.getByRole("button", { name: "Log in" }).click();
+  await page.getByLabel("Email").fill(E2E_OWNER);
+  await page.getByRole("button", { name: "Sign in for testing" }).click();
   await expect(page.getByRole("heading", { name: "Your week" })).toBeVisible();
 };
 
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 
-test("a wrong password puts focus back in Password, with the reason beside it", async ({ page }) => {
-  await page.goto("/login");
-  await page.getByLabel("Password").fill("not the password");
-  await button(page, "Log in").click();
-  await expect(page.getByRole("alert").filter({ hasText: "That password isn't right" })).toBeVisible();
-  await expect(page.getByLabel("Password")).toBeFocused();
-});
-
-test("repeated wrong tries say Too many tries and keep the retry window", async ({ page, request }) => {
-  const headers = { "x-forwarded-for": "203.0.113.77" };
-  let location = "";
-  for (let attempt = 1; attempt <= 11; attempt++) {
-    const response = await request.post("/api/auth/login", { form: { password: `wrong ${attempt}` }, headers, maxRedirects: 0 });
-    location = response.headers().location ?? "";
+test("an email with no account is told new ones are closed, and stays on its way to saving", async ({ page, context }) => {
+  for (const next of ["", "?next=%2Fsave"]) {
+    await page.goto(`/login${next}`);
+    await page.getByLabel("Email").fill("stranger@example.test");
+    await button(page, "Sign in for testing").click();
+    await expect(page.getByRole("alert").filter({ hasText: "New accounts are closed" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: next ? "Sign in to save your recipe" : "Sign in", exact: true })).toBeVisible();
+    expect(await context.cookies()).toHaveLength(0);
   }
-  expect(location).toContain("error=wait");
-  await page.goto(location);
-  const notice = page.locator(".notice[role=alert]");
-  await expect(notice).toContainText("Too many tries. Wait 15 minutes, then try again.");
-  await expect(notice).toContainText("try again in an hour");
 });
 
-test("a connection failure says the login is unavailable, and a missing password says it is not set up", async ({ page, browser }) => {
-  await page.goto("/login");
-  await page.route("**/api/auth/login", (route) => route.abort("connectionrefused"));
-  await page.getByLabel("Password").fill("anything");
-  await button(page, "Log in").click();
-  await expect(page.locator(".notice[role=alert]")).toContainText("can't check your password right now");
-  await expect(page.getByLabel("Password")).toBeFocused();
-  await page.unroute("**/api/auth/login");
-
-  await withServerWithoutPassword(E2E_PORT + 41, async (origin) => {
-    const other = await browser.newPage({ baseURL: origin });
-    await other.goto("/login");
-    await expect(other.getByText(/Login isn't set up yet/)).toBeVisible();
-    await expect(other.getByLabel("Password")).toHaveCount(0);
-    await other.close();
-  });
+test("without a secret, or without a provider, nobody gets in and the page says what is missing", async ({ browser }) => {
+  const secret = "a SESSION_SECRET of at least 16 characters";
+  const provider = "the settings for Google or Apple";
+  // VERCEL is what the live site has. The local test sign-in must be gone there, MOCK_EXTERNAL or not.
+  for (const [settings, missing] of [
+    [{ SESSION_SECRET: "" }, `Add ${secret} and ${provider}, then`],
+    [{ SESSION_SECRET: "too-short", GOOGLE_CLIENT_ID: "made-up", GOOGLE_CLIENT_SECRET: "made-up" }, `Add ${secret}, then`],
+    [{ VERCEL: "1" }, `Add ${provider}, then`],
+    [{ MOCK_EXTERNAL: "" }, `Add ${provider}, then`],
+  ] as const) {
+    await withServer(E2E_PORT + 41, settings, async (origin) => {
+      const other = await browser.newPage({ baseURL: origin });
+      await other.goto("/");
+      await expect(other).toHaveURL(/\/login$/);
+      await expect(other.locator("#main").getByRole("alert")).toContainText(`Sign-in isn't set up yet. ${missing}`);
+      await expect(other.getByLabel("Email")).toHaveCount(0);
+      await expect(other.getByRole("link", { name: /Continue with/ })).toHaveCount(0);
+      const test = await other.request.post("/api/auth/test", { form: { email: E2E_OWNER }, maxRedirects: 0 });
+      expect(test.status()).toBe(404);
+      expect(test.headers()["set-cookie"]).toBeUndefined();
+      const google = await other.request.get("/api/auth/google", { maxRedirects: 0 });
+      expect(google.headers().location).toBe("/login?error=provider");
+      expect((await other.request.get("/api/status")).status()).toBe(401);
+      await other.close();
+    });
+  }
 });
 
 test("a recipe waiting to be saved finishes in the same tab after logging in", async ({ page }) => {
   const recipe = { url: "https://recipes.example.com/12b-wait", title: "Waiting soup", ingredients: ["2 carrots"] };
   await page.goto("/login?next=%2Fsave");
-  await expect(page.getByText("Log in to finish saving your recipe.")).toBeVisible();
-  await page.getByLabel("Password").fill(E2E_PASSWORD);
-  await button(page, "Log in").click();
+  await expect(page.getByRole("heading", { name: "Sign in to save your recipe" })).toBeVisible();
+  await page.getByLabel("Email").fill(E2E_OWNER);
+  await button(page, "Sign in for testing").click();
   await expect(page).toHaveURL(/\/save$/);
   expect(recipe.title).toBeTruthy();
 });

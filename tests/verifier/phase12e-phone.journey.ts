@@ -1,6 +1,6 @@
 // Independent production browser check. Only delay reads and writes, never replace plan results.
 import { expect, test, type Page } from "@playwright/test";
-import { E2E_PASSWORD } from "../e2e/env";
+import { E2E_OWNER } from "../e2e/env";
 
 const week = "2026-12-14", day = "2026-12-17";
 const at = (path: string) => path + "?week=" + week;
@@ -31,7 +31,7 @@ async function hold(page: Page, pattern: string) {
 test("actual shopping calculation, loading, pantry coverage, cancel and a single save status", async ({ page }) => {
   await page.clock.setFixedTime(new Date(2026, 11, 17, 12));
   const api = page.request;
-  await api.post("/api/auth/login", { form: { password: E2E_PASSWORD } });
+  await api.post("/api/auth/test", { form: { email: E2E_OWNER } });
   await expect(await api.post("/api/people", { data: { name: "Jo" } })).toBeOK();
   await expect(await api.put("/api/settings", { data: { units: "metric" } })).toBeOK();
   await expect(await api.post("/api/onboarding/complete")).toBeOK();

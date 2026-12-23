@@ -2,7 +2,7 @@
 // stand-in taken through "Used something else?". VERIFIER_SCREENSHOTS=verification/phase-9 saves screenshots.
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { E2E_PASSWORD } from "../e2e/env";
+import { E2E_OWNER } from "../e2e/env";
 
 async function phoneLayout(page: Page, name: string) {
   expect(page.viewportSize()).toEqual({ width: 375, height: 812 });
@@ -31,8 +31,8 @@ const template = (page: Page, name: string) =>
 
 test("Made it notes: short pantry, then basmati used as well, at phone size", async ({ page }) => {
   await page.goto("/login");
-  await page.getByLabel("Password").fill(E2E_PASSWORD);
-  await page.getByRole("button", { name: "Log in" }).click();
+  await page.getByLabel("Email").fill(E2E_OWNER);
+  await page.getByRole("button", { name: "Sign in for testing" }).click();
   await expect(page.getByRole("heading", { name: "Your week" })).toBeVisible();
   const entry = (name: string, qty: number) => ({ name, category: "grains_pasta", kind: "tracked", qty, unit: "g", grams: qty, status: "in", useBy: null });
   const added = await page.request.post("/api/pantry", { data: { source: "manual", items: [entry("white rice", 100), entry("basmati rice", 400)] } });

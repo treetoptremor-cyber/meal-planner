@@ -54,7 +54,3 @@ export async function releaseSlot(db: Db, limit: Limit, now = Date.now()): Promi
     .set({ count: sql`greatest(${rateLimits.count} - 1, 0)` })
     .where(and(eq(rateLimits.bucket, limit.bucket), eq(rateLimits.windowStart, windowStartOf(limit, now))));
 }
-
-export async function clearBucket(db: Db, bucket: string): Promise<void> {
-  await db.delete(rateLimits).where(eq(rateLimits.bucket, bucket));
-}

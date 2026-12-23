@@ -2,7 +2,7 @@
 // verification/phase-12-review/REPORT.md. Cleans up after itself.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { PlanState } from "@/lib/plan/types";
-import { E2E_PASSWORD } from "./env";
+import { E2E_OWNER } from "./env";
 
 const week = "2034-05-01";
 
@@ -10,8 +10,8 @@ const button = (page: Page | Locator, name: string) => page.getByRole("button", 
 
 async function logIn(page: Page) {
   await page.goto("/login");
-  await page.getByLabel("Password").fill(E2E_PASSWORD);
-  await button(page, "Log in").click();
+  await page.getByLabel("Email").fill(E2E_OWNER);
+  await button(page, "Sign in for testing").click();
   await expect(page).not.toHaveURL(/\/login/);
 }
 
@@ -65,24 +65,6 @@ async function refused(field: Locator, message: RegExp) {
   await expect(field).toHaveAttribute("aria-invalid", "true");
   await expect(field).toHaveAccessibleDescription(message);
 }
-
-test("item 2: a login answer that isn't a redirect to a page stays on the form and says it is unavailable", async ({ page }) => {
-  for (const answer of [
-    { status: 500, body: "boom" },
-    { status: 413, json: { error: "That's too much to send" } },
-    { status: 400, json: { error: "Expected a form submission" } },
-  ]) {
-    await page.goto("/login");
-    await page.route("**/api/auth/login", (route) => route.fulfill(answer));
-    await page.getByLabel("Password").fill("anything");
-    await button(page, "Log in").click();
-    await expect(page.locator(".notice[role=alert]"), String(answer.status)).toContainText("can't check your password right now");
-    await expect(page.getByLabel("Password")).toBeFocused();
-    await expect(page).toHaveURL(/\/login$/);
-    await expect(button(page, "Log in")).toBeEnabled();
-    await page.unroute("**/api/auth/login");
-  }
-});
 
 test("item 3: the dry-weight steps and Edit purchase are written in ounces in US units", async ({ page }) => {
   await logIn(page);

@@ -4,14 +4,14 @@
 // Screenshots go to verification/phase-12a/ with VERIFY_SHOTS=1.
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { E2E_PASSWORD } from "../e2e/env";
+import { E2E_OWNER } from "../e2e/env";
 
 const SHOTS = path.join(process.cwd(), process.env.VERIFY_SHOTS === "1" ? "verification/phase-12a" : "test-results/verifier-phase-12a");
 
 async function logIn(page: Page) {
   await page.goto("/login");
-  await page.getByLabel("Password").fill(E2E_PASSWORD);
-  await page.getByRole("button", { name: "Log in" }).click();
+  await page.getByLabel("Email").fill(E2E_OWNER);
+  await page.getByRole("button", { name: "Sign in for testing" }).click();
   await expect(page).not.toHaveURL(/\/login/);
 }
 

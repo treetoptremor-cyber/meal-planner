@@ -3,7 +3,7 @@ import { finishReview } from "./plan-navigation";
 // limits and headers.
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { E2E_PASSWORD } from "./env";
+import { E2E_OWNER } from "./env";
 
 test.describe.configure({ mode: "serial" });
 
@@ -13,8 +13,8 @@ const PROGRESS = "application/x-ndjson";
 
 async function logIn(page: Page) {
   await page.goto("/login");
-  await page.getByLabel("Password").fill(E2E_PASSWORD);
-  await page.getByRole("button", { name: "Log in" }).click();
+  await page.getByLabel("Email").fill(E2E_OWNER);
+  await page.getByRole("button", { name: "Sign in for testing" }).click();
   await expect(page.getByRole("heading", { name: "Your week" })).toBeVisible();
 }
 
@@ -66,27 +66,6 @@ test("pages and API answers carry the security headers", async ({ page, request 
   }
   await logIn(page);
   expect((await page.request.get("/api/household")).headers()["cache-control"]).toBe("no-store");
-});
-
-test("too many wrong passwords make that address wait", async ({ page }) => {
-  // An address of its own, so no other test is blocked. The browser and `page.request`
-  // each have to be told.
-  const address = { "x-forwarded-for": "203.0.113.50" };
-  await page.setExtraHTTPHeaders(address);
-  const post = (password: string) =>
-    page.request.post("/api/auth/login", { form: { password }, headers: address, maxRedirects: 0 });
-  for (let attempt = 0; attempt < 10; attempt++) {
-    expect((await post("not the password")).headers().location).toBe("/login?error=password");
-  }
-  const blocked = await post(E2E_PASSWORD);
-  expect(blocked.headers().location).toBe("/login?error=wait");
-  expect(blocked.headers()["set-cookie"]).toBeUndefined();
-
-  await page.goto("/login");
-  await page.getByLabel("Password").fill(E2E_PASSWORD);
-  await button(page, "Log in").click();
-  await expect(alert(page, "Too many tries")).toBeVisible();
-  await checkPhoneLayout(page, "hardening-1-login-wait");
 });
 
 test("oversized requests are refused with a readable message", async ({ page }) => {

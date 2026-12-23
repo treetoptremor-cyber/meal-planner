@@ -1,11 +1,9 @@
 // Phase 8: rate limits, size limits, auth inside every handler, and planning progress.
 import { readdirSync } from "node:fs";
 import path from "node:path";
-import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import nextConfig from "../../next.config";
-import { POST as login } from "@/app/api/auth/login/route";
 import { POST as quickLog } from "@/app/api/intake/route";
 import { POST as addToLibrary } from "@/app/api/library/route";
 import { POST as parsePantryRoute } from "@/app/api/pantry/parse/route";
@@ -13,7 +11,6 @@ import { POST as planRoute } from "@/app/api/plan/route";
 import { AiError, AiRateLimitError, getAi, mockAi } from "@/lib/adapters/ai";
 import { callCounters, resetCallCounters } from "@/lib/adapters/counter";
 import { MAX_JSON_BYTES, readBody } from "@/lib/api";
-import { LOGIN_OVERALL, LOGIN_PER_ADDRESS, takeLoginAttempt } from "@/lib/auth/login-limit";
 import { createSessionToken } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import {
@@ -44,9 +41,8 @@ const WEEK = "2026-12-14";
 
 beforeEach(async () => {
   vi.unstubAllEnvs();
-  vi.stubEnv("APP_PASSWORD", "unit-test-password");
   vi.stubEnv("SESSION_SECRET", "unit-test-session-secret-value");
-  session.token = createSessionToken();
+  session.token = createSessionToken(1);
   resetCallCounters();
   mockAi.reset();
   const db = await getDb();
@@ -188,54 +184,6 @@ describe("the AI rate limit", () => {
   });
 });
 
-describe("the login limit", () => {
-  const submit = (password: string, address: string) =>
-    login(
-      new NextRequest("http://localhost/api/auth/login", {
-        method: "POST",
-        headers: { "content-type": "application/x-www-form-urlencoded", "x-forwarded-for": address },
-        body: new URLSearchParams({ password }).toString(),
-      }),
-    );
-  const location = async (password: string, address: string) => (await submit(password, address)).headers.get("location");
-
-  it("blocks an address after too many wrong passwords, even for the right one", async () => {
-    for (let attempt = 0; attempt < LOGIN_PER_ADDRESS.max; attempt++) {
-      expect(await location("wrong", "198.51.100.1")).toBe("/login?error=password");
-    }
-    const blocked = await submit("unit-test-password", "198.51.100.1");
-    expect(blocked.headers.get("location")).toBe("/login?error=wait");
-    expect(blocked.headers.get("set-cookie")).toBeNull();
-    expect(await location("unit-test-password", "198.51.100.2")).toBe("/");
-  });
-
-  it("starts over after a successful login", async () => {
-    for (let round = 0; round < 3; round++) {
-      for (let attempt = 0; attempt < LOGIN_PER_ADDRESS.max - 1; attempt++) await location("wrong", "198.51.100.1");
-      expect(await location("unit-test-password", "198.51.100.1")).toBe("/");
-    }
-  });
-
-  it("has a ceiling across addresses, which successful logins don't use up", async () => {
-    const db = await getDb();
-    const from = (address: string) => new Headers({ "x-forwarded-for": address });
-    for (let login = 0; login < 5; login++) expect(await location("unit-test-password", "198.51.100.9")).toBe("/");
-    for (let attempt = 0; attempt < LOGIN_OVERALL.max; attempt++) {
-      expect(await takeLoginAttempt(db, from(`10.0.${attempt}.1`))).toBe(true);
-    }
-    expect(await takeLoginAttempt(db, from("10.9.9.9"))).toBe(false);
-  });
-
-  it("keeps no addresses", async () => {
-    await location("wrong", "198.51.100.77");
-    expect(JSON.stringify(await (await getDb()).select().from(rateLimits))).not.toContain("198.51.100.77");
-  });
-
-  it("refuses an oversized form", async () => {
-    expect((await submit("x".repeat(20_000), "198.51.100.1")).status).toBe(413);
-  });
-});
-
 describe("size and text limits", () => {
   /** A body sent in pieces, so there is no Content-Length to go by. */
   const chunked = (bytes: number, contentType: string) => {
@@ -291,9 +239,8 @@ describe("auth inside the handlers, behind the proxy", () => {
   it("every API handler except login refuses a request without a session", async () => {
     session.token = undefined;
     const all = (await handlers()).filter(
-      // Logging in, by password or through Google or Apple, is what a request without a session is for.
+      // Signing in, through Google or Apple or the local stand-in, is what a request without a session is for.
       ([file]) =>
-        file !== path.join("auth", "login", "route.ts") &&
         file !== path.join("auth", "test", "route.ts") &&
         !file.startsWith(path.join("auth", "[provider]")),
     );

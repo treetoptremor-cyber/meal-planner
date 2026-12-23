@@ -2,7 +2,7 @@
 import path from "node:path";
 import { test, expect, type Page } from "@playwright/test";
 import type { PlanState } from "@/lib/plan/types";
-import { E2E_PASSWORD } from "../e2e/env";
+import { E2E_OWNER } from "../e2e/env";
 
 const week = "2035-03-05";
 
@@ -22,8 +22,8 @@ async function capture(page: Page, state: string) {
 test("portion sheet keeps exact drafts, accepts decimal commas and returns focus to the first error", async ({ page }) => {
   test.setTimeout(60_000);
   await page.goto("/login");
-  await page.getByLabel("Password").fill(E2E_PASSWORD);
-  await page.getByRole("button", { name: "Log in" }).click();
+  await page.getByLabel("Email").fill(E2E_OWNER);
+  await page.getByRole("button", { name: "Sign in for testing" }).click();
   await expect(page).not.toHaveURL(/\/login/);
   const api = page.request;
   const name = "Verifier Sal";

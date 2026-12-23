@@ -1,8 +1,8 @@
-// Verifier (phase 0): the password gate under adversarial requests, plus phone-size
+// Verifier (phase 0): the sign-in gate under adversarial requests, plus phone-size
 // layout checks. VERIFIER_SCREENSHOTS=verification/phase-0 saves the screens.
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { E2E_PASSWORD } from "../e2e/env";
+import { E2E_OWNER } from "../e2e/env";
 
 const PROTECTED_API = ["/api/status", "/api/auth/logout", "/api/nope", "/api", "/api/status/", "/API/status"];
 const PROTECTED_PAGES = ["/", "/profile", "/pantry", "/plan", "/_not-found", "/login/../", "/%2e%2e/api/status"];
@@ -61,39 +61,52 @@ test("RSC and prefetch requests for protected pages are blocked", async ({ reque
 test("forged, expired and malformed cookies are rejected", async ({ request }) => {
   const far = Math.floor(Date.now() / 1000) + 10_000_000;
   for (const cookie of [
+    `mp_session=v3.1.${far}.AAAA`,
+    "mp_session=v3.1.1.AAAA",
     `mp_session=v1.${far}.AAAA`,
-    "mp_session=v1.1.AAAA",
     "mp_session=",
     "mp_session=undefined",
+    `mp_session=v3.1.${far}.${"A".repeat(43)}`,
+    `mp_session=v2.1.${far}.${"A".repeat(43)}`,
     `mp_session=v1.${far}.${"A".repeat(43)}`,
   ]) {
     expect((await request.get("/api/status", { headers: { cookie } })).status(), cookie).toBe(401);
   }
 });
 
-test("login: wrong, empty and missing passwords are rejected, and no cookie is set", async ({ request }) => {
-  for (const form of [{ password: "wrong" } as Record<string, string>, { password: "" }, { other: "x" }, { password: E2E_PASSWORD + " " }]) {
-    const response = await request.post("/api/auth/login", { form, maxRedirects: 0 });
+test("login: unknown, empty and missing emails are rejected, and no cookie is set", async ({ request }) => {
+  for (const [form, error] of [
+    [{ email: "stranger@example.test" }, "closed"],
+    [{ email: `${E2E_OWNER}.evil.test` }, "closed"],
+    [{ email: "" }, "oauth"],
+    [{ email: `${E2E_OWNER}, stranger@example.test` }, "oauth"],
+    [{ other: "x" }, "oauth"],
+  ] as [Record<string, string>, string][]) {
+    const response = await request.post("/api/auth/test", { form, maxRedirects: 0 });
     expect(response.status()).toBe(303);
-    expect(response.headers()["location"]).toBe("/login?error=password");
+    expect(response.headers()["location"]).toBe(`/login?error=${error}`);
     expect(response.headers()["set-cookie"]).toBeUndefined();
   }
-  const json = await request.post("/api/auth/login", { data: { password: E2E_PASSWORD }, maxRedirects: 0 });
+  const json = await request.post("/api/auth/test", { data: { email: E2E_OWNER }, maxRedirects: 0 });
   expect(json.headers()["set-cookie"]).toBeUndefined();
+  // The password this app used to have opens nothing.
+  const password = await request.post("/api/auth/login", { form: { password: "e2e-test-password" }, maxRedirects: 0 });
+  expect(password.status()).toBe(401);
+  expect(password.headers()["set-cookie"]).toBeUndefined();
 });
 
-test("login: right password grants access to pages and APIs; screens fit a phone", async ({ page }) => {
+test("login: the owner's email grants access to pages and APIs; screens fit a phone", async ({ page }) => {
   await page.goto("/");
   await expect(page).toHaveURL(/\/login$/);
   await phoneLayout(page, "verifier-login");
 
-  await page.getByLabel("Password").fill("definitely wrong");
-  await page.getByRole("button", { name: "Log in" }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "isn't right" })).toBeVisible();
-  await phoneLayout(page, "verifier-login-wrong");
+  await page.getByLabel("Email").fill("stranger@example.test");
+  await page.getByRole("button", { name: "Sign in for testing" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "New accounts are closed" })).toBeVisible();
+  await phoneLayout(page, "verifier-login-closed");
 
-  await page.getByLabel("Password").fill(E2E_PASSWORD);
-  await page.getByRole("button", { name: "Log in" }).click();
+  await page.getByLabel("Email").fill(E2E_OWNER);
+  await page.getByRole("button", { name: "Sign in for testing" }).click();
   await expect(page.getByRole("heading", { name: "Your week" })).toBeVisible();
   await phoneLayout(page, "verifier-home");
   expect((await page.request.get("/api/status")).status()).toBe(200);

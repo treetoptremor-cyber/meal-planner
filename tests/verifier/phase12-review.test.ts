@@ -18,7 +18,7 @@ import { getPlanState, listSwaps } from "@/lib/plan/store";
 import type { Dish } from "@/lib/plan/types";
 import { newRequestId } from "@/lib/request-id";
 
-vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => ({ value: createSessionToken() }) }) }));
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => ({ value: createSessionToken(1) }) }) }));
 
 // ---------------------------------------------------------------- item 1 and 10: reading numbers
 
@@ -182,7 +182,6 @@ describe("swap order, reasons, de-duplication and Choose for me", () => {
     await updateSettings({ maxCookMinutesWeekday: 30 });
     await db.insert(plans).values({ weekStart: week });
     await dinner(1, 1, null); // Tuesday, the meal being swapped
-    vi.stubEnv("APP_PASSWORD", "verifier-password");
     vi.stubEnv("SESSION_SECRET", "verifier-session-secret");
     resetCallCounters();
   });
@@ -277,7 +276,6 @@ describe("hard rules: compound ingredients never reach the Swap list, planned or
     await addPerson("Rhea");
     await db.insert(plans).values({ weekStart: week });
     await dinner(1, 1, null);
-    vi.stubEnv("APP_PASSWORD", "verifier-password");
     vi.stubEnv("SESSION_SECRET", "verifier-session-secret");
     resetCallCounters();
   });

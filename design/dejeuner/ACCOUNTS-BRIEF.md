@@ -10,12 +10,12 @@ supplement doesn't draw. Please review them and send proofs at 375 × 812 and 78
 Screenshots of what we have are in `/Volumes/Dev/meal-planner-accounts/verification/accounts/`; the file
 names below are in that folder.
 
-**1. Sign-in without a password** (`login-375x812.png`, `login-owner-375x812.png`)
+**1. Sign-in without a password** (`login-375x812.png`, `login-780x844.png`)
 
-Google and Apple will be the only ways in, for the owner too. For a short time around the launch
-the owner also has a password, behind the "Log in as the owner" link you see in the screenshots.
-That link and its form then go away, so they need no design work. Please check that the page looks
-finished with only the two buttons and the line under them.
+Google and Apple are the only ways in, for the owner too. Your drawing had a password form, which is
+gone. Please check that the page looks finished with only the two buttons and the line under them.
+In the screenshots, ignore the email box under the line: it is a test sign-in that only appears on
+our own computers.
 
 **2. Weeks have an allowance of their own** (`account-375x812.png`)
 

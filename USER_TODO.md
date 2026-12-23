@@ -7,13 +7,13 @@ The app builds and tests without any of these. Add values to `.env.local` (see `
 - [x] `AI_PROVIDER`, `AI_API_KEY` and `AI_MODEL` (all three needed for AI)
 - [x] `FDC_API_KEY` (free from api.data.gov)
 - [ ] `YOUTUBE_API_KEY` (optional; adds video descriptions)
-- [ ] `APP_PASSWORD`, `SESSION_SECRET`
+- [ ] `SESSION_SECRET`, and Google sign-in (see **Accounts** below)
 - [ ] Favorite YouTube channels and blogs, plus a few sample links
 - [ ] Real photos of the pantry, spice rack and fridge for the live smoke test
 - [ ] Run `npm run smoke:live`, then deploy
 
 ## Added during the build
-- [ ] (phase 0) To log in locally, `APP_PASSWORD` and `SESSION_SECRET` (16+ characters) must be in `.env.local`; until then `npm run dev` shows "Login isn't set up yet"
+- [ ] (phase 0) To sign in locally, put `SESSION_SECRET` (16+ characters), `ADMIN_EMAIL` and either `MOCK_EXTERNAL=1` or your Google keys in `.env.local` (**Setup** in `README.md` has both ways); until then `npm run dev` shows "Sign-in isn't set up yet". An `APP_PASSWORD` there no longer does anything
 - [ ] (phase 0) Set `AI_PROVIDER` (`openai`), `AI_API_KEY` and `AI_MODEL` in `.env.local` and on Vercel: none has a built-in default, and the old `OPENAI_API_KEY` / `OPENAI_MODEL` names are no longer read. `gpt-6.1-terra` accepts images and Structured Outputs per OpenAI's model docs
 - [ ] (phase 0) Create the Vercel Blob store with **private** access (updated in phase 2: pantry photos are read and not kept, so nothing is written to the store yet)
 - [ ] (phase 0) Run `npm run db:migrate` with `DATABASE_URL` set before the first deploy and after each update that adds a migration
@@ -40,7 +40,7 @@ The app builds and tests without any of these. Add values to `.env.local` (see `
 - [ ] (phase 7) After adding the keys, run `npm run smoke:live` (it now checks the quick log), then log a few real foods and check the grams and matches. After adding `FDC_API_KEY`, tap "Look up nutrition" in the **Notes** for earlier days
 - [ ] (phase 8) Deploy: nothing has been deployed. Follow **Going live** in `README.md`
 - [ ] (phase 8) Run `npm run db:migrate` with the production `DATABASE_URL` before deploying this update (new table). Without it, nobody can log in
-- [ ] (phase 8) Use a long `APP_PASSWORD` that you use nowhere else; it is the only thing between the internet and your household's data. Set a monthly spending limit in your AI provider account too
+- [ ] (phase 8) Turn on 2-Step Verification for the Google account in `ADMIN_EMAIL`: it is what stands between the internet and your household's data. Set a monthly spending limit in your AI provider account too
 - [ ] (phase 8) The app stops at 20 AI requests a minute and 300 a day. Change `AI_LIMIT_PER_MINUTE` / `AI_LIMIT_PER_DAY` if that gets in your way
 - [ ] (phase 9) Run `npm run db:migrate` with the production `DATABASE_URL` before deploying this update (new tables and columns, `drizzle/0011_batch_prep.sql`). The app does not work without it
 - [ ] (phase 9) Check the **Prep** figures against your own cooking and change what is off. Water, yields, weights per cup and cooking times are the build agent's own rough figures, not from a published source. They drive the shopping list (how much dry food a cooked amount stands for) and the nutrition of prepped food
@@ -168,4 +168,5 @@ Neither provider has been tried for real yet: both were built from their documen
 - [ ] Give the design agent `design/dejeuner/ACCOUNTS-BRIEF.md`
 - [ ] Everyone browses the one shared library and plans from it. Only the owner adds, edits or deletes recipes, changes a food match, imports a file, uses the save button or types in breakfasts. Other people see none of those buttons, and the app refuses them if asked. Letting people add their own recipes, with your approval to share them, is not built yet
 - [ ] AI use is limited per person: 30 requests in their first 24 hours, then 10 a day, and planning a week has its own allowance of 3 a day (the app's own second try at a week is free). Everyone but the owner shares a daily ceiling of 1,000 requests, and they see what they have left under **Profile > Account**. Raise `AI_LIMIT_EVERYONE_PER_DAY` as more people join. At the price of `gpt-6-luna` a person who uses everything every day costs a few cents
-- [ ] For testing without Google: with `MOCK_EXTERNAL=1` (never on Vercel) the login page offers "Sign in for testing", which signs in as any email you type. `ADMIN_EMAIL` opens the owner's account there too, and other emails need `SIGNUPS_OPEN=1`
+- [ ] If you can't get into your own account, **Getting into the owner's account** in `README.md` says what to do for each cause
+- [ ] For testing without Google: with `MOCK_EXTERNAL=1` (never on Vercel, or with a `DATABASE_URL`) the login page offers "Sign in for testing", which signs in as any email you type. `ADMIN_EMAIL` opens the owner's account there too, and other emails need `SIGNUPS_OPEN=1`

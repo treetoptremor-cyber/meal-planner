@@ -15,7 +15,7 @@ import { getPlanState, listSwaps, somethingNew, swapMeal } from "@/lib/plan/stor
 import type { Dish, PlanState } from "@/lib/plan/types";
 import type { MadeFrom } from "@/lib/prep/types";
 
-vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => ({ value: createSessionToken() }) }) }));
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => ({ value: createSessionToken(1) }) }) }));
 
 const week = "2035-03-05", sunday = "2035-03-11", next = "2035-03-12";
 const line = (name: string) => ({ name, query: name, qty: 100, unit: "g" as const, grams: 100 });
@@ -214,7 +214,6 @@ it("orders eligible ties and variety deterministically, honoring stored picks, p
 });
 
 it("the authenticated route never accepts either selection format after the eater or recipe changes", async () => {
-  vi.stubEnv("APP_PASSWORD", "verifier-password");
   vi.stubEnv("SESSION_SECRET", "verifier-session-secret");
   try {
     const id = await card("Dipping sauce dinner", "tahini");

@@ -3,7 +3,7 @@
 // every AI action along the way. Mocked services only.
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { E2E_PASSWORD } from "../e2e/env";
+import { E2E_OWNER } from "../e2e/env";
 import { goTo } from "../e2e/nav";
 import { shelfPhoto } from "../fixtures/photos";
 
@@ -109,11 +109,11 @@ test("§5 final acceptance with stricter checks", async ({ page }) => {
     await page.goto(p);
     await expect(page, p).toHaveURL(/\/login$/);
   }
-  await page.getByLabel("Password").fill("not-the-password");
-  await button(page, "Log in").click();
-  await expect(page).toHaveURL(/error=password/);
-  await page.getByLabel("Password").fill(E2E_PASSWORD);
-  await button(page, "Log in").click();
+  await page.getByLabel("Email").fill("stranger@example.test");
+  await button(page, "Sign in for testing").click();
+  await expect(page).toHaveURL(/error=closed/);
+  await page.getByLabel("Email").fill(E2E_OWNER);
+  await button(page, "Sign in for testing").click();
 
   // Empty states on a fresh database.
   await page.goto("/pantry");
@@ -307,6 +307,6 @@ test("§5 final acceptance with stricter checks", async ({ page }) => {
 
   // No secret ever reached the browser during the journey.
   const html = await page.content();
-  expect(html).not.toMatch(/e2e-test-session-secret|e2e-test-password|OPENAI_API_KEY|FDC_API_KEY/);
+  expect(html).not.toMatch(/e2e-test-session-secret|e2e-owner@example|OPENAI_API_KEY|FDC_API_KEY/);
   expect(problems).toEqual([]);
 });

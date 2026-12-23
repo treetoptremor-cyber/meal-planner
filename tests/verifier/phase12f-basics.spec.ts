@@ -10,7 +10,7 @@ import { BASICS } from "@/lib/pantry/basics";
 import type { PantryItem } from "@/lib/pantry/types";
 import type { PlanState } from "@/lib/plan/types";
 import { mondayOf } from "@/lib/plan/week";
-import { E2E_ENV, E2E_PASSWORD, E2E_PORT } from "../e2e/env";
+import { E2E_ENV, E2E_OWNER, E2E_PORT } from "../e2e/env";
 
 const PORT = E2E_PORT + 4;
 const ORIGIN = `http://localhost:${PORT}`;
@@ -22,8 +22,8 @@ const answers = () => fetch(`${ORIGIN}/login`).then((response) => response.ok).c
 
 async function login(page: Page) {
   await page.goto("/login");
-  await page.getByLabel("Password").fill(E2E_PASSWORD);
-  await page.getByRole("button", { name: "Log in", exact: true }).click();
+  await page.getByLabel("Email").fill(E2E_OWNER);
+  await page.getByRole("button", { name: "Sign in for testing", exact: true }).click();
   await expect(page).not.toHaveURL(/\/login/);
 }
 
@@ -153,8 +153,11 @@ test("the week can't be planned behind the open sheet, and can be the moment it 
   }
   await page.keyboard.press("Enter");
   expect(plans).toBe(0);
+  // Saving the skip reloads the plan, and a tap in the few milliseconds that takes is lost.
+  const reloaded = page.waitForResponse((response) => response.request().method() === "GET" && new URL(response.url()).pathname === "/api/plan");
   await sheet.getByRole("button", { name: "Skip" }).click();
   await expect(sheet).toBeHidden();
+  await reloaded;
   await page.getByRole("button", { name: "Make the plan" }).click();
   await expect(page.getByRole("link", { name: "Save my week" })).toBeVisible({ timeout: 60_000 });
   expect(plans).toBe(1);

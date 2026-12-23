@@ -53,7 +53,7 @@ A personal web app built for phones first. You set up your household, dietary ru
   - `storage`: Vercel Blob for photos. The mock writes to local disk.
   - `fetcher`: fetches library links on the server. It allows only http/https, blocks private, localhost and metadata IPs, and caps requests at 10 s and 2 MB. The mock serves saved fixture pages.
   - `youtube`: YouTube Data API v3 (title and description) when `YOUTUBE_API_KEY` is set. Otherwise oEmbed (title and channel only).
-- **Auth:** `APP_PASSWORD` is checked once, then a signed httpOnly cookie (`SESSION_SECRET`) keeps you logged in. Middleware guards every page and API route except login.
+- **Auth:** (Replaced when accounts were added: Google and Apple are the only ways in, and there is no `APP_PASSWORD`. See `README.md`. Later mentions of the password in this plan are history.) `APP_PASSWORD` is checked once, then a signed httpOnly cookie (`SESSION_SECRET`) keeps you logged in. Middleware guards every page and API route except login.
 - **AI call log:** every AI call records its purpose, tokens, latency and whether it succeeded, in `ai_calls`.
 - **Test fixtures** are written by us. Never copy content from real websites into them.
 

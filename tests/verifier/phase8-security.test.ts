@@ -39,9 +39,8 @@ const WEEK = "2027-02-01";
 
 beforeEach(async () => {
   vi.unstubAllEnvs();
-  vi.stubEnv("APP_PASSWORD", "verifier-password-p8");
   vi.stubEnv("SESSION_SECRET", "verifier-session-secret-p8-xxxx");
-  session.token = createSessionToken();
+  session.token = createSessionToken(1);
   resetCallCounters();
   mockAi.reset();
   const db = await getDb();
@@ -71,23 +70,23 @@ const json = (url: string, body: unknown, method = "POST", headers: Record<strin
 // ---------------------------------------------------------------------------------------
 describe("auth: every API handler rejects missing, forged, tampered and expired sessions", () => {
   it("answers 401 and makes no external call", async () => {
-    const valid = createSessionToken();
+    const valid = createSessionToken(1);
     const [payload] = valid.split(/\.(?=[^.]+$)/);
-    const expired = createSessionToken(Date.now() - 31 * 24 * 3600 * 1000);
+    const expired = createSessionToken(1, Date.now() - 31 * 24 * 3600 * 1000);
     const bad = [
       undefined,
       "",
       "v1.9999999999.AAAA",
+      "v3.1.9999999999.AAAA",
       `${payload}.${"A".repeat(43)}`, // right shape, wrong signature
-      valid.replace(/^v1\.\d+/, "v1.9999999999"), // later expiry, old signature
+      valid.replace(/^v3\.1\.\d+/, "v3.1.9999999999"), // later expiry, old signature
       expired,
       `${valid} `,
       "admin",
     ];
     const handlers = (await allHandlers()).filter(
-      // The Google and Apple routes are ways of logging in, like auth/login. Covered in tests/unit/accounts.test.ts.
+      // The Google and Apple routes are ways of signing in. Covered in tests/unit/accounts.test.ts.
       ({ file }) =>
-        !file.startsWith(path.join("auth", "login")) &&
         !file.startsWith(path.join("auth", "test")) &&
         !file.startsWith(path.join("auth", "[provider]")),
     );
@@ -110,10 +109,10 @@ describe("auth: every API handler rejects missing, forged, tampered and expired 
     expect(Object.values(callCounters).reduce((n, c) => n + c.count(), 0)).toBe(0);
   });
 
-  it("a session signed for an old password stops working when APP_PASSWORD changes", async () => {
+  it("a session signed with an old secret stops working when SESSION_SECRET changes", async () => {
     const { GET } = await import("@/app/api/status/route");
     expect((await GET()).status).toBe(200);
-    vi.stubEnv("APP_PASSWORD", "a-different-password");
+    vi.stubEnv("SESSION_SECRET", "a-different-session-secret");
     expect((await GET()).status).toBe(401);
   });
 });
@@ -269,7 +268,7 @@ describe("AI rate limit across AI routes", () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2027-02-01T09:00:05Z"));
-    session.token = createSessionToken();
+    session.token = createSessionToken(1);
   });
 
   it("10 concurrent distinct pantry parses with a limit of 3: exactly 3 AI calls, the rest 429", async () => {

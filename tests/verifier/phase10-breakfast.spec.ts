@@ -4,7 +4,7 @@ import { openWeekMeals } from "../e2e/plan-navigation";
 // on the new routes. VERIFIER_SCREENSHOTS=verification/phase-10 saves screenshots.
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { E2E_PASSWORD } from "../e2e/env";
+import { E2E_OWNER } from "../e2e/env";
 
 const WEEK = "2028-02-07";
 const NEXT = "2028-02-14";
@@ -57,8 +57,8 @@ test("new breakfast routes refuse requests without a session", async ({ playwrig
 
 test("breakfast screens at phone size; My breakfasts persists; cancel saves nothing; rule-breaking picks say why", async ({ page }) => {
   await page.goto("/login");
-  await page.getByLabel("Password").fill(E2E_PASSWORD);
-  await page.getByRole("button", { name: "Log in" }).click();
+  await page.getByLabel("Email").fill(E2E_OWNER);
+  await page.getByRole("button", { name: "Sign in for testing" }).click();
   await expect(page.getByRole("heading", { name: "Your week" })).toBeVisible();
 
   const household = await (await page.request.get("/api/household")).json();

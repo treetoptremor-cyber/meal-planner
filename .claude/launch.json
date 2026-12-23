@@ -14,7 +14,7 @@
       "name": "design-preview",
       "runtimeExecutable": "env",
       "runtimeArgs": [
-        "APP_PASSWORD=e2e-test-password",
+        "ADMIN_EMAIL=e2e-owner@example.test",
         "SESSION_SECRET=e2e-test-session-secret-not-for-production",
         "MOCK_EXTERNAL=1",
         "DATABASE_URL=",

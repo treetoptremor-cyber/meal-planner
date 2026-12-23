@@ -34,7 +34,6 @@ let cardId: number;
 const join = async (at = Date.now() - 30 * DAY) => (await (await getDb()).insert(t.users).values({ createdAt: new Date(at) }).returning())[0].id;
 
 beforeEach(async () => {
-  vi.stubEnv("APP_PASSWORD", "unit-test-password");
   vi.stubEnv("SESSION_SECRET", "unit-test-session-secret-value");
   vi.stubEnv("AI_LIMIT_EVERYONE_PER_MINUTE", "100000");
   session.token = undefined;
@@ -54,7 +53,7 @@ beforeEach(async () => {
 afterEach(() => vi.unstubAllEnvs());
 
 const as = (user: number) => {
-  session.token = createSessionToken(Date.now(), user);
+  session.token = createSessionToken(user);
 };
 const request = (method: string, body?: unknown) =>
   new Request("http://localhost/api/x", {
@@ -368,13 +367,30 @@ describe("the local test sign-in", () => {
     expect(cookieOf(response)).toBeUndefined();
   });
 
-  it("doesn't exist without MOCK_EXTERNAL=1, or on Vercel", async () => {
+  it("can't open anything on the live site: not without MOCK_EXTERNAL=1, on Vercel, with a real database or without a secret", async () => {
     const { POST } = await import("@/app/api/auth/test/route");
+    const { testSignInEnabled } = await import("@/lib/auth/test-sign-in");
+    const local = { MOCK_EXTERNAL: "1", VERCEL: "", DATABASE_URL: "", SESSION_SECRET: "unit-test-session-secret-value" };
+    const set = (settings: Record<string, string>) => Object.entries(settings).forEach(([name, value]) => vi.stubEnv(name, value));
     vi.stubEnv("SIGNUPS_OPEN", "1");
-    vi.stubEnv("MOCK_EXTERNAL", "");
-    expect((await POST(form("someone@example.test"))).status).toBe(404);
-    vi.stubEnv("MOCK_EXTERNAL", "1");
-    vi.stubEnv("VERCEL", "1");
-    expect((await POST(form("someone@example.test"))).status).toBe(404);
+    vi.stubEnv("ADMIN_EMAIL", "owner@example.test");
+    // Each of these is enough by itself, whatever the others say.
+    for (const live of [
+      { MOCK_EXTERNAL: "" },
+      { MOCK_EXTERNAL: "true" },
+      { VERCEL: "1" },
+      { DATABASE_URL: "postgres://made-up.example.test/db" },
+      { SESSION_SECRET: "" },
+    ] as Record<string, string>[]) {
+      set({ ...local, ...live });
+      expect(testSignInEnabled(), JSON.stringify(live)).toBe(false);
+      for (const email of ["owner@example.test", "someone@example.test"]) {
+        const response = await POST(form(email));
+        expect(response.status, JSON.stringify(live)).toBe(404);
+        expect(cookieOf(response)).toBeUndefined();
+      }
+    }
+    set(local);
+    expect(testSignInEnabled()).toBe(true);
   });
 });

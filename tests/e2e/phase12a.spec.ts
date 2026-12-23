@@ -2,7 +2,7 @@ import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import sharp from "sharp";
-import { E2E_PASSWORD } from "./env";
+import { E2E_OWNER } from "./env";
 import { goTo, logOut, openMenu } from "./nav";
 
 // Phase 12a: the name, the look, the menu, the two-page layout, the table scene and the shared
@@ -30,8 +30,8 @@ const SIZES = [
 
 async function logIn(page: Page) {
   await page.goto("/login");
-  await page.getByLabel("Password").fill(E2E_PASSWORD);
-  await page.getByRole("button", { name: "Log in" }).click();
+  await page.getByLabel("Email").fill(E2E_OWNER);
+  await page.getByRole("button", { name: "Sign in for testing" }).click();
   await expect(page.getByRole("heading", { name: "Your week" })).toBeVisible();
 }
 
@@ -137,7 +137,7 @@ for (const size of SIZES) {
   });
 }
 
-test("the login, wrong-password and error pages meet the same checks", async ({ page, context }) => {
+test("the login page, with and without a problem, and the error pages meet the same checks", async ({ page, context }) => {
   for (const size of SIZES) {
     await page.setViewportSize({ width: size.width, height: size.height });
     await context.clearCookies();
@@ -145,9 +145,9 @@ test("the login, wrong-password and error pages meet the same checks", async ({ 
     await settle(page);
     await checkLayout(page, `login at ${size.name}`);
     await shot(page, size.name, "login");
-    await page.getByLabel("Password").fill("not-the-password");
-    await page.getByRole("button", { name: "Log in" }).click();
-    await expect(page.getByRole("alert").filter({ hasText: "isn't right" })).toBeVisible();
+    await page.getByLabel("Email").fill("stranger@example.test");
+    await page.getByRole("button", { name: "Sign in for testing" }).click();
+    await expect(page.getByRole("alert").filter({ hasText: "New accounts are closed" })).toBeVisible();
     const results = await new AxeBuilder({ page }).analyze();
     expect(results.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => v.id), `login at ${size.name}`).toEqual([]);
   }

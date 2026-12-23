@@ -5,7 +5,7 @@ import { readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { saveScript } from "../../src/lib/library/save-script";
-import { E2E_PASSWORD, E2E_PORT } from "../e2e/env";
+import { E2E_OWNER, E2E_PORT } from "../e2e/env";
 
 test.describe.configure({ mode: "serial" });
 
@@ -17,8 +17,8 @@ const SHOTS = process.env.VERIFY_SHOTS === "1" ? path.join(process.cwd(), "verif
 
 async function logIn(page: Page) {
   await page.goto("/login");
-  await page.getByLabel("Password").fill(E2E_PASSWORD);
-  await page.getByRole("button", { name: "Log in" }).click();
+  await page.getByLabel("Email").fill(E2E_OWNER);
+  await page.getByRole("button", { name: "Sign in for testing" }).click();
   await expect(page.getByRole("heading", { name: "Your week" })).toBeVisible();
 }
 
@@ -62,8 +62,8 @@ test("every API route except login refuses a request without a session; every pa
   expect(routes.length).toBeGreaterThan(50);
   const open: string[] = [];
   for (const route of routes) {
-    // The ways of logging in are open by design: the password, Google and Apple, and the local test sign-in.
-    if (route === "/api/auth/login" || route === "/api/auth/test" || route.startsWith("/api/auth/1")) continue;
+    // The ways of logging in are open by design: Google and Apple, and the local test sign-in.
+    if (route === "/api/auth/test" || route.startsWith("/api/auth/1")) continue;
     for (const method of ["GET", "POST", "PUT", "PATCH", "DELETE"]) {
       const response = await request.fetch(route, { method, data: method === "GET" ? undefined : {}, maxRedirects: 0 });
       if (response.status() !== 401) open.push(`${method} ${route} -> ${response.status()}`);
@@ -173,11 +173,11 @@ test("logged out: /save keeps the recipe through login and finishes without tapp
     const phone = await context.newPage();
     const data = { url: `${SITE}/logged-out-verifier`, title: "Verifier Logged-out Chili", ingredients: ["1 lb pinto beans", "1 onion"], keywords: ["Main", "Dinner"] };
     await phone.goto(`/save#${encodeURIComponent(JSON.stringify({ d: data }))}`);
-    await expect(phone.getByLabel("Password")).toBeVisible();
+    await expect(phone.getByLabel("Email")).toBeVisible();
     expect(phone.url()).not.toContain("Chili");
     await phoneCheck(phone, "save-logged-out");
-    await phone.getByLabel("Password").fill(E2E_PASSWORD);
-    await phone.getByRole("button", { name: "Log in" }).click();
+    await phone.getByLabel("Email").fill(E2E_OWNER);
+    await phone.getByRole("button", { name: "Sign in for testing" }).click();
     // No key in the address: it asks first, as the plan says, then saves.
     await expect(phone.getByRole("heading", { name: /Save this recipe\?|Saved: Verifier Logged-out Chili/ })).toBeVisible();
     if (await phone.getByRole("heading", { name: "Save this recipe?" }).isVisible()) {

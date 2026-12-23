@@ -5,7 +5,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import path from "node:path";
 import { expect, test, type APIResponse } from "@playwright/test";
-import { E2E_ENV, E2E_PASSWORD, E2E_PORT } from "./env";
+import { E2E_ENV, E2E_OWNER, E2E_PORT } from "./env";
 
 const PORT = E2E_PORT + 1;
 const ORIGIN = `http://localhost:${PORT}`;
@@ -40,8 +40,8 @@ async function ok(response: APIResponse) {
 
 test("every API still works after the pages are opened first", async ({ page }) => {
   await page.goto("/login");
-  await page.getByLabel("Password").fill(E2E_PASSWORD);
-  await page.getByRole("button", { name: "Log in", exact: true }).click();
+  await page.getByLabel("Email").fill(E2E_OWNER);
+  await page.getByRole("button", { name: "Sign in for testing", exact: true }).click();
   await expect(page).not.toHaveURL(/login/);
   // Library comes first: rendering it creates the shared database and cache.
   for (const url of ["/library", "/foods", "/pantry", "/diary", "/profile", "/"]) {

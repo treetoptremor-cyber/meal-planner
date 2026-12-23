@@ -3,12 +3,12 @@
 //   npx playwright test --config tests/verifier/phase8-journey.config.ts phase8-library-first
 import path from "node:path";
 import { expect, test } from "@playwright/test";
-import { E2E_PASSWORD } from "../e2e/env";
+import { E2E_OWNER } from "../e2e/env";
 
 test("opening the Library page first, then adding a link, works", async ({ page }) => {
   await page.goto("/login");
-  await page.getByLabel("Password").fill(E2E_PASSWORD);
-  await page.getByRole("button", { name: "Log in", exact: true }).click();
+  await page.getByLabel("Email").fill(E2E_OWNER);
+  await page.getByRole("button", { name: "Sign in for testing", exact: true }).click();
   await expect(page).not.toHaveURL(/login/);
   await page.goto("/library");
   await page.screenshot({ path: path.resolve(process.cwd(), "verification/phase-8/verifier-empty-library.png"), scale: "css" });

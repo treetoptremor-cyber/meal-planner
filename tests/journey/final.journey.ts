@@ -2,7 +2,7 @@ import { openWeekMeals, finishReview, returnFromShopping } from "../e2e/plan-nav
 // §5, in order, on a phone, starting from an empty database. Run with `npm run e2e:journey`.
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { E2E_PASSWORD, E2E_PORT } from "../e2e/env";
+import { E2E_OWNER, E2E_PORT } from "../e2e/env";
 import { goTo } from "../e2e/nav";
 import { shelfPhoto } from "../fixtures/photos";
 
@@ -102,8 +102,8 @@ test("the whole week, from an empty app", async ({ page }) => {
   page.on("pageerror", (error) => problems.push(error.message));
   await page.clock.setFixedTime(new Date(NOW));
   await page.goto("/login");
-  await page.getByLabel("Password").fill(E2E_PASSWORD);
-  await button(page, "Log in").click();
+  await page.getByLabel("Email").fill(E2E_OWNER);
+  await button(page, "Sign in for testing").click();
 
   // 1. Two people, one with a sesame allergy.
   await page.getByRole("link", { name: "Set up your household" }).click();

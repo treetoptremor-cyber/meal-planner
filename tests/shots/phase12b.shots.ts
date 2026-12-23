@@ -3,46 +3,34 @@
 import { expect, type Page } from "@playwright/test";
 import { E2E_PORT } from "../e2e/env";
 import { addDays, ensureLibrary, ensurePantry, ensurePlan, planBatch, thisMonday, todayDate } from "./seed";
-import { button, link, logIn, scrollHome, scrollToTop, SCENE_INIT, shot, test, withServerWithoutPassword } from "./support";
+import { button, link, logIn, scrollHome, scrollToTop, SCENE_INIT, shot, test, withServer } from "./support";
 
 test.describe.configure({ mode: "serial" });
 
 test("Access & setup: the login page and its problems", async ({ page, browser }) => {
   await page.goto("/login");
-  await expect(page.getByLabel("Password")).toBeVisible();
+  await expect(page.getByLabel("Email")).toBeVisible();
   await shot(page, "login.png");
 
   await page.goto("/login?next=%2Fsave");
-  await expect(page.getByText("Log in to finish saving your recipe.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in to save your recipe" })).toBeVisible();
   await shot(page, "loginSave.png");
 
-  // A wrong password comes back with focus in Password.
+  // Sign-in didn't finish, or this email has no account while new ones are closed.
+  await page.goto("/login?error=oauth");
+  await expect(page.getByText(/Sign-in didn't finish/)).toBeVisible();
+  await shot(page, "loginUnfinished.png");
   await page.goto("/login");
-  await page.getByLabel("Password").fill("not the password");
-  await button(page, "Log in").click();
-  await expect(page.getByText("That password isn't right. Try again.")).toBeVisible();
-  await expect(page.getByLabel("Password")).toBeFocused();
-  await shot(page, "loginWrong.png");
+  await page.getByLabel("Email").fill("stranger@example.test");
+  await button(page, "Sign in for testing").click();
+  await expect(page.getByText(/New accounts are closed/)).toBeVisible();
+  await shot(page, "loginClosed.png");
 
-  await page.goto("/login?error=wait");
-  await expect(page.getByText(/Too many tries/)).toBeVisible();
-  await shot(page, "loginWait.png");
-
-  // The server can't be reached.
-  await page.goto("/login");
-  await page.route("**/api/auth/login", (route) => route.abort("connectionrefused"));
-  await page.getByLabel("Password").fill("anything");
-  await button(page, "Log in").click();
-  await expect(page.getByText("The app can't check your password right now. Try again in a moment.")).toBeVisible();
-  await expect(page.getByLabel("Password")).toBeFocused();
-  await shot(page, "loginOffline.png");
-  await page.unroute("**/api/auth/login");
-
-  await withServerWithoutPassword(E2E_PORT + 40, async (origin) => {
+  await withServer(E2E_PORT + 40, { SESSION_SECRET: "" }, async (origin) => {
     const other = await browser.newPage({ baseURL: origin, viewport: { width: 390, height: 844 }, isMobile: true });
     await other.addInitScript(SCENE_INIT);
     await other.goto("/login");
-    await expect(other.getByText(/Login isn't set up yet/)).toBeVisible();
+    await expect(other.getByText(/Sign-in isn't set up yet/)).toBeVisible();
     await shot(other, "loginSetup.png");
     await other.close();
   });

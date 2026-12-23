@@ -1,6 +1,6 @@
 // Logging a packaged food by its barcode, and the micronutrients that come with it.
 import { expect, test } from "@playwright/test";
-import { E2E_PASSWORD } from "./env";
+import { E2E_OWNER } from "./env";
 
 test("the barcode routes need a session", async ({ request }) => {
   for (const url of ["/api/intake/barcode", "/api/intake/barcode/lookup", "/api/foods/details"]) {
@@ -11,8 +11,8 @@ test("the barcode routes need a session", async ({ request }) => {
 
 test("look up a barcode, choose how much, and see it in the diary", async ({ page }) => {
   await page.goto("/login");
-  await page.getByLabel("Password").fill(E2E_PASSWORD);
-  await page.getByRole("button", { name: "Log in" }).click();
+  await page.getByLabel("Email").fill(E2E_OWNER);
+  await page.getByRole("button", { name: "Sign in for testing" }).click();
   await expect(page.getByRole("heading", { name: "Your week" })).toBeVisible();
   expect((await page.request.post("/api/people", { data: { name: "Scan Sam" } })).ok()).toBe(true);
   expect((await page.request.post("/api/onboarding/complete")).ok()).toBe(true);

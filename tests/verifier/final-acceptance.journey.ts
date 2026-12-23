@@ -4,7 +4,7 @@ import { finishReview, openWeekMeals, returnFromShopping } from "../e2e/plan-nav
 // Run: npx playwright test --config tests/verifier/final-journey.config.ts
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { E2E_PASSWORD } from "../e2e/env";
+import { E2E_OWNER } from "../e2e/env";
 import { goTo } from "../e2e/nav";
 import { shelfPhoto } from "../fixtures/photos";
 
@@ -98,8 +98,8 @@ test("§5 final acceptance journey (mocked, phone size)", async ({ page }) => {
 
   await page.goto("/");
   await expect(page).toHaveURL(/\/login$/);
-  await page.getByLabel("Password").fill(E2E_PASSWORD);
-  await button(page, "Log in").click();
+  await page.getByLabel("Email").fill(E2E_OWNER);
+  await button(page, "Sign in for testing").click();
 
   // 1. Onboard 2 people, Sam with a sesame allergy.
   await page.getByRole("link", { name: "Set up your household" }).click();
@@ -377,6 +377,6 @@ test("§5 final acceptance journey (mocked, phone size)", async ({ page }) => {
   await expect(page.getByRole("listitem").filter({ hasText: "cooked farro" })).toContainText("Use by");
   await step(page, "11d-pantry");
 
-  expect(await page.content()).not.toMatch(/e2e-test-session-secret|e2e-test-password|OPENAI_API_KEY|FDC_API_KEY/);
+  expect(await page.content()).not.toMatch(/e2e-test-session-secret|e2e-owner@example|OPENAI_API_KEY|FDC_API_KEY/);
   expect(problems).toEqual([]);
 });

@@ -2,7 +2,7 @@
 // 375x812. VERIFIER_SCREENSHOTS=verification/phase-5 saves the screens.
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { E2E_PASSWORD } from "../e2e/env";
+import { E2E_OWNER } from "../e2e/env";
 
 test.describe.configure({ mode: "serial" });
 
@@ -27,8 +27,8 @@ async function phoneLayout(page: Page, name: string) {
 
 async function logIn(page: Page) {
   await page.goto("/login");
-  await page.getByLabel("Password").fill(E2E_PASSWORD);
-  await page.getByRole("button", { name: "Log in" }).click();
+  await page.getByLabel("Email").fill(E2E_OWNER);
+  await page.getByRole("button", { name: "Sign in for testing" }).click();
   await expect(page.getByRole("heading", { name: "Your week" })).toBeVisible();
 }
 

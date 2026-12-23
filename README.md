@@ -95,11 +95,20 @@ You need Node 22 or newer.
 
 ```sh
 npm install
-cp .env.example .env.local    # then set APP_PASSWORD and SESSION_SECRET
+cp .env.example .env.local    # then set SESSION_SECRET and a way to sign in, below
 npm run dev                   # http://localhost:3000
 ```
 
-The first run creates a local database in `.data/pglite`. Log in and tap **Set up your
+Google and Apple are the only ways in, for the owner too. On your own computer, either:
+
+- **Without Google keys:** set `MOCK_EXTERNAL=1` and `ADMIN_EMAIL` to any address, and leave
+  `DATABASE_URL` empty. The login page then has a test sign-in. Type that address to open the
+  owner's account. AI, nutrition and links use placeholders in this mode.
+- **With Google keys:** set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `ADMIN_EMAIL`, and add
+  `http://localhost:3000/api/auth/google/callback` to the client's redirect URIs. Use this for
+  real AI. Apple doesn't work on `localhost`.
+
+The first run creates a local database in `.data/pglite`. Sign in and tap **Set up your
 household**.
 
 ## Environment variables
@@ -109,11 +118,10 @@ An empty value counts as not set.
 
 | Variable | Needed | What it does |
 | --- | --- | --- |
-| `APP_PASSWORD` | Yes | The owner's password. Use a long one that you use nowhere else. |
-| `SESSION_SECRET` | Yes | Signs the login cookie. At least 16 characters: `openssl rand -base64 32`. |
-| `ADMIN_EMAIL` | No | The owner's email. A Google login verified for it opens the owner's account. |
+| `SESSION_SECRET` | Yes | Signs the session cookie. At least 16 characters: `openssl rand -base64 32`. |
+| `ADMIN_EMAIL` | Yes | The owner's email: exactly the address of their Google account. The only way into the owner's account the first time. |
 | `SIGNUPS_OPEN` | No | `1` lets new people make accounts. Empty means only the people who already have one can sign in. |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | For Google sign-in | The button appears once both are set. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Yes, for the owner's first sign-in | The button appears once both are set. |
 | `APPLE_CLIENT_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` | For Apple sign-in | The button appears once all four are set. |
 | `APP_URL` | No | The site's address, if it differs from the one registered with Google and Apple. |
 | `DATABASE_URL` | On Vercel | Postgres. Empty means the local database. |
@@ -128,10 +136,28 @@ An empty value counts as not set.
 | `AI_LIMIT_PERSON_FIRST_DAY`, `AI_LIMIT_PERSON_PER_DAY` | No | The same for each other person: 30 in their first 24 hours, then 10 a day. |
 | `AI_LIMIT_PERSON_PLANS_PER_DAY` | No | Weeks each other person can plan a day, counted apart from the rest. Defaults to 3. When the app asks the AI a second time for the same week, that is free. |
 | `AI_LIMIT_EVERYONE_PER_DAY` | No | Most AI requests a day for everyone but the owner together. Defaults to 1,000. |
-| `MOCK_EXTERNAL` | No | `1` forces every outside service to its placeholder. |
+| `MOCK_EXTERNAL` | No | `1` forces every outside service to its placeholder. With no `DATABASE_URL` it also turns on the local test sign-in, which never works on Vercel. |
 | `PGLITE_DIR`, `STORAGE_DIR` | No | Where local data goes. |
 
-Changing `APP_PASSWORD` or `SESSION_SECRET` signs every phone out.
+Changing `SESSION_SECRET` signs everyone out. Without it, or without Google or Apple, nobody
+can sign in, and the login page says what is missing.
+
+### Getting into the owner's account
+
+The owner's account is the first one, and holds everything saved so far. A Google login opens it
+when Google has verified that its address is `ADMIN_EMAIL`. After that the login itself is
+remembered. Apple can't be the first way in, because the app doesn't ask it for an email. Sign in
+with Google, then connect Apple under **Profile > Account**.
+
+- **`ADMIN_EMAIL` is missing or wrong.** While sign-ups are closed you see "New accounts are
+  closed". While they are open you land in a new, empty household. Either way nothing is lost:
+  correct `ADMIN_EMAIL`, redeploy, log out and sign in with Google again. That opens your own account, even
+  if the login had made an empty one.
+- **It was someone else's address, and they signed in.** They are in your account, and correcting
+  the address doesn't put them out. Correct it, run `delete from identities where user_id = 1;` in
+  Neon's SQL editor, change `SESSION_SECRET` and redeploy. Then sign in with Google again.
+- **You lost that Google account.** Set `ADMIN_EMAIL` to another Google account's address and
+  redeploy, then sign in with that one. To shut the old login out too, follow the step above.
 
 ## Commands
 
@@ -157,14 +183,14 @@ No `vercel.json` is needed: the slow routes set their own time limits.
 1. Create a Vercel project from this repository.
 2. In the project, add **Neon Postgres** from the Marketplace and check that `DATABASE_URL`
    was set. Pick a database region close to the function region.
-3. Add `APP_PASSWORD`, `SESSION_SECRET`, `AI_PROVIDER`, `AI_API_KEY`, `AI_MODEL` and `FDC_API_KEY` (and
+3. Add `SESSION_SECRET`, `ADMIN_EMAIL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `APP_URL`,
+   `AI_PROVIDER`, `AI_API_KEY`, `AI_MODEL` and `FDC_API_KEY` (and
    `YOUTUBE_API_KEY` if you want it) for **Production**. A preview deployment that has the
    same `DATABASE_URL` reads and changes your real data, so give previews their own
    database or none.
 4. Create the tables, from your computer: put the production `DATABASE_URL` in `.env.local`
    and run `npm run db:migrate`. Do this **before** the first deploy and again before any
-   update that adds a file to `drizzle/`. Without it, logging in says the app can't check
-   your password. When there is already data to lose, run `npm run db:backup` first: it saves
+   update that adds a file to `drizzle/`. Without it, signing in says it didn't finish. When there is already data to lose, run `npm run db:backup` first: it saves
    a copy in `~/dejeuner-backups` (it needs `pg_dump`, from Homebrew's `libpq`) and tries the
    migrations on that copy.
 5. With your keys in `.env.local`, run `npm run smoke:live`. Then take the production
@@ -172,7 +198,7 @@ No `vercel.json` is needed: the slow routes set their own time limits.
 6. Deploy. Vercel picks the Node.js version from `engines` in `package.json`, over the
    project setting: `>=22` means the newest it offers. To stay on one, change it to, say,
    `24.x`.
-7. Open the site on your phone, log in, set up your household, and add it to your home
+7. Open the site on your phone, sign in with Google, set up your household, and add it to your home
    screen. Plan one real week and see how long it takes.
 
 Also set a monthly spending limit in your AI provider account.
@@ -188,9 +214,6 @@ Also set a monthly spending limit in your AI provider account.
   file first.
 - **AI requests.** Past the limits above, the app says to wait. Answers already saved
   don't count.
-- **Login attempts.** 10 wrong passwords from one address block it for up to 15 minutes,
-  and 100 from all addresses together in an hour block everyone for up to an hour. Off
-  Vercel the address can be faked, so only the second limit holds there.
 - **Uploads.** Up to 5 photos (JPEG, PNG, GIF or WebP), 4 MB together.
 - **Accounts.** Everyone has their own household, pantry, plans and notes. The recipe library
   and food matches are shared, and only the owner changes them. An account is one household:

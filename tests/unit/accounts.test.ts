@@ -77,7 +77,6 @@ async function ownersRows() {
 }
 
 beforeEach(async () => {
-  vi.stubEnv("APP_PASSWORD", "unit-test-password");
   vi.stubEnv("SESSION_SECRET", "unit-test-session-secret-value");
   const db = await getDb();
   for (const table of [t.intakeLogs, t.planExtras, t.shoppingItems, t.planMeals, t.plans, t.imports, t.prepBatches, t.prepRecipes, t.prepSeed, t.ingredientFoods, t.libraryCards, t.deletedLinks, t.pantryItems, t.people, t.settings, t.identities]) {
@@ -103,7 +102,7 @@ beforeEach(async () => {
   ids.extra = await one(db.insert(t.planExtras).values({ planId: plan, cardId: ids.card, dish: { title: SECRET, ingredients: [], counted: [], tags: [] } as never }).returning());
   ids.swap = await one(db.insert(t.mealSwaps).values({ planMealId: ids.meal, dish: { title: SECRET, ingredients: [], counted: [], tags: [] } as never }).returning());
   ids.intake = await one(db.insert(t.intakeLogs).values({ personId: person, date: WEEK, text: SECRET, servings: 1, macros: {} as never, parts: [] }).returning());
-  session.token = createSessionToken(Date.now(), sam);
+  session.token = createSessionToken(sam);
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -195,7 +194,7 @@ describe("what a new account sees", () => {
     const asked = async (user: number) =>
       (await db.select({ at: t.settings.basicsAskedAt }).from(t.settings).where(eq(t.settings.id, user)))[0]?.at ?? null;
     const needed = async (user: number) => {
-      session.token = createSessionToken(Date.now(), user);
+      session.token = createSessionToken(user);
       return (await (await call(basicsRoute.GET, "GET", 0)).json()).needed;
     };
     expect([await needed(1), await needed(sam)]).toEqual([true, true]);
@@ -210,7 +209,7 @@ describe("what a new account sees", () => {
 
     // And the other way round: the owner's answer leaves Sam's as it was.
     const before = await asked(sam);
-    session.token = createSessionToken();
+    session.token = createSessionToken(1);
     expect((await call(basicsRoute.POST, "POST", 0, { have: [] })).status).toBe(200);
     expect(await asked(1)).toBeInstanceOf(Date);
     expect(await asked(sam)).toEqual(before);
@@ -276,10 +275,10 @@ describe("the test-time query guard", () => {
 
 describe("session tokens for accounts", () => {
   it("name their account, and can't be edited to name another", () => {
-    const token = createSessionToken(Date.now(), sam);
+    const token = createSessionToken(sam);
     expect(sessionTokenUser(token)).toBe(sam);
-    expect(sessionTokenUser(token.replace(`v2.${sam}.`, "v2.1."))).toBeNull();
-    expect(sessionTokenUser(createSessionToken())).toBe(1);
+    expect(sessionTokenUser(token.replace(`v3.${sam}.`, "v3.1."))).toBeNull();
+    expect(sessionTokenUser(createSessionToken(1))).toBe(1);
   });
 
   it("stop working when the account is deleted", async () => {

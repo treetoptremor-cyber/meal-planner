@@ -1,6 +1,6 @@
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { E2E_PASSWORD } from "./env";
+import { E2E_OWNER } from "./env";
 import type { PlanState } from "@/lib/plan/types";
 
 const week = "2032-02-02";
@@ -22,8 +22,8 @@ test("edit a lunch portion, retry the same draft, and undo a nutrition correctio
   const api = page.request;
   expect((await api.patch("/api/plan/meals/1/portion", { data: { action: "remove" } })).status()).toBe(401);
   await page.goto("/login");
-  await page.getByLabel("Password").fill(E2E_PASSWORD);
-  await page.getByRole("button", { name: "Log in" }).click();
+  await page.getByLabel("Email").fill(E2E_OWNER);
+  await page.getByRole("button", { name: "Sign in for testing" }).click();
   await expect(page.getByRole("heading", { name: "Your week" })).toBeVisible();
   const person = "Portion Pat";
   expect((await api.post("/api/people", { data: { name: person } })).ok()).toBe(true);

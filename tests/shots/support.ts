@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test as base, type Locator, type Page } from "@playwright/test";
-import { E2E_ENV, E2E_PASSWORD } from "../e2e/env";
+import { E2E_ENV, E2E_OWNER } from "../e2e/env";
 
 /** Where the screenshots go. Without SHOTS_DIR nothing is written and the spec only checks the screens open. */
 export const SHOTS_DIR = process.env.SHOTS_DIR ?? "";
@@ -19,20 +19,20 @@ export async function shot(page: Page, name: string, options: { full?: boolean }
 }
 export const shots: string[] = [];
 
-export async function logIn(page: Page, password = E2E_PASSWORD) {
+export async function logIn(page: Page) {
   await page.goto("/login");
-  await page.getByLabel("Password").fill(password);
-  await page.getByRole("button", { name: "Log in" }).click();
+  await page.getByLabel("Email").fill(E2E_OWNER);
+  await page.getByRole("button", { name: "Sign in for testing" }).click();
   await expect(page).not.toHaveURL(/\/login/);
 }
 
 export const button = (page: Page | Locator, name: string | RegExp, exact = true) => page.getByRole("button", { name, exact });
 export const link = (page: Page | Locator, name: string | RegExp, exact = true) => page.getByRole("link", { name, exact });
 
-/** A second copy of the built app, started without a password, for the "Login not set up" screen. */
-export async function withServerWithoutPassword<T>(port: number, run: (origin: string) => Promise<T>): Promise<T> {
+/** A second copy of the built app with some settings changed, for example none for signing in. */
+export async function withServer<T>(port: number, settings: Record<string, string>, run: (origin: string) => Promise<T>): Promise<T> {
   const child: ChildProcess = spawn("npx", ["next", "start", "--port", String(port)], {
-    env: { ...process.env, ...E2E_ENV, APP_PASSWORD: "", NEXT_TELEMETRY_DISABLED: "1" },
+    env: { ...process.env, ...E2E_ENV, ...settings, NEXT_TELEMETRY_DISABLED: "1" },
     stdio: "ignore",
   });
   try {

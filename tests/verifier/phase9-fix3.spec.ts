@@ -2,7 +2,7 @@
 // yogurt than it takes, and a ready-to-eat pantry food (a can) taken for dry beans. VERIFIER_SCREENSHOTS=verification/phase-9 saves screenshots.
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { E2E_PASSWORD } from "../e2e/env";
+import { E2E_OWNER } from "../e2e/env";
 
 async function phoneLayout(page: Page, name: string) {
   expect(page.viewportSize()).toEqual({ width: 375, height: 812 });
@@ -33,8 +33,8 @@ test.setTimeout(60_000);
 
 test("Made it notes: short dressing, and canned beans for dry beans, at phone size", async ({ page }) => {
   await page.goto("/login");
-  await page.getByLabel("Password").fill(E2E_PASSWORD);
-  await page.getByRole("button", { name: "Log in" }).click();
+  await page.getByLabel("Email").fill(E2E_OWNER);
+  await page.getByRole("button", { name: "Sign in for testing" }).click();
   await expect(page.getByRole("heading", { name: "Your week" })).toBeVisible();
   const entry = (name: string, qty: number, unit = "g", grams = qty) => ({ name, category: "other", kind: "tracked", qty, unit, grams, status: "in", useBy: null });
   const names = ["plain yogurt", "parsley", "canned black beans"];

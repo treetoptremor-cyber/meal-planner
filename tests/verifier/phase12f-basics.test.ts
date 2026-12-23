@@ -18,7 +18,7 @@ import { shoppingList, type Need } from "@/lib/plan/shopping";
 
 const session = vi.hoisted(() => ({ signedIn: true }));
 vi.mock("next/headers", () => ({
-  cookies: async () => ({ get: () => (session.signedIn ? { value: createSessionToken() } : undefined) }),
+  cookies: async () => ({ get: () => (session.signedIn ? { value: createSessionToken(1) } : undefined) }),
 }));
 
 const WEEK = "2026-12-14";
@@ -26,7 +26,6 @@ const WEEK = "2026-12-14";
 beforeEach(async () => {
   session.signedIn = true;
   vi.unstubAllEnvs();
-  vi.stubEnv("APP_PASSWORD", "verifier-password");
   vi.stubEnv("SESSION_SECRET", "verifier-session-secret");
   resetCallCounters();
   mockAi.reset();

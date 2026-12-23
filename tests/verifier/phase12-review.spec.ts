@@ -2,17 +2,17 @@
 // Independent of tests/e2e/phase12-review.spec.ts. Cleans up after itself.
 // Screens go to verification/phase-12-review/verifier/ when VERIFY_SHOTS=1.
 import { mkdirSync } from "node:fs";
-import { expect, request, test, type Locator, type Page, type Route } from "@playwright/test";
+import { expect, request, test, type Locator, type Page } from "@playwright/test";
 import type { PlanState } from "@/lib/plan/types";
-import { E2E_PASSWORD, E2E_PORT } from "../e2e/env";
+import { E2E_OWNER, E2E_PORT } from "../e2e/env";
 
 const SHOTS = "verification/phase-12-review/verifier";
 const button = (scope: Page | Locator, name: string) => scope.getByRole("button", { name, exact: true });
 
 async function logIn(page: Page) {
   await page.goto("/login");
-  await page.getByLabel("Password").fill(E2E_PASSWORD);
-  await button(page, "Log in").click();
+  await page.getByLabel("Email").fill(E2E_OWNER);
+  await button(page, "Sign in for testing").click();
   await expect(page).not.toHaveURL(/\/login/);
 }
 
@@ -67,34 +67,6 @@ async function refused(field: Locator, message: RegExp) {
   await expect(field).toHaveAttribute("aria-invalid", "true");
   await expect(field).toHaveAccessibleDescription(message);
 }
-
-// ---------------------------------------------------------------- item 2
-
-test("item 2: 500, 413, 502, a 200 and a dropped connection all keep the login form and say it is unavailable", async ({ page }) => {
-  const answers: [string, (route: Route) => Promise<void>][] = [
-    ["500", (route) => route.fulfill({ status: 500, contentType: "text/html", body: "<h1>Internal Server Error</h1>" })],
-    ["413", (route) => route.fulfill({ status: 413, contentType: "text/plain", body: "Request Entity Too Large" })],
-    ["502", (route) => route.fulfill({ status: 502, body: "" })],
-    ["200", (route) => route.fulfill({ status: 200, json: { ok: true } })],
-    ["abort", (route) => route.abort()],
-  ];
-  for (const [name, answer] of answers) {
-    await page.goto("/login");
-    await page.route("**/api/auth/login", answer);
-    await page.getByLabel("Password").fill("whatever-not-checked");
-    await button(page, "Log in").click();
-    await expect(page.locator(".notice[role=alert]"), name).toContainText("The app can't check your password right now.");
-    await expect(page.getByLabel("Password"), name).toBeFocused();
-    await expect(page, name).toHaveURL(/\/login$/);
-    await expect(page.locator("body"), name).not.toContainText("405");
-    await expect(button(page, "Log in"), name).toBeEnabled();
-    if (name === "500") await look(page, "login-unavailable-500");
-    await page.unrouteAll({ behavior: "ignoreErrors" });
-  }
-  // The real login still follows its redirect.
-  await logIn(page);
-  await expect(page).not.toHaveURL(/\/api\//);
-});
 
 // ---------------------------------------------------------------- item 3
 

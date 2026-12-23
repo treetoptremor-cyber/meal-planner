@@ -2,7 +2,7 @@ import { openWeekMeals } from "./plan-navigation";
 // Phase 6 in the browser: the cooking preview, undo, skipping and ticking off shopping.
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { E2E_PASSWORD } from "./env";
+import { E2E_OWNER } from "./env";
 
 test.describe.configure({ mode: "serial" });
 
@@ -25,8 +25,8 @@ interface Item {
 
 async function logIn(page: Page) {
   await page.goto("/login");
-  await page.getByLabel("Password").fill(E2E_PASSWORD);
-  await page.getByRole("button", { name: "Log in" }).click();
+  await page.getByLabel("Email").fill(E2E_OWNER);
+  await page.getByRole("button", { name: "Sign in for testing" }).click();
   await expect(page.getByRole("heading", { name: "Your week" })).toBeVisible();
 }
 

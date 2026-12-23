@@ -3,7 +3,7 @@
 import path from "node:path";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { saveScript } from "../../src/lib/library/save-script";
-import { E2E_PASSWORD, E2E_PORT } from "./env";
+import { E2E_OWNER, E2E_PORT } from "./env";
 
 test.describe.configure({ mode: "serial" });
 
@@ -12,8 +12,8 @@ const SITE = "https://fixture-kitchen.example.test";
 
 async function logIn(page: Page) {
   await page.goto("/login");
-  await page.getByLabel("Password").fill(E2E_PASSWORD);
-  await page.getByRole("button", { name: "Log in" }).click();
+  await page.getByLabel("Email").fill(E2E_OWNER);
+  await page.getByRole("button", { name: "Sign in for testing" }).click();
   await expect(page.getByRole("heading", { name: "Your week" })).toBeVisible();
 }
 
@@ -301,10 +301,10 @@ test("saving while logged out finishes after logging in", async ({ page, browser
     const phone = await context.newPage();
     const data = { url: `${SITE}/logged-out`, title: "Logged-out Stew", ingredients: ["2 carrots", "1 lb lentils"], keywords: ["Main", "Dinner"] };
     await phone.goto(`/save${fragment({ k, d: data })}`);
-    await expect(phone.getByLabel("Password")).toBeVisible();
+    await expect(phone.getByLabel("Email")).toBeVisible();
     expect(await titles(page)).toEqual([]);
-    await phone.getByLabel("Password").fill(E2E_PASSWORD);
-    await phone.getByRole("button", { name: "Log in" }).click();
+    await phone.getByLabel("Email").fill(E2E_OWNER);
+    await phone.getByRole("button", { name: "Sign in for testing" }).click();
     await expect(phone.getByRole("heading", { name: "Saved: Logged-out Stew" })).toBeVisible();
     expect(await titles(page)).toEqual(["Logged-out Stew"]);
   } finally {

@@ -9,7 +9,7 @@ import { BASICS, type BasicsState } from "@/lib/pantry/basics";
 import type { PantryItem } from "@/lib/pantry/types";
 import type { PlanState } from "@/lib/plan/types";
 import { mondayOf } from "@/lib/plan/week";
-import { E2E_ENV, E2E_PASSWORD, E2E_PORT } from "./env";
+import { E2E_ENV, E2E_OWNER, E2E_PORT } from "./env";
 
 const PORT = E2E_PORT + 2;
 const ORIGIN = `http://localhost:${PORT}`;
@@ -33,8 +33,8 @@ test.beforeEach(async ({ page }) => {
   await expect.poll(answers, { timeout: 30_000, message: "the server did not start" }).toBe(true);
 
   await page.goto("/login");
-  await page.getByLabel("Password").fill(E2E_PASSWORD);
-  await button(page, "Log in").click();
+  await page.getByLabel("Email").fill(E2E_OWNER);
+  await button(page, "Sign in for testing").click();
   await expect(page).not.toHaveURL(/\/login/);
   expect((await page.request.post("/api/people", { data: { name: "Basil" } })).ok(), log).toBe(true);
   expect((await page.request.post("/api/onboarding/complete")).ok(), log).toBe(true);

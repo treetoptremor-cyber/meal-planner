@@ -1,5 +1,5 @@
-// Accounts: two people on one app. The owner logs in with the password; Sam signs in through the
-// local stand-in for Google. This needs sign-ups open and settings of its own, so it runs its own
+// Accounts: two people on one app. Both sign in through the local stand-in
+// for Google; ADMIN_EMAIL says which of them is the owner. This needs sign-ups open and settings of its own, so it runs its own
 // server with an empty database from the same build, and touches nothing the other specs share.
 import { spawn, type ChildProcess } from "node:child_process";
 import path from "node:path";
@@ -8,7 +8,7 @@ import { expect, test, type Browser, type BrowserContext, type Page } from "@pla
 import type { LibraryState } from "@/lib/library/types";
 import type { PlanState } from "@/lib/plan/types";
 import { mondayOf } from "@/lib/plan/week";
-import { E2E_ENV, E2E_PASSWORD, E2E_PORT } from "./env";
+import { E2E_ENV, E2E_PORT } from "./env";
 import { openMenu } from "./nav";
 import { openWeekMeals } from "./plan-navigation";
 
@@ -145,11 +145,11 @@ test("the sign-in page offers Google and Apple, and says what went wrong", async
     await look(sam, `login-${error}-375x812`);
   }
 
-  // A recipe on its way in is still finished after signing in, by either way in.
+  // A recipe on its way in is still finished after signing in, too.
   await lookBothWays(sam, "/login?next=%2Fsave", "login-save", async () => {
     await expect(sam.getByRole("heading", { name: "Sign in to save your recipe" })).toBeVisible();
     await expect(sam.getByRole("link", { name: "Continue with Google" })).toHaveAttribute("href", "/api/auth/google?next=%2Fsave");
-    await expect(sam.getByRole("link", { name: "Log in as the owner" })).toHaveAttribute("href", "/login?owner=1&next=%2Fsave");
+    await expect(sam.getByRole("link", { name: /owner/i })).toHaveCount(0);
   });
 });
 
@@ -166,17 +166,13 @@ test("leaving for Google says so, and can be cancelled", async () => {
   await sam.unroute("**/api/auth/google");
 });
 
-test("the owner's password has a page of its own", async () => {
-  await sam.goto("/login");
-  await sam.getByRole("link", { name: "Log in as the owner" }).click();
-  await expect(sam.getByLabel("Password")).toBeVisible();
-  await look(sam, "login-owner-375x812");
-  await sam.getByLabel("Password").fill("not the password");
-  await button(sam, "Log in").click();
-  await expect(sam.locator("#main").getByRole("alert")).toHaveText("That password isn't right. Try again.");
-  await expect(sam.getByLabel("Password")).toBeFocused();
-  await sam.getByRole("link", { name: "Sign in with Google or Apple" }).click();
-  await expect(sam.getByRole("link", { name: "Continue with Apple" })).toBeVisible();
+test("there is no password to log in with, for the owner either", async () => {
+  await sam.goto("/login?owner=1");
+  await expect(sam.getByRole("link", { name: "Continue with Google" })).toBeVisible();
+  await expect(sam.getByLabel("Password")).toHaveCount(0);
+  const old = await sam.request.post("/api/auth/login", { form: { password: "anything" }, maxRedirects: 0 });
+  expect(old.status()).toBe(401);
+  expect(old.headers()["set-cookie"]).toBeUndefined();
 });
 
 test("the owner sets up a kitchen, a library and a week", async () => {
@@ -426,9 +422,7 @@ test("logging out and in as someone else on the same phone shows only their own 
   const menu = await openMenu(sam);
   await menu.getByRole("button", { name: "Log out" }).click();
   await expect(sam).toHaveURL(/\/login$/);
-  await sam.getByRole("link", { name: "Log in as the owner" }).click();
-  await sam.getByLabel("Password").fill(E2E_PASSWORD);
-  await button(sam, "Log in").click();
+  await signInAs(sam, "owner@example.test");
   await expect(sam).toHaveURL(`${ORIGIN}/`);
   await sam.goto("/profile");
   await expect(button(sam, /^Basil/)).toBeVisible();

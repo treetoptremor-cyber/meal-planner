@@ -3,7 +3,7 @@
 // with rules behind, so a dish that is meant to be safe has no meat, fish or common allergen in it.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import type { PlanState } from "../../src/lib/plan/types";
-import { E2E_PASSWORD } from "./env";
+import { E2E_OWNER } from "./env";
 import { openWeekMeals } from "./plan-navigation";
 
 const WEEK = "2033-05-02";
@@ -16,8 +16,8 @@ async function weekPlan(request: APIRequestContext, week = WEEK): Promise<PlanSt
 
 async function logIn(page: Page) {
   await page.goto("/login");
-  await page.getByLabel("Password").fill(E2E_PASSWORD);
-  await page.getByRole("button", { name: "Log in" }).click();
+  await page.getByLabel("Email").fill(E2E_OWNER);
+  await page.getByRole("button", { name: "Sign in for testing" }).click();
   await expect(page.getByRole("heading", { name: "Your week" })).toBeVisible();
   const household = await (await page.request.get("/api/household")).json();
   if (!household.people.length) await page.request.post("/api/people", { data: { name: "Tess" } });

@@ -31,7 +31,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (!result.ok) return go(flow.link !== null ? `/profile?taken=${from.id}` : loginProblem(result.reason, flow.next));
 
   const response = go(flow.next);
-  response.cookies.set(SESSION_COOKIE, createSessionToken(Date.now(), result.userId), {
+  response.cookies.set(SESSION_COOKIE, createSessionToken(result.userId), {
     httpOnly: true,
     sameSite: "lax",
     secure: secureCookies(request),

@@ -7,7 +7,7 @@ import { finishReview, openWeekMeals, returnFromShopping } from "../e2e/plan-nav
 import path from "node:path";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import type { MealView, PlanState } from "@/lib/plan/types";
-import { E2E_PASSWORD, E2E_PORT } from "../e2e/env";
+import { E2E_OWNER, E2E_PORT } from "../e2e/env";
 import { goTo } from "../e2e/nav";
 import { shelfPhoto } from "../fixtures/photos";
 
@@ -188,8 +188,8 @@ test("§5 final acceptance journey, all 14 steps (mocked, phone size)", async ({
 
   await page.goto("/");
   await expect(page).toHaveURL(/\/login$/);
-  await page.getByLabel("Password").fill(E2E_PASSWORD);
-  await button(page, "Log in").click();
+  await page.getByLabel("Email").fill(E2E_OWNER);
+  await button(page, "Sign in for testing").click();
 
   // 1. Onboard 2 people, Sam with a sesame allergy.
   await page.getByRole("link", { name: "Set up your household" }).click();
@@ -741,6 +741,6 @@ test("§5 final acceptance journey, all 14 steps (mocked, phone size)", async ({
     await step(page, shot);
   }
 
-  expect(await page.content()).not.toMatch(/e2e-test-session-secret|e2e-test-password|AI_API_KEY|FDC_API_KEY/);
+  expect(await page.content()).not.toMatch(/e2e-test-session-secret|e2e-owner@example|AI_API_KEY|FDC_API_KEY/);
   expect(problems).toEqual([]);
 });

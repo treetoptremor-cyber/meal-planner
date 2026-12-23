@@ -2,11 +2,10 @@ import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE, verifySessionToken } from "@/lib/auth/session";
 
 // Next.js 16 calls middleware "proxy". It guards every page and API route except the ways of
-// logging in, and /save, which is only a shell that holds what the save button sent until the
-// user is logged in.
+// signing in, and /save, which is only a shell that holds what the save button sent until the
+// user is signed in.
 const PUBLIC_PATHS = new Set([
   "/login",
-  "/api/auth/login",
   "/api/auth/google",
   "/api/auth/google/callback",
   "/api/auth/apple",
