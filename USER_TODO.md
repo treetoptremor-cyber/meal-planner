@@ -74,11 +74,13 @@ The app builds and tests without any of these. Add values to `.env.local` (see `
 
 ## Accounts
 
-Do these in order. Each step has a test. The site is `https://meal-planner-ochre-iota.vercel.app`; if its address ever changes, change it in steps 7, 8 and 11 too. Set every Vercel variable for **Production** only, and redeploy after changing any: a running site keeps its old values.
+Do these in order. Each step has a test. The site is `https://meal-planner-ochre-iota.vercel.app`; if its address ever changes, change it in steps 7, 8 and 12 too. Set every Vercel variable for **Production** only, and redeploy after changing any: a running site keeps its old values.
 
 ### Launch
 
-Leave `SIGNUPS_OPEN` unset throughout. Nobody else can get in until step 13.
+`accounts` goes live in two parts, because Google sign-in has never been tried for real. First everything but its last commit, with your app password still working (step 4). Then, once Google opens your household (step 8), the last commit, which removes the password (step 9). Done in one go, a sign-in problem would lock you out.
+
+Leave `SIGNUPS_OPEN` unset throughout. Nobody else can get in until step 14.
 
 - [ ] **1. Typed dishes goes live first** (it is in `main` on this Mac). Run this, then push `main`:
   ```bash
@@ -95,10 +97,18 @@ Leave `SIGNUPS_OPEN` unset throughout. Nobody else can get in until step 13.
   cd /Volumes/Dev/meal-planner && vercel env run -e production -- /bin/sh -c 'npm --prefix /Volumes/Dev/meal-planner-accounts run db:migrate'
   ```
   *Test:* it says "Migrations applied to DATABASE_URL". Open the site, tick something on the Shopping List and reload: the tick is still there
-- [ ] **4. Merge `accounts` into `main` and push.** That deploys it. *Test:* log in with your password. Your household, pantry, week and library are all there, and **Profile > Account** exists
-- [ ] **5. A few days later, before step 13, take away the safety net.** Until then a row saved without an owner goes to you, which the old version relied on. Follow the comment at the top of `drizzle/after-launch/drop_owner_defaults.sql`, then run the command in step 3 again. *Test:* add and delete a pantry item
+- [ ] **4. Put accounts live, with the password still working.** That is everything on `accounts` except its last commit. First check which commit that is; this must print "Remove the app password":
+  ```bash
+  git -C /Volumes/Dev/meal-planner log -1 --format=%s accounts
+  ```
+  Then merge the commit before it into `main`, and push `main`, which deploys it. Don't merge `accounts` itself yet:
+  ```bash
+  git -C /Volumes/Dev/meal-planner merge accounts~1
+  ```
+  *Test:* log in with your password. Your household, pantry, week and library are all there, and **Profile > Account** exists
+- [ ] **5. A few days later, before step 14, take away the safety net.** Until then a row saved without an owner goes to you, which the old version relied on. Follow the comment at the top of `drizzle/after-launch/drop_owner_defaults.sql`, then run the command in step 3 again. *Test:* add and delete a pantry item
 
-If accounts misbehaves between steps 4 and 13, you can go back to the previous deployment in Vercel: it works with the new database. Do that before step 5, and never after other people have joined, because the old version doesn't know whose rows are whose.
+If accounts misbehaves between steps 4 and 14, you can go back to the previous deployment in Vercel: it works with the new database. Do that before step 5, and never after other people have joined, because the old version doesn't know whose rows are whose.
 
 ### Google (free)
 
@@ -113,35 +123,45 @@ If accounts misbehaves between steps 4 and 13, you can go back to the previous d
   | `ADMIN_EMAIL` | the address of the Google account you will sign in with |
   | `APP_URL` | `https://meal-planner-ochre-iota.vercel.app` |
 
-  *Test:* in a private window, **Continue with Google** is on the login page. It opens *your* household, not an empty one. A second Google account is refused, because sign-ups are closed
+  *Test:* in a private window, **Continue with Google** is on the login page. It opens *your* household and library, not an empty one. A second Google account is refused, because sign-ups are closed
+
+  If your own account is refused with "New accounts are closed", `ADMIN_EMAIL` is missing or isn't exactly that Google account's address. Nothing was made or lost: correct it, redeploy and try again
 
 Google's page will name the site's address, not Déjeuner. Showing the name needs Google's verification, which asks for a home page and a privacy policy on a domain you own. Sign-in works without it, and with only these scopes nobody has to be on a test-user list. Google deletes a client that goes unused for six months.
 
-Once step 8 works on the live site, the version without the app password can follow. It isn't built yet. Until it is live, keep `APP_PASSWORD` on Vercel, or nobody can log in.
+- [ ] **9. Remove the app password**, only after step 8 has worked on the live site. The order matters:
+  1. Merge the rest of `accounts` into `main` and push:
+     ```bash
+     git -C /Volumes/Dev/meal-planner merge accounts
+     ```
+  2. *Test:* the site signs you out, once. The login page has no **Log in as the owner**, and **Continue with Google** opens your household
+  3. Only now delete `APP_PASSWORD` from Vercel. Until this version is live, deleting it locks everyone out
+
+  If you can't get back in after the push, go back to the previous deployment in Vercel: the password works there. Nothing in the database changes in this step
 
 ### Apple (needs a paid Apple Developer membership)
 
 You need to be the Account Holder or an Admin. All of it is under [Certificates, Identifiers & Profiles](https://developer.apple.com/account/resources/identifiers/list).
 
-- [ ] **9. Make an App ID.** Identifiers > **+** > **App IDs** > **App**. Choose an explicit Bundle ID, such as `com.yourname.dejeuner`, and tick **Sign in with Apple**. Apple needs one even though there is no iPhone app. *Test:* it is listed under App IDs
-- [ ] **10. Make a key.** Keys > **+**, tick **Sign in with Apple**, choose **Configure** and pick that App ID. Download the `.p8` file now, because Apple lets you download it only once, and keep it somewhere safe. *Test:* you have the file and the 10-character Key ID
-- [ ] **11. Make a Services ID.** Identifiers > **+** > **Services IDs**, with an identifier such as `com.yourname.dejeuner.web`. Open it, tick **Sign in with Apple**, choose **Configure** and pick the App ID from step 9. Under **Website URLs** put `meal-planner-ochre-iota.vercel.app, https://meal-planner-ochre-iota.vercel.app/api/auth/apple/callback`. Then **Done**, **Continue** and **Save**. *Test:* reopen it, and both are there
-- [ ] **12. Add four variables on Vercel** and redeploy:
+- [ ] **10. Make an App ID.** Identifiers > **+** > **App IDs** > **App**. Choose an explicit Bundle ID, such as `com.yourname.dejeuner`, and tick **Sign in with Apple**. Apple needs one even though there is no iPhone app. *Test:* it is listed under App IDs
+- [ ] **11. Make a key.** Keys > **+**, tick **Sign in with Apple**, choose **Configure** and pick that App ID. Download the `.p8` file now, because Apple lets you download it only once, and keep it somewhere safe. *Test:* you have the file and the 10-character Key ID
+- [ ] **12. Make a Services ID.** Identifiers > **+** > **Services IDs**, with an identifier such as `com.yourname.dejeuner.web`. Open it, tick **Sign in with Apple**, choose **Configure** and pick the App ID from step 10. Under **Website URLs** put `meal-planner-ochre-iota.vercel.app, https://meal-planner-ochre-iota.vercel.app/api/auth/apple/callback`. Then **Done**, **Continue** and **Save**. *Test:* reopen it, and both are there
+- [ ] **13. Add four variables on Vercel** and redeploy:
 
   | Name | Value |
   | --- | --- |
-  | `APPLE_CLIENT_ID` | the **Services ID** from step 11, not the App ID |
+  | `APPLE_CLIENT_ID` | the **Services ID** from step 12, not the App ID |
   | `APPLE_TEAM_ID` | your 10-character Team ID, under Membership details |
-  | `APPLE_KEY_ID` | the Key ID from step 10 |
+  | `APPLE_KEY_ID` | the Key ID from step 11 |
   | `APPLE_PRIVATE_KEY` | everything in the `.p8` file, including the BEGIN and END lines |
 
   *Test:* log in as yourself first, then **Profile > Account > Connect Apple**. Log out, and **Continue with Apple** opens your household. Connect it this way round, because Apple isn't asked for your email and so can't tell that you are the owner. Apple works only on the real site, not on `localhost`
 
 ### Open it to other people
 
-- [ ] **13. Set `SIGNUPS_OPEN` to `1`** and redeploy, after step 5. *Test:* sign in with a second Google account. You get an empty household and the shared library with no Edit buttons, and your own account hasn't changed
+- [ ] **14. Set `SIGNUPS_OPEN` to `1`** and redeploy, after step 5. *Test:* sign in with a second Google account. You get an empty household and the shared library with no Edit buttons, and your own account hasn't changed
 
-Neither provider has been tried for real yet: both were built from their documentation and tested with made-up keys. Steps 8 and 12 are the first real try.
+Neither provider has been tried for real yet: both were built from their documentation and tested with made-up keys. Steps 8 and 13 are the first real try.
 
 ### Good to know
 
