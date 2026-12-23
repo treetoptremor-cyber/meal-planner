@@ -73,13 +73,73 @@ The app builds and tests without any of these. Add values to `.env.local` (see `
 - [ ] (phase 12f) Ask the design agent to review the two kitchen basics screens, which have no proofs: the question on **Plan my week** and the **Basics** group on the Pantry page (screenshots in `verification/phase-12f/`)
 
 ## Accounts
-- [ ] Send `design/dejeuner/ACCOUNTS-BRIEF.md` to the design agent. The sign-in and Account screens follow the Phase 12 proofs; the brief asks for the few states the proofs don't cover
-- [ ] Run `npm run db:migrate` with the production `DATABASE_URL` before deploying (`drizzle/0020_accounts.sql`). Everything already saved becomes the owner's (account 1): the household, pantry, plans and notes, and the import history. The library and food matches stay shared. Back up first: this changes most tables
-- [ ] Set `ADMIN_EMAIL` on Vercel to the email of the Google account you will sign in with. A Google login the provider has verified for that address opens the owner's account. The owner password still works too (`APP_PASSWORD` and `SESSION_SECRET` are still required)
-- [ ] Set `SIGNUPS_OPEN=1` on Vercel when you want other people to be able to sign up. Left unset, only the owner (and anyone who already has an account) can sign in
-- [ ] Google: in Google Cloud Console, make an OAuth client of type **Web application**, add the redirect URI `https://<your domain>/api/auth/google/callback` (and the `http://localhost:3000` one to try it locally), then set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (and `APP_URL` if the app is reached at an address other than the one registered). While the consent screen is in "Testing", only test users you list can sign in; publish it for open sign-up
-- [ ] Apple: needs a paid Apple Developer account. Make an App ID with Sign in with Apple, a **Services ID** (this is `APPLE_CLIENT_ID`) with your domain and the return URL `https://<your domain>/api/auth/apple/callback`, and a Sign in with Apple **key** (`APPLE_KEY_ID`, and the .p8 file's contents as `APPLE_PRIVATE_KEY`). `APPLE_TEAM_ID` is at the top right of the developer site. Apple only works over https, so it can't be tried on localhost. Apple doesn't send an email here, so it can't claim the owner account: sign in as the owner first, then **Profile > Account > Connect Apple**
-- [ ] Neither Google nor Apple has been tried for real: both were built from their docs and tested with made-up keys. Sign in with each once after setting them up, and check that the owner account still shows your household and library
+
+Do these in order. Each step has a test. The site is `https://meal-planner-ochre-iota.vercel.app`; if its address ever changes, change it in steps 7, 8 and 11 too. Set every Vercel variable for **Production** only, and redeploy after changing any: a running site keeps its old values.
+
+### Launch
+
+Leave `SIGNUPS_OPEN` unset throughout. Nobody else can get in until step 13.
+
+- [ ] **1. Typed dishes goes live first** (`phase-12-dejeuner`, with its own migration), and is then merged into `accounts`. The accounts migration has to come after it, or the database would skip one of them. *Test:* `drizzle/` has `0020_meal_allowed.sql` and then `0021_accounts.sql`
+- [ ] **2. Back up, and rehearse on the copy.** This only reads the real database. The backup goes in `dejeuner-backups` in your home folder, readable only by you:
+  ```bash
+  cd /Volumes/Dev/meal-planner && vercel env run -e production -- npm --prefix /Volumes/Dev/meal-planner-accounts run db:backup
+  ```
+  *Test:* it ends with "The rehearsal worked", and every table says "all the owner's". If it says STOP, stop
+- [ ] **3. Migrate the real database.** The site can stay up: the version that is live now keeps working afterwards, so there is no rush to step 4:
+  ```bash
+  cd /Volumes/Dev/meal-planner && vercel env run -e production -- npm --prefix /Volumes/Dev/meal-planner-accounts run db:migrate
+  ```
+  *Test:* it says "Migrations applied to DATABASE_URL". Open the site, tick something on the Shopping List and reload: the tick is still there
+- [ ] **4. Merge `accounts` into `main` and push.** That deploys it. *Test:* log in with your password. Your household, pantry, week and library are all there, and **Profile > Account** exists
+- [ ] **5. A few days later, before step 13, take away the safety net.** Until then a row saved without an owner goes to you, which the old version relied on. Follow the comment at the top of `drizzle/after-launch/drop_owner_defaults.sql`, then run the command in step 3 again. *Test:* add and delete a pantry item
+
+If accounts misbehaves between steps 4 and 13, you can go back to the previous deployment in Vercel: it works with the new database. Do that before step 5, and never after other people have joined, because the old version doesn't know whose rows are whose.
+
+### Google (free)
+
+- [ ] **6. Set up the project.** On the [Google Auth Platform](https://console.cloud.google.com/auth/overview), choose **Get started**. App name: Déjeuner. Audience: **External**. Never **Personal**: it lets in only you, and can't be changed later. *Test:* the Audience page says External
+- [ ] **7. Make the client.** On **Clients**, choose **Create client**, then **Web application**. Under **Authorized redirect URIs** add exactly `https://meal-planner-ochre-iota.vercel.app/api/auth/google/callback`. Copy the client secret now, because Google shows it only once. No scopes need adding: the app asks only for `openid email`. *Test:* the client lists that address with no slash at the end
+- [ ] **8. Add four variables on Vercel** and redeploy:
+
+  | Name | Value |
+  | --- | --- |
+  | `GOOGLE_CLIENT_ID` | the client ID, ending in `.apps.googleusercontent.com` |
+  | `GOOGLE_CLIENT_SECRET` | the client secret |
+  | `ADMIN_EMAIL` | the address of the Google account you will sign in with |
+  | `APP_URL` | `https://meal-planner-ochre-iota.vercel.app` |
+
+  *Test:* in a private window, **Continue with Google** is on the login page. It opens *your* household, not an empty one. A second Google account is refused, because sign-ups are closed
+
+Google's page will name the site's address, not Déjeuner. Showing the name needs Google's verification, which asks for a home page and a privacy policy on a domain you own. Sign-in works without it, and with only these scopes nobody has to be on a test-user list. Google deletes a client that goes unused for six months.
+
+### Apple (needs a paid Apple Developer membership)
+
+You need to be the Account Holder or an Admin. All of it is under [Certificates, Identifiers & Profiles](https://developer.apple.com/account/resources/identifiers/list).
+
+- [ ] **9. Make an App ID.** Identifiers > **+** > **App IDs** > **App**. Choose an explicit Bundle ID, such as `com.yourname.dejeuner`, and tick **Sign in with Apple**. Apple needs one even though there is no iPhone app. *Test:* it is listed under App IDs
+- [ ] **10. Make a key.** Keys > **+**, tick **Sign in with Apple**, choose **Configure** and pick that App ID. Download the `.p8` file now, because Apple lets you download it only once, and keep it somewhere safe. *Test:* you have the file and the 10-character Key ID
+- [ ] **11. Make a Services ID.** Identifiers > **+** > **Services IDs**, with an identifier such as `com.yourname.dejeuner.web`. Open it, tick **Sign in with Apple**, choose **Configure** and pick the App ID from step 9. Under **Website URLs** put `meal-planner-ochre-iota.vercel.app, https://meal-planner-ochre-iota.vercel.app/api/auth/apple/callback`. Then **Done**, **Continue** and **Save**. *Test:* reopen it, and both are there
+- [ ] **12. Add four variables on Vercel** and redeploy:
+
+  | Name | Value |
+  | --- | --- |
+  | `APPLE_CLIENT_ID` | the **Services ID** from step 11, not the App ID |
+  | `APPLE_TEAM_ID` | your 10-character Team ID, under Membership details |
+  | `APPLE_KEY_ID` | the Key ID from step 10 |
+  | `APPLE_PRIVATE_KEY` | everything in the `.p8` file, including the BEGIN and END lines |
+
+  *Test:* log in as yourself first, then **Profile > Account > Connect Apple**. Log out, and **Continue with Apple** opens your household. Connect it this way round, because Apple isn't asked for your email and so can't tell that you are the owner. Apple works only on the real site, not on `localhost`
+
+### Open it to other people
+
+- [ ] **13. Set `SIGNUPS_OPEN` to `1`** and redeploy, after step 5. *Test:* sign in with a second Google account. You get an empty household and the shared library with no Edit buttons, and your own account hasn't changed
+
+Neither provider has been tried for real yet: both were built from their documentation and tested with made-up keys. Steps 8 and 12 are the first real try.
+
+### Good to know
+
+- [ ] Give the design agent `design/dejeuner/ACCOUNTS-BRIEF.md`
 - [ ] Everyone browses the one shared library and plans from it. Only the owner adds, edits or deletes recipes, changes a food match, imports a file, uses the save button or types in breakfasts. Other people see none of those buttons, and the app refuses them if asked. Letting people add their own recipes, with your approval to share them, is not built yet
 - [ ] AI use is limited per person: 30 requests in their first 24 hours, then 10 a day, and planning a week has its own allowance of 3 a day. Everyone but the owner shares a daily ceiling of 300 requests, and they see what they have left under **Profile > Account**. Raise `AI_LIMIT_EVERYONE_PER_DAY` as more people join. At the price of `gpt-6-luna` a person who uses everything every day costs a few cents
 - [ ] For testing without Google: with `MOCK_EXTERNAL=1` (never on Vercel) the login page offers "Sign in for testing", which signs in as any email you type. `ADMIN_EMAIL` opens the owner's account there too, and other emails need `SIGNUPS_OPEN=1`

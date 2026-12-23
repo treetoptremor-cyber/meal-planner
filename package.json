@@ -51,6 +51,7 @@
     "smoke:live": "tsx scripts/smoke-live.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx scripts/migrate.ts",
+    "db:backup": "tsx scripts/backup.ts",
     "e2e:journey": "playwright test --config playwright.journey.config.ts",
     "pree2e:journey": "playwright install chromium"
   },

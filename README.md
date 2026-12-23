@@ -164,7 +164,9 @@ No `vercel.json` is needed: the slow routes set their own time limits.
 4. Create the tables, from your computer: put the production `DATABASE_URL` in `.env.local`
    and run `npm run db:migrate`. Do this **before** the first deploy and again before any
    update that adds a file to `drizzle/`. Without it, logging in says the app can't check
-   your password.
+   your password. When there is already data to lose, run `npm run db:backup` first: it saves
+   a copy in `~/dejeuner-backups` (it needs `pg_dump`, from Homebrew's `libpq`) and tries the
+   migrations on that copy.
 5. With your keys in `.env.local`, run `npm run smoke:live`. Then take the production
    `DATABASE_URL` out of `.env.local`, so that `npm run dev` uses the local database again.
 6. Deploy. Vercel picks the Node.js version from `engines` in `package.json`, over the

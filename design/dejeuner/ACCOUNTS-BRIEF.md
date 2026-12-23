@@ -7,7 +7,8 @@ Paste everything below the line.
 The accounts screens are built from your Phase 12 supplement ("Accounts · At merge"): sign-in,
 Profile → Account, the AI allowance and Something new with none left. A few things came up that the
 supplement doesn't draw. Please review them and send proofs at 375 × 812 and 780 × 844.
-Screenshots of what we have are in `verification/accounts/`.
+Screenshots of what we have are in `/Volumes/Dev/meal-planner-accounts/verification/accounts/`; the file
+names below are in that folder.
 
 **1. The owner's way in** (`login-375x812.png`, `login-owner-375x812.png`)
 
@@ -26,6 +27,8 @@ allowance: 2 of 3 left today." Please draw how the two should sit together, and:
 
 **3. Running out in the pantry and in Notes**
 
+The numbers in this brief may still change, so please leave room for other ones.
+
 You drew this for Something new only. It also happens when someone reads a pantry photo or typed
 list, and when they log food in their own words. Today the refusal shows as a red failure strip with
 the server's words: "You've used today's 10 AI requests. You'll get more in about 5 hours." What
@@ -41,6 +44,10 @@ finished without them:
 - A recipe the owner hasn't sorted yet: "This recipe hasn't been sorted yet. It stays out of your week until it has."
 - A food with no match, which is now almost empty
 - My breakfasts, with Search your library and no Type breakfasts in
+- Swap, Give it its own meal, and a meal that needs a pick, all without Type your own dish. A typed
+  dish adds a recipe to the library, so for now it is the owner's too. There is no screenshot yet:
+  typed dishes and accounts are still two separate builds. Whether other people get to type dishes
+  is being decided, so please don't draw that version yet
 
 **5. Someone's first visit** (`new-account-home-375x812.png`)
 

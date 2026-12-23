@@ -107,9 +107,25 @@ describe("the accounts migration", () => {
     expect(withOwner.map((row) => row.name)).toEqual([...OWNED, "identities"].sort());
   });
 
-  it("leaves no owner by default, so a query that forgets one fails", async () => {
-    await expect(client.exec("insert into people (name, hard_rules, preferences) values ('Nobody', '[]', '{}')")).rejects.toThrow(/user_id/);
-    expect(await rows("select column_default from information_schema.columns where table_schema = 'public' and column_name = 'user_id' and column_default is not null")).toEqual([]);
+  it("lets the app from before accounts keep saving until the new one is live", async () => {
+    // What that version sends: no owner anywhere, and conflicts it expects the database to settle.
+    await client.exec("begin");
+    try {
+      await client.exec(`
+        insert into plans (week_start) values ('2026-12-21') on conflict do nothing;
+        insert into plans (week_start) values ('2026-12-28') on conflict do nothing;
+        insert into prep_seed (id) values (1) on conflict do nothing;
+        insert into settings (id, equipment) values (1, '[]') on conflict do nothing;
+        insert into people (name, hard_rules, preferences) values ('Thyme', '[]', '{}');
+        insert into ai_calls (purpose, model, success) values ('plan', 'some-model', true);`);
+      expect(await rows("select week_start::text as week, user_id from plans order by 1")).toEqual(
+        ["2026-12-14", "2026-12-21", "2026-12-28"].map((week) => ({ week, user_id: 1 })),
+      );
+      expect(await rows("select count(*)::int as n from prep_seed")).toEqual([{ n: 2 }]);
+      for (const name of ["people", "ai_calls"]) expect(await rows(`select distinct user_id from "${name}"`), name).toEqual([{ user_id: 1 }]);
+    } finally {
+      await client.exec("rollback");
+    }
   });
 
   it("lets a second person sign up, plan the same week and be their own first person", async () => {
@@ -125,6 +141,15 @@ describe("the accounts migration", () => {
     await expect(client.exec("insert into plans (user_id, week_start) values (1, '2026-12-14')")).rejects.toThrow();
     await expect(client.exec("insert into people (user_id, name, is_primary, hard_rules, preferences) values (1, 'Two', true, '[]', '{}')")).rejects.toThrow();
     await client.exec("delete from users where id = 2");
+    expect(await everything(old.tables)).toEqual(old.rows);
+  });
+
+  it("has a step for after the launch that refuses a row without an owner", async () => {
+    const defaults = "select table_name as name from information_schema.columns where table_schema = 'public' and column_name = 'user_id' and column_default is not null order by 1";
+    expect((await rows(defaults)).map((row) => row.name)).toEqual(OWNED);
+    await client.exec(readFileSync(path.join(MIGRATIONS_FOLDER, "after-launch/drop_owner_defaults.sql"), "utf8"));
+    expect(await rows(defaults)).toEqual([]);
+    await expect(client.exec("insert into people (name, hard_rules, preferences) values ('Nobody', '[]', '{}')")).rejects.toThrow(/user_id/);
     expect(await everything(old.tables)).toEqual(old.rows);
   });
 });

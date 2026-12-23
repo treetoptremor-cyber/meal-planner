@@ -22,57 +22,34 @@ ALTER TABLE "plans" DROP CONSTRAINT "plans_week_start_unique";
 --> statement-breakpoint
 DROP INDEX "people_one_primary_idx";
 --> statement-breakpoint
-ALTER TABLE "ai_calls" ADD COLUMN "user_id" integer;
---> statement-breakpoint
-UPDATE "ai_calls" SET "user_id" = 1;
+-- Rows belong to the owner unless they say otherwise. The version of the app from before accounts
+-- never says, and it keeps running between this migration and the deploy. The new version always
+-- does. drizzle/after-launch/drop_owner_defaults.sql takes the defaults away once it is live.
+ALTER TABLE "ai_calls" ADD COLUMN "user_id" integer DEFAULT 1;
 --> statement-breakpoint
 ALTER TABLE "cook_events" ADD COLUMN "user_id" integer DEFAULT 1 NOT NULL;
 --> statement-breakpoint
-ALTER TABLE "cook_events" ALTER COLUMN "user_id" DROP DEFAULT;
---> statement-breakpoint
 ALTER TABLE "imports" ADD COLUMN "user_id" integer DEFAULT 1 NOT NULL;
---> statement-breakpoint
-ALTER TABLE "imports" ALTER COLUMN "user_id" DROP DEFAULT;
 --> statement-breakpoint
 ALTER TABLE "intake_logs" ADD COLUMN "user_id" integer DEFAULT 1 NOT NULL;
 --> statement-breakpoint
-ALTER TABLE "intake_logs" ALTER COLUMN "user_id" DROP DEFAULT;
---> statement-breakpoint
 ALTER TABLE "pantry_items" ADD COLUMN "user_id" integer DEFAULT 1 NOT NULL;
---> statement-breakpoint
-ALTER TABLE "pantry_items" ALTER COLUMN "user_id" DROP DEFAULT;
 --> statement-breakpoint
 ALTER TABLE "people" ADD COLUMN "user_id" integer DEFAULT 1 NOT NULL;
 --> statement-breakpoint
-ALTER TABLE "people" ALTER COLUMN "user_id" DROP DEFAULT;
---> statement-breakpoint
 ALTER TABLE "plan_extras" ADD COLUMN "user_id" integer DEFAULT 1 NOT NULL;
---> statement-breakpoint
-ALTER TABLE "plan_extras" ALTER COLUMN "user_id" DROP DEFAULT;
 --> statement-breakpoint
 ALTER TABLE "plan_meals" ADD COLUMN "user_id" integer DEFAULT 1 NOT NULL;
 --> statement-breakpoint
-ALTER TABLE "plan_meals" ALTER COLUMN "user_id" DROP DEFAULT;
---> statement-breakpoint
 ALTER TABLE "plans" ADD COLUMN "user_id" integer DEFAULT 1 NOT NULL;
---> statement-breakpoint
-ALTER TABLE "plans" ALTER COLUMN "user_id" DROP DEFAULT;
 --> statement-breakpoint
 ALTER TABLE "prep_batches" ADD COLUMN "user_id" integer DEFAULT 1 NOT NULL;
 --> statement-breakpoint
-ALTER TABLE "prep_batches" ALTER COLUMN "user_id" DROP DEFAULT;
---> statement-breakpoint
 ALTER TABLE "prep_recipes" ADD COLUMN "user_id" integer DEFAULT 1 NOT NULL;
---> statement-breakpoint
-ALTER TABLE "prep_recipes" ALTER COLUMN "user_id" DROP DEFAULT;
 --> statement-breakpoint
 ALTER TABLE "prep_seed" ADD COLUMN "user_id" integer DEFAULT 1 NOT NULL;
 --> statement-breakpoint
-ALTER TABLE "prep_seed" ALTER COLUMN "user_id" DROP DEFAULT;
---> statement-breakpoint
 ALTER TABLE "shopping_items" ADD COLUMN "user_id" integer DEFAULT 1 NOT NULL;
---> statement-breakpoint
-ALTER TABLE "shopping_items" ALTER COLUMN "user_id" DROP DEFAULT;
 --> statement-breakpoint
 ALTER TABLE "prep_seed" DROP CONSTRAINT "prep_seed_pkey";
 --> statement-breakpoint
