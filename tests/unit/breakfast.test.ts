@@ -385,17 +385,14 @@ describe("hard rules with the AI filling breakfasts", () => {
     );
     const planned = await planBatch(WEEK, id, 1, WEEK);
     await makeBatch(WEEK, planned.batches.find((entry) => entry.status === "planned")!.id, { storage: "fridge", today: WEEK });
-    const [ana, bo] = (await listPeople()).map((person) => person.id);
+    const [ana] = (await listPeople()).map((person) => person.id);
     let state = await generatePlan(WEEK, undefined, { today: WEEK });
-    // Bo eats every morning, so the renamed egg dish goes on none of them.
+    // The renamed egg dish goes on no morning, not even one only Ana eats.
     expect(mornings(state).filter((meal) => meal.source === "prep")).toEqual([]);
     expect(JSON.stringify(mornings(state))).not.toMatch(/Sunrise/);
-    // Where only Ana eats, it may go.
     await updateMeal(at(state, 2, "breakfast").id, { attendees: [ana] });
     state = await replanWeek(WEEK, undefined, WEEK);
-    const prepped = mornings(state).filter((meal) => meal.source === "prep");
-    expect(prepped.map((meal) => meal.date)).toEqual([at(state, 2, "breakfast").date]);
-    for (const meal of prepped) expect(meal.eaters).not.toContain(bo);
+    expect(mornings(state).filter((meal) => meal.source === "prep")).toEqual([]);
   });
 });
 

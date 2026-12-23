@@ -283,25 +283,19 @@ describe("a week from the library", () => {
     expect(meals(state).map((meal) => meal.title)).not.toContain("Caesar dressing");
   });
 
-  it("never lets a card onto a day when someone eating it can't have it, whatever the AI says", async () => {
+  it("never uses a card someone in the household can't have, whoever is eating and whatever the AI says", async () => {
     const [ana] = await household(["Ana"], ["Bo", "peanut"]);
     await dinners(10);
     await breakfasts();
     const peanut = await card({ title: "Peanut noodles", foods: ["peanuts", "noodles"] });
     const first = await generatePlan(WEEK);
-    // Bo is out on Thursday, and for Friday's leftovers, so it is safe on that day only.
     await updateMeal(at(first, 3, "dinner").id, { attendees: [ana] });
     await updateMeal(at(first, 4, "lunch").id, { attendees: [ana] });
     mockAi.reset();
     choosing(() => peanut, [peanut]);
     const state = await replanWeek(WEEK);
-    const request = asked();
-    expect(request.dinner_cards!.find((entry) => entry.id === peanut)?.not_on).toEqual(
-      expect.arrayContaining(["Monday", "Tuesday"]),
-    );
-    const having = meals(state).filter((meal) => meal.title === "Peanut noodles");
-    for (const meal of having) expect([`${day(3)} dinner`, `${day(4)} lunch`]).toContain(`${meal.date} ${meal.slot}`);
-    expect(at(state, 3, "dinner").title).toBe("Peanut noodles");
+    expect(asked().dinner_cards!.map((entry) => entry.id)).not.toContain(peanut);
+    expect(meals(state).map((meal) => meal.title)).not.toContain("Peanut noodles");
   });
 
   it("fills the week from code's scores when the call fails, and says so", async () => {

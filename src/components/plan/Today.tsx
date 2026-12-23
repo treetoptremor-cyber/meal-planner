@@ -9,10 +9,13 @@ import { Icon } from "@/components/shell/Icons";
 import { Status } from "@/components/Status";
 import { buttonClass, LoadFailed } from "@/components/ui";
 import { addDays, localToday } from "@/lib/pantry/amounts";
+import type { PlanState } from "@/lib/plan/types";
 import { mondayOf } from "@/lib/plan/week";
 import { DayExtras, ExtraNotes } from "./Extras";
 import { MealCard } from "./MealCard";
-import { usePlanStore } from "./Week";
+import { PlanActionBar } from "./TypedDish";
+import { useMealPaintings } from "./typedDrafts";
+import { usePlanStore, type PlanStore } from "./Week";
 
 const heading = (date: string) =>
   new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" }).format(new Date(`${date}T00:00:00Z`));
@@ -38,6 +41,7 @@ export function Today() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [weekNeeded]);
 
+  const paintings = useMealPaintings(plan, day?.meals ?? []);
   const step = (by: number) => setDate(addDays(date, by));
 
   return (
@@ -81,7 +85,7 @@ export function Today() {
             <>
               <ul className="flex flex-col" aria-label={`Meals for ${heading(date)}`}>
                 {day.meals.map((meal) => (
-                  <MealCard key={meal.id} store={store} plan={plan} meal={meal} showAiNote />
+                  <MealCard key={meal.id} store={store} plan={plan} meal={meal} painting={paintings.get(meal.id)} showAiNote />
                 ))}
               </ul>
               <DayExtras store={store} plan={plan} date={date} />
@@ -92,15 +96,27 @@ export function Today() {
         </>
       )}
       <Status store={store} />
-      <ActionBar>
-        <Link href="/plan" className={buttonClass.primary}>
-          Plan my week <Icon name="arrow" size={18} />
-        </Link>
-        <Link href="/shopping" className="link">
-          <Icon name="basket" size={21} />
-          Shopping List
-        </Link>
-      </ActionBar>
+      <TodayActions store={store} plan={plan} />
     </div>
+  );
+}
+
+function TodayActions({ store, plan }: { store: PlanStore; plan: PlanState | null }) {
+  const actions = (
+    <>
+      <Link href="/plan" className={buttonClass.primary}>
+        Plan my week <Icon name="arrow" size={18} />
+      </Link>
+      <Link href="/shopping" className="link">
+        <Icon name="basket" size={21} />
+        Shopping List
+      </Link>
+    </>
+  );
+  if (!plan) return <ActionBar>{actions}</ActionBar>;
+  return (
+    <PlanActionBar store={store} plan={plan}>
+      {actions}
+    </PlanActionBar>
   );
 }

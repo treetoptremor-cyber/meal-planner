@@ -1,4 +1,6 @@
 // Shared by server and browser code, so this file must not import anything server-only.
+import type { PaintingPair } from "@/lib/art";
+import type { RuleKind } from "@/lib/household/types";
 import type { SourceType, StoredIngredient } from "@/lib/library/types";
 import type { MacroResult } from "@/lib/nutrition/types";
 import type { Category, ItemKind, ItemSource, StockLevel, Unit } from "@/lib/pantry/types";
@@ -27,6 +29,13 @@ export const SLOT_LABELS: Record<Slot, string> = { breakfast: "Breakfast", lunch
 /** The order a day's meals are shown and kept in. */
 export const SLOTS: readonly Slot[] = ["breakfast", "lunch", "dinner"];
 export const slotOrder = (slot: Slot) => SLOTS.indexOf(slot);
+
+/** A hard rule the user chose to plan one meal in spite of, for one person only. */
+export interface AllowedBreak {
+  person: number;
+  /** The rule's key. */
+  rule: string;
+}
 
 /** A meal that could fill a slot. Ingredient amounts are for one serving. Never holds steps. */
 export interface Dish {
@@ -83,6 +92,10 @@ export interface MealView {
   needsLookup: boolean;
   /** Someone this meal must be safe for has an allergy (plan §8). */
   checkLabels: boolean;
+  /** Whose rules it breaks, where the user typed it in and planned it anyway: "Ana: Sesame (tahini)". */
+  breaks: string[];
+  /** Its painting, and the one to use beside the same painting. */
+  painting: PaintingPair;
   /** For leftovers: the date of the dinner they come from. */
   leftoverFrom: string | null;
   /** Its leftovers have been eaten, so it can no longer be swapped or skipped. */
@@ -164,6 +177,7 @@ export interface ExtraView {
   eaters: number[];
   /** Who the diary says ate it. */
   ate: number[];
+  painting: PaintingPair;
 }
 
 /** Said about an extra that a later change took off or hid. */
@@ -209,6 +223,7 @@ export interface BreakfastView {
   keyIngredients: string[];
   /** Who it isn't safe for, and why. It is never placed on a morning they eat. */
   breaks: string[];
+  painting: PaintingPair;
 }
 
 /** A tracked pantry entry as the cooking screen lists it, in the entry's own unit. */
@@ -274,4 +289,30 @@ export interface PantryChange {
   restocked: PantrySnapshot[];
 }
 
-export const PLAN_LIMITS = { guests: 20 } as const;
+/** A dish typed in for a meal. */
+export interface TypedDish {
+  /** The planned meal it replaces. */
+  meal: number;
+  text: string;
+}
+
+/** A hard rule a typed dish breaks, which the user has to accept before it is planned. */
+export interface TypedBreak extends AllowedBreak {
+  meal: number;
+  date: string;
+  slot: Slot;
+  title: string;
+  name: string;
+  label: string;
+  kind: RuleKind;
+  /** The word that broke it. */
+  term: string;
+}
+
+/** "confirm": nothing was saved, because these rules would be broken. */
+export type TypedResult =
+  /** `notes` say what else changed: lunches that lost their leftovers. */
+  | { status: "saved"; plan: PlanState; notes: string[] }
+  | { status: "confirm"; breaks: TypedBreak[] };
+
+export const PLAN_LIMITS = { guests: 20, typed: 400 } as const;

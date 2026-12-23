@@ -6,7 +6,7 @@
 import { normalizeText } from "@/lib/cache/normalize";
 import { findViolations } from "@/lib/household/match";
 import type { HardRule } from "@/lib/household/types";
-import { dishOf, eatersOf, portions, rulesFor, type Board, type Context, type MealRow } from "./board";
+import { dishOf, eatersOf, mustSuit, portions, rulesFor, type Board, type Context, type MealRow } from "./board";
 import { checkedTexts, dishFromCard, dishKey, insideDish, isSafe } from "./dish";
 import { pantryUse, scoreDish, type Taste } from "./pick";
 import { prepSafe, usesPrep, weekPreps, type WeekPrep } from "./preps";
@@ -99,10 +99,10 @@ export function whyNot(dish: Dish, ctx: Context): string[] {
   });
 }
 
-/** The same, for the people eating one morning. */
+/** The same, for everyone one morning must suit. */
 export function whyNotFor(dish: Dish, row: MealRow, ctx: Context): string[] {
-  const eating = new Set(eatersOf(row, ctx.people));
-  return whyNot(dish, { ...ctx, people: ctx.people.filter((person) => eating.has(person.id)) });
+  const suited = new Set(mustSuit(row, ctx));
+  return whyNot(dish, { ...ctx, people: ctx.people.filter((person) => suited.has(person.id)) });
 }
 
 const tasteFor = (row: MealRow, ctx: Context): Taste => ({
@@ -113,7 +113,7 @@ const tasteFor = (row: MealRow, ctx: Context): Taste => ({
 
 const afterToday = (row: MealRow, board: Board) => !board.today || row.date >= board.today;
 
-/** Whether the option can go on this morning: safe for who eats, ready, in date and in time. */
+/** Whether the option can go on this morning: safe for the household, ready, in date and in time. */
 function suits(option: Option, row: MealRow, board: Board, ctx: Context, rules: readonly HardRule[]): boolean {
   if (!isSafe(option.dish, rules, ctx.preps)) return false;
   const { prep } = option;
@@ -180,7 +180,7 @@ export function planBreakfasts(
 ): BreakfastWork {
   const open = rows.filter((row) => row.slot === "breakfast").sort((a, b) => a.date.localeCompare(b.date));
   if (!open.length) return { pseudo: [], titles: [], assign: () => {} };
-  const rulesOf = new Map(open.map((row) => [row, rulesFor(row, board, ctx)]));
+  const rulesOf = new Map(open.map((row) => [row, rulesFor(row, ctx)]));
   // Whether an option is safe decides how many options there are; a prep's dates only limit
   // which mornings it can fill, so they don't count here.
   const everyone = (option: Option) =>
@@ -256,7 +256,7 @@ function rotate(open: MealRow[], board: Board, ctx: Context, pool: Option[], pse
     const key = opening.has(row) ? null : keyOfRow(row, ctx);
     if (key) used.set(key, (used.get(key) ?? 0) + 1);
   }
-  const rules = new Map(open.map((row) => [row, rulesFor(row, board, ctx)]));
+  const rules = new Map(open.map((row) => [row, rulesFor(row, ctx)]));
   const suiting = (row: MealRow) => options.filter((option) => suits(option, row, board, ctx, rules.get(row)!));
 
   const candidates = new Map(open.map((row) => [row, suiting(row)]));
@@ -340,7 +340,7 @@ export function put(row: MealRow, option: Option): void {
  * cards tagged breakfast that are safe, not shown here before, and not the neighbors' breakfast.
  */
 export function rankBreakfasts(row: MealRow, board: Board, ctx: Context): { option: Option; score: number }[] {
-  const rules = rulesFor(row, board, ctx);
+  const rules = rulesFor(row, ctx);
   const seen = new Set(row.seen);
   const all = mornings(board);
   const at = all.findIndex((other) => other.id === row.id);

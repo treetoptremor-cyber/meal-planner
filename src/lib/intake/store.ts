@@ -3,6 +3,7 @@ import { and, asc, between, eq, inArray } from "drizzle-orm";
 import { isDeepStrictEqual } from "node:util";
 import { getAi } from "@/lib/adapters/ai";
 import { getNutrition } from "@/lib/adapters/nutrition";
+import { paintingPair } from "@/lib/art";
 import { normalizeIngredientName } from "@/lib/cache/normalize";
 import { getDb } from "@/lib/db";
 import { intakeLogs, planMeals } from "@/lib/db/schema";
@@ -13,6 +14,7 @@ import { matchFoods, storedFoods, type FoodRow } from "@/lib/nutrition/engine";
 import { computeMacros, lineFor, portionMacros } from "@/lib/nutrition/macros";
 import { microTotals, type MicroLine } from "@/lib/nutrition/micros";
 import { addDays } from "@/lib/pantry/amounts";
+import { peopleAllowing } from "@/lib/plan/board";
 import { isSafe } from "@/lib/plan/dish";
 import { settled, type PrepBook } from "@/lib/prep/book";
 import { loadPrepBook } from "@/lib/prep/load";
@@ -113,17 +115,18 @@ export async function getDiary(date: string, personId?: number): Promise<DiarySt
   const foods = await foodsFor(rows);
   const preps = settled(await loadPrepBook(db));
   const mealIds = rows.flatMap((row) => (row.planMealId === null ? [] : [row.planMealId]));
-  const slots = new Map(
-    mealIds.length
-      ? (await db.select({ id: planMeals.id, slot: planMeals.slot }).from(planMeals).where(inArray(planMeals.id, mealIds))).map(
-          (meal) => [meal.id, meal.slot],
-        )
-      : [],
-  );
+  const columns = { id: planMeals.id, slot: planMeals.slot, allowed: planMeals.allowed, dinner: planMeals.leftoverOf };
+  const mealsOf = async (ids: number[]) =>
+    new Map(ids.length ? (await db.select(columns).from(planMeals).where(inArray(planMeals.id, ids))).map((meal) => [meal.id, meal]) : []);
+  const meals = await mealsOf(mealIds);
+  // Leftovers were agreed to with the dinner they come from.
+  const dinners = await mealsOf([...meals.values()].flatMap((meal) => meal.dinner ?? []));
 
   const views: { date: string; entry: EntryView }[] = [];
   for (const row of rows) {
-    const { macros, isEstimate, view, hidden } = resolve(row, foods, person!, preps);
+    const meal = row.planMealId === null ? undefined : meals.get(row.planMealId);
+    const allowed = (meal?.dinner ? dinners.get(meal.dinner) : meal)?.allowed ?? [];
+    const { macros, isEstimate, view, hidden } = resolve(row, foods, peopleAllowing([person!], allowed)[0], preps);
     if (row.isEstimate !== isEstimate || !isDeepStrictEqual(row.macros, macros)) {
       await db.update(intakeLogs).set({ macros, isEstimate }).where(eq(intakeLogs.id, row.id));
     }
@@ -131,7 +134,9 @@ export async function getDiary(date: string, personId?: number): Promise<DiarySt
     const entry: EntryView = {
       ...view,
       id: row.id,
-      slot: row.planMealId === null ? null : (slots.get(row.planMealId) ?? null),
+      slot: meal?.slot ?? null,
+      // Nor does its painting.
+      painting: paintingPair({ slot: meal?.slot ?? "breakfast", ...(!hidden && { title: row.text, ingredients: row.dish?.ingredients }) }),
       ...(row.planExtraId !== null && { extra: true as const }),
       servings: row.servings,
       totals: scaled(macros.totals, row.servings),

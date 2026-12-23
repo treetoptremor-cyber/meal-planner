@@ -1,8 +1,8 @@
 // Prep bowls: a lunch put together in code from this week's prepped food (plan §4 phase 11).
 // A bowl is a base (a grain, or roasted vegetables) and a protein (a legume or a cooked
 // protein), with a vegetable or pickle and a dressing or sauce when there is one. It only uses
-// food that is ready and in date on the day, that there is enough of, and that everyone eating
-// it may have, going by what went into each prep.
+// food that is ready and in date on the day, that there is enough of, and that everyone in the
+// household may have, going by what went into each prep.
 import { normalizeText } from "@/lib/cache/normalize";
 import { LIBRARY_LIMITS } from "@/lib/library/types";
 import { BOWL_GRAMS } from "@/lib/prep/table";
@@ -47,7 +47,7 @@ const inTime = (prep: WeekPrep, date: string) => (!prep.from || prep.from <= dat
 function available(row: MealRow, board: Board, ctx: Context): WeekPrep[] {
   if (row.slot !== "lunch" || (board.today && row.date < board.today)) return [];
   const skipped = new Set(board.leftOut ?? []);
-  const rules = rulesFor(row, board, ctx);
+  const rules = rulesFor(row, ctx);
   const eating = Math.max(1, portions(row, ctx));
   return weekPreps(board.week, ctx).filter((prep) => {
     if (skipped.has(prep.id) || prep.breakfast || prep.kind === "stock" || prep.kind === "other") return false;
@@ -102,7 +102,7 @@ export function bowlsFor(row: MealRow, board: Board, ctx: Context): Dish[] {
       return dish ? [bowlKey(dish)] : [];
     }),
   );
-  const rules = rulesFor(row, board, ctx);
+  const rules = rulesFor(row, ctx);
   const bowls: Dish[] = [];
   const seen = new Set<string>();
   for (const protein of proteins) {

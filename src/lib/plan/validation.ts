@@ -54,6 +54,32 @@ export const mealPatchBody = z
 
 export const mealId = z.coerce.number().int().positive().max(2_147_483_647);
 
+const TYPED_MEALS = 21;
+const typedMeal = z.number().int().positive().max(2_147_483_647);
+
+/** Dishes typed in for meals of one week, and the broken rules the user has agreed to. */
+export const typedBody = z.strictObject({
+  week: weekParam,
+  dishes: z
+    .array(
+      z.strictObject({
+        meal: typedMeal,
+        text: z
+          .string()
+          .trim()
+          .regex(/\p{L}/u, "Type the name of a dish.")
+          .max(PLAN_LIMITS.typed, `Keep each dish under ${PLAN_LIMITS.typed} characters.`),
+      }),
+    )
+    .min(1, "Type a dish first.")
+    .max(TYPED_MEALS)
+    .refine((dishes) => new Set(dishes.map((dish) => dish.meal)).size === dishes.length, "Each meal can have one dish."),
+  accepted: z
+    .array(z.strictObject({ meal: typedMeal, person: typedMeal, rule: z.string().max(200) }))
+    .max(1000)
+    .default([]),
+});
+
 const itemId = z.number().int().positive().max(2_147_483_647);
 export const eachOnce = (list: { itemId: number }[]) => new Set(list.map((entry) => entry.itemId)).size === list.length;
 

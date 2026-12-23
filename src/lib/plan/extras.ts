@@ -3,6 +3,7 @@
 // day and slot rather than on a meal row, so it stays put through swaps and re-plans. Whether
 // it may be shown is decided here, against the rules of the people it is for.
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { paintingPair } from "@/lib/art";
 import { normalizeIngredientName } from "@/lib/cache/normalize";
 import { getDb } from "@/lib/db";
 import { planExtras } from "@/lib/db/schema";
@@ -13,7 +14,7 @@ import type { FoodRow } from "@/lib/nutrition/engine";
 import { computeMacros, lineFor } from "@/lib/nutrition/macros";
 import { countedList } from "@/lib/prep/book";
 import { whyNot } from "./breakfast";
-import { eatersOf, findRow, requiredEaters, servingsOf, type Board, type Context, type MealRow } from "./board";
+import { eatersOf, findRow, isMade, servingsOf, type Board, type Context, type MealRow } from "./board";
 import { checkedTexts, dishFromCard, insideDish, isSafe, needsFor } from "./dish";
 import { sectionOf } from "./foods";
 import type { Need } from "./shopping";
@@ -40,15 +41,15 @@ function mealAt(place: Place, board: Board): MealRow | null {
 }
 
 /**
- * The people an extra is for: a meal's eaters (with whoever eats its leftovers, as for the meal
- * itself), everyone eating anything that day, or the household.
+ * Everyone an extra must be safe for: the whole household, as for a meal. One already made is only
+ * checked for those it was for: its meal's eaters, or everyone who ate anything that day.
  */
-export function peopleFor(place: Place, board: Board, ctx: Context): number[] {
+export function peopleFor(place: Place & { status?: ExtraRow["status"] }, board: Board, ctx: Context): number[] {
   const everyone = ctx.people.map((person) => person.id);
-  if (!place.date) return everyone;
+  if (!place.date || !isMade(place.status ?? "planned")) return everyone;
   if (place.slot) {
     const row = mealAt(place, board);
-    return row ? requiredEaters(row, board, ctx) : everyone;
+    return row ? eatersOf(row, ctx.people) : everyone;
   }
   const eating = new Set(
     board.rows
@@ -58,7 +59,7 @@ export function peopleFor(place: Place, board: Board, ctx: Context): number[] {
   return eating.size ? everyone.filter((id) => eating.has(id)) : everyone;
 }
 
-export const rulesForPlace = (place: Place, board: Board, ctx: Context): HardRule[] =>
+export const rulesForPlace = (place: Parameters<typeof peopleFor>[0], board: Board, ctx: Context): HardRule[] =>
   hardRulesForEaters(ctx.people, peopleFor(place, board, ctx));
 
 /** Why a dish can't go to these people: "Ana: Peanut (peanut butter)". */
@@ -194,6 +195,7 @@ export function extraView(
 ): ExtraView {
   const dish = extraDish(extra, ctx);
   const servings = extraServings(extra, board, ctx);
+  const card = ctx.cards.get(extra.cardId);
   const counted = countedList(dish.ingredients, ctx.preps);
   const keyOf = (name: string) => normalizeIngredientName(name);
   const main = dish.ingredients.filter((item) => !["spices", "oils_condiments"].includes(sectionOf(item.name)));
@@ -216,5 +218,6 @@ export function extraView(
     checkLabels: rulesForPlace(extra, board, ctx).some((rule) => rule.kind === "allergy"),
     eaters: peopleFor(extra, board, ctx),
     ate,
+    painting: paintingPair({ ...dish, tags: card?.tags, course: card?.course, slot: extra.slot }),
   };
 }

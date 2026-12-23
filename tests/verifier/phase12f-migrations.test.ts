@@ -50,7 +50,7 @@ it("a new database gets all three columns", async () => {
   open.push({ client });
   await migrate(drizzle(client), { migrationsFolder: MIGRATIONS_FOLDER });
   expect(await newColumns(client)).toEqual(NEW_COLUMNS);
-  expect(await applied(client)).toBe(20);
+  expect(await applied(client)).toBe(21);
 });
 
 it("a database that stopped at 0016 upgrades, keeps its rows, and ends the same as a new one", async () => {
@@ -69,7 +69,7 @@ it("a database that stopped at 0016 upgrades, keeps its rows, and ends the same 
 
   await migrate(drizzle(client), { migrationsFolder: MIGRATIONS_FOLDER });
   expect(await newColumns(client)).toEqual(NEW_COLUMNS);
-  expect(await applied(client)).toBe(20);
+  expect(await applied(client)).toBe(21);
   expect(await rows(client, "select title, method from library_cards")).toEqual([{ title: "Old soup", method: "" }]);
   expect(await rows(client, "select slot, portion from plan_meals")).toEqual([{ slot: "dinner", portion: null }]);
   expect(await rows(client, "select equipment, basics_asked_at from settings")).toEqual([{ equipment: ["oven"], basics_asked_at: null }]);
@@ -81,5 +81,5 @@ it("a database that stopped at 0016 upgrades, keeps its rows, and ends the same 
 
   // Running them again changes nothing.
   await migrate(drizzle(client), { migrationsFolder: MIGRATIONS_FOLDER });
-  expect(await applied(client)).toBe(20);
+  expect(await applied(client)).toBe(21);
 });

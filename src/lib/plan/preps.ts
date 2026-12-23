@@ -126,7 +126,7 @@ export function goalsFor(board: Board, ctx: Context): Goal[] {
         row.slot !== "breakfast" &&
         (!prep.from || prep.from <= row.date) &&
         (!prep.until || prep.until >= row.date) &&
-        prepSafe(prep, rulesFor(row, board, ctx), ctx);
+        prepSafe(prep, rulesFor(row, ctx), ctx);
       return { ...prep, fits, open: (row) => (!board.today || row.date >= board.today) && fits(row) };
     });
 }
@@ -220,7 +220,7 @@ function whyUnused(prep: WeekPrep, board: Board, ctx: Context): string {
     (row) => (!prep.from || prep.from <= row.date) && (!prep.until || prep.until >= row.date),
   );
   if (!inTime.length) return "No meal this week falls while it can be eaten.";
-  if (inTime.every((row) => !prepSafe(prep, rulesFor(row, board, ctx), ctx))) {
+  if (inTime.every((row) => !prepSafe(prep, rulesFor(row, ctx), ctx))) {
     const who = cannotEat(prep, ctx).join(" and ") || "someone eating";
     return `No meal can safely use it: it isn't safe for ${who}.`;
   }

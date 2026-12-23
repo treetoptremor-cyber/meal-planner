@@ -1,4 +1,5 @@
 // Shared by server and browser code, so this file must not import anything server-only.
+import type { PaintingPair } from "@/lib/art";
 import type { Unit } from "@/lib/pantry/types";
 
 /** One typed breakfast, as the AI read it, for the user to review. Amounts are for one serving. */
@@ -21,6 +22,7 @@ export interface BreakfastChoice {
   /** In My breakfasts. */
   mine: boolean;
   breaks: string[];
+  painting: PaintingPair;
 }
 
 export const BREAKFAST_LIMITS = { text: 2000, drafts: 10, ingredients: 30 } as const;
