@@ -237,7 +237,7 @@ body,#preview,#preview :is(p,button,input,select,label,div,section,article,nav,h
 #preview .weekrow{min-height:66px;padding:5px 0}
 
 #preview.spread .weekrow{min-height:73px}
-#preview .view-pantry .panorama,#preview .view-shop .panorama{height:154px}
+#preview .view-pantry .panorama{height:154px}
 #preview .view-pantry .group{margin-top:14px}
 #preview .view-pantry .row{min-height:44px}
 #preview .view-pantry .row:has(p){min-height:52px}
@@ -287,7 +287,8 @@ body,#preview,#preview :is(p,button,input,select,label,div,section,article,nav,h
 #preview .mealwrap:nth-child(2) .meal{--pigment:var(--iris);--y:67.1%}
 #preview .mealwrap:nth-child(3) .meal{--pigment:var(--red);--y:97.1%}
 #preview .view-review .panorama{height:166px}
-#preview .view-shop .panorama{height:137px}
+#preview .groceries .basket{height:174px;position:relative;overflow:hidden;mix-blend-mode:multiply;mask-image:linear-gradient(transparent,#000 9%,#000 91%,transparent)}
+#preview .basket .artwork{width:min(100%,300px);height:auto;left:50%;top:50%;transform:translate(-50%,-50%);mix-blend-mode:normal;mask-image:linear-gradient(to right,transparent,#000 16%,#000 84%,transparent)}
 #preview .groceries .group{margin-top:12px}
 #preview .groceries .tip{margin-top:6px}
 #preview .panorama{mask-image:linear-gradient(transparent,black 13%,black 86%,transparent);margin:0 -22px}
@@ -864,7 +865,7 @@ ${dayMeals(d).map(([n,s,t,note],i)=>`${btn('edit:'+i,`<span class="thumb">${img(
 ${notices(d)}
 <div class="split">${btn('extra:day',icon('plus',16)+'Add an extra','link add')}${link('extra:week','For the week')}</div></div>`,end(link('go:plan','Back')+primary('save','Save my week',true)))}
 
-function shopping(){const rows=groceries(),num=rows.filter(r=>!state.checked.has(r[1])).length;return screen(`<div class="pad groceries">${painting(12)}<div class="progress">${num} of ${rows.length} left to pick up</div><div class="rule"></div>${[...new Set(rows.map(r=>r[0]))].map(g=>group(g)+rows.filter(r=>r[0]===g).map(([,n,q])=>`<div class="row">${btn('buy:'+n,check(state.checked.has(n))+`<span class="item-name grow ${state.checked.has(n)?'chosen':''}">${n}</span><span class="qty">${q}</span>`,'pick grow')}${n==='Pearled farro'?btn('open:calc',icon('down',16),'tick','How much dry farro?'):''}</div>${n==='Pearled farro'&&openRow==='calc'?`<div class="more">480 g cooked ÷ 2.4 = 200 g dry. ${stock(n)>=200?'Your pantry now covers the full amount.':'You have '+stock(n)+' g in the pantry, so you need '+q+' more.'}</div>`:''}`).join('')).join('')}<p class="tip">Tick what you've bought and it goes into your pantry.</p>${tools(L('aisles0','All sections'),L('restock','Restock'))}</div>`,end(link('go:week','This Week')+btn('go:pantry','View pantry '+icon('arrow',17),'link')))}
+function shopping(){const rows=groceries(),num=rows.filter(r=>!state.checked.has(r[1])).length;return screen(`<div class="pad groceries"><div class="basket"><img class="artwork" src="../art/shopping-basket.webp" width="880" height="880" alt=""></div><div class="progress">${num} of ${rows.length} left to pick up</div><div class="rule"></div>${[...new Set(rows.map(r=>r[0]))].map(g=>group(g)+rows.filter(r=>r[0]===g).map(([,n,q])=>`<div class="row">${btn('buy:'+n,check(state.checked.has(n))+`<span class="item-name grow ${state.checked.has(n)?'chosen':''}">${n}</span><span class="qty">${q}</span>`,'pick grow')}${n==='Pearled farro'?btn('open:calc',icon('down',16),'tick','How much dry farro?'):''}</div>${n==='Pearled farro'&&openRow==='calc'?`<div class="more">480 g cooked ÷ 2.4 = 200 g dry. ${stock(n)>=200?'Your pantry now covers the full amount.':'You have '+stock(n)+' g in the pantry, so you need '+q+' more.'}</div>`:''}`).join('')).join('')}<p class="tip">Tick what you've bought and it goes into your pantry.</p>${tools(L('aisles0','All sections'),L('restock','Restock'))}</div>`,end(link('go:week','This Week')+btn('go:pantry','View pantry '+icon('arrow',17),'link')))}
 function item(n,q,note=''){return `<div class="row"><div>${itemName(n)}${note?`<p>${note}</p>`:''}</div><span class="qty">${q}</span></div>`}
 function pantry(){const bought=Object.entries(state.purchases).filter(([n])=>n!=='Pearled farro'&&!(state.start&&n==='Cabbage')&&state.done?.grain!==n);return screen(`<div class="pad">${painting(11)}<div class="rule"></div>${tools(L('staples','Staples'),L('dates','Use by'),L('editItem','Edit item'))}${group('Ready to use')}${item('Roasted roots','350 g','Use by Friday')}${item('Lemon dressing','120 ml','Use by Saturday')}${state.done?item(state.done.grain,state.done.yield+' g','Cooked · '+(state.done.storage||'Fridge')+' · Made from '+state.done.used+' g dry'):''}
 ${group('Batch preps')}${state.done?'':`<div class="row prep"><div>${itemName('Pearled farro')}<p>Planned for today</p></div>${link('log:made','Made it')}</div>`}<div class="row prep"><div>${itemName('Cabbage kraut')}<p>${state.start?'Started today':'Start today'} · Ready Jan 7</p></div>${state.start?'':link('log:started','Started it')}</div>
