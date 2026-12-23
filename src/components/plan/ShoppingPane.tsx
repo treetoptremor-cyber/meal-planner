@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { SCENE_PAINTINGS } from "@/art";
+import { BASKET_PAINTING } from "@/art";
 import { Dish } from "@/components/Painting";
 import { ActionBar } from "@/components/shell/ActionBar";
 import { useSpread } from "@/components/shell/context";
@@ -35,7 +35,9 @@ export function ShoppingPane({ pantry }: { pantry: PantryState }) {
     <section>
       <h1 className="sr-only">Shopping List</h1>
       {title ? <PageHead kicker="Shopping List" title={title} level={2} dish={5} /> :
-        <Image src={SCENE_PAINTINGS[12]} alt="" unoptimized loading="eager" className="scene-front !mx-0 !h-[138px] !w-full object-cover" />}
+        <div className="basket" data-testid="shopping-basket">
+          <Image src={BASKET_PAINTING} alt="" unoptimized loading="eager" sizes="300px" />
+        </div>}
       {!plan.planned && <p className="text-stone-600">Nothing planned for this week yet.</p>}
       {aisle !== -1 ? <>
         {aisleItems.length

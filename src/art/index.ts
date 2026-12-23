@@ -15,6 +15,7 @@ import scene11 from "./scene-11.webp";
 import scene12 from "./scene-12.webp";
 import scene13 from "./scene-13.webp";
 import scene14 from "./scene-14.webp";
+import shoppingBasket from "./shopping-basket.webp";
 
 /** Dish paintings by the handoff's number. */
 export const DISH_PAINTINGS = {
@@ -33,6 +34,9 @@ export type DishNumber = keyof typeof DISH_PAINTINGS;
 
 export const SCENE_PAINTINGS = { 11: scene11, 12: scene12, 13: scene13, 14: scene14 } as const;
 export type SceneId = keyof typeof SCENE_PAINTINGS;
+
+/** The basket at the top of the Shopping List. */
+export const BASKET_PAINTING = shoppingBasket;
 
 /** The four table scenes, in the order the handoff lists them. */
 export const SCENES: readonly { id: SceneId; name: string }[] = [

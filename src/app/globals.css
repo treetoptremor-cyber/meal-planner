@@ -976,6 +976,7 @@
 .painting-page img,
 .scene-slot > img,
 .scene-front,
+.basket > img,
 .painting {
   filter: url("#paper-lift");
 }
@@ -995,6 +996,23 @@
     linear-gradient(to bottom, transparent 2%, #000 12%, #000 82%, transparent 98%),
     linear-gradient(to right, transparent, #000 6%, #000 94%, transparent);
   mask-composite: intersect;
+}
+/* The Shopping List's painting: a band across the middle of a square, faded into the page. */
+.basket {
+  position: relative;
+  height: 174px;
+  overflow: hidden;
+  mask-image: linear-gradient(transparent, #000 9%, #000 91%, transparent);
+}
+.basket > img {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(100%, 300px);
+  max-width: none;
+  height: auto;
+  transform: translate(-50%, -50%);
+  mask-image: linear-gradient(to right, transparent, #000 16%, #000 84%, transparent);
 }
 .scene-slot {
   position: relative;
