@@ -10,11 +10,12 @@ supplement doesn't draw. Please review them and send proofs at 375 × 812 and 78
 Screenshots of what we have are in `/Volumes/Dev/meal-planner-accounts/verification/accounts/`; the file
 names below are in that folder.
 
-**1. The owner's way in** (`login-375x812.png`, `login-owner-375x812.png`)
+**1. Sign-in without a password** (`login-375x812.png`, `login-owner-375x812.png`)
 
-The owner still has a password. We put a "Log in as the owner" link under the Google and Apple
-buttons. It opens your original password form, with "Sign in with Google or Apple" to go back.
-Is a visible link right, or should it be quieter, since almost nobody needs it?
+Google and Apple will be the only ways in, for the owner too. For a short time around the launch
+the owner also has a password, behind the "Log in as the owner" link you see in the screenshots.
+That link and its form then go away, so they need no design work. Please check that the page looks
+finished with only the two buttons and the line under them.
 
 **2. Weeks have an allowance of their own** (`account-375x812.png`)
 
@@ -26,8 +27,6 @@ allowance: 2 of 3 left today." Please draw how the two should sit together, and:
 - No weeks left, on Plan my week: "You've planned 3 weeks today. You can plan another in about 5 hours."
 
 **3. Running out in the pantry and in Notes**
-
-The numbers in this brief may still change, so please leave room for other ones.
 
 You drew this for Something new only. It also happens when someone reads a pantry photo or typed
 list, and when they log food in their own words. Today the refusal shows as a red failure strip with

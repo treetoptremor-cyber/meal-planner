@@ -113,6 +113,8 @@ If accounts misbehaves between steps 4 and 13, you can go back to the previous d
 
 Google's page will name the site's address, not Déjeuner. Showing the name needs Google's verification, which asks for a home page and a privacy policy on a domain you own. Sign-in works without it, and with only these scopes nobody has to be on a test-user list. Google deletes a client that goes unused for six months.
 
+Once step 8 works on the live site, the version without the app password can follow. It isn't built yet. Until it is live, keep `APP_PASSWORD` on Vercel, or nobody can log in.
+
 ### Apple (needs a paid Apple Developer membership)
 
 You need to be the Account Holder or an Admin. All of it is under [Certificates, Identifiers & Profiles](https://developer.apple.com/account/resources/identifiers/list).
