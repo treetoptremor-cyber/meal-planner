@@ -47,7 +47,7 @@ import { bowlStillFits, isBowlRow } from "./bowl";
 import { whyNot, whyNotFor } from "./breakfast";
 import { dishFromCard, dishKey, isSafe, needsFor } from "./dish";
 import { extraNeeds, extrasWith, extraView, extraDish, loadExtras, loadExtrasWith, withExtras } from "./extras";
-import { fillLunch, fillWeek, putCard, putIdea, writeMeal } from "./fill";
+import { fillInstead, fillLunch, fillWeek, putCard, putIdea, writeMeal } from "./fill";
 import { rankSwaps } from "./swap";
 import { putPrep } from "./put";
 import { sectionOf } from "./foods";
@@ -829,6 +829,11 @@ export const updateMeal = (id: number, patch: MealPatch) =>
       }
       row.status = patch.status!;
       changed.add(row);
+      // While a lunch was skipped, its dinner may have become one that doesn't keep.
+      if (row.status === "planned" && row.kind === "leftover") {
+        const dinner = findRow(board, row.leftoverOf);
+        if (dinner && doesntKeep(cardOf(dinner, ctx))) await fillInstead(row, dinner.cardId, board, ctx);
+      }
     }
 
     if (patch.rating !== undefined) {
