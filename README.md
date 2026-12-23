@@ -1,10 +1,10 @@
-# Meal Planner
+# Déjeuner
 
-A phone-first web app for one household: who eats and what they can't have, what is in the
-pantry, batch prep, a library of recipe ideas, a weekly plan with a shopping list, and a
-food notes.
+A phone-first web app for planning a household's meals: who eats and what they can't have,
+what is in the pantry, batch prep, a library of recipe ideas, a weekly plan with a shopping
+list, and food notes. Each account has a household of its own; the recipe library is shared.
 
-It runs with no accounts and no keys. Each outside service is replaced by a placeholder
+It runs with no outside services and no keys. Each outside service is replaced by a placeholder
 until you add its key, and the screens say so.
 
 **Check labels.** Allergy and diet rules are matched against ingredient names, not against
@@ -109,8 +109,13 @@ An empty value counts as not set.
 
 | Variable | Needed | What it does |
 | --- | --- | --- |
-| `APP_PASSWORD` | Yes | The one password for the app. Use a long one that you use nowhere else. |
+| `APP_PASSWORD` | Yes | The owner's password. Use a long one that you use nowhere else. |
 | `SESSION_SECRET` | Yes | Signs the login cookie. At least 16 characters: `openssl rand -base64 32`. |
+| `ADMIN_EMAIL` | No | The owner's email. A Google login verified for it opens the owner's account. |
+| `SIGNUPS_OPEN` | No | `1` lets new people make accounts. Empty means only the people who already have one can sign in. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | For Google sign-in | The button appears once both are set. |
+| `APPLE_CLIENT_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` | For Apple sign-in | The button appears once all four are set. |
+| `APP_URL` | No | The site's address, if it differs from the one registered with Google and Apple. |
 | `DATABASE_URL` | On Vercel | Postgres. Empty means the local database. |
 | `AI_API_KEY` | For real AI | Reads pantry lists, photos and recipes (links, saved pages, imported files), plans meals, estimates quick logs. |
 | `AI_PROVIDER` | With `AI_API_KEY` | Which service the key belongs to. Only `openai` is supported so far. |
@@ -118,8 +123,11 @@ An empty value counts as not set.
 | `FDC_API_KEY` | For real nutrition | USDA FoodData Central (free from api.data.gov). |
 | `YOUTUBE_API_KEY` | No | Adds video descriptions. Without it only a video's title and channel are read. |
 | `BLOB_READ_WRITE_TOKEN` | No | Vercel Blob, private store. Pantry photos are read and not kept, so the app stores nothing there yet. |
-| `AI_LIMIT_PER_MINUTE` | No | Most AI requests a minute. Defaults to 20. |
-| `AI_LIMIT_PER_DAY` | No | Most AI requests a day (UTC). Defaults to 300. |
+| `AI_LIMIT_PER_MINUTE` | No | Most AI requests a minute for the owner. Defaults to 20. |
+| `AI_LIMIT_PER_DAY` | No | Most AI requests a day (UTC) for the owner. Defaults to 300. |
+| `AI_LIMIT_PERSON_FIRST_DAY`, `AI_LIMIT_PERSON_PER_DAY` | No | The same for each other person: 30 in their first 24 hours, then 10 a day. |
+| `AI_LIMIT_PERSON_PLANS_PER_DAY` | No | Weeks each other person can plan a day, counted apart from the rest. Defaults to 3. |
+| `AI_LIMIT_EVERYONE_PER_DAY` | No | Most AI requests a day for everyone but the owner together. Defaults to 300. |
 | `MOCK_EXTERNAL` | No | `1` forces every outside service to its placeholder. |
 | `PGLITE_DIR`, `STORAGE_DIR` | No | Where local data goes. |
 
@@ -182,7 +190,10 @@ Also set a monthly spending limit in your AI provider account.
   and 100 from all addresses together in an hour block everyone for up to an hour. Off
   Vercel the address can be faked, so only the second limit holds there.
 - **Uploads.** Up to 5 photos (JPEG, PNG, GIF or WebP), 4 MB together.
-- **One household.** There are no separate user accounts.
+- **Accounts.** Everyone has their own household, pantry, plans and notes. The recipe library
+  and food matches are shared, and only the owner changes them. An account is one household:
+  two people can't share a week from separate logins. There is no way to delete an account
+  from the app yet.
 - **Planning around preps** favors them; it can't promise to finish them. A big batch can
   have some left, and preps that only fit the last day or two may not all find a meal. The
   week view says so.

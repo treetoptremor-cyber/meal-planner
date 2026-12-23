@@ -7,15 +7,13 @@ import { insideOf, type PrepBook } from "@/lib/prep/book";
 import type { Need } from "./shopping";
 import type { Dish } from "./types";
 
-const round = (value: number, places: number) => Math.round(value * 10 ** places) / 10 ** places;
-
 /** What a dish for this many servings takes. */
 export const needsFor = (dish: Dish, servings: number): Need[] =>
   dish.ingredients.map(({ name, qty, unit, grams, query }) => ({
     name,
-    qty: qty === null ? null : round(qty * servings, 2),
+    qty: qty === null ? null : qty * servings,
     unit,
-    grams: grams === null ? null : round(grams * servings, 1),
+    grams: grams === null ? null : grams * servings,
     query,
   }));
 
@@ -25,6 +23,7 @@ export function dishFromCard(card: typeof libraryCards.$inferSelect): Dish {
   return {
     title: card.title,
     summary: card.summary,
+    method: card.method,
     cuisine: card.cuisine,
     cookMinutes: card.cookMinutes,
     ingredients: unread
@@ -44,6 +43,8 @@ export function checkedTexts(dish: Dish): string[] {
   return [
     dish.title,
     dish.summary,
+    // A method that names a food counts as using it.
+    dish.method ?? "",
     dish.cuisine ?? "",
     ...dish.extra,
     ...dish.ingredients.flatMap((item) => {

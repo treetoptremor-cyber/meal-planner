@@ -1,99 +1,93 @@
+import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
+import { buttonClass, inputClass } from "@/components/classes";
+import { EntryPage } from "@/components/shell/EntryPage";
+import { LoginForm } from "@/components/shell/LoginForm";
+import { ProviderButtons } from "@/components/shell/ProviderButtons";
+import { Field, Notice } from "@/components/ui";
 import { availableProviders } from "@/lib/auth/oauth";
 import { hasSession } from "@/lib/auth/server";
 import { authConfig, MIN_SECRET_LENGTH } from "@/lib/auth/session";
 import { testSignInEnabled } from "@/lib/auth/test-sign-in";
 
 export const dynamic = "force-dynamic";
+export const metadata: Metadata = { title: "Log in" };
 
-const PROBLEMS: Record<string, string> = {
-  password: "That password isn't right. Try again.",
-  wait: "Too many tries. Wait 15 minutes, then try again. If it still says this, try again in an hour.",
-  unavailable: "The app can't check your password right now. Try again in a moment.",
-  oauth: "That sign-in didn't finish. Try again.",
-  provider: "That way of signing in isn't set up here.",
-  closed: "This app isn't taking new accounts right now.",
+/** What went wrong with Google or Apple. The password form has its own messages. */
+const SIGN_IN_PROBLEMS: Record<string, string> = {
+  oauth: "Sign-in didn't finish. Choose a sign-in method to try again.",
+  provider: "That sign-in method isn't available here.",
+  closed: "New accounts are closed. If you already have an account, use the method you signed up with.",
 };
 
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string; next?: string }> }) {
-  const { error, next } = await searchParams;
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string; next?: string; owner?: string }>;
+}) {
+  const { error, next, owner } = await searchParams;
   // A recipe waiting to be saved is finished after logging in.
   const saving = next === "/save";
   if (await hasSession()) redirect(saving ? "/save" : "/");
   const configured = authConfig() !== null;
   const providers = availableProviders();
+  const problem = error && Object.hasOwn(SIGN_IN_PROBLEMS, error) ? SIGN_IN_PROBLEMS[error] : null;
+  // Only the owner has a password, so its form is a page of its own once there is another way in.
+  // Its errors come back here without saying whose page they belong to.
+  const withPassword = !providers.length || owner !== undefined || (!!error && !problem);
+  const other = new URLSearchParams({ ...(withPassword ? {} : { owner: "1" }), ...(saving && { next: "/save" }) }).toString();
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center gap-6 px-5 py-8">
-      <h1 className="text-2xl font-semibold">Weekly Meal Planner</h1>
+    <EntryPage>
+      <div>
+        <h1 className="wordmark !min-h-0 !text-[36px] !text-left justify-start">Déjeuner</h1>
+        <h2 className="mt-3 text-[22px]">
+          {withPassword ? "Weekly Meal Planner" : saving ? "Sign in to save your recipe" : "Sign in"}
+        </h2>
+      </div>
       {!configured ? (
-        <p role="alert" className="rounded-lg bg-amber-100 p-4 text-amber-950">
-          Login isn&apos;t set up yet. Set APP_PASSWORD and a SESSION_SECRET of at least {MIN_SECRET_LENGTH} characters,
-          then restart the app.
-        </p>
+        <Notice tone="bad" role="alert">
+          Login isn&apos;t set up yet. Set APP_PASSWORD and a SESSION_SECRET of at least {MIN_SECRET_LENGTH} characters, then
+          restart the app.
+        </Notice>
       ) : (
         <>
-        {providers.length > 0 && (
-          <div className="flex flex-col gap-3">
-            {providers.map(({ id, label }) => (
-              // A plain link: the route answers with a redirect to another site.
-              <a
-                key={id}
-                href={`/api/auth/${id}${saving ? "?next=%2Fsave" : ""}`}
-                className="flex min-h-12 items-center justify-center rounded-lg border border-stone-300 bg-white px-4 font-semibold"
-              >
-                Continue with {label}
-              </a>
-            ))}
-            <p className="text-center text-sm text-stone-500">or log in as the owner</p>
-          </div>
-        )}
-        {testSignInEnabled() && (
-          // Stands in for Google when the app runs against mocks.
-          <form method="post" action="/api/auth/test" className="flex flex-col gap-3 rounded-lg border border-dashed border-stone-400 p-3">
-            <label className="flex flex-col gap-2 font-medium">
-              Test sign-in, for local testing only. Email
-              <input
-                type="email"
-                name="email"
-                required
-                autoComplete="off"
-                className="min-h-12 w-full rounded-lg border border-stone-300 bg-white px-3 text-base"
-              />
-            </label>
-            <button type="submit" className="min-h-12 rounded-lg border border-stone-300 bg-white px-4 font-semibold">
-              Sign in for testing
-            </button>
-          </form>
-        )}
-        <form method="post" action="/api/auth/login" className="flex flex-col gap-4">
-          {saving && (
+          {!withPassword && saving && <p>We&apos;ll take you back to the recipe after you sign in.</p>}
+          {problem && (
+            <Notice tone="bad" role="alert">
+              {problem}
+              {error === "provider" && providers.length > 0 && " Try another one below."}
+            </Notice>
+          )}
+          {withPassword ? (
+            <LoginForm problem={problem ? null : (error ?? null)} saving={saving} />
+          ) : (
             <>
-              <p className="text-stone-700">Log in to finish saving your recipe.</p>
-              <input type="hidden" name="next" value="/save" />
+              <ProviderButtons providers={providers} verb="Continue with" query={saving ? "?next=%2Fsave" : ""} />
+              <p className="field-help">Returning to your kitchen? Use the same sign-in method as last time.</p>
             </>
           )}
-          <label className="flex flex-col gap-2 font-medium">
-            Password
-            <input
-              type="password"
-              name="password"
-              required
-              autoComplete="current-password"
-              className="min-h-12 w-full rounded-lg border border-stone-300 bg-white px-3 text-base"
-            />
-          </label>
-          {error && Object.hasOwn(PROBLEMS, error) && (
-            <p role="alert" className="text-red-700">
-              {PROBLEMS[error]}
-            </p>
+          {providers.length > 0 && (
+            <Link href={`/login${other && `?${other}`}`} className="link self-start">
+              {withPassword ? `Sign in with ${providers.map(({ label }) => label).join(" or ")}` : "Log in as the owner"}
+            </Link>
           )}
-          <button type="submit" className="min-h-12 rounded-lg bg-emerald-700 px-4 font-semibold text-white">
-            Log in
-          </button>
-        </form>
+          {testSignInEnabled() && (
+            // Stands in for Google when the app runs against mocks.
+            <form method="post" action="/api/auth/test" className="flex flex-col gap-3 border-t border-[var(--rule)] pt-4">
+              <Field label="Email" hint="Test sign-in, for local testing only.">
+                <input type="email" name="email" required autoComplete="off" className={inputClass} />
+              </Field>
+              <div className="flex justify-center">
+                <button type="submit" className={buttonClass.secondary}>
+                  Sign in for testing
+                </button>
+              </div>
+            </form>
+          )}
         </>
       )}
-    </main>
+    </EntryPage>
   );
 }

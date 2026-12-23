@@ -2,12 +2,16 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { buttonClass, Toggle } from "@/components/ui";
+import { ActionBar } from "@/components/shell/ActionBar";
+import { buttonClass, PageHead, Toggle, focusFirstInvalid, without } from "@/components/ui";
 import type { Household, Person } from "@/lib/household/types";
 import {
   kitchenBody,
   kitchenDraft,
   KitchenFields,
+  kitchenProblem,
+  type KitchenProblems,
+  type TargetProblems,
   tasteDraft,
   TasteFields,
   tastePatch,
@@ -16,11 +20,15 @@ import {
 } from "./fields";
 import { AddPerson, PersonBasics } from "./PersonBasics";
 import { AddRules, EMPTY_RULE_DRAFT, LabelNote, PendingSuggestions, RuleList, type RuleDraft } from "./Rules";
+import { pageToTop } from "@/components/shell/scroll";
 import { Status } from "@/components/Status";
 import { useHousehold } from "./useHousehold";
 
 const STEPS = ["Who eats?", "Hard rules", "Check the lists", "Tastes and targets", "Your kitchen"];
 const [PEOPLE, RULES, REVIEW, TASTES, KITCHEN] = [1, 2, 3, 4, 5];
+
+/** The painting beside each step's title. */
+const STEP_DISH = [9, 3, 10, 4, 7] as const;
 
 const hasRules = (household: Household) => household.people.some((person) => person.hardRules.length > 0);
 
@@ -61,6 +69,9 @@ export function Wizard({ initial, initialStep }: { initial: Household; initialSt
   const [names, setNames] = useState<Record<number, string | undefined>>({});
   const [ruleDrafts, setRuleDrafts] = useState<Record<number, RuleDraft>>({});
   const [tastes, setTastes] = useState<Record<number, TasteDraft>>({});
+  const [nameErrors, setNameErrors] = useState<Record<number, string>>({});
+  const [targetErrors, setTargetErrors] = useState<Record<number, TargetProblems>>({});
+  const [kitchenErrors, setKitchenErrors] = useState<KitchenProblems>({});
   const [kitchenEdit, setKitchen] = useState<KitchenDraft>();
   const kitchen = kitchenEdit ?? kitchenDraft(household.settings);
 
@@ -68,7 +79,7 @@ export function Wizard({ initial, initialStep }: { initial: Household; initialSt
     setStep(next);
     setSelected(latest.current.people[0]?.id ?? 0);
     window.history.replaceState(null, "", `?step=${next}`);
-    window.scrollTo(0, 0);
+    pageToTop();
   }
 
   // A step can take several requests, so its "Try again" presses Next again. That finishes
@@ -80,8 +91,15 @@ export function Wizard({ initial, initialStep }: { initial: Household; initialSt
     return saved;
   }
 
+  const toFirstInvalid = () => requestAnimationFrame(() => focusFirstInvalid(document));
+
   // Each "save" also commits anything typed but not yet added, so nothing is silently dropped.
   async function savePeople() {
+    const blank = latest.current.people.filter((member) => names[member.id]?.trim() === "");
+    if (blank.length) {
+      setNameErrors(Object.fromEntries(blank.map((member) => [member.id, "Enter a name."])));
+      return void toFirstInvalid();
+    }
     if (newName.trim()) {
       if (!(await save("POST", "/api/people", { name: newName }))) return;
       setNewName("");
@@ -117,21 +135,31 @@ export function Wizard({ initial, initialStep }: { initial: Household; initialSt
   }
 
   async function saveTastes() {
-    for (const member of latest.current.people) {
+    // Everyone is checked before anyone is saved, so every field to fix is marked at once.
+    const patches = latest.current.people.flatMap((member) => {
       const draft = tastes[member.id];
-      if (!draft) continue;
-      const patch = tastePatch(draft);
-      if (!patch.body || !(await save("PATCH", `/api/people/${member.id}`, patch.body))) {
-        setSelected(member.id);
-        if (patch.error) setFailure({ message: `${member.name}: ${patch.error}` });
-        return;
-      }
+      return draft ? [{ id: member.id, patch: tastePatch(draft) }] : [];
+    });
+    const errors = Object.fromEntries(patches.flatMap(({ id, patch }) => (patch.problems ? [[id, patch.problems]] : [])));
+    setTargetErrors(errors);
+    const wrong = latest.current.people.find((member) => errors[member.id]);
+    if (wrong) {
+      if (!errors[selected]) setSelected(wrong.id);
+      return void toFirstInvalid();
+    }
+    for (const { id, patch } of patches) {
+      if (!(await save("PATCH", `/api/people/${id}`, patch.body))) return setSelected(id);
     }
     setTastes({});
     go(KITCHEN);
   }
 
   async function finish() {
+    const problems = kitchenProblem(kitchen);
+    if (problems) {
+      setKitchenErrors(problems);
+      return void toFirstInvalid();
+    }
     if (!(await save("PUT", "/api/settings", kitchenBody(kitchen)))) return;
     if (!(await save("POST", "/api/onboarding/complete"))) return;
     router.push("/");
@@ -162,13 +190,8 @@ export function Wizard({ initial, initialStep }: { initial: Household; initialSt
   };
 
   return (
-    <fieldset disabled={store.disabled || working} className="flex min-w-0 flex-col gap-5 pb-40">
-      <div>
-        <p className="text-sm text-stone-600">
-          Step {step} of {STEPS.length}
-        </p>
-        <h1 className="text-2xl font-semibold">{STEPS[step - 1]}</h1>
-      </div>
+    <fieldset disabled={store.disabled || working} className="flex min-w-0 flex-col gap-5 pb-4">
+      <PageHead kicker={`Step ${step} of ${STEPS.length}`} title={STEPS[step - 1]} dish={STEP_DISH[step - 1]} />
 
       {step === PEOPLE && (
         <>
@@ -176,12 +199,16 @@ export function Wizard({ initial, initialStep }: { initial: Household; initialSt
             Add everyone you cook for. The primary person (usually you) is shown first in tracking.
           </p>
           {people.map((member) => (
-            <div key={member.id} className="rounded-lg border border-stone-300 bg-white p-3">
+            <div key={member.id} className="border-b border-stone-200 pb-3">
               <PersonBasics
                 store={store}
                 person={member}
                 draft={names[member.id]}
-                onDraft={(name) => setNames((current) => ({ ...current, [member.id]: name }))}
+                error={nameErrors[member.id]}
+                onDraft={(name) => {
+                  setNameErrors((current) => without(current, member.id));
+                  setNames((current) => ({ ...current, [member.id]: name }));
+                }}
               />
             </div>
           ))}
@@ -195,7 +222,7 @@ export function Wizard({ initial, initialStep }: { initial: Household; initialSt
             Allergies, never-eat foods and strict diets. Meals that break them are never shown. Skip if there are none.
           </p>
           <PersonSwitcher people={people} selected={person.id} onSelect={setSelected} />
-          <h2 className="text-lg font-semibold">{person.name}’s rules</h2>
+          <h2 className="section-head !mt-0">{person.name}’s rules</h2>
           <RuleList store={store} person={person} removable />
           <AddRules
             key={person.id}
@@ -215,7 +242,7 @@ export function Wizard({ initial, initialStep }: { initial: Household; initialSt
             .filter((member) => member.hardRules.length)
             .map((member) => (
               <section key={member.id} className="flex flex-col gap-2">
-                <h2 className="text-lg font-semibold">{member.name}</h2>
+                <h2 className="section-head !mt-0">{member.name}</h2>
                 <RuleList store={store} person={member} review />
               </section>
             ))}
@@ -227,28 +254,48 @@ export function Wizard({ initial, initialStep }: { initial: Household; initialSt
         <>
           <p className="text-stone-600">All optional. These guide suggestions but never block a meal.</p>
           <PersonSwitcher people={people} selected={person.id} onSelect={setSelected} />
-          <h2 className="text-lg font-semibold">{person.name}</h2>
+          <h2 className="section-head !mt-0">{person.name}</h2>
           <TasteFields
             key={person.id}
             draft={tastes[person.id] ?? tasteDraft(person)}
-            onChange={(draft) => setTastes((current) => ({ ...current, [person.id]: draft }))}
+            problems={targetErrors[person.id]}
+            onChange={(draft, edited) => {
+              if (edited) setTargetErrors((current) => ({ ...current, [person.id]: without(current[person.id] ?? {}, edited) }));
+              setTastes((current) => ({ ...current, [person.id]: draft }));
+            }}
           />
         </>
       )}
 
-      {step === KITCHEN && <KitchenFields draft={kitchen} onChange={setKitchen} />}
+      {step === KITCHEN && (
+        <KitchenFields
+          draft={kitchen}
+          problems={kitchenErrors}
+          onChange={(next, edited) => {
+            if (edited) setKitchenErrors((current) => without(current, edited));
+            setKitchen(next);
+          }}
+        />
+      )}
 
-      <div className="flex gap-3">
-        {step > PEOPLE && (
-          <button type="button" className={buttonClass.secondary} onClick={back}>
+      <Status store={store} />
+      <ActionBar>
+        {step > PEOPLE ? (
+          <button type="button" className="link" disabled={store.disabled || working} onClick={back}>
             Back
           </button>
+        ) : (
+          <span />
         )}
-        <button type="button" className={`${buttonClass.primary} flex-1`} onClick={() => void next()}>
+        <button
+          type="button"
+          className={buttonClass.primary}
+          disabled={store.disabled || working}
+          onClick={() => void next()}
+        >
           {step === KITCHEN ? "Finish setup" : "Next"}
         </button>
-      </div>
-      <Status store={store} />
+      </ActionBar>
     </fieldset>
   );
 }

@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
-import { buttonClass, Field, inputClass, Toggle } from "@/components/ui";
+import { useRef, useState } from "react";
+import { buttonClass, Field, focusFirstInvalid, inputClass, Toggle } from "@/components/ui";
 import { localToday } from "@/lib/pantry/amounts";
 import { PANTRY_LIMITS, type ParseResult } from "@/lib/pantry/types";
-import { EMPTY_ITEM, ItemFields, itemForm, readItemForm } from "./ItemFields";
+import { EMPTY_ITEM, ItemFields, itemForm, readItemForm, stillWrong, type ItemErrors } from "./ItemFields";
 import { shrinkPhoto } from "./photos";
 import { Review } from "./Review";
 import type { PantryStore } from "./usePantry";
@@ -19,13 +19,21 @@ export function Intake({
   store,
   initialMode,
   onReviewing,
+  planAction,
+  inSheet = false,
+  onClose,
 }: {
   store: PantryStore;
+  inSheet?: boolean;
+  planAction?: { run: () => void; disabled: boolean };
+  onClose?: () => void;
   initialMode: IntakeMode | null;
   /** Lets the page hide the list while items are being reviewed. */
   onReviewing: (reviewing: boolean) => void;
 }) {
-  const [mode, setMode] = useState(initialMode);
+  const [mode, setMode] = useState(initialMode ?? (inSheet ? "manual" : null));
+  const [errors, setErrors] = useState<ItemErrors>({});
+  const handRoot = useRef<HTMLDivElement>(null);
   const [text, setText] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [result, setResult] = useState<ParseResult | null>(null);
@@ -58,7 +66,12 @@ export function Intake({
 
   async function addByHand() {
     const read = readItemForm(manual, EMPTY_ITEM);
-    if ("error" in read) return store.setFailure({ message: read.error });
+    if ("errors" in read) {
+      setErrors(read.errors);
+      setTimeout(() => focusFirstInvalid(handRoot.current), 0);
+      return;
+    }
+    setErrors({});
     setAdded("");
     await store.send("POST", "/api/pantry", { source: "manual", items: [read.item] }, "Saving…", () => {
       setAdded(`Added ${read.item.name}.`);
@@ -71,30 +84,37 @@ export function Intake({
       <Review
         store={store}
         result={result}
+        planAction={planAction}
+        onManual={() => {
+          setMode("manual");
+          setFiles([]);
+          show(null);
+        }}
         onDone={(saved) => {
           // After saving, start the next entry clean. After cancelling, keep what was typed.
           if (saved) setText("");
           // The file box is new after the review, so it has no photos in it.
           setFiles([]);
           show(null);
+          if (saved) onClose?.();
         }}
       />
     );
   }
 
   const choose = (next: IntakeMode) => {
-    setMode(mode === next ? null : next);
+    setMode(mode === next && !inSheet ? null : next);
     // The file box starts empty each time it is shown.
     setFiles([]);
     setAdded("");
   };
 
   return (
-    <section className="flex flex-col gap-3" aria-labelledby="add-heading">
-      <h2 id="add-heading" className="text-xl font-semibold">
+    <section className="flex flex-col gap-3" aria-labelledby={inSheet ? undefined : "add-heading"}>
+      <h2 hidden={inSheet} id="add-heading" className="section-head !mt-0">
         Add food
       </h2>
-      <div className="grid grid-cols-3 gap-2">
+      <div className="flex flex-wrap gap-2">
         <Toggle pressed={mode === "type"} onClick={() => choose("type")}>
           Type
         </Toggle>
@@ -169,7 +189,10 @@ export function Intake({
 
       {mode === "manual" && (
         <>
-          <ItemFields form={manual} base={EMPTY_ITEM} onChange={setManual} />
+          <div ref={handRoot}>
+            <ItemFields form={manual} base={EMPTY_ITEM} errors={errors}
+              onChange={(next) => { setErrors((current) => stillWrong(current, manual, next)); setManual(next); }} />
+          </div>
           <button type="button" className={buttonClass.primary} disabled={store.disabled} onClick={() => void addByHand()}>
             Add item
           </button>

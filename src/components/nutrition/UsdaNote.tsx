@@ -1,6 +1,7 @@
 "use client";
 
-import { createContext, useContext, useId, type ReactNode } from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
+import { buttonClass, Sheet } from "@/components/ui";
 
 const Mock = createContext(false);
 
@@ -18,28 +19,25 @@ const TEXT = {
 
 /** The (i) beside nutrition values that come from USDA. Never put it on AI estimates alone. */
 export function UsdaNote({ kind = "counted" }: { kind?: keyof typeof TEXT }) {
-  const id = useId();
   const mock = useContext(Mock);
+  const [open, setOpen] = useState(false);
   return (
     <>
-      <button
-        type="button"
-        popoverTarget={id}
-        aria-label="Where these numbers come from"
-        className="-my-2 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center"
-      >
-        <span aria-hidden="true" className="flex h-5 w-5 items-center justify-center rounded-full border border-stone-400 font-serif text-xs font-semibold italic text-stone-600">
-          i
-        </span>
+      <button type="button" aria-label="Where these numbers come from" className="info" onClick={() => setOpen(true)}>
+        <span aria-hidden="true" className="inline-flex size-5 items-center justify-center rounded-full border border-current text-[16px]">i</span>
       </button>
-      <span
-        id={id}
-        popover="auto"
-        role="note"
-        className="m-auto max-w-[min(20rem,calc(100vw-2.5rem))] rounded-lg border border-stone-300 bg-white p-4 text-left text-sm font-normal not-italic text-stone-800 shadow-lg backdrop:bg-black/20"
-      >
-        {mock ? "No FoodData Central key is set, so these are example values. With a key, they come from USDA FoodData Central." : TEXT[kind]}
-      </span>
+      <Sheet open={open} onClose={() => setOpen(false)} kicker="USDA" title="Where these numbers come from">
+        <p role="note" className="text-[15px] leading-[1.5]">
+          {mock
+            ? "No FoodData Central key is set, so these are example values. With a key, they come from USDA FoodData Central."
+            : TEXT[kind]}
+        </p>
+        <div className="mt-5 flex justify-center">
+          <button type="button" className={buttonClass.primary} onClick={() => setOpen(false)}>
+            Done
+          </button>
+        </div>
+      </Sheet>
     </>
   );
 }

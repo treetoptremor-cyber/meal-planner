@@ -1,10 +1,10 @@
 // The diary entry for a planned meal someone ate.
 import { getNutrition } from "@/lib/adapters/nutrition";
 import { normalizeIngredientName } from "@/lib/cache/normalize";
-import { getDb } from "@/lib/db";
+import { getDb, type Db } from "@/lib/db";
 import type { intakeLogs } from "@/lib/db/schema";
 import { storedFoods } from "@/lib/nutrition/engine";
-import { computeMacros, lineFor } from "@/lib/nutrition/macros";
+import { computeMacros, lineFor, portionMacros } from "@/lib/nutrition/macros";
 import type { MacroResult } from "@/lib/nutrition/types";
 import { countedList, type PrepBook } from "@/lib/prep/book";
 import { withContents } from "@/lib/plan/dish";
@@ -21,15 +21,16 @@ export function eatenDish(dish: Dish, preps: PrepBook): Dish {
 }
 
 /** For one serving, from the food matches already stored. Never makes a call. */
-export async function dishMacros(dish: Dish): Promise<MacroResult> {
+export async function dishMacros(dish: Dish, db?: Db): Promise<MacroResult> {
   const items = dish.counted ?? dish.ingredients;
   const foods = await storedFoods(
     items.map((item) => normalizeIngredientName(item.name)),
     getNutrition().mode,
-    await getDb(),
+    db ?? await getDb(),
   );
-  return computeMacros(
-    items.map((item) => lineFor(item, foods.get(normalizeIngredientName(item.name)))),
+  return portionMacros(
+    computeMacros(items.map((item) => lineFor(item, foods.get(normalizeIngredientName(item.name))))),
+    dish.portionFactor,
   );
 }
 

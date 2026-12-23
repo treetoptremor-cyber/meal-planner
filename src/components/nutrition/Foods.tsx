@@ -1,8 +1,13 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import Link from "next/link";
+import { RecordView } from "@/components/shell/Record";
+import { useNotebook, useSpread } from "@/components/shell/context";
+import { ActionBar } from "@/components/shell/ActionBar";
+import { Icon } from "@/components/shell/Icons";
 import { Status } from "@/components/Status";
-import { buttonClass, Field, inputClass } from "@/components/ui";
+import { buttonClass, Field, inputClass, Notice, PageHead } from "@/components/ui";
 import { useServerState } from "@/components/useServerState";
 import { UsdaNote } from "@/components/nutrition/UsdaNote";
 import { describePer100g } from "@/lib/nutrition/macros";
@@ -11,208 +16,346 @@ import { FOOD_QUERY_LENGTH, type FoodCandidate, type FoodsState, type Ingredient
 
 type Store = ReturnType<typeof useServerState<FoodsState>>;
 
-/** Search FoodData Central and pick what this ingredient should count as. */
-function MatchEditor({ store, food, onClose }: { store: Store; food: IngredientFood; onClose: () => void }) {
-  const [query, setQuery] = useState(food.query || food.name);
-  const [results, setResults] = useState<{ query: string; candidates: FoodCandidate[] } | null>(null);
+// FoodData Central can supply a value with only its ID (including in the example data).
+const labels: Record<number, string> = {
+  1008: "Calories",
+  2047: "Calories (general factors)",
+  2048: "Calories (specific factors)",
+  1062: "Energy",
+  1003: "Protein",
+  1004: "Fat",
+  1085: "Fat",
+  1005: "Carbs",
+  1050: "Carbs",
+  1079: "Fiber",
+  2033: "Fiber",
+};
 
-  function search(event: FormEvent) {
+function FoodRecord({ store, food, close }: { store: Store; food: IngredientFood; close: () => void }) {
+  const [query, setQuery] = useState(food.query || food.name);
+  const [error, setError] = useState("");
+  const [results, setResults] = useState<{ query: string; candidates: FoodCandidate[] }>();
+  const [candidate, preview] = useState<FoodCandidate>();
+  const [nutrients, showNutrients] = useState(false);
+  const notebook = useNotebook();
+  const body = notebook?.[notebook.spread ? "right" : "left"].body;
+  const spread = useSpread();
+  const searching = !!results?.candidates.length && !candidate;
+  const title = nutrients ? "All nutrients per 100 g" : (candidate?.description ?? (searching ? "Search results" : food.name));
+  useEffect(() => {
+    body?.scrollTo({ top: 0 });
+  }, [body, title]);
+
+  function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const text = query.trim();
-    if (!text) return store.setFailure({ message: "Type the name of a food." });
+    if (!text) {
+      setError("Type the name of a food.");
+      event.currentTarget.querySelector("input")?.focus();
+      return;
+    }
     void store.run("Searching…", async () => {
-      const { candidates } = await store.request<{ candidates: FoodCandidate[] }>("POST", "/api/foods/search", {
-        query: text,
-      });
+      const { candidates } = await store.request<{ candidates: FoodCandidate[] }>("POST", "/api/foods/search", { query: text });
+      preview(undefined);
       setResults({ query: text, candidates });
     });
   }
-
   const choose = (fdcId: number | null, searched?: string) =>
-    void store.send("PUT", `/api/foods/${food.id}`, { fdcId, query: searched }, "Saving…", onClose);
-
-  return (
-    <div className="mt-3 flex flex-col gap-3 border-t border-stone-200 pt-3">
-      <div className="flex flex-wrap gap-2">
-        {food.fdcId !== null && !food.userConfirmed && (
-          <button type="button" className={buttonClass.primary} disabled={store.disabled} onClick={() => choose(food.fdcId)}>
-            This is right
-          </button>
-        )}
-        {(food.fdcId !== null || !food.userConfirmed) && (
-          <button type="button" className={buttonClass.secondary} disabled={store.disabled} onClick={() => choose(null)}>
-            Nothing fits
-          </button>
-        )}
-      </div>
-      <form className="flex flex-col gap-2" onSubmit={search}>
-        <Field label="Search for a different food">
-          <input
-            className={inputClass}
-            value={query}
-            maxLength={FOOD_QUERY_LENGTH}
-            enterKeyHint="search"
-            onChange={(event) => setQuery(event.target.value)}
-          />
-        </Field>
-        <button type="submit" className={buttonClass.secondary} disabled={store.disabled}>
-          Search
-        </button>
-      </form>
-      {results &&
-        (results.candidates.length === 0 ? (
-          <p role="status">No foods found. Try a simpler name.</p>
-        ) : (
-          <ul className="flex flex-col gap-2" aria-label="Search results">
-            {results.candidates.map((candidate) => (
-              <li key={candidate.fdcId}>
-                <button
-                  type="button"
-                  className="flex min-h-11 w-full flex-col items-start rounded-lg border border-stone-300 bg-white p-3 text-left disabled:opacity-60"
-                  disabled={store.disabled}
-                  onClick={() => choose(candidate.fdcId, results.query)}
-                >
-                  <span className="font-medium">{candidate.description}</span>
-                  <span className="text-sm text-stone-600">
-                    {candidate.dataType}
-                    {candidate.per100g && ` · ${describePer100g(candidate.per100g)}`}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        ))}
-    </div>
+    void store.send("PUT", `/api/foods/${food.id}`, { fdcId, query: searched }, "Saving…", close);
+  const values = candidate ?? food;
+  // Food matches are shared, so only the owner changes them.
+  const { canChange } = store.value;
+  const nothing = canChange && (candidate || food.fdcId !== null || !food.userConfirmed) && (
+    <button type="button" className="link" disabled={store.disabled} onClick={() => choose(null)}>
+      Nothing fits
+    </button>
   );
-}
 
-function FoodDetail({ food }: { food: IngredientFood }) {
-  const summary = "flex min-h-11 cursor-pointer items-center text-sm font-medium";
   return (
     <>
-      {!!food.portions?.length && (
-        <details className="mt-2">
-          <summary className={summary}>Portion sizes ({food.portions.length})</summary>
-          <ul className="flex flex-col gap-1 text-sm" aria-label={`Portion sizes of ${food.name}`}>
-            {food.portions.map((portion, index) => (
-              <li key={index} className="flex justify-between gap-3">
-                <span>{portion.label}</span>
-                <span className="whitespace-nowrap text-stone-600">{Math.round(portion.grams * 10) / 10} g</span>
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-      {!!food.allNutrients?.length && (
-        <details className="mt-2">
-          <summary className={summary}>All nutrients per 100 g ({food.allNutrients.length})</summary>
-          <ul className="flex flex-col gap-1 text-sm" aria-label={`Nutrients in ${food.name}`}>
-            {food.allNutrients.map((nutrient, index) => (
-              <li key={index} className="flex justify-between gap-3">
-                <span>{nutrient.name ?? `Nutrient ${nutrient.id}`}</span>
-                <span className="whitespace-nowrap text-stone-600">{formatNutrient(nutrient.amount, nutrient.unit)}</span>
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-    </>
-  );
-}
-
-function FoodRow({ store, food, canChange }: { store: Store; food: IngredientFood; canChange: boolean }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <li className="rounded-lg border border-stone-300 bg-white p-3">
-      <button
-        type="button"
-        className="flex min-h-11 w-full flex-col items-start text-left"
-        aria-expanded={open}
-        disabled={store.disabled}
-        onClick={() => setOpen(!open)}
-      >
-        <span className="font-semibold first-letter:uppercase">{food.name}</span>
-        {food.per100g ? (
-          <>
-            <span>{food.description}</span>
-            <span className="text-sm text-stone-600">{describePer100g(food.per100g)}</span>
-          </>
-        ) : (
-          <span className="text-amber-800">No match · left out of macros</span>
-        )}
-        {food.userConfirmed && <span className="text-sm text-emerald-800">{canChange ? "Checked by you" : "Checked"}</span>}
-      </button>
-      {open && (
+      <PageHead kicker="Foods" title={title} dish={3} />
+      {nutrients ? (
         <>
-          <FoodDetail food={food} />
-          {canChange && <MatchEditor store={store} food={food} onClose={() => setOpen(false)} />}
+          <h2 className="section-head">{food.description}</h2>
+          <ul aria-label={`Nutrients in ${food.name}`}>
+            {food.allNutrients?.map((nutrient, index) => (
+              <li key={index} className="row justify-between">
+                <span>{labels[nutrient.id] ?? nutrient.name ?? "Unnamed nutrient"}</span>
+                <span className="qty">{formatNutrient(nutrient.amount, nutrient.unit)}</span>
+              </li>
+            ))}
+          </ul>
+          <UsdaNote kind="per100g" />
         </>
+      ) : (
+        <div className="flex flex-col gap-3">
+          {!searching && (
+            <>
+              {!candidate && food.fdcId === null ? (
+                <Notice>No match · left out of macros</Notice>
+              ) : (
+                <>
+                  {!candidate && food.userConfirmed && <Notice tone="good">{canChange ? "Checked by you" : "Checked"}</Notice>}
+                  {!candidate && <h2 className="section-head">{food.description}</h2>}
+                  {values.per100g && (
+                    <>
+                      <div className="flex items-center gap-2">
+                        Per 100 g <UsdaNote kind="per100g" />
+                      </div>
+                      <p>{describePer100g(values.per100g)}</p>
+                    </>
+                  )}
+                  {!candidate && !!food.portions?.length && (
+                    <>
+                      <h3 className="section-head">Portion sizes ({food.portions.length})</h3>
+                      <ul aria-label={`Portion sizes of ${food.name}`}>
+                        {food.portions.map((portion, index) => (
+                          <li key={index} className="row justify-between">
+                            {portion.label}
+                            <span className="qty">{Math.round(portion.grams * 10) / 10} g</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  )}
+                  {!candidate && !!food.allNutrients?.length && (
+                    <button type="button" className="row justify-between" onClick={() => showNutrients(true)}>
+                      All nutrients per 100 g <Icon name="next" size={14} />
+                    </button>
+                  )}
+                </>
+              )}
+              <div className="flex flex-wrap items-center gap-3">
+                {canChange && values.fdcId !== null && (candidate || !food.userConfirmed) && (
+                  <button
+                    type="button"
+                    className={buttonClass.primary}
+                    disabled={store.disabled}
+                    onClick={() => choose(values.fdcId, candidate ? results?.query : undefined)}
+                  >
+                    This is right
+                  </button>
+                )}
+                {nothing}
+              </div>
+            </>
+          )}
+          {canChange && <form className="flex flex-col items-start gap-1" onSubmit={search}>
+            <div className="w-full">
+              <Field label="Search for a different food" error={error}>
+                <input
+                  className={inputClass}
+                  value={query}
+                  maxLength={FOOD_QUERY_LENGTH}
+                  enterKeyHint="search"
+                  onChange={(event) => {
+                    setError("");
+                    setQuery(event.target.value);
+                  }}
+                />
+              </Field>
+            </div>
+            <button type="submit" className="link" disabled={store.disabled}>
+              Search
+            </button>
+          </form>}
+          {results &&
+            !candidate &&
+            (results.candidates.length === 0 ? (
+              <p role="status">No foods found. Try a simpler name.</p>
+            ) : (
+              <>
+                <ul aria-label="Search results">
+                  {results.candidates.map((item) => (
+                    <li key={item.fdcId}>
+                      <button type="button" className="row" disabled={store.disabled} onClick={() => preview(item)}>
+                        <span className="main">
+                          {item.description}
+                          <small>
+                            {item.dataType}
+                            {item.per100g && ` · ${describePer100g(item.per100g)}`}
+                          </small>
+                        </span>
+                        <Icon name="next" size={14} />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                {nothing}
+              </>
+            ))}
+        </div>
       )}
-    </li>
+      {/* With two pages the list is beside, so only the steps within this record have buttons. */}
+      {(!spread || nutrients || candidate) && <ActionBar>
+        {!spread && <button type="button" className="link" onClick={close}>
+          Foods
+        </button>}
+        {nutrients && (
+          <button type="button" className="link" onClick={() => showNutrients(false)}>
+            Back to match
+          </button>
+        )}
+        {candidate && (
+          <button type="button" className="link" onClick={() => preview(undefined)}>
+            Search results
+          </button>
+        )}
+      </ActionBar>}
+    </>
   );
 }
 
 export function Foods({ initial }: { initial: FoodsState }) {
   const store = useServerState(initial, "/api/foods");
-  const { foods, pantryToMatch, detailsToFetch, mock } = store.value;
+  const { foods, pantryToMatch, detailsToFetch, mock, canChange } = store.value;
+  const notebook = useNotebook();
+  const spread = notebook?.spread;
+  const [id, select] = useState<number>();
+  const [examples, showExamples] = useState(false);
+  const [query, setQuery] = useState<string>();
+  const matches = foods.filter((food) =>
+    [food.name, food.description]
+      .join(" ")
+      .toLowerCase()
+      .includes(query?.trim().toLowerCase() ?? ""),
+  );
   const groups: [string, IngredientFood[]][] = [
-    ["Needs a match", foods.filter((food) => food.fdcId === null)],
-    ["Matched", foods.filter((food) => food.fdcId !== null)],
+    ["Needs a match", matches.filter((food) => food.fdcId === null)],
+    ["Matched", matches.filter((food) => food.fdcId !== null)],
   ];
-
+  const active = matches.find((f) => f.id === id) ?? (spread ? matches[0] : undefined);
+  const empty = !foods.length && !pantryToMatch;
+  const pantry = (
+    <Link href="/pantry" className={buttonClass.primary}>
+      Pantry
+    </Link>
+  );
+  const lookup = pantryToMatch > 0 && (
+    <button
+      type="button"
+      className="row justify-between"
+      disabled={store.disabled}
+      onClick={() => void store.send("POST", "/api/foods/match", undefined, "Looking up foods…")}
+    >
+      Look up {pantryToMatch} pantry {pantryToMatch === 1 ? "food" : "foods"} <Icon name="next" size={14} />
+    </button>
+  );
+  const left = notebook?.left.body;
+  useEffect(() => {
+    if (!spread) left?.scrollTo({ top: 0 });
+  }, [left, spread, id, examples]);
   return (
-    <div className="flex flex-col gap-6 pb-32">
-      <div className="flex flex-col gap-2">
-        <div className="flex items-center">
-          <h1 className="text-2xl font-semibold">Foods</h1>
-          {foods.some((food) => food.per100g) && <UsdaNote kind="per100g" />}
+    <>
+      {(spread || !active) && (
+        <div className="record-view">
+          <PageHead
+            kicker={empty || examples ? "Foods" : "Your kitchen"}
+            title={empty ? "Nothing to match yet." : examples ? "Example values" : "Foods"}
+            dish={3}
+          />
+          {empty ? (
+            <>
+              <p className="mb-4">Add food to your pantry first.</p>
+              {!spread && pantry}
+            </>
+          ) : (
+            <>
+              {examples ? (
+                <Notice>No FoodData Central key yet, so these are example values for about 30 common foods.</Notice>
+              ) : (
+                <>
+                  <p>The USDA food each ingredient counts as, with values per 100 g. Tap one to {canChange ? "check or change it" : "see more"}.</p>
+                  {mock && (
+                    <button className="link" type="button" onClick={() => showExamples(true)}>
+                      Example values
+                    </button>
+                  )}
+                </>
+              )}
+              {query !== undefined && (
+                <Field label="Search foods">
+                  <input type="search" className={inputClass} value={query} onChange={(event) => setQuery(event.target.value)} />
+                </Field>
+              )}
+              {!matches.length && query && <p role="status">No foods match.</p>}
+              {groups.map(
+                ([title, group]) =>
+                  group.length > 0 && (
+                    <ul key={title} aria-label={title}>
+                      {group.map((food) => (
+                        <li key={food.id}>
+                          <button
+                            type="button"
+                            className="row"
+                            aria-expanded={active?.id === food.id}
+                            disabled={store.disabled}
+                            onClick={() => select(food.id)}
+                          >
+                            <div className="main">
+                              <span className="block first-letter:uppercase">{food.name}</span>
+                              <small>
+                                {food.description ?? "No match · left out of macros"}
+                                {food.userConfirmed && (canChange ? " · Checked by you" : " · Checked")}
+                                {food.per100g?.kcal != null && ` · ${Math.round(food.per100g.kcal)} kcal per 100 g`}
+                              </small>
+                            </div>
+                            <Icon name="next" size={14} />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  ),
+              )}
+              {(!spread || !!foods.length) && lookup}
+              {detailsToFetch > 0 && (
+                <button
+                  type="button"
+                  className="row justify-between"
+                  disabled={store.disabled}
+                  onClick={() => void store.send("POST", "/api/foods/details", undefined, "Looking up foods…")}
+                >
+                  Get micronutrients and portion sizes for {detailsToFetch} {detailsToFetch === 1 ? "food" : "foods"}{" "}
+                  <Icon name="next" size={14} />
+                </button>
+              )}
+              <ActionBar>
+                {examples || query !== undefined ? (
+                  <button
+                    className="link"
+                    type="button"
+                    onClick={() => {
+                      showExamples(false);
+                      setQuery(undefined);
+                    }}
+                  >
+                    Foods
+                  </button>
+                ) : (
+                  <button type="button" className={buttonClass.primary} onClick={() => setQuery("")}>
+                    Search
+                  </button>
+                )}
+              </ActionBar>
+            </>
+          )}
         </div>
-        <p className="text-stone-600">
-          The USDA food each ingredient counts as, with values per 100 g. Tap one to check or change it.
-        </p>
-        {mock && (
-          <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-900">
-            No FoodData Central key yet, so these are example values for about 30 common foods.
-          </p>
-        )}
-      </div>
-      {pantryToMatch > 0 && (
-        <button
-          type="button"
-          className={buttonClass.primary}
-          disabled={store.disabled}
-          onClick={() => void store.send("POST", "/api/foods/match", undefined, "Looking up foods…")}
-        >
-          Look up {pantryToMatch} pantry {pantryToMatch === 1 ? "food" : "foods"}
-        </button>
       )}
-      {detailsToFetch > 0 && (
-        <button
-          type="button"
-          className={buttonClass.secondary}
-          disabled={store.disabled}
-          onClick={() => void store.send("POST", "/api/foods/details", undefined, "Looking up foods…")}
-        >
-          Get micronutrients and portion sizes for {detailsToFetch} {detailsToFetch === 1 ? "food" : "foods"}
-        </button>
-      )}
-      {foods.length === 0 && pantryToMatch === 0 && (
-        <p className="text-stone-600">Nothing to match yet. Add food to your pantry first.</p>
-      )}
-      {groups.map(
-        ([title, group]) =>
-          group.length > 0 && (
-            <section key={title} className="flex flex-col gap-2">
-              <h2 className="text-lg font-semibold">{title}</h2>
-              <ul className="flex flex-col gap-2" aria-label={title}>
-                {group.map((food) => (
-                  <FoodRow key={food.id} store={store} food={food} canChange={store.value.canChange} />
-                ))}
-              </ul>
-            </section>
-          ),
-      )}
-      <Status store={store} />
-    </div>
+      <RecordView open={!!active || !!spread} title={active?.name ?? "Foods"} heading={false}>
+        <div className="record-view">
+          {active ? (
+            <FoodRecord key={active.id} store={store} food={active} close={() => select(undefined)} />
+          ) : query ? (
+            <button className="link" type="button" onClick={() => setQuery("")}>
+              Show all foods
+            </button>
+          ) : (
+            lookup || pantry
+          )}
+          <Status store={store} />
+        </div>
+      </RecordView>
+      {!active && !spread && <Status store={store} />}
+    </>
   );
 }

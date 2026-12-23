@@ -27,7 +27,7 @@ const group = (page: Page, name: string) => page.getByRole("list", { name, exact
 const template = (page: Page, name: string) =>
   group(page, "Grains")
     .getByRole("listitem")
-    .filter({ has: page.getByRole("button", { name: new RegExp(`^${name}\\s*Makes`) }) });
+    .filter({ has: page.getByRole("button", { name: new RegExp(`^${name}`) }) });
 
 test("Made it with a short pantry, at phone size: what weight it starts from", async ({ page }) => {
   await page.goto("/login");
@@ -39,10 +39,11 @@ test("Made it with a short pantry, at phone size: what weight it starts from", a
   expect(added.ok()).toBe(true);
   try {
     await page.goto("/prep");
-    await template(page, "White rice").getByRole("button", { name: /^White rice\s*Makes/ }).click();
-    await template(page, "White rice").getByRole("button", { name: "Plan this batch" }).click();
-    const planned = group(page, "Planned batches");
-    await planned.getByRole("button", { name: "Made it" }).first().click();
+    await template(page, "White rice").getByRole("button", { name: /^White rice/ }).click();
+    await page.getByRole("button", { name: "Plan this batch" }).click();
+    const planned = page.getByRole("dialog");
+    await group(page, "Planned batches").getByRole("button", { name: /^White rice/ }).click();
+    await page.getByRole("button", { name: "Made it" }).click();
     const take = planned.getByLabel("Amount of white rice to take");
     const made = planned.getByLabel("How much did it make? (grams)");
     await expect(take).toHaveValue("100");
@@ -50,7 +51,11 @@ test("Made it with a short pantry, at phone size: what weight it starts from", a
     console.log(`VERIFIER short-pantry default weight: ${await made.inputValue()}`);
     await phoneLayout(page, "p9-fix1-short-pantry-made-it");
     await planned.getByRole("button", { name: "Cancel" }).first().click().catch(() => {});
-    await planned.getByRole("button", { name: "Remove batch" }).first().click();
+    await page.getByRole("button", { name: "Remove batch" }).click();
+    await expect(page.getByRole("heading", { name: "Remove batch" })).toBeVisible();
+    await page.getByRole("button", { name: "Remove batch" }).click();
+    await expect(page.getByRole("heading", { name: "Batch removed" })).toBeVisible();
+    await page.getByRole("button", { name: "Prep", exact: true }).click();
   } finally {
     const items = (await (await page.request.get("/api/pantry")).json()).items as { id: number; name: string }[];
     for (const item of items.filter((entry) => entry.name === "white rice")) await page.request.delete(`/api/pantry/${item.id}`);

@@ -40,6 +40,8 @@ export interface AiPerItemRequest<I, S extends z.ZodType, O> {
   resultsOf: (output: z.infer<S>, missing: I[]) => O[];
   /** Defaults to no expiry. */
   ttlMs?: number | null;
+  /** Which allowance the call comes out of, where that isn't the one for its purpose. */
+  countAs?: string;
 }
 
 /** One request of a batch job, before it is sent. */
@@ -133,9 +135,9 @@ export function getAi(deps: { cache?: Cache; db?: () => Promise<Db> } = {}): AiA
    * Calls the model, validating the answer; one retry if it does not match the schema.
    * Counted once against the rate limit, retry included.
    */
-  async function callValidated<S extends z.ZodType>(request: AiRequest<S>): Promise<z.infer<S>> {
+  async function callValidated<S extends z.ZodType>(request: AiRequest<S>, countAs = request.purpose): Promise<z.infer<S>> {
     if (problem) throw new AiError(problem);
-    const refused = await takeAiSlot(await db(), request.purpose);
+    const refused = await takeAiSlot(await db(), countAs);
     if (refused) throw refusal(refused);
     for (let attempt = 1; attempt <= 2; attempt++) {
       const started = Date.now();
@@ -238,7 +240,7 @@ export function getAi(deps: { cache?: Cache; db?: () => Promise<Db> } = {}): AiA
         batchSize: items.length,
         loadBatch: async (missing) => {
           called = true;
-          const output = await callValidated({ ...request.prompt(missing), purpose, promptVersion });
+          const output = await callValidated({ ...request.prompt(missing), purpose, promptVersion }, request.countAs);
           return request.resultsOf(output, missing);
         },
       });

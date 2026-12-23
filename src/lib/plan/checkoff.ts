@@ -88,7 +88,7 @@ async function unbuy(tx: Db, change: PantryChange): Promise<void> {
 }
 
 /** Ticks a shopping line off, or unticks it. Doing either twice changes nothing more. */
-export const setChecked = (id: number, checked: boolean, today = localToday()) =>
+export const setChecked = (id: number, checked: boolean, today = localToday(), purchasedGrams?: number) =>
   inTurn(async () => {
     const db = await getDb();
     const [found] = await db
@@ -102,8 +102,9 @@ export const setChecked = (id: number, checked: boolean, today = localToday()) =
       const [line] = await tx.select().from(shoppingItems).where(mine(shoppingItems, eq(shoppingItems.id, id))).for("update");
       if (!line || line.checked === checked) return;
       if (checked) {
-        const pantryChange = await buy(tx, line, today);
-        await tx.update(shoppingItems).set({ checked, pantryChange }).where(mine(shoppingItems, eq(shoppingItems.id, id)));
+        const amount = purchasedGrams ? { qty: purchasedGrams, unit: "g" as const, grams: purchasedGrams } : {};
+        const pantryChange = await buy(tx, { ...line, ...amount }, today);
+        await tx.update(shoppingItems).set({ checked, pantryChange, ...amount }).where(mine(shoppingItems, eq(shoppingItems.id, id)));
         return;
       }
       if (line.pantryChange) await unbuy(tx, line.pantryChange);

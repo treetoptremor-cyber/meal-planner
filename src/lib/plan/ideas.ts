@@ -8,7 +8,7 @@ import { isStepLike } from "@/lib/adapters/fetcher/instructions";
 import { cleanNotes, STEP_WORDS } from "@/lib/adapters/fetcher/phrases";
 import type { HardRule } from "@/lib/household/types";
 import { emptyBook, type PrepBook } from "@/lib/prep/book";
-import { cleanSummary, isSearch, shortValue } from "@/lib/library/extract";
+import { cleanMethod, cleanSummary, isSearch, shortValue } from "@/lib/library/extract";
 import { LIBRARY_LIMITS } from "@/lib/library/types";
 import { searchText } from "@/lib/nutrition/choose";
 import { PANTRY_LIMITS, UNITS } from "@/lib/pantry/types";
@@ -20,7 +20,7 @@ import type { Dish, LunchPick, Slot } from "./types";
 import { PLAN_MEALS_PURPOSE } from "./purpose";
 export { PLAN_MEALS_PURPOSE };
 /** Bump whenever the instructions, schema or cleaning of answers change. */
-const PROMPT_VERSION = "7";
+const PROMPT_VERSION = "8";
 /** How many options a written answer may hold for one slot. Breakfast options use all three. */
 export const OPTIONS_PER_SLOT = 3;
 
@@ -83,6 +83,9 @@ Tuesday or Wednesday lunch or dinner you write. Don't repeat a title from "plann
 Each option:
 - title: the dish's name.
 - summary: one or two short sentences saying what the dish is. Never say how to cook it.
+- method: the gist of how it is made, in at most two short sentences and under 200 characters, such as
+  "Slice the radishes thinly, then toss with herbs and lemon dressing just before serving." Name no food
+  that isn't among its ingredients. No amounts and no numbered steps.
 - cuisine: one word or short phrase, or null.
 - cook_minutes: total time in minutes.
 - ingredients: every ingredient, including oils, sauces and seasonings, for ONE serving.
@@ -91,7 +94,7 @@ Each option:
   - grams: your estimate of that amount's weight in grams.
   - query: a short USDA FoodData Central search for the plain food, such as "rice white raw" or "oil olive".
 
-Never include cooking instructions or steps anywhere in the answer.`;
+Outside "method", never include cooking instructions or steps anywhere in the answer.`;
 
 export interface IdeaSlot {
   day: string;
@@ -147,6 +150,7 @@ export interface IdeaRequest {
 const optionSchema = z.object({
   title: z.string(),
   summary: z.string(),
+  method: z.string().nullable().optional(),
   cuisine: z.string().nullable(),
   cook_minutes: z.number().int().min(1).max(LIBRARY_LIMITS.cookMinutes).nullable(),
   ingredients: z
@@ -196,6 +200,7 @@ const oneLine = (text: string) => text.replace(/[\p{Cc}\s]+/gu, " ").trim();
 const rawDish = (option: Option): Dish => ({
   title: option.title,
   summary: option.summary,
+  method: option.method ?? "",
   cuisine: option.cuisine,
   cookMinutes: option.cook_minutes,
   ingredients: option.ingredients,
@@ -237,6 +242,7 @@ function cleanOption(option: Option): Dish | null {
     ...rawDish(option),
     title,
     summary: cleanSummary(option.summary, ""),
+    method: cleanMethod(option.method ?? "", ""),
     cuisine: shortValue(option.cuisine ?? "", LIBRARY_LIMITS.cuisine) || null,
     ingredients,
   };
@@ -279,6 +285,8 @@ export async function askForIdeas(
   slotRules: HardRule[][],
   preps: PrepBook,
   ai: AiAdapter = getAi(),
+  /** One meal is an ordinary AI request. A whole week has an allowance of its own. */
+  countAs?: string,
 ): Promise<SlotIdeas[]> {
   const rules = [...new Map(slotRules.flat().map((rule) => [rule.key, rule])).values()]
     .sort((a, b) => a.key.localeCompare(b.key))
@@ -293,6 +301,7 @@ export async function askForIdeas(
 
   const [kept] = await ai.generatePerItem({
     purpose: PLAN_MEALS_PURPOSE,
+    countAs,
     promptVersion: PROMPT_VERSION,
     items: [request],
     inputOf: (item) => ({ context, request: item }),

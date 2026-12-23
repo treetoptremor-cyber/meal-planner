@@ -1,8 +1,10 @@
+import { openWeekMeals } from "./plan-navigation";
 // Phase 7 in the browser: "Cooked" and "Ate it" reach the diary, who ate can be changed,
 // and the quick log, estimates and targets show. Named to run after the household tests.
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_PASSWORD } from "./env";
+import { goTo } from "./nav";
 
 /** A Monday far from the weeks other tests plan. */
 const WEEK = "2027-05-03";
@@ -93,20 +95,24 @@ test("cooked and eaten meals and the quick log fill the diary", async ({ page })
     await page.clock.setFixedTime(new Date(`${TUESDAY}T12:00:00`));
     await page.goto("/");
 
+    await openWeekMeals(page);
+    const sheet = page.getByRole("dialog");
     const dinner = meal(page, "Tuesday dinner");
     await dinner.locator("button[aria-expanded]").click();
     await dinner.getByRole("button", { name: "Cooked", exact: true }).click();
-    await dinner.getByRole("button", { name: "Confirm cooked" }).click();
-    await expect(dinner.getByRole("group", { name: "Who ate" })).toBeVisible();
+    await sheet.getByRole("button", { name: "Confirm cooked" }).click();
+    await expect(dinner.getByRole("button", { name: "Who ate" })).toBeVisible();
     const title = (await dinner.getByTestId("meal-title").textContent())!;
+    await dinner.getByRole("button", { name: "Who ate" }).click();
     // Dee had a serving and a half; Pat had none.
-    await dinner.getByRole("button", { name: "More servings for Diary Dee" }).click();
-    await expect(dinner.getByRole("button", { name: "Fewer servings for Diary Dee" })).toBeEnabled();
-    await dinner.getByRole("button", { name: "Fewer servings for Plain Pat" }).click();
-    await expect(dinner.getByRole("button", { name: "More servings for Plain Pat" })).toBeEnabled();
-    await dinner.getByRole("button", { name: "Fewer servings for Plain Pat" }).click();
-    await expect(dinner.getByRole("button", { name: "Fewer servings for Plain Pat" })).toBeDisabled();
+    await sheet.getByRole("button", { name: "More servings for Diary Dee" }).click();
+    await expect(sheet.getByRole("button", { name: "Fewer servings for Diary Dee" })).toBeEnabled();
+    await sheet.getByRole("button", { name: "Fewer servings for Plain Pat" }).click();
+    await expect(sheet.getByRole("button", { name: "More servings for Plain Pat" })).toBeEnabled();
+    await sheet.getByRole("button", { name: "Fewer servings for Plain Pat" }).click();
+    await expect(sheet.getByRole("button", { name: "Fewer servings for Plain Pat" })).toBeDisabled();
     await checkPhoneLayout(page, "diary-1-who-ate");
+    await sheet.getByRole("button", { name: "Done" }).click();
 
     const lunch = meal(page, "Wednesday lunch");
     await lunch.locator("button[aria-expanded]").click();
@@ -116,22 +122,31 @@ test("cooked and eaten meals and the quick log fill the diary", async ({ page })
     await expect(dinner).toContainText("Undo cooking");
     await checkPhoneLayout(page, "diary-2-ate-it");
 
-    await page.getByRole("link", { name: "Notes", exact: true }).click();
+    await goTo(page, "Notes");
     await expect(page.getByRole("heading", { name: "Notes" })).toBeVisible();
     await page.getByRole("button", { name: "Diary Dee" }).click();
     await expect(page.getByRole("button", { name: "Diary Dee" })).toHaveAttribute("aria-pressed", "true");
-    await expect(page.getByTestId("diary-date")).toHaveText("Today");
+    await expect(page.getByTestId("diary-date")).toHaveAttribute("aria-current", "date");
+    const open = (name: string | RegExp) => page.getByRole("button", { name, exact: true }).click();
     const eaten = page.getByRole("list", { name: "Eaten" });
     const entry = eaten.getByRole("listitem", { name: title });
-    await expect(entry.getByTestId("servings")).toHaveText("1.5");
+    await entry.getByRole("button").click();
+    await expect(page.getByTestId("servings")).toHaveText("1.5");
+    await open("Notes");
+    await open(/^Totals/);
     await expect(page.getByTestId("total-kcal")).toContainText("of 2,100 kcal");
+    await open("Notes");
 
+    await open("Quick log");
     await page.getByLabel(/^Quick log/).fill("burrito bowl from a restaurant");
     await page.getByRole("button", { name: "Add", exact: true }).click();
     const burrito = eaten.getByRole("listitem", { name: "burrito bowl from a restaurant" });
     await expect(burrito).toContainText("Estimate");
-    await expect(burrito).toContainText("(estimate)");
+    await burrito.getByRole("button").click();
+    await expect(page.getByRole("list", {name: "Breakdown"})).toContainText("(estimate)");
+    await open("Notes");
     await expect(page.getByText("Includes AI estimates.")).toBeVisible();
+    await open("Quick log");
     await page.getByLabel(/^Quick log/).fill("2 eggs and toast");
     await page.getByRole("button", { name: "Add", exact: true }).click();
     const eggs = eaten.getByRole("listitem", { name: "2 eggs and toast" });
@@ -143,26 +158,40 @@ test("cooked and eaten meals and the quick log fill the diary", async ({ page })
       const shown = await eaten.getByTestId("entry-totals").allTextContents();
       return shown.reduce((sum, text) => sum + Number(text.match(/^([\d,]+) kcal/)![1].replace(",", "")), 0);
     };
-    const total = async () => Number((await page.getByTestId("total-kcal").textContent())!.match(/^[\d,]+/)![0].replace(",", ""));
+    const total = async () => {
+      await open(/^Totals/);
+      const value = await page.getByTestId("total-kcal").innerText();
+      await open("Notes");
+      return Number(value.match(/^[\d,]+/)![0].replace(",", ""));
+    };
     expect(await total()).toBe(await kcal());
-    await burrito.getByRole("button", { name: "More servings for burrito bowl from a restaurant" }).click();
-    await expect(burrito).toContainText("900 kcal");
+    await burrito.getByRole("button").click();
+    await page.getByRole("button", { name: "More servings for burrito bowl from a restaurant" }).click();
+    await expect(page.getByTestId("entry-totals")).toContainText("900 kcal");
+    await open("Notes");
     expect(await total()).toBe(await kcal());
     await checkPhoneLayout(page, "diary-3-day");
 
-    await eggs.getByRole("button", { name: "Remove" }).click();
-    await eggs.getByRole("button", { name: "Tap to remove" }).click();
+    await eggs.getByRole("button").click();
+    await open("Remove");
+    await open("Tap to remove");
+    await expect(eaten).toBeVisible();
     await expect(eggs).toHaveCount(0);
     expect(await total()).toBe(await kcal());
 
     // Without targets there are totals only, and the leftover lunch is on Wednesday.
     await page.getByRole("button", { name: "Plain Pat" }).click();
     await expect(page.getByRole("button", { name: "Plain Pat" })).toHaveAttribute("aria-pressed", "true");
+    await open(/^Totals/);
     await expect(page.getByTestId("total-kcal")).toHaveText("0 kcal");
     await expect(page.getByRole("progressbar")).toHaveCount(0);
+    await open("Notes");
     await page.getByRole("button", { name: "Next day" }).click();
     await expect(eaten.getByRole("listitem", { name: title })).toContainText("Planned lunch");
+    await open("Last 7 days");
     await expect(page.getByRole("list", { name: "Last 7 days" }).getByRole("listitem")).toHaveCount(7);
+    await open("Notes");
+    await open(/^Totals/);
     await expect(page.getByTestId("total-kcal")).not.toContainText(" of ");
     await checkPhoneLayout(page, "diary-4-no-targets");
   } finally {

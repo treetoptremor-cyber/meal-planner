@@ -18,6 +18,7 @@ import { keysOf } from "./cover";
 import { dishFromCard, dishKey, isSafe } from "./dish";
 import { mainProtein } from "./foods";
 import { askForIdeas, OPTIONS_PER_SLOT, type IdeaRequest, type IdeaSlot, type SlotIdeas } from "./ideas";
+import { ONE_MEAL } from "./purpose";
 import { planBreakfasts, isPseudo } from "./breakfast";
 import { choiceKey, lunchChoices, picksFor, placeLunch } from "./lunch";
 import { goalsFor, uncovered, usesPrep, type Goal } from "./preps";
@@ -357,6 +358,8 @@ export async function writeMeal(
     ctx.settings.equipment,
     [rulesFor(row, board, ctx)],
     ctx.preps,
+    undefined,
+    ONE_MEAL,
   );
   const seen = new Set(row.seen);
   const learned = tasteModel(board, ctx);

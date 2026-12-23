@@ -12,8 +12,9 @@ import { dishMacros, eatenDish, mealEntry } from "@/lib/intake/meals";
 import { amountIn, formatDate, gramsFor } from "@/lib/pantry/amounts";
 import { listPantry, toItem, type PantryRow } from "@/lib/pantry/store";
 import type { PantryItem } from "@/lib/pantry/types";
-import { eatersOf, outlookFor, requiredEaters, servingsOf } from "./board";
-import { insideDish } from "./dish";
+import { backToPlan, factorOf } from "./portion";
+import { eatersOf, outlookFor, recipeServings, requiredEaters, servingsOf } from "./board";
+import { insideDish, needsFor } from "./dish";
 import { loadExtrasWith, withExtras } from "./extras";
 import { notReady, remainderOf, suggestDeductions, type Suggestion } from "./deduct";
 import { snapshotOf } from "./snapshot";
@@ -35,15 +36,10 @@ async function cookable(id: number) {
   // A meal that isn't safe is never shown, so there is nothing to confirm.
   if (!dish) throw new UserError("Pick a meal here before marking it cooked.");
   const servings = servingsOf(row, board, ctx);
-  const needs = dish.ingredients.map(({ name, qty, unit, grams, query }) => ({
-    name,
-    qty: qty === null ? null : qty * servings,
-    unit,
-    grams: grams === null ? null : grams * servings,
-    query,
-  }));
+  const cookedServings = recipeServings(row, board, ctx);
+  const needs = needsFor(dish, cookedServings);
   const rules = hardRulesForEaters(ctx.people, requiredEaters(row, board, ctx));
-  return { ...found, dish, servings, needs, date: row.date, eaters: eatersOf(row, ctx.people), preps: ctx.preps, rules };
+  return { ...found, dish, servings, cookedServings, needs, date: row.date, eaters: eatersOf(row, ctx.people), preps: ctx.preps, rules };
 }
 
 /** Says so when this prepped entry holds something an eater can't have. */
@@ -140,12 +136,13 @@ export async function takeOut(
 /** Takes the confirmed amounts out of the pantry, marks the meal cooked and logs who ate. */
 export const cookMeal = (id: number, edits: CookEdits = {}) =>
   inTurn(async () => {
-    const { week, board, row: meal, dish, servings, needs, date, eaters, preps } = await cookable(id);
+    const { week, board, row: meal, dish, servings, cookedServings, needs, date, eaters, preps } = await cookable(id);
     const db = await getDb();
     const suggested = suggestDeductions(needs, await listPantry(), false, date).takes;
     const takes = edits.takes ?? [...suggested].map(([itemId, qty]) => ({ itemId, qty }));
     // What goes with it is eaten with it. Its own food comes out of the pantry when it is made.
     const eaten = eatenDish(withExtras(dish, await loadExtrasWith(meal, board, await loadContext())), preps);
+    eaten.portionFactor = factorOf(meal.portion?.planned);
     const macros = await dishMacros(eaten);
 
     await db.transaction(async (tx) => {
@@ -155,7 +152,9 @@ export const cookMeal = (id: number, edits: CookEdits = {}) =>
       // What went into it stays with the meal, so its leftovers are checked against it too.
       const prepContents = [...new Set([...insideDish(dish, preps), ...contents])];
       // What it was cooked for stays, however the week changes later.
-      await tx.update(planMeals).set({ status: "cooked", servings, prepContents }).where(mine(planMeals, eq(planMeals.id, id)));
+      // Equal totals can hide different dinner and lunch portions. Always freeze the total.
+      const portion = { planned: null, ...meal.portion, cookedServings, cookedDish: dish };
+      await tx.update(planMeals).set({ status: "cooked", servings, portion, prepContents }).where(mine(planMeals, eq(planMeals.id, id)));
       // One serving each for whoever is eating it; guests have no diary.
       if (eaters.length) {
         const logged = { ...eaten, extra: [...new Set([...eaten.extra, ...contents])] };
@@ -221,7 +220,8 @@ export const undoCook = (id: number) =>
   inTurn(async () => {
     const { week } = await findMeal(id);
     await (await getDb()).transaction(async (tx) => {
-      if ((await lockMeal(tx, id)).status !== "cooked") throw new UserError("That meal isn't marked cooked.");
+      const locked = await lockMeal(tx, id);
+      if (locked.status !== "cooked") throw new UserError("That meal isn't marked cooked.");
       const active = and(eq(cookEvents.planMealId, id), isNull(cookEvents.undoneAt));
       const [event] = await tx.select().from(cookEvents).where(mine(cookEvents, active));
       if (event) {
@@ -230,7 +230,10 @@ export const undoCook = (id: number) =>
         await tx.update(cookEvents).set({ undoneAt: new Date() }).where(mine(cookEvents, eq(cookEvents.id, event.id)));
       }
       await tx.delete(intakeLogs).where(mine(intakeLogs, eq(intakeLogs.planMealId, id)));
-      await tx.update(planMeals).set({ status: "planned", rating: null, prepContents: [] }).where(mine(planMeals, eq(planMeals.id, id)));
+      await tx
+        .update(planMeals)
+        .set({ status: "planned", portion: backToPlan(locked.portion), rating: null, prepContents: [] })
+        .where(mine(planMeals, eq(planMeals.id, id)));
     });
     return refreshAround(week);
   });

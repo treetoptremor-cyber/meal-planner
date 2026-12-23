@@ -1,3 +1,4 @@
+import { openWeekMeals } from "../e2e/plan-navigation";
 // Verifier (phase 11) in the browser: every route without a session, the save script on a locked-down
 // fixture page with planted directions, logged-out saving, and each new screen at 375x812.
 import { readdirSync, statSync } from "node:fs";
@@ -232,9 +233,11 @@ test("import screen, Check these, the week with extras and packed days, at 375x8
   expect(added.status(), await added.text()).toBe(200);
   await page.goto("/");
   await page.getByRole("button", { name: "Next week" }).click();
+  await openWeekMeals(page);
   await expect(page.getByRole("listitem", { name: "Extra: Verifier lemon dressing" }).first()).toBeVisible();
   await phoneCheck(page, "week-with-extra");
 
   await page.goto("/profile");
+  await page.getByRole("button", { name: /^Packed lunches/ }).click();
   await phoneCheck(page, "profile-packed-days");
 });

@@ -10,7 +10,7 @@ import { findViolations } from "@/lib/household/match";
 import { getHousehold } from "@/lib/household/store";
 import type { Person } from "@/lib/household/types";
 import { matchFoods } from "@/lib/nutrition/engine";
-import { addDays, gramsPerUnit } from "@/lib/pantry/amounts";
+import { addDays } from "@/lib/pantry/amounts";
 import { listPantry } from "@/lib/pantry/store";
 import { PANTRY_LIMITS, type PantryItem } from "@/lib/pantry/types";
 import type { Context } from "@/lib/plan/board";
@@ -41,6 +41,7 @@ import {
   stockKindOf,
   withMethod,
 } from "./recipe";
+import { measureOf, yieldCup } from "./measure";
 import { safetyNote, warningFor } from "./safety";
 import { STARTERS } from "./table";
 import {
@@ -482,7 +483,7 @@ function mainTake(recipe: PrepRecipe, pantry: readonly PantryItem[], suggestion:
     yieldGrams: recipe.yieldGrams,
     short: suggestion.short.includes(line.name) || suggestion.missing.includes(line.name),
     items: pantry.filter(counts).map((item) => {
-      const each = gramsPerUnit(item);
+      const each = measureOf(item).each;
       // Ready to eat is cooked weight: it stands for its weight over the cooked-to-dry ratio.
       const ready = formOfItem(item) !== "dry" || readyToEat(recipe.kind, line.name, item.name, item.unit);
       const ratio = item.madeFrom?.ratio ?? usual;
@@ -513,7 +514,7 @@ function partsOf(recipe: PrepRecipe, pantry: readonly PantryItem[]): PartTake[] 
       name: input.name,
       grams: input.grams,
       yieldGrams: Math.max(0, Math.round((full - expected(without).yieldGrams) * scale * 100) / 100),
-      items: items.map((item) => ({ itemId: item.id, name: item.name, gramsEach: gramsPerUnit(item) })),
+      items: items.map((item) => ({ itemId: item.id, name: item.name, gramsEach: measureOf(item).each })),
     });
   }
   return parts;
@@ -552,6 +553,8 @@ export const makePreview = (id: number): Promise<MadePreview> =>
     const suggestion = suggestDeductions(needsOfBatch(recipe), pantry, true);
     return {
       ...previewOf(recipe.name, 1, pantry, suggestion),
+      measures: Object.fromEntries(pantry.filter((item) => item.kind === "tracked").map((item) => [item.id, measureOf(item)])),
+      yieldCup: yieldCup(recipe),
       kind: recipe.kind,
       yieldGrams: recipe.yieldGrams,
       main: mainTake(recipe, pantry, suggestion),
@@ -565,6 +568,7 @@ export const makePreview = (id: number): Promise<MadePreview> =>
   });
 
 export interface Made extends Omit<CookEdits, "takes"> {
+  requestId?: string;
   /**
    * What to take, in each entry's unit. `cooked` is the "Already cooked" switch for an entry
    * taken as the main ingredient: true counts its weight as cooked, false as dry or raw. Left
@@ -581,12 +585,17 @@ export interface Made extends Omit<CookEdits, "takes"> {
 /** Takes the inputs out of the pantry and puts the result in, with what it was made from. */
 export const makeBatch = (week: string, id: number, made: Made) =>
   inTurn(async () => {
-    const batch = await findPlanned(id);
+    const db = await getDb();
+    const [batch] = await db.select().from(prepBatches).where(mine(prepBatches, eq(prepBatches.id, id)));
+    if (!batch) throw noBatch();
+    if (batch.status !== "planned") {
+      if (made.requestId && made.requestId === batch.madeFrom?.requestId) return stateOf(week);
+      throw new UserError("That batch is already made.");
+    }
     const recipe = scaled(batch.recipe, batch.scale);
     const days = made.storage === "freezer" ? recipe.freezerDays : recipe.fridgeDays;
     if (days === null) throw new UserError("This one isn't for the freezer.");
 
-    const db = await getDb();
     const { preps } = await loadContext();
     const pantry = await listPantry();
     const suggestion = suggestDeductions(needsOfBatch(recipe), pantry, true);
@@ -610,6 +619,7 @@ export const makeBatch = (week: string, id: number, made: Made) =>
       if (!now || now.status !== "planned") throw changed();
       const { deductions, contents } = await takeOut(tx, takes, made.staples ?? []);
       const madeFrom: MadeFrom = {
+        ...(made.requestId && { requestId: made.requestId }),
         batchId: id,
         recipeName: recipe.name,
         kind: recipe.kind,
@@ -661,7 +671,7 @@ export const makeBatch = (week: string, id: number, made: Made) =>
         })
         .where(mine(prepBatches, eq(prepBatches.id, id)));
     });
-    await lookUp(recipe);
+    // Planning already matched the template. Making and replaying a save stay local.
     return stateOf(week);
   });
 

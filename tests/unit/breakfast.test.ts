@@ -287,6 +287,7 @@ describe("hard rules in breakfast slots", () => {
     const bacon = await card("Bacon eggs", ["bacon", "eggs"]);
     const oats = await card("Oats", ["rolled oats"]);
     await changeMine({ add: [bacon, oats] });
+    await card("Pear toast", ["pear", "bread"]);
     let state = await generatePlan(WEEK);
     for (let day = 0; day < 7; day++) {
       state = await swapMeal(at(state, day, "breakfast").id);
@@ -344,7 +345,7 @@ describe("hard rules with the AI filling breakfasts", () => {
         for (let times = 0; times < 2; times++) {
           // With nothing safe to offer, a swap says so and changes nothing.
           state = await swapMeal(at(state, day, "breakfast").id).catch((error: Error) => {
-            expect(error.message).toMatch(/No safe new idea|isn't safe/);
+            expect(error.message).toMatch(/No safe recipe|isn't safe/);
             return state;
           });
         }
@@ -403,6 +404,8 @@ describe("swap, lock and re-plan", () => {
     await household(["Ana"]);
     const state = await generatePlan(WEEK);
     resetCallCounters();
+    await card("Pear toast", ["pear", "bread"]);
+    await card("Rice pudding", ["rice", "milk"]);
     const before = at(state, 2, "breakfast").title;
     const one = await swapMeal(at(state, 2, "breakfast").id);
     const two = await swapMeal(at(one, 2, "breakfast").id);

@@ -2,8 +2,11 @@
 // pantry, plus staples that are low or out. Prepped food is counted first, and only on days it
 // can be eaten. Pure arithmetic.
 import { gramsFor, gramsPerUnit, isWeightUnit } from "@/lib/pantry/amounts";
+import { keyAgainst } from "@/lib/pantry/basics-match";
 import type { Category, ItemKind, StockLevel, Unit } from "@/lib/pantry/types";
-import { asDry, conversion, dryGrams, formOfItem, formOfNeed, keysOf, type PrepInfo } from "./cover";
+import type { DryWeight } from "./types";
+import { asBought, type Amount } from "./buying";
+import { asDry, conversion, formOfItem, formOfNeed, keysOf, type PrepInfo } from "./cover";
 import { isWater, matchKey, sectionOf } from "./foods";
 
 /** One ingredient of one meal, for all its servings. */
@@ -45,6 +48,8 @@ export interface Batches {
 }
 
 export interface ShoppingEntry {
+  dryWeight?: DryWeight;
+  uncertain?: boolean;
   /** The food, so the same line keeps its place when amounts change. */
   key: string;
   name: string;
@@ -53,13 +58,6 @@ export interface ShoppingEntry {
   /** What that amount weighs, if known. */
   grams: number | null;
   section: Category;
-}
-
-/** An amount to buy; `each` is what one of the unit weighs, if known. */
-interface Amount {
-  qty: number;
-  unit: Unit;
-  each: number | null;
 }
 
 const COUNTED = new Set<Unit>(["item", "bunch", "head", "clove", "slice", "can", "jar", "bottle", "bag", "box", "package"]);
@@ -114,48 +112,22 @@ function amountFor(needs: Need[]): Amount | null {
   return grams ? { qty: grams, unit: "g", each: 1 } : null;
 }
 
-/**
- * Takes the needs out of ready food, weighing grains and legumes dry. Returns what is still
- * needed and how much ready food is left. Where weights are unknown, there is enough.
- */
-function takeFrom(needs: Need[], supply: number, ratio: number): { left: Need[]; supply: number } {
-  const left: Need[] = [];
-  for (const need of needs) {
-    const wanted = need.grams === null ? null : dryGrams(need.grams, formOfNeed(need), ratio);
-    if (wanted === null) {
-      if (supply <= 0) left.push(need);
-      continue;
-    }
-    const taken = Math.min(wanted, supply);
-    supply -= taken;
-    const share = wanted > 0 ? (wanted - taken) / wanted : 0;
-    if (taken <= 0) left.push(need);
-    else if (wanted - taken > 0.5) {
-      left.push({ ...need, qty: need.qty === null ? null : need.qty * share, grams: need.grams! * share });
-    }
-  }
-  return { left, supply };
-}
-
-const supplyOf = (items: readonly Stocked[], ratio: number) =>
-  items.reduce(
-    (sum, item) => sum + (item.grams === null ? Infinity : dryGrams(item.grams, formOfItem(item), ratio)),
-    0,
-  );
-
 /** Food made by batch prep, or about to be. */
 export const isPrepped = (item: Stocked) => item.kind === "tracked" && !!item.madeFrom;
 
 /** Whether it can be eaten on the day the need is for. A need with no day can take any. */
 export function eatableOn(item: Stocked, date: string | undefined): boolean {
   if (!date) return true;
-  const from = item.from ?? item.madeFrom?.readyOn;
+  const from = item.from ?? item.madeFrom?.readyOn ?? item.madeFrom?.madeOn;
   return (!from || from <= date) && (!item.useBy || item.useBy >= date);
 }
 
 export interface Use {
   lot: Stocked;
   need: Need;
+  taken: number | null;
+  /** The ratio actually used for this lot, if it was weighed against a dry need. */
+  ratio: number | null;
 }
 
 export interface Allocation {
@@ -163,6 +135,10 @@ export interface Allocation {
   meals: Need[];
   inputs: Need[];
   uses: Use[];
+  /** Last lot partially meeting each remaining need. Never reuse another meal's ratio. */
+  source: Map<Need, Stocked>;
+  /** Needs where eligible stock may cover more than we can measure. */
+  unweighed: Set<Need>;
   /** Grams of each prepped food that nothing takes: Infinity if its weight is unknown. */
   left: Map<Stocked, number>;
 }
@@ -176,51 +152,68 @@ export function allocate(
   inputs: readonly Need[],
   made: readonly Stocked[],
   coming: readonly Stocked[],
+  manual: readonly Stocked[] = [],
 ): Allocation {
   const soonest = (a: Stocked, b: Stocked) => (a.useBy ?? "9999").localeCompare(b.useBy ?? "9999");
-  const lots = [...made, ...coming].filter(isPrepped).sort(soonest);
+  const lots = [...made, ...coming].filter(isPrepped).concat(manual).sort(soonest);
   const left = new Map(lots.map((lot) => [lot, lot.grams ?? Infinity]));
   const uses: Use[] = [];
+  const source = new Map<Need, Stocked>();
+  const unweighed = new Set<Need>();
 
   const draw = (need: Need, from: readonly Stocked[]): Need | null => {
     const key = matchKey(need.name);
     let open = need;
+    let supplied: Stocked | undefined;
+    let unknown = false;
     for (const lot of from) {
       const supply = left.get(lot)!;
       if (supply <= 0 || !keysOf(lot).includes(key) || !eatableOn(lot, need.date)) continue;
       const ratio = conversion(key, [open], [lot])?.ratio;
+      if (manual.includes(lot) && !ratio && formOfNeed(open) === "dry") continue;
+      // An unknown cooked amount cannot be covered by an arbitrary quantity of stock.
+      if ((open.grams === null || lot.grams === null) && (ratio || formOfNeed(open) === "cooked")) {
+        unknown = true;
+        continue;
+      }
       // A dry amount is met by what the batch's own cooked weight stands for. A cooked one,
       // gram for gram.
-      const wanted =
-        open.grams === null || !ratio || formOfNeed(open) !== "dry"
-          ? open.grams
-          : open.grams * (lot.madeFrom!.ratio ?? ratio);
+      const dryRatio = ratio && formOfNeed(open) === "dry" ? batchRatio(lot) ?? ratio : null;
+      const wanted = open.grams !== null && dryRatio ? open.grams * dryRatio : open.grams;
       // With no weight to go by, there is enough of it.
       if (wanted === null) {
-        uses.push({ lot, need });
+        uses.push({ lot, need, taken: null, ratio: null });
         return null;
       }
       const taken = Math.min(wanted, supply);
       if (taken <= 0) continue;
       left.set(lot, supply - taken);
-      uses.push({ lot, need });
+      uses.push({ lot, need, taken, ratio: dryRatio });
+      supplied = lot;
       if (wanted - taken <= 0.5) return null;
       const share = (wanted - taken) / wanted;
       open = { ...open, qty: open.qty === null ? null : open.qty * share, grams: open.grams! * share };
     }
+    if (supplied) source.set(open, supplied);
+    if (unknown) unweighed.add(open);
     return open;
   };
 
   const ready = lots.filter((lot) => !coming.includes(lot));
   const inputsLeft = inputs.flatMap((need) => {
     // Cooked food can't go back to being dry.
-    const usable = ready.filter((lot) => formOfNeed(need) !== "dry" || formOfItem(lot) !== "cooked");
+    const usable = ready.filter((lot) => formOfNeed(need) !== "dry" || formOfItem(lot) === "dry");
     return draw(need, usable) ?? [];
   });
   const mealsLeft = [...meals]
     .sort((a, b) => (a.date ?? "").localeCompare(b.date ?? ""))
     .flatMap((need) => draw(need, lots) ?? []);
-  return { meals: mealsLeft, inputs: inputsLeft, uses, left };
+  return { meals: mealsLeft, inputs: inputsLeft, uses, left, source, unweighed };
+}
+
+function batchRatio(lot: Stocked) {
+  const ratio = lot.madeFrom?.ratio;
+  return ratio && Number.isFinite(ratio) && ratio > 0 ? ratio : null;
 }
 
 export function shoppingList(
@@ -229,23 +222,39 @@ export function shoppingList(
   batches: Batches = { needs: [], coming: [] },
 ): ShoppingEntry[] {
   const prepped = [...pantry.filter(isPrepped), ...batches.coming];
-  const rest = pantry.filter((item) => !isPrepped(item));
+  // Allocate manually entered cooked stock alongside batches, sharing the same date
+  // ordering and remaining quantity. A dry batch input can never draw from either.
+  const allNeeds = [...needs, ...batches.needs];
+  const manual = pantry.filter((item) => {
+    if (item.kind !== "tracked" || isPrepped(item)) return false;
+    if (formOfItem(item) === "cooked") return true;
+    if (formOfItem(item) !== "canned") return false;
+    const key = matchKey(item.name);
+    // Canned beans still compare can-for-can in ordinary recipes. When a batch
+    // needs the dry ingredient, never leave the can among the raw pantry rows.
+    return batches.needs.some((need) => matchKey(need.name) === key && formOfNeed(need) === "dry") ||
+      !!conversion(key, allNeeds.filter((need) => matchKey(need.name) === key), [item]);
+  });
+  const rest = pantry.filter((item) => !isPrepped(item) && !manual.includes(item));
   const after = allocate(
     needs.filter((need) => !isWater(need.name)),
     batches.needs.filter((need) => !isWater(need.name)),
     pantry.filter(isPrepped),
     batches.coming,
+    manual,
   );
-  const used = new Set(after.uses.map((use) => matchKey(use.need.name)));
+  // `matchKey`, with a kitchen basic's everyday names counted under the one that is at home.
+  const keyFor = keyAgainst(rest);
+  const used = new Set(after.uses.map((use) => keyFor(use.need.name)));
 
   const by = <T>(list: readonly T[], keyOf: (item: T) => string) => {
     const map = new Map<string, T[]>();
     for (const item of list) map.set(keyOf(item), [...(map.get(keyOf(item)) ?? []), item]);
     return map;
   };
-  const wantedMeals = by(after.meals, (need) => matchKey(need.name));
-  const wantedInputs = by(after.inputs, (need) => matchKey(need.name));
-  const stocked = by(rest, (item) => keysOf(item)[0]);
+  const wantedMeals = by(after.meals, (need) => keyFor(need.name));
+  const wantedInputs = by(after.inputs, (need) => keyFor(need.name));
+  const stocked = by(rest, (item) => (item.madeFrom ? keysOf(item)[0] : keyFor(item.name)));
 
   const entries = new Map<string, ShoppingEntry>();
   const add = (key: string, name: string, amount: Amount | null, section: Category) => {
@@ -262,32 +271,71 @@ export function shoppingList(
     // A staple that is in stock covers any amount.
     if (staples.some((item) => item.status === "in")) continue;
 
-    let forMeals = wantedMeals.get(key) ?? [];
-    let forBatches = wantedInputs.get(key) ?? [];
-    const related = prepped.filter((item) => keysOf(item).includes(key));
-    const dry = conversion(key, [...forMeals, ...forBatches], [...tracked, ...related]);
-    const ratio = dry?.ratio ?? 1;
-    // Cooked food can't go back to being dry, so it is set apart from what a batch can use.
-    const ready = dry ? tracked.filter((item) => formOfItem(item) !== "dry") : [];
-    const raw = tracked.filter((item) => !ready.includes(item));
-
-    if (ready.length) {
-      const asked = forBatches.filter((need) => formOfNeed(need) !== "dry");
-      const taken = takeFrom(asked, supplyOf(ready, ratio), ratio);
-      forBatches = [...forBatches.filter((need) => !asked.includes(need)), ...taken.left];
-      forMeals = takeFrom(forMeals, taken.supply, ratio).left;
+    const forMeals = wantedMeals.get(key) ?? [];
+    const forBatches = wantedInputs.get(key) ?? [];
+    const uses = after.uses.filter((use) => keyFor(use.need.name) === key);
+    const raw = tracked;
+    const remaining = [...forMeals, ...forBatches];
+    const original = allNeeds.filter((need) => keyFor(need.name) === key);
+    const usual = conversion(key, original, [])?.ratio;
+    const dryCover = uses.flatMap(({ taken, ratio }) => taken && ratio ? [{ cooked: taken, ratio }] : []);
+    const steps: NonNullable<DryWeight["steps"]> = [];
+    let uncertain = remaining.some((need) => after.unweighed.has(need) || (need.grams === null && !need.qty));
+    const wanted = remaining.map((need) => {
+      const form = formOfNeed(need);
+      if (form === "dry") return need;
+      const source = after.source.get(need);
+      const measured = source && !batches.coming.includes(source) ? batchRatio(source) : null;
+      // A can bought as a can needs no dry conversion. A cooked shortfall
+      // uses the lot that partly supplied this need, otherwise the food table.
+      const ratio = measured ?? usual;
+      if (!ratio || need.grams === null) {
+        if (form === "cooked" || ratio) uncertain = true;
+        return need;
+      }
+      const measuredYield = measured ? source?.madeFrom?.yieldGrams ?? null : null;
+      const step = steps.find((part) => part.ratio === ratio && part.measuredYield === measuredYield);
+      if (step) step.cooked += need.grams;
+      else steps.push({ cooked: need.grams, ratio, measuredYield });
+      return asDry(need, ratio);
+    });
+    const ratio = steps[0]?.ratio ?? dryCover[0]?.ratio ?? usual;
+    if (ratio && [...remaining, ...raw].some((item) => item.grams === null)) uncertain = true;
+    if (uncertain) {
+      const first = remaining.find((need) => formOfNeed(need) !== "dry") ?? remaining[0];
+      const amount = amountFor(remaining);
+      // Preserve the original unit. Unknown amounts are not staples.
+      add(key, first.name, amount, sectionOf(first.name));
+      const entry = entries.get(key)!;
+      entry.uncertain = true;
+      if (!amount) entry.unit = first.unit;
+      continue;
     }
-
-    let wanted = [...forMeals, ...forBatches];
-    if (dry) wanted = wanted.map((need) => asDry(need, ratio));
     if (!wanted.length) continue;
     if (raw.length) {
       const short = shortfall(wanted, raw);
-      if (short) add(key, wanted[0].name, short, raw[0].category);
+      if (short) add(key, wanted[0].name, asBought(short, wanted, raw), raw[0].category);
     } else if (!staples.length) {
-      add(key, wanted[0].name, amountFor(wanted), sectionOf(wanted[0].name));
+      add(key, wanted[0].name, asBought(amountFor(wanted), wanted, raw), sectionOf(wanted[0].name));
     } else if (tracked.length || used.has(key)) {
       add(key, staples[0].name, null, staples[0].category);
+    }
+    const entry = entries.get(key);
+    if (entry && ratio && entry.grams !== null) {
+      const prepared = uses.reduce((n, use) => n + (formOfNeed(use.need) === "dry" ? 0 : use.taken ?? 0), 0);
+      const dry = total(remaining.filter((need) => formOfNeed(need) === "dry").map((need) => need.grams));
+      const left = steps.reduce((sum, step) => sum + step.cooked, 0);
+      const converted = steps.reduce((sum, step) => sum + step.cooked / step.ratio, 0);
+      const onHand = total(raw.map((item) => item.grams));
+      if (dry !== null && onHand !== null) {
+        entry.dryWeight = {
+          ...(steps.length > 1 ? { steps } : {}),
+          ...(dryCover.length ? { dryCover } : {}),
+          cooked: left + prepared, prepared, ratio, dry, onHand,
+          measuredYield: steps[0]?.measuredYield ?? null,
+          short: Math.max(0, dry + converted - onHand),
+        };
+      }
     }
     // Otherwise it is a staple that is low or out, listed below.
   }
@@ -296,7 +344,7 @@ export function shoppingList(
     const staples = items.filter((item) => item.kind === "staple");
     if (!staples.length || entries.has(key) || staples.some((item) => item.status === "in")) continue;
     // Enough of it in a measured entry also counts as having it.
-    if (items.some((item) => item.kind === "tracked") || prepped.some((item) => keysOf(item).includes(key))) continue;
+    if (items.some((item) => item.kind === "tracked") || [...prepped, ...manual].some((item) => keysOf(item).includes(key))) continue;
     add(key, staples[0].name, null, staples[0].category);
   }
 

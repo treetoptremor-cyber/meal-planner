@@ -4,6 +4,7 @@ import path from "node:path";
 import { eq } from "drizzle-orm";
 import { generateKeyPair, SignJWT, type JWTVerifyGetKey } from "jose";
 import { NextRequest } from "next/server";
+import ts from "typescript";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as oauthCallback } from "@/app/api/auth/[provider]/callback/route";
 import { GET as oauthStart } from "@/app/api/auth/[provider]/route";
@@ -19,6 +20,13 @@ import * as rulesRoute from "@/app/api/people/[id]/rules/route";
 import * as extraRoute from "@/app/api/plan/extras/[id]/route";
 import * as eatRoute from "@/app/api/plan/meals/[id]/eat/route";
 import * as mealRoute from "@/app/api/plan/meals/[id]/route";
+import * as ateRoute from "@/app/api/plan/meals/[id]/ate/route";
+import * as cookRoute from "@/app/api/plan/meals/[id]/cook/route";
+import * as newRoute from "@/app/api/plan/meals/[id]/new/route";
+import * as portionRoute from "@/app/api/plan/meals/[id]/portion/route";
+import * as swapRoute from "@/app/api/plan/meals/[id]/swap/route";
+import * as basicsRoute from "@/app/api/pantry/basics/route";
+import * as makeRoute from "@/app/api/prep/batches/[id]/make/route";
 import * as shoppingRoute from "@/app/api/plan/shopping/[id]/route";
 import * as batchRoute from "@/app/api/prep/batches/[id]/route";
 import * as copyRoute from "@/app/api/prep/templates/[id]/copy/route";
@@ -85,13 +93,13 @@ beforeEach(async () => {
     food: await one(db.insert(t.ingredientFoods).values({ name: SECRET, normalizedName: SECRET, query: SECRET, fdcId: 999_001, source: "mock", matchedAt: new Date() }).returning()),
     card: await one(db.insert(t.libraryCards).values({ title: SECRET, sourceType: "blog", ingredients: [], tags: [], mealTypes: ["dinner"], sourceLines: [], sourceUrl: "https://example.test/chili", normalizedLink: "example.test/chili" }).returning()),
     import: await one(db.insert(t.imports).values({ fileName: SECRET, counts: { lines: 0, new: 0, already: 0, filled: 0, skipped: 0 }, skipped: [] }).returning()),
-    meal: await one(db.insert(t.planMeals).values({ planId: plan, date: WEEK, slot: "dinner", kind: "idea", idea: { name: SECRET, ingredients: [], counted: [], tags: [] } as never, alternates: [], seen: [] }).returning()),
+    meal: await one(db.insert(t.planMeals).values({ planId: plan, date: WEEK, slot: "dinner", kind: "idea", idea: { title: SECRET, ingredients: [], counted: [], tags: [] } as never, alternates: [], seen: [] }).returning()),
     shopping: await one(db.insert(t.shoppingItems).values({ planId: plan, key: SECRET, name: SECRET, section: "other" }).returning()),
     template: await one(db.insert(t.prepRecipes).values({ name: SECRET, kind: "other" as never, inputs: [], yieldGrams: 100, minutes: 5, fridgeDays: 3 }).returning()),
     batch: await one(db.insert(t.prepBatches).values({ recipe: template as never, scale: 1, weekStart: WEEK }).returning()),
   };
-  ids.extra = await one(db.insert(t.planExtras).values({ planId: plan, cardId: ids.card, dish: { name: SECRET, ingredients: [], counted: [], tags: [] } as never }).returning());
-  ids.swap = await one(db.insert(t.mealSwaps).values({ planMealId: ids.meal, dish: { name: SECRET, ingredients: [], counted: [], tags: [] } as never }).returning());
+  ids.extra = await one(db.insert(t.planExtras).values({ planId: plan, cardId: ids.card, dish: { title: SECRET, ingredients: [], counted: [], tags: [] } as never }).returning());
+  ids.swap = await one(db.insert(t.mealSwaps).values({ planMealId: ids.meal, dish: { title: SECRET, ingredients: [], counted: [], tags: [] } as never }).returning());
   ids.intake = await one(db.insert(t.intakeLogs).values({ personId: person, date: WEEK, text: SECRET, servings: 1, macros: {} as never, parts: [] }).returning());
   session.token = createSessionToken(Date.now(), sam);
 });
@@ -136,6 +144,16 @@ describe("someone else's rows, asked for by id", () => {
     ["lock a meal", () => call(mealRoute.PATCH, "PATCH", ids.meal, { locked: true })],
     ["mark a meal eaten", () => call(eatRoute.POST, "POST", ids.meal)],
     ["undo a meal eaten", () => call(eatRoute.DELETE, "DELETE", ids.meal)],
+    ["set a meal's portion", () => call(portionRoute.PATCH, "PATCH", ids.meal, { action: "set", amount: 200, unit: "g", measured: { grams: 400, cups: null } })],
+    ["remove a meal's portion", () => call(portionRoute.PATCH, "PATCH", ids.meal, { action: "remove" })],
+    ["undo a meal's portion", () => call(portionRoute.PATCH, "PATCH", ids.meal, { action: "undo" })],
+    ["see a meal's swaps", () => call(swapRoute.GET, "GET", ids.meal)],
+    ["swap a meal", () => call(swapRoute.POST, "POST", ids.meal, { cardId: ids.card })],
+    ["ask for a new meal", () => call(newRoute.POST, "POST", ids.meal)],
+    ["cook a meal", () => call(cookRoute.POST, "POST", ids.meal, {})],
+    ["undo a cooked meal", () => call(cookRoute.DELETE, "DELETE", ids.meal)],
+    ["say who ate a meal", () => call(ateRoute.PUT, "PUT", ids.meal, { people: [{ personId: ids.person, servings: 1 }] })],
+    ["make a batch", () => call(makeRoute.POST, "POST", ids.batch, { storage: "fridge", today: WEEK })],
     ["resize an extra", () => call(extraRoute.PATCH, "PATCH", ids.extra, { servings: 9 })],
     ["remove an extra", () => call(extraRoute.DELETE, "DELETE", ids.extra)],
     ["read an import", () => call(importRoute.GET, "GET", ids.import)],
@@ -145,6 +163,8 @@ describe("someone else's rows, asked for by id", () => {
   it.each(attempts)("can't %s", async (_name, attempt) => {
     const before = await ownersRows();
     const response = await attempt();
+    expect(response.status).toBeGreaterThanOrEqual(400);
+    expect(response.status).toBeLessThan(500);
     expect(await response.text()).not.toContain(SECRET);
     expect(await ownersRows()).toEqual(before);
   });
@@ -165,6 +185,33 @@ describe("what a new account sees", () => {
     await runAs(1, () => updateSettings({ weekStart: "sunday" }));
     expect((await runAs(sam, getHousehold)).settings.weekStart).toBe("monday");
     expect(await runAs(sam, getSaveKey)).not.toBe(await runAs(1, getSaveKey));
+  });
+
+  it("is asked about kitchen basics for itself, whatever the owner answered", async () => {
+    const db = await getDb();
+    await db.delete(t.pantryItems);
+    const asked = async (user: number) =>
+      (await db.select({ at: t.settings.basicsAskedAt }).from(t.settings).where(eq(t.settings.id, user)))[0]?.at ?? null;
+    const needed = async (user: number) => {
+      session.token = createSessionToken(Date.now(), user);
+      return (await (await call(basicsRoute.GET, "GET", 0)).json()).needed;
+    };
+    expect([await needed(1), await needed(sam)]).toEqual([true, true]);
+
+    // Sam answers: the owner is still asked, and gets none of Sam's basics.
+    expect((await call(basicsRoute.POST, "POST", 0, { have: ["salt"] })).status).toBe(200);
+    expect(await asked(sam)).toBeInstanceOf(Date);
+    expect(await asked(1)).toBeNull();
+    expect((await runAs(1, getPantry)).items).toEqual([]);
+    expect((await runAs(sam, getPantry)).items.map((item) => item.name)).toEqual(["salt"]);
+    expect([await needed(1), await needed(sam)]).toEqual([true, false]);
+
+    // And the other way round: the owner's answer leaves Sam's as it was.
+    const before = await asked(sam);
+    session.token = createSessionToken();
+    expect((await call(basicsRoute.POST, "POST", 0, { have: [] })).status).toBe(200);
+    expect(await asked(1)).toBeInstanceOf(Date);
+    expect(await asked(sam)).toEqual(before);
   });
 
   it("has its own first person, who is primary", async () => {
@@ -309,6 +356,15 @@ describe("the sign-in flow", () => {
     expect(response.headers.get("location")).toBe("/login?error=oauth");
   });
 
+  it("keeps a recipe waiting to be saved through a sign-in that didn't finish", async () => {
+    const cookie = `${FLOW_COOKIE}=${sealFlow(newFlow("google", "/save", null))}`;
+    const back = await oauthCallback(new NextRequest("http://localhost/api/auth/google/callback?error=access_denied", { headers: { cookie } }), { params: Promise.resolve({ provider: "google" }) });
+    expect(back.headers.get("location")).toBe("/login?error=oauth&next=%2Fsave");
+    const unknown = (next: string) => oauthStart(new NextRequest(`http://localhost/api/auth/nobody?next=${encodeURIComponent(next)}`), { params: Promise.resolve({ provider: "nobody" }) });
+    expect((await unknown("/save")).headers.get("location")).toBe("/login?error=provider&next=%2Fsave");
+    expect((await unknown("https://elsewhere.example")).headers.get("location")).toBe("/login?error=provider");
+  });
+
   it("is reachable signed out, and nothing next to it is", () => {
     for (const path of ["/api/auth/google", "/api/auth/google/callback", "/api/auth/apple", "/api/auth/apple/callback", "/api/auth/test"]) {
       expect(proxy(new NextRequest(`http://localhost${path}`)).status).toBe(200);
@@ -330,6 +386,64 @@ describe("pages that read someone's data", () => {
         expect(source, `${file} calls ${name}`).toContain(`runAs(user, ${name})`);
         expect(source, `${file} calls ${name}`).not.toMatch(new RegExp(`\\b${name}\\(`));
       }
+    }
+  });
+});
+
+describe("queries on private tables", () => {
+  // The guard in lib/db sees only queries a test happens to run, and passes any that name an owner
+  // somewhere. This reads every query in the source instead.
+  const PRIVATE = ["people", "pantryItems", "imports", "plans", "planMeals", "shoppingItems", "cookEvents", "planExtras", "intakeLogs", "prepRecipes", "prepSeed", "prepBatches"];
+  // These have no owner column, so a query on one is limited through its meal, or by the account's id.
+  const THROUGH: Record<string, RegExp> = { mealSwaps: /mine\(\s*planMeals\b/, settings: /eq\(settings\.id, currentUserId\(\)\)/ };
+  // Deleting a card takes it out of everyone's breakfasts.
+  const ACROSS = ["src/lib/library/store.ts: settings", "src/lib/library/store.ts: settings"];
+
+  it("cover every table that holds something of a person's", () => {
+    const owned = Object.entries(t).flatMap(([name, table]) => ("userId" in table ? [name] : []));
+    expect(owned.filter((name) => !["identities", "aiCalls"].includes(name)).sort()).toEqual([...PRIVATE].sort());
+  });
+
+  it("all say whose rows they want", () => {
+    const files = readdirSync("src", { recursive: true, encoding: "utf8" }).filter((file) => /\.tsx?$/.test(file));
+    const unscoped: string[] = [];
+    let seen = 0;
+    for (const file of files) {
+      const source = ts.createSourceFile(file, readFileSync(path.join("src", file), "utf8"), ts.ScriptTarget.Latest, true);
+      const visit = (node: ts.Node): void => {
+        if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && ["from", "update", "delete"].includes(node.expression.name.text)) {
+          const table = node.arguments[0]?.getText();
+          const scoped = PRIVATE.includes(table) ? new RegExp(`mine\\(\\s*${table}\\b`) : THROUGH[table];
+          if (scoped) {
+            seen++;
+            let whole: ts.Node = node;
+            while (ts.isPropertyAccessExpression(whole.parent) || (ts.isCallExpression(whole.parent) && whole.parent.expression === whole)) whole = whole.parent;
+            if (!scoped.test(whole.getText())) unscoped.push(`src/${file}: ${table}`);
+          }
+        }
+        ts.forEachChild(node, visit);
+      };
+      visit(source);
+    }
+    expect(seen).toBeGreaterThan(100);
+    expect(unscoped).toEqual(ACROSS);
+  });
+});
+
+describe("API routes", () => {
+  // These find out who is asking themselves, or are how someone signs in.
+  const BY_HAND = ["auth/[provider]/callback", "auth/[provider]", "auth/login", "auth/logout", "auth/test", "import/[id]/skipped", "status"];
+
+  it("all run as the signed-in user", () => {
+    const root = "src/app/api";
+    const routes = readdirSync(root, { recursive: true, encoding: "utf8" }).filter((file) => file.endsWith("route.ts"));
+    expect(routes.length).toBeGreaterThan(50);
+    for (const file of routes) {
+      if (BY_HAND.includes(path.dirname(file))) continue;
+      const source = readFileSync(path.join(root, file), "utf8");
+      const methods = [...source.matchAll(/export (?:const|async function|function) (GET|POST|PUT|PATCH|DELETE)\b([^\n]*)/g)];
+      expect(methods.length, file).toBeGreaterThan(0);
+      for (const [, method, rest] of methods) expect(rest, `${method} ${file}`).toMatch(/^ = (apiRoute|ownerRoute|progressRoute)\b/);
     }
   });
 });

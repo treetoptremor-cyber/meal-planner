@@ -91,7 +91,7 @@ export async function loadPlanned(): Promise<Planned[]> {
 export function batchesOf(week: string, planned: readonly Planned[]): Batches {
   const mine = planned.filter((batch) => batch.week === week);
   return {
-    needs: mine.flatMap((batch) => needsOfBatch(batch.recipe)),
+    needs: mine.flatMap((batch) => needsOfBatch(batch.recipe).map((need) => ({ ...need, date: batch.prepDate }))),
     coming: mine.map((batch) => outputOf(batch.recipe, batch.id, batch.prepDate)),
   };
 }

@@ -45,6 +45,8 @@ export interface Defaults {
 }
 
 export interface PrepRow extends Defaults {
+  /** Weight per cup of the finished food, distinct from the dry input. */
+  cookedGramsPerCup?: number;
   /** The main ingredient, as typed on a shopping list. */
   name: string;
   kind: PrepKind;
@@ -110,9 +112,9 @@ const ANY_PROTEIN =
 
 export const PREP_TABLE: PrepRow[] = [
   // Rice takes the short end of the guidance: it spoils the least visibly.
-  { ...grain, name: "white rice", aliases: ["long grain white rice", "long grain rice"], query: "rice white raw", gramsPerCup: 185, fridgeDays: 3, methods: grainMethods([2.5, 3, 25], [1.7, 2.6, 30], [1.4, 2.3, 20]) },
-  { ...grain, name: "brown rice", aliases: ["long grain brown rice"], query: "rice brown raw", gramsPerCup: 190, fridgeDays: 3, methods: grainMethods([2.8, 2.7, 50], [2.2, 2.6, 60], [1.5, 2.4, 40]) },
-  { ...grain, name: "farro", aliases: ["pearled farro"], query: "farro raw", gramsPerCup: 180, methods: grainMethods([4, 2.4, 35], [2.5, 2.4, 45], [2.5, 2.4, 30]) },
+  { ...grain, name: "white rice", cookedGramsPerCup: 195, aliases: ["long grain white rice", "long grain rice"], query: "rice white raw", gramsPerCup: 185, fridgeDays: 3, methods: grainMethods([2.5, 3, 25], [1.7, 2.6, 30], [1.4, 2.3, 20]) },
+  { ...grain, name: "brown rice", cookedGramsPerCup: 195, aliases: ["long grain brown rice"], query: "rice brown raw", gramsPerCup: 190, fridgeDays: 3, methods: grainMethods([2.8, 2.7, 50], [2.2, 2.6, 60], [1.5, 2.4, 40]) },
+  { ...grain, name: "farro", cookedGramsPerCup: 190, aliases: ["pearled farro"], query: "farro raw", gramsPerCup: 180, methods: grainMethods([4, 2.4, 35], [2.5, 2.4, 45], [2.5, 2.4, 30]) },
   { ...grain, name: "quinoa", aliases: ["white quinoa"], query: "quinoa raw", gramsPerCup: 170, methods: grainMethods([2.5, 3, 20], [2, 2.8, 25], [1.7, 2.7, 15]) },
   { ...grain, name: "barley", aliases: ["pearl barley", "pearled barley"], query: "barley pearled raw", gramsPerCup: 200, methods: grainMethods([3.5, 3.2, 45], [3, 3, 55], [2.8, 3, 35]) },
   { ...grain, name: "bulgur", query: "bulgur raw", gramsPerCup: 140, methods: grainMethods([2, 2.8, 20], [1.8, 2.7, 25]) },
@@ -121,7 +123,7 @@ export const PREP_TABLE: PrepRow[] = [
 
   { ...legume, name: "black beans", query: "beans black raw", gramsPerCup: 195, methods: potMethods([4, 2.3, 90], [3, 2.2, 55]) },
   { ...legume, name: "chickpeas", aliases: ["garbanzo beans"], query: "chickpeas raw", gramsPerCup: 200, methods: potMethods([4, 2.2, 120], [3, 2.1, 70]) },
-  { ...legume, name: "lentils", aliases: ["green lentils", "brown lentils"], query: "lentils raw", gramsPerCup: 190, methods: potMethods([3, 2.5, 30], [2.5, 2.4, 25]) },
+  { ...legume, name: "lentils", cookedGramsPerCup: 198, aliases: ["green lentils", "brown lentils"], query: "lentils raw", gramsPerCup: 190, methods: potMethods([3, 2.5, 30], [2.5, 2.4, 25]) },
   { ...legume, name: "red lentils", query: "lentils red raw", gramsPerCup: 190, methods: potMethods([3, 2.5, 20], [2.5, 2.4, 15]) },
   { ...legume, name: "white beans", aliases: ["cannellini beans", "cannellini", "great northern beans", "navy beans"], query: "beans white raw", gramsPerCup: 200, methods: potMethods([4, 2.4, 90], [3, 2.3, 55]) },
   { ...legume, name: "pinto beans", query: "beans pinto raw", gramsPerCup: 195, methods: potMethods([4, 2.4, 90], [3, 2.3, 55]) },

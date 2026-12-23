@@ -1,9 +1,11 @@
+import { finishReview, openWeekMeals, returnFromShopping } from "../e2e/plan-navigation";
 // Verifier (final acceptance): the §5 journey of V1_BUILD_PLAN.md from an empty database at
 // 375×812 with mocked services. One screenshot per step in verification/final/.
 // Run: npx playwright test --config tests/verifier/final-journey.config.ts
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_PASSWORD } from "../e2e/env";
+import { goTo } from "../e2e/nav";
 import { shelfPhoto } from "../fixtures/photos";
 
 const NOW = "2027-06-08T12:00:00"; // a Tuesday
@@ -44,8 +46,9 @@ const button = (page: Page, name: string | RegExp) => page.getByRole("button", {
 const heading = (page: Page, name: string) => page.getByRole("heading", { name, exact: true });
 const meal = (page: Page, name: string) => page.getByRole("listitem", { name, exact: true });
 const summary = (page: Page, name: string) => meal(page, name).locator("button[aria-expanded]");
-const nav = (page: Page, name: string) => page.getByRole("navigation").getByRole("link", { name, exact: true });
-const home = (page: Page) => page.getByRole("link", { name: "Meal Planner", exact: true }).click();
+// Phase 12a: the pages are in the menu now, and the week is reached by the name Déjeuner.
+const nav = (page: Page, name: string) => ({ click: () => goTo(page, name) });
+const home = (page: Page) => page.getByRole("link", { name: "Déjeuner", exact: true }).click();
 
 const pantry = async (page: Page) => (await (await page.request.get("/api/pantry")).json()).items as Item[];
 const planState = async (page: Page) =>
@@ -132,6 +135,7 @@ test("§5 final acceptance journey (mocked, phone size)", async ({ page }) => {
 
   // 2. Pantry from a photo, then from a typed list.
   await nav(page, "Pantry").click();
+  await button(page, "Add food").click();
   await button(page, "Photo").click();
   await page.getByLabel("Photos").setInputFiles([{ name: "shelf.png", mimeType: "image/png", buffer: shelfPhoto(3, 400, 300) }]);
   await button(page, "Read photo").click();
@@ -142,6 +146,7 @@ test("§5 final acceptance journey (mocked, phone size)", async ({ page }) => {
   await savePhoto.click();
   await expect.poll(async () => (await pantry(page)).length).toBeGreaterThan(0);
   const fromPhoto = (await pantry(page)).length;
+  await button(page, "Add food").click();
   await button(page, "Type").click();
   await page.getByLabel("What do you have?").fill("3 carrots, 1 bag of spinach, 1 lb ground turkey, 2 lb rice, cumin");
   await button(page, "Read items").click();
@@ -158,23 +163,33 @@ test("§5 final acceptance journey (mocked, phone size)", async ({ page }) => {
     "https://blog.example.com/weeknight-tofu",
     "https://recipes.example.com/lentil-apple-salad",
   ];
+  await button(page, "Add recipes by link").click();
   await page.getByLabel("Add recipes by link").fill(links.join("\n"));
   await button(page, "Add to library").click();
+  await expect(page.getByRole("list", { name: "Added links" })).toBeVisible();
+  await button(page, "Back to Library").click();
   const cards = page.getByRole("list", { name: "Recipes" }).getByRole("listitem");
   await expect(cards).toHaveCount(3);
-  for (const link of links) await expect(page.locator(`a[href="${link}"]`).first()).toBeAttached();
+  const sources = [];
+  for (let index = 0; index < links.length; index++) {
+    await cards.nth(index).getByRole("button").first().click();
+    sources.push(await page.locator('a[target="_blank"]').first().getAttribute("href"));
+    await button(page, "Back to Library").click();
+  }
+  expect(sources.sort()).toEqual([...links].sort());
   await step(page, "03-library");
 
   // 4. (Phase 10) Two breakfasts into My breakfasts, one searched in the library and one typed,
   // then generate a week: every day has a breakfast, and they rotate.
   await home(page);
-  await button(page, "Plan my week").click();
-  await button(page, "Add a breakfast").click();
+  await page.getByRole("link", { name: "Plan my week", exact: true }).click();
+  await button(page, "My breakfasts").click();
+  await button(page, "Search your library").click();
   await page.getByLabel("Search your library").fill("lentil");
   await page.getByRole("button", { name: /^Add .*lentil/i }).first().click();
   const mine = page.getByRole("list", { name: "My breakfasts" });
   await expect(mine).toContainText(/lentil/i);
-  await button(page, "Add a breakfast").click();
+  await button(page, "Type breakfasts in").click();
   await page.getByLabel("Type breakfasts in").fill("eggs and toast");
   await button(page, "Read my breakfasts").click();
   await expect(page.getByLabel("Breakfast 1 name")).toHaveValue("Eggs and toast");
@@ -185,7 +200,9 @@ test("§5 final acceptance journey (mocked, phone size)", async ({ page }) => {
   const myTitles = ((await (await page.request.get("/api/breakfasts")).json()).mine as { title: string }[]).map((b) => b.title);
   expect(myTitles).toHaveLength(2);
   await step(page, "04b-my-breakfasts");
+  await button(page, "Plan my week").click();
   await button(page, "Make the plan").click();
+  await finishReview(page);
   await expect(page.getByRole("listitem", { name: /(breakfast|lunch|dinner)$/ })).toHaveCount(21, { timeout: 30_000 });
   const planned = await meals(page);
   expect(planned).toHaveLength(21);
@@ -215,12 +232,14 @@ test("§5 final acceptance journey (mocked, phone size)", async ({ page }) => {
   const wedBefore = await mealAt(page, 2, "breakfast");
   await summary(page, "Wednesday breakfast").click();
   await meal(page, "Wednesday breakfast").getByRole("button", { name: "Swap" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Choose for me" }).click();
   await expect(meal(page, "Wednesday breakfast").getByTestId("meal-title")).not.toHaveText(wedBefore.title!);
   const wedAfter = await mealAt(page, 2, "breakfast");
   expect([wedAfter.title ?? "", ...wedAfter.ingredients.map((i) => i.name)].join(" ")).not.toMatch(SESAME);
   const thuBefore = await mealAt(page, 3, "dinner");
   await summary(page, "Thursday dinner").click();
   await meal(page, "Thursday dinner").getByRole("button", { name: "Swap" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Choose for me" }).click();
   await expect(meal(page, "Thursday dinner").getByTestId("meal-title")).not.toHaveText(thuBefore.title!);
   expect((await mealAt(page, 3, "dinner")).servings).toBe(4);
   const shopBefore = JSON.stringify((await planState(page)).shopping);
@@ -229,6 +248,7 @@ test("§5 final acceptance journey (mocked, phone size)", async ({ page }) => {
   const lunch = meal(page, "Friday lunch");
   await expect(lunch).toContainText("Leftovers from Thursday");
   await lunch.getByRole("button", { name: "Give it its own meal" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: /^Choose for me/ }).click();
   await expect(lunch).not.toContainText("Leftovers from");
   await expect.poll(async () => (await mealAt(page, 3, "dinner")).servings).toBe(2);
   expect((await mealAt(page, 4, "lunch")).kind).toBe("idea");
@@ -237,14 +257,17 @@ test("§5 final acceptance journey (mocked, phone size)", async ({ page }) => {
   const satBefore = await mealAt(page, 5, "dinner");
   await summary(page, "Saturday dinner").click();
   const saturday = meal(page, "Saturday dinner");
-  await saturday.getByRole("button", { name: "Alex", exact: true }).click();
-  await expect(saturday.getByRole("button", { name: "Alex", exact: true })).toHaveAttribute("aria-pressed", "false");
+  await saturday.getByRole("button", { name: "Who's eating" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Alex", exact: true }).click();
+  await expect(dialog.getByRole("button", { name: "Alex", exact: true })).toHaveAttribute("aria-pressed", "false");
+  await button(page, "Done").click();
   await expect.poll(async () => (await mealAt(page, 5, "dinner")).servings).toBe(satBefore.servings - 1);
   expect((await mealAt(page, 5, "dinner")).eaters).not.toContain(alex.id);
   await step(page, "05-changes");
 
   // 6. Shopping list: check off 3 items; each lands in the pantry with an amount.
-  await page.getByRole("button", { name: /^Shopping list \(\d+\)$/ }).click();
+  await page.getByRole("link", { name: "Shopping List", exact: true }).click();
   const had = await pantry(page);
   for (let n = 1; n <= 3; n++) {
     await page.getByRole("checkbox", { checked: false }).first().click();
@@ -258,7 +281,7 @@ test("§5 final acceptance journey (mocked, phone size)", async ({ page }) => {
   await step(page, "06-shopping");
 
   // 7. Cook Monday dinner and Tuesday breakfast; the pantry changes.
-  await button(page, "Meals").click();
+  await returnFromShopping(page);
   const beforeCook: Record<string, string> = {};
   const tuesdayBreakfast = await mealAt(page, 1, "breakfast");
   for (const [day, slot] of [["Monday", "dinner"], ["Tuesday", "breakfast"]] as const) {
@@ -266,10 +289,10 @@ test("§5 final acceptance journey (mocked, phone size)", async ({ page }) => {
     await summary(page, `${day} ${slot}`).click();
     beforeCook[day] = snapshot(await pantry(page));
     await dinner.getByRole("button", { name: "Cooked", exact: true }).click();
-    await expect(dinner.getByRole("heading", { name: "Take from the pantry" })).toBeVisible();
-    expect(await dinner.getByRole("list", { name: "From the pantry" }).getByRole("listitem").count()).toBeGreaterThan(0);
+    await expect(dialog.getByRole("heading", { name: "Take from the pantry" })).toBeVisible();
+    await expect(dialog.getByRole("list", { name: "From the pantry" }).getByRole("listitem").first()).toBeVisible();
     if (day === "Monday") await step(page, "07a-cook-preview");
-    await dinner.getByRole("button", { name: "Confirm cooked" }).click();
+    await dialog.getByRole("button", { name: "Confirm cooked" }).click();
     await expect(dinner.getByRole("button", { name: "Undo cooking" })).toBeVisible();
     expect(snapshot(await pantry(page)), `${day}: pantry updated`).not.toBe(beforeCook[day]);
   }
@@ -280,10 +303,14 @@ test("§5 final acceptance journey (mocked, phone size)", async ({ page }) => {
   // 8. Day view (Tuesday) shows macros, Tuesday's breakfast included.
   await nav(page, "Notes").click();
   await expect(heading(page, "Notes")).toBeVisible();
+  await button(page, /^Totals/).click();
   await expect(page.getByTestId("total-kcal")).toContainText(/[1-9][\d,]* kcal/);
+  await button(page, "Notes").click();
   const eaten = page.getByRole("list", { name: "Eaten" });
   await expect(eaten.locator(":scope > li")).toHaveCount(1);
-  await expect(eaten.getByTestId("entry-totals").first()).toContainText("protein");
+  await eaten.getByRole("button").first().click();
+  await expect(page.getByTestId("entry-totals")).toContainText("protein");
+  await button(page, "Notes").click();
   await expect(eaten.locator(":scope > li").first()).toContainText(tuesdayBreakfast.title!);
   const day8 = await diary(page);
   expect(day8.entries).toHaveLength(1);
@@ -291,6 +318,7 @@ test("§5 final acceptance journey (mocked, phone size)", async ({ page }) => {
   await step(page, "08-day-macros");
 
   // 9. Quick-log a snack.
+  await button(page, "Quick log").click();
   await page.getByLabel(/^Quick log/).fill("a banana");
   await button(page, "Add").click();
   await expect(eaten.getByRole("listitem", { name: "a banana" })).toBeVisible();
@@ -307,6 +335,7 @@ test("§5 final acceptance journey (mocked, phone size)", async ({ page }) => {
   // 10. Undo Tuesday's breakfast: the pantry returns exactly to its state before it was cooked.
   expect(snapshot(await pantry(page))).toBe(afterTuesday);
   await home(page);
+  await openWeekMeals(page);
   await summary(page, "Tuesday breakfast").click();
   const tuesday = meal(page, "Tuesday breakfast");
   await tuesday.getByRole("button", { name: "Undo cooking" }).click();
@@ -323,23 +352,21 @@ test("§5 final acceptance journey (mocked, phone size)", async ({ page }) => {
   await nav(page, "Prep").click();
   await expect(heading(page, "Templates")).toBeVisible();
   const grains = page.getByRole("list", { name: "Grains", exact: true });
-  const row = (name: string) =>
-    grains.getByRole("listitem").filter({ has: page.getByRole("button", { name: new RegExp(`^${name}\\s*Makes`) }) });
-  await row("White rice").getByRole("button", { name: /^White rice\s*Makes/ }).click();
-  await row("White rice").getByRole("button", { name: "Edit", exact: true }).click();
-  await row("White rice").getByLabel("Main ingredient").selectOption("farro");
-  await expect(row("White rice").getByLabel("Name", { exact: true })).toHaveValue("Farro");
+  await grains.getByRole("button", { name: /^White rice/ }).click();
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByLabel("Main ingredient").selectOption("farro");
+  await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Farro");
   await step(page, "11a-swap-grain", true);
-  await row("White rice").getByRole("button", { name: "Save template" }).click();
-  const farro = grains.getByRole("listitem").filter({ hasText: /Farro/ }).filter({ has: page.getByRole("button", { name: "Plan this batch" }) });
-  await farro.first().getByRole("button", { name: "Plan this batch" }).click();
+  await page.getByRole("button", { name: "Save template" }).click();
+  await page.getByRole("button", { name: "Plan this batch" }).click();
   const batches = page.getByRole("list", { name: "Planned batches", exact: true });
   await expect(batches).toContainText(/farro/i);
   await step(page, "11b-planned", true);
   const beforeMake = await pantry(page);
-  await batches.getByRole("button", { name: "Made it" }).click();
+  await batches.getByRole("button", { name: /^Farro/ }).click();
+  await button(page, "Made it").click();
   await step(page, "11c-made-it", true);
-  await batches.getByRole("button", { name: "Add to pantry" }).click();
+  await dialog.getByRole("button", { name: "Add to pantry" }).click();
   await expect(page.getByRole("list", { name: "Made batches", exact: true })).toContainText(/Farro/);
   const afterMake = await pantry(page);
   const cooked = afterMake.find((i) => i.name === "cooked farro");

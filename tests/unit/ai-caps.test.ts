@@ -169,9 +169,17 @@ describe("through the AI adapter", () => {
 
 describe("what someone is shown", () => {
   it("counts down, and is nothing for the owner", async () => {
-    expect(await aiAllowance(db, sam, NOW)).toEqual({ left: 10, of: 10, resets: "in about 12 hours" });
+    expect(await aiAllowance(db, sam, NOW)).toEqual({ left: 10, of: 10, resets: "in about 12 hours", first: false, appResets: null });
     await allowed(sam, 4);
     expect(await aiAllowance(db, sam, NOW)).toMatchObject({ left: 6 });
     expect(await aiAllowance(db, 1, NOW)).toBeNull();
+  });
+
+  it("says when it is their first day, and when the whole app has run out", async () => {
+    const newcomer = await join(NOW - 20 * HOUR);
+    expect(await aiAllowance(db, newcomer, NOW)).toMatchObject({ of: 30, first: true, resets: "in about 4 hours", appResets: null });
+    vi.stubEnv("AI_LIMIT_EVERYONE_PER_DAY", "2");
+    await allowed(alex, 2);
+    expect(await aiAllowance(db, sam, NOW)).toMatchObject({ left: 10, appResets: "in about 12 hours" });
   });
 });

@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { buttonClass } from "@/components/ui";
+import { EntryPage } from "@/components/shell/EntryPage";
+import { buttonClass, Notice } from "@/components/ui";
 import { COURSE_LABELS, isExtraCourse, MEAL_TYPE_LABELS, type SavedCard, type SaveResult } from "@/lib/library/types";
 
 /** What the save button sent, kept in this tab until it is saved. */
@@ -88,7 +89,7 @@ export function SavePage() {
       const body = await response.json();
       if (!response.ok) {
         // Data the app refuses is dropped; anything else can be tried again.
-        const refused = response.status === 400 || response.status === 413;
+        const refused = [400, 403, 413].includes(response.status);
         if (refused) forget();
         return setPhase({ kind: "error", message: body.error ?? "Something went wrong.", retry: !refused });
       }
@@ -158,7 +159,7 @@ export function SavePage() {
       case "login":
         return (
           <>
-            <h1 className="text-2xl font-semibold">Log in to finish saving</h1>
+            <h1 className="text-[28px]">Log in to finish saving</h1>
             <a href="/login?next=%2Fsave" className={`${buttonClass.primary} inline-flex items-center justify-center`}>
               Log in
             </a>
@@ -167,7 +168,7 @@ export function SavePage() {
       case "empty":
         return (
           <>
-            <h1 className="text-2xl font-semibold">Nothing to save</h1>
+            <h1 className="text-[28px]">Nothing to save</h1>
             <p className="text-stone-700">Open a recipe in your browser, then tap your save button.</p>
             <Link href="/library/save-button" className={`${buttonClass.secondary} inline-flex items-center justify-center`}>
               Set up the save button
@@ -177,8 +178,8 @@ export function SavePage() {
       case "error":
         return (
           <>
-            <h1 className="text-2xl font-semibold">Not saved</h1>
-            <p role="alert" className="text-red-700">{phase.message}</p>
+            <h1 className="text-[28px]">Not saved</h1>
+            <Notice tone="bad">{phase.message}</Notice>
             {phase.retry && (
               <button type="button" className={buttonClass.primary} disabled={busy} onClick={() => void send(false)}>
                 Try again
@@ -193,7 +194,7 @@ export function SavePage() {
         return (
           <>
             <div role="status">
-              <h1 className="text-2xl font-semibold">Save undone</h1>
+              <h1 className="text-[28px]">Save undone</h1>
             </div>
             <p className="text-stone-700">That recipe isn&apos;t in your library.</p>
             <BackToRecipe url={phase.url} />
@@ -203,7 +204,7 @@ export function SavePage() {
         return (
           <>
             <div role="status">
-              <h1 className="text-2xl font-semibold">Not saved</h1>
+              <h1 className="text-[28px]">Not saved</h1>
             </div>
             <BackToRecipe url={phase.url} />
           </>
@@ -218,7 +219,7 @@ export function SavePage() {
       case "confirm":
         return (
           <>
-            <h1 className="text-2xl font-semibold">Save this recipe?</h1>
+            <h1 className="text-[28px]">Save this recipe?</h1>
             <div className="flex flex-col gap-1 rounded-lg border border-stone-300 bg-white p-3 [overflow-wrap:anywhere]">
               <span className="font-semibold">{result.title}</span>
               <span className="text-sm text-stone-600">{new URL(result.url).hostname}</span>
@@ -246,7 +247,7 @@ export function SavePage() {
       case "nothing":
         return (
           <>
-            <h1 className="text-2xl font-semibold">Nothing saved yet</h1>
+            <h1 className="text-[28px]">Nothing saved yet</h1>
             <p className="text-stone-700">
               The app couldn&apos;t find an ingredient list on that page. Select the ingredient list on the page, then tap the
               save button again.
@@ -258,7 +259,7 @@ export function SavePage() {
         return (
           <>
             <div role="status">
-              <h1 className="text-2xl font-semibold">Already saved</h1>
+              <h1 className="text-[28px]">Already saved</h1>
             </div>
             <div className="flex flex-col gap-1 rounded-lg border border-stone-300 bg-white p-3 [overflow-wrap:anywhere]">
               <span className="font-semibold">{result.card.title}</span>
@@ -275,7 +276,7 @@ export function SavePage() {
         return (
           <>
             <div role="status">
-              <h1 className="text-2xl font-semibold [overflow-wrap:anywhere]">Saved: {result.card.title}</h1>
+              <h1 className="text-[28px] [overflow-wrap:anywhere]">Saved: {result.card.title}</h1>
             </div>
             <p className="text-stone-700">{summaryOf(result.card)}</p>
             {result.card.state === "unread" && (
@@ -299,5 +300,5 @@ export function SavePage() {
     }
   }
 
-  return <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center gap-4 px-5 py-8">{content()}</main>;
+  return <EntryPage><span className="wordmark">Déjeuner</span>{content()}</EntryPage>;
 }

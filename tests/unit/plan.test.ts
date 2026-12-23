@@ -24,7 +24,7 @@ import { addItems } from "@/lib/pantry/store";
 import type { Category, ItemDraft, Unit } from "@/lib/pantry/types";
 import { sectionOf } from "@/lib/plan/foods";
 import { shoppingList } from "@/lib/plan/shopping";
-import { generatePlan, getPlanState, replanWeek, swapMeal, updateMeal } from "@/lib/plan/store";
+import { generatePlan, getPlanState, replanWeek, somethingNew, swapMeal, updateMeal } from "@/lib/plan/store";
 import type { MealView, PlanState } from "@/lib/plan/types";
 import { mondayOf } from "@/lib/plan/week";
 import { mealPatchBody, weekParam } from "@/lib/plan/validation";
@@ -301,7 +301,7 @@ describe("call budgets", () => {
     expect(counts()).toEqual(NONE);
   });
 
-  it("swaps a meal the AI wrote with one call for one new meal", async () => {
+  it("Something new replaces an AI meal with one call for one new meal", async () => {
     await household(["Ana"]);
     const state = await generatePlan(WEEK);
     const meal = at(state, 2, "dinner");
@@ -309,7 +309,7 @@ describe("call budgets", () => {
     resetCallCounters();
 
     for (let swap = 1; swap <= 3; swap++) {
-      titles.push(at(await swapMeal(meal.id), 2, "dinner").title);
+      titles.push(at(await somethingNew(meal.id), 2, "dinner").title);
       expect(counts()).toEqual({ ai: swap, search: 0, foods: 0 });
       // One meal comes back, with no alternates kept for later.
       expect((await rowFor(meal.id)).alternates).toEqual([]);
@@ -394,7 +394,8 @@ describe("pantry and shopping", () => {
     const servings = meals(state)
       .filter((meal) => meal.kind === "idea" && meal.title === "Beef potatoes")
       .reduce((sum, meal) => sum + meal.servings, 0);
-    expect(potatoes).toMatchObject({ qty: servings * 100 - 150, unit: "g", section: "produce" });
+    // Potatoes are bought by the piece, about 210 g each.
+    expect(potatoes).toMatchObject({ qty: Math.ceil((servings * 100 - 150) / 210), unit: "item", section: "produce" });
 
     // Adding it to the pantry takes it off the list.
     await stock(food("potatoes", 5000, null));
@@ -412,9 +413,9 @@ describe("pantry and shopping", () => {
       grams,
     });
     const need = (qty: number, unit: Unit, grams: number | null) => ({ name: "rice", qty, unit, grams });
-    // 2 cups (300 g) against a 1 lb bag: enough. 4 cups (600 g): 146 g short, shown in cups.
+    // 2 cups (300 g) against a 1 lb bag: enough. 4 cups (600 g): 146 g short, weighed, as rice is bought.
     expect(shoppingList([need(2, "cup", 300)], [at(1, "lb", 453.6)])).toEqual([]);
-    expect(shoppingList([need(4, "cup", 600)], [at(1, "lb", 453.6)])).toMatchObject([{ qty: 0.98, unit: "cup" }]);
+    expect(shoppingList([need(4, "cup", 600)], [at(1, "lb", 453.6)])).toMatchObject([{ qty: 150, unit: "g" }]);
     // Mixed units add up in grams.
     expect(shoppingList([need(1, "cup", 150), need(200, "g", 200)], [at(100, "g", 100)])).toMatchObject([
       { qty: 250, unit: "g" },

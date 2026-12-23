@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
@@ -35,8 +36,36 @@ async function createPostgresDb(url: string): Promise<Db> {
 // Kept on globalThis so every Next.js route bundle and hot reload shares one connection.
 const globalDb = globalThis as typeof globalThis & { __mealPlannerDb?: Promise<Db> };
 
+// A replacement and all derived writes (meals, history, purchases) must succeed together.
+// Scope the transaction to this async request so independent reads never see a half-saved swap.
+const active = new AsyncLocalStorage<Db>();
+
+const ATTEMPTS = 4;
+
+/** Postgres calls off one of two transactions that ran at once, and says to try it again. */
+const calledOff = (error: unknown): boolean =>
+  error instanceof Error && (["40001", "40P01"].includes((error as { code?: string }).code ?? "") || calledOff(error.cause));
+
+/**
+ * `work` may run more than once, so it reads what it needs itself. One person's changes already
+ * take turns; two people changing their own weeks at the same moment can still collide here.
+ */
+export async function atomic<T>(work: () => Promise<T>): Promise<T> {
+  const db = await getDb();
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await db.transaction((tx) => active.run(tx, work), { isolationLevel: "serializable" });
+    } catch (error) {
+      if (attempt === ATTEMPTS || !calledOff(error)) throw error;
+      await new Promise((resolve) => setTimeout(resolve, Math.random() * 50 * attempt));
+    }
+  }
+}
+
 /** Postgres when DATABASE_URL is set (run `npm run db:migrate` first), otherwise PGlite. */
 export function getDb(): Promise<Db> {
+  const tx = active.getStore();
+  if (tx) return Promise.resolve(tx);
   if (!globalDb.__mealPlannerDb) {
     const url = readEnv("DATABASE_URL");
     if (!url && readEnv("VERCEL")) {

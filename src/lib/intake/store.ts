@@ -11,7 +11,7 @@ import { UserError } from "@/lib/errors";
 import { listPeople } from "@/lib/household/store";
 import type { Person } from "@/lib/household/types";
 import { matchFoods, storedFoods, type FoodRow } from "@/lib/nutrition/engine";
-import { computeMacros, lineFor } from "@/lib/nutrition/macros";
+import { computeMacros, lineFor, portionMacros } from "@/lib/nutrition/macros";
 import { microTotals, type MicroLine } from "@/lib/nutrition/micros";
 import { addDays } from "@/lib/pantry/amounts";
 import { isSafe } from "@/lib/plan/dish";
@@ -61,7 +61,7 @@ function resolve(row: Row, foods: Map<string, FoodRow>, person: Person, preps: P
   }
   const dish = row.dish!;
   const items = dish.counted ?? dish.ingredients;
-  const macros = computeMacros(items.map((item) => lineFor(item, foods.get(normalizeIngredientName(item.name)))));
+  const macros = portionMacros(computeMacros(items.map((item) => lineFor(item, foods.get(normalizeIngredientName(item.name))))), dish.portionFactor);
   // A dish that breaks this person's rules is not named, even in their own history (plan §3.2).
   const hidden = !isSafe(dish, person.hardRules, preps);
   return {
@@ -89,7 +89,7 @@ function microLines(row: Row, foods: Map<string, FoodRow>, estimated: readonly b
   return items.map((item): MicroLine => {
     const food = foods.get(normalizeIngredientName(item.name));
     const { grams } = lineFor(item, food);
-    return { grams: grams === null ? null : grams * row.servings, nutrients: food?.allNutrients ?? null };
+    return { grams: grams === null ? null : grams * (row.dish?.portionFactor ?? 1) * row.servings, nutrients: food?.allNutrients ?? null };
   });
 }
 

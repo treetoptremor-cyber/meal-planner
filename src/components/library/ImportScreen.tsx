@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { buttonClass, Field, inputClass, Toggle } from "@/components/ui";
+import { ActionBar } from "@/components/shell/ActionBar";
+import { Notice, buttonClass, Field, inputClass, Toggle, PageHead } from "@/components/ui";
 import { chunksOf, linesOf } from "@/lib/library/import-file";
 import type { ImportView } from "@/lib/library/types";
 
@@ -256,12 +257,12 @@ export function ImportScreen({ initial }: { initial: ImportView[] }) {
   return (
     <div className="flex flex-col gap-6 pb-16">
       <div className="flex flex-col gap-2">
-        <div>
+        <ActionBar>
           <Link href="/library" className="inline-flex min-h-11 items-center font-medium text-emerald-800 underline">
             Back to the Library
           </Link>
-        </div>
-        <h1 className="text-2xl font-semibold">Import a file</h1>
+        </ActionBar>
+        <PageHead kicker="Recipe library" title="Import a file" dish={5} />
         <p className="text-stone-600">
           A file of recipes you&apos;ve collected: one recipe per line (JSON Lines), or a JSON list. Each needs a link and a title,
           and can have its ingredients, times, yield, category, cuisine, keywords and author. Cooking steps are never kept, and no
@@ -303,9 +304,7 @@ export function ImportScreen({ initial }: { initial: ImportView[] }) {
           </div>
         )}
         {error && (
-          <p role="alert" className="text-red-700">
-            {error}
-          </p>
+          <Notice tone="bad">{error}</Notice>
         )}
       </div>
 

@@ -2,6 +2,7 @@ import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { shelfPhoto } from "../fixtures/photos";
 import { E2E_PASSWORD } from "./env";
+import { goTo } from "./nav";
 
 // One pantry, filled and then edited. The tests run in order and empty it at the end.
 test.describe.configure({ mode: "serial" });
@@ -13,7 +14,7 @@ async function openPantry(page: Page) {
   await page.getByLabel("Password").fill(E2E_PASSWORD);
   await page.getByRole("button", { name: "Log in" }).click();
   await expect(page.getByRole("heading", { name: "Your week" })).toBeVisible();
-  await page.getByRole("link", { name: "Pantry", exact: true }).click();
+  await goTo(page, "Pantry");
   await expect(page.getByRole("heading", { name: "Pantry", exact: true })).toBeVisible();
 }
 
@@ -73,6 +74,7 @@ test("typed list: review, cancel saves nothing, then save", async ({ page }) => 
   await openPantry(page);
   await empty(page);
   await page.reload();
+  await button(page, "Add food").click();
 
   await page.getByLabel("What do you have?").fill(SENTENCE);
   await checkPhoneLayout(page, "pantry-1-type");
@@ -89,35 +91,39 @@ test("typed list: review, cancel saves nothing, then save", async ({ page }) => 
   await checkPhoneLayout(page, "pantry-2-review");
 
   await button(page, "Cancel").click();
-  await expect(page.getByText("Your pantry is empty.")).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Add food" })).toBeVisible();
   expect(await saved(page)).toEqual([]);
   // The typed text is still there to adjust.
   await expect(page.getByLabel("What do you have?")).toHaveValue(SENTENCE);
 
   await button(page, "Read items").click();
   await button(page, "Save 4 items").click();
+  await button(page, "Edit item").click();
   await expect(group(page, "Produce")).toHaveCount(2);
   await expect(group(page, "Meat & seafood")).toContainText("ground turkey");
   await expect(group(page, "Spices & seasonings")).toContainText("cumin");
   // Within a category, the earliest use-by date comes first.
   await expect(group(page, "Produce").nth(0)).toContainText("kale");
   await expect(group(page, "Produce").nth(1)).toContainText("carrots");
-  await expect(page.getByLabel("What do you have?")).toHaveValue("");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await checkPhoneLayout(page, "pantry-3-list");
 
   await page.reload();
+  await button(page, "Edit item").click();
   await expect(group(page, "Produce")).toHaveCount(2);
   expect((await saved(page)).find((item) => item.name === "cumin")).toMatchObject({ kind: "staple", source: "typed" });
 
-  await page.getByRole("link", { name: "Meal Planner" }).click();
+  await page.getByRole("link", { name: "Déjeuner", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Your week" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Fill your pantry" })).toHaveCount(0);
+  // 12b keeps the pantry shortcut on the empty week even after stocking up.
+  await expect(page.getByRole("link", { name: "Fill your pantry" })).toHaveAttribute("href", "/pantry");
 });
 
 test("photo: an editable list, and a repeat upload makes no new AI call", async ({ page }) => {
   await openPantry(page);
   await empty(page);
   await page.reload();
+  await button(page, "Add food").click();
   await button(page, "Photo").click();
 
   const first = await readPhotos(page, 1);
@@ -136,6 +142,7 @@ test("photo: an editable list, and a repeat upload makes no new AI call", async 
   await expect(review(page)).toHaveCount(3);
   expect(await saved(page)).toEqual([]);
   await button(page, "Save 3 items").click();
+  await button(page, "Edit item").click();
 
   await expect(group(page, "Dairy & eggs").filter({ hasText: "brown eggs" })).toContainText("× 12");
   const items = await saved(page);
@@ -147,6 +154,9 @@ test("photo: an editable list, and a repeat upload makes no new AI call", async 
     source: "photo",
   });
 
+  await button(page, "Pantry").click();
+  await button(page, "Add food").click();
+  await button(page, "Photo").click();
   const again = await readPhotos(page, 1);
   expect(again.cached).toBe(true);
   await button(page, "Cancel").click();
@@ -163,11 +173,13 @@ test("adds by hand, edits, changes stock and deletes", async ({ page }) => {
   await openPantry(page);
   await empty(page);
   await page.reload();
+  await button(page, "Add food").click();
   await button(page, "By hand").click();
 
   await button(page, "Add item").click();
+  // The message sits under the Name field, which takes focus.
   await expect(page.getByRole("alert").filter({ hasText: "Enter a name" })).toBeVisible();
-  await button(page, "Dismiss").click();
+  await expect(page.getByLabel("Name")).toBeFocused();
 
   const longName = "Extraordinarilylongheirloomvegetablenamewithnospaces";
   await page.getByLabel("Name").fill(longName);
@@ -182,17 +194,22 @@ test("adds by hand, edits, changes stock and deletes", async ({ page }) => {
   await expect(page.getByLabel("Weight in grams")).toHaveValue("907.2");
   await page.getByLabel("Use by").fill("2030-02-01");
   await button(page, "Add item").click();
-  await expect(group(page, "Produce")).toHaveCount(2);
-  await expect(group(page, "Produce").nth(0)).toContainText("leeks");
+  await expect(page.getByText("Added leeks.")).toBeVisible();
 
   await page.getByLabel("Name").fill("turmeric");
   await page.getByLabel("Category").selectOption("spices");
   await expect(button(page, "Staple")).toHaveAttribute("aria-pressed", "true");
   await button(page, "Add item").click();
+  await expect(page.getByText("Added turmeric.")).toBeVisible();
+  await button(page, "Close").click();
+  await button(page, "Staples").click();
   const stock = page.getByRole("group", { name: "Stock of turmeric" });
   await stock.getByRole("button", { name: "Low" }).click();
+  await expect(stock.getByRole("button", { name: "Low" })).toHaveAttribute("aria-pressed", "true");
+  await button(page, "Edit").click();
   await expect(group(page, "Spices & seasonings")).toContainText("Staple · Low");
-  await button(page, "By hand").click();
+  await expect(group(page, "Produce")).toHaveCount(2);
+  await expect(group(page, "Produce").nth(0)).toContainText("leeks");
 
   // Editing: a later date moves the item below the other one.
   await page.getByRole("button", { name: /^leeks/ }).click();
@@ -200,19 +217,23 @@ test("adds by hand, edits, changes stock and deletes", async ({ page }) => {
   await page.getByLabel("Amount").fill("3");
   await checkPhoneLayout(page, "pantry-6-edit");
   await button(page, "Save changes").click();
+  await button(page, "Edit item").click();
   await expect(group(page, "Produce").nth(1)).toContainText("leeks");
   await expect(group(page, "Produce").nth(1)).toContainText("3 lb");
 
   await page.reload();
+  await button(page, "Edit item").click();
   await expect(group(page, "Produce").nth(1)).toContainText("Use by Jan 1, 2031");
   await expect(group(page, "Spices & seasonings")).toContainText("Staple · Low");
 
   await page.getByRole("button", { name: /^leeks/ }).click();
   await button(page, "Delete").click();
-  await expect(group(page, "Produce")).toHaveCount(2);
+  expect(await saved(page)).toHaveLength(3);
   await button(page, "Tap again to delete").click();
+  await button(page, "Edit item").click();
   await expect(group(page, "Produce")).toHaveCount(1);
   await page.reload();
+  await button(page, "Edit item").click();
   await expect(group(page, "Produce")).toHaveCount(1);
 });
 
@@ -224,6 +245,7 @@ test("a failed reading shows an error and can be retried; bad uploads are refuse
       : route.continue(),
   );
   await openPantry(page);
+  await button(page, "Add food").click();
   await button(page, "Type").click();
   await page.getByLabel("What do you have?").fill("2 zucchini");
   await button(page, "Read items").click();
@@ -249,6 +271,8 @@ test("a failed reading shows an error and can be retried; bad uploads are refuse
 
   // Cancelling after a failed save drops the retry too.
   failSave = true;
+  await button(page, "Add food").click();
+  await button(page, "Type").click();
   await page.getByLabel("What do you have?").fill("2 zucchini");
   await button(page, "Read items").click();
   await button(page, "Save 1 item").click();

@@ -1,6 +1,7 @@
 "use client";
 
 import { Field, inputClass, Toggle } from "@/components/ui";
+import { readNumber } from "@/lib/number-input";
 import { gramsFor, isWeightUnit } from "@/lib/pantry/amounts";
 import {
   CATEGORIES,
@@ -52,28 +53,43 @@ export const itemForm = (item: ItemDraft): ItemForm => ({
 
 const estimate = (form: ItemForm, base: ItemDraft) => {
   if (form.kind === "staple") return base.grams;
-  const next = { qty: Number(form.qty) || null, unit: form.unit };
+  const typed = readNumber(form.qty, { what: "an amount" });
+  const next = { qty: "value" in typed ? typed.value : null, unit: form.unit };
   // A staple has no amount to scale from, so its estimate carries over unchanged.
   return gramsFor(next, base.kind === "staple" ? { ...next, grams: base.grams } : base);
 };
 
-/** The item a form describes, or a message saying what to fix. `base` is what it started as. */
-export function readItemForm(form: ItemForm, base: ItemDraft): { item: ItemDraft } | { error: string } {
+/** The field a message belongs under. */
+export type ItemErrors = Partial<Record<"name" | "qty" | "grams", string>>;
+
+/** The messages still to show after an edit: those under fields that weren't touched. */
+export const stillWrong = (errors: ItemErrors, before: ItemForm, after: ItemForm): ItemErrors =>
+  Object.fromEntries(Object.entries(errors).filter(([field]) => before[field as keyof ItemErrors] === after[field as keyof ItemErrors]));
+
+/** The item a form describes, or what to fix under every field that needs it. `base` is what it started as. */
+export function readItemForm(form: ItemForm, base: ItemDraft): { item: ItemDraft } | { errors: ItemErrors } {
   const name = form.name.trim();
-  if (!name) return { error: "Enter a name." };
+  const errors: ItemErrors = {};
+  if (!name) errors.name = "Enter a name.";
   const tracked = form.kind === "tracked";
-  const qty = tracked ? Number(form.qty) : null;
-  if (tracked && !(qty! > 0 && qty! <= PANTRY_LIMITS.maxQty)) {
-    return { error: `Enter an amount above zero for ${name}.` };
+  let qty: number | null = null;
+  if (tracked) {
+    const read = readNumber(form.qty, { what: `an amount for ${name || "this item"}`, max: PANTRY_LIMITS.maxQty });
+    if ("error" in read) errors.qty = read.error;
+    else qty = read.value;
   }
   let grams = estimate(form, base);
   if (tracked && !isWeightUnit(form.unit) && form.grams !== null) {
     const typed = form.grams.trim();
-    grams = typed ? Number(typed) : null;
-    if (grams !== null && !(grams > 0 && grams <= PANTRY_LIMITS.maxGrams)) {
-      return { error: `The weight of ${name} must be a number above zero, or empty.` };
+    if (typed) {
+      const read = readNumber(typed, { what: `the weight of ${name || "this item"} in grams`, max: PANTRY_LIMITS.maxGrams });
+      if ("error" in read) errors.grams = read.error;
+      else grams = read.value;
+    } else {
+      grams = null;
     }
   }
+  if (Object.keys(errors).length) return { errors };
   return {
     item: {
       name,
@@ -92,17 +108,19 @@ export function ItemFields({
   form,
   base,
   onChange,
+  errors = {},
 }: {
   form: ItemForm;
   base: ItemDraft;
   onChange: (form: ItemForm) => void;
+  errors?: ItemErrors;
 }) {
   const set = (patch: Partial<ItemForm>) => onChange({ ...form, ...patch });
   const exactWeight = isWeightUnit(form.unit);
   const shownGrams = exactWeight || form.grams === null ? (estimate(form, base)?.toString() ?? "") : form.grams;
   return (
     <div className="flex flex-col gap-3">
-      <Field label="Name">
+      <Field label="Name" error={errors.name}>
         <input
           className={inputClass}
           value={form.name}
@@ -139,7 +157,7 @@ export function ItemFields({
       {form.kind === "tracked" ? (
         <>
           <div className="grid grid-cols-2 gap-2">
-            <Field label="Amount">
+            <Field label="Amount" error={errors.qty}>
               <input
                 className={inputClass}
                 inputMode="decimal"
@@ -161,7 +179,7 @@ export function ItemFields({
               </select>
             </Field>
           </div>
-          <Field label="Weight in grams" hint={exactWeight ? "Set by the unit above." : "An estimate."}>
+          <Field label="Weight in grams" hint={exactWeight ? "Set by the unit above." : "An estimate."} error={errors.grams}>
             <input
               className={`${inputClass} read-only:bg-stone-100`}
               inputMode="decimal"

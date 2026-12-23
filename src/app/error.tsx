@@ -1,11 +1,15 @@
 "use client";
 
 import { Problem } from "@/components/Problem";
+import { EntryPage } from "@/components/shell/EntryPage";
 
-export default function AppError({ retry }: { retry: () => void }) {
+/** Try again reloads the page, so whatever failed is asked for afresh. */
+const reload = () => window.location.reload();
+
+export default function AppError() {
   return (
-    <main className="mx-auto max-w-xl px-5 py-8">
-      <Problem retry={retry} />
-    </main>
+    <EntryPage>
+      <Problem retry={reload} />
+    </EntryPage>
   );
 }

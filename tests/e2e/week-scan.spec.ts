@@ -28,7 +28,15 @@ test("look up a barcode, choose how much, and see it in the diary", async ({ pag
   await page.getByRole("button", { name: "Look up" }).click();
   await expect(page.getByText("Example oat bar (Sample Foods)")).toBeVisible();
   await expect(page.getByTestId("scan-amount")).toHaveText("40 g · 160 kcal");
-  await page.getByLabel("How many").fill("2");
+  for (const [typed, message] of [["1,2.5", /one comma/], ["-2", /negative/], ["word", /as a number/]] as const) {
+    const quantity = page.getByLabel("How many");
+    await quantity.fill(typed);
+    await page.getByRole("button", { name: "Add to notes" }).click();
+    await expect(quantity).toBeFocused();
+    await expect(quantity).toHaveAccessibleDescription(message);
+    await expect(quantity).toHaveValue(typed);
+  }
+  await page.getByLabel("How many").fill("2,0");
   await expect(page.getByTestId("scan-amount")).toHaveText("80 g · 320 kcal");
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);
@@ -43,6 +51,8 @@ test("look up a barcode, choose how much, and see it in the diary", async ({ pag
   // The (i) says where the numbers come from. Here they are examples, and it says that.
   const note = page.getByRole("note").filter({ hasText: "FoodData Central" });
   await expect(note).toHaveCount(0);
-  await entry.getByRole("button", { name: "Where these numbers come from" }).click();
+  await page.getByRole("button", { name: "Notes", exact: true }).click();
+  await entry.getByRole("button").click();
+  await page.getByRole("button", { name: "Where these numbers come from" }).click();
   await expect(note).toContainText("these are example values");
 });

@@ -1,0 +1,83 @@
+.week-scene .scene-slot {
+  width: 100%;
+  margin: 0;
+  aspect-ratio: 2.08;
+}
+.week-day {
+  border-bottom: 1px solid var(--rule);
+  overflow-wrap: anywhere;
+}
+.week-summary {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 65px;
+  gap: 13px;
+  text-align: left;
+}
+.week-stamp {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 42px;
+  min-height: 54px;
+  color: var(--muted);
+  font: 450 20px/1.3 var(--serif);
+}
+.week-stamp b {
+  font: 700 12px/1.6 var(--sans, sans-serif);
+  text-transform: uppercase;
+  letter-spacing: 1.5px;
+}
+.week-summary[aria-current="date"] .week-stamp {
+  color: var(--green);
+  background: rgb(67 103 64 / 12%);
+  border-radius: 60% 40% 55% 45%;
+}
+
+.portion-amount {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 112px;
+}
+.portion-amount input {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.portion-amount select {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  border-left: none;
+}
+.portion-amount label:has(select) {
+  text-indent: 12px;
+}
+.portion-amount :is(select, input) {
+  min-height: 48px;
+  text-indent: 0;
+}
+
+.swap-picker {
+  overflow-wrap: anywhere;
+}
+.swap-picker h3,
+.swap-picker .swap-title {
+  font-family: var(--serif);
+  font-size: 20px;
+  line-height: 1.2;
+  color: var(--green);
+}
+.swap-picker h3 {
+  margin: 20px 0 6px;
+}
+.swap-picker .quiet {
+  margin-top: 4px;
+  font-size: 13px;
+}
+.swap-picker .row {
+  padding-block: 12px;
+}
+.swap-exclusion {
+  padding-block: 6px;
+  border-bottom: 1px solid var(--rule);
+}

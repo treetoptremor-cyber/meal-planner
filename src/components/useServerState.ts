@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { readProgress } from "@/components/readProgress";
+import { announceSaved } from "@/components/shell/sync";
 import { PROGRESS_TYPE, type Progress, type Report } from "@/lib/progress";
 
 export interface Failure {
@@ -40,10 +41,13 @@ export function useServerState<T>(initial: T, url: string) {
     }
     if (response.status === 401) router.push("/login");
     if (report && response.headers.get("content-type")?.startsWith(PROGRESS_TYPE)) {
-      return readProgress<R>(response, report);
+      const result = await readProgress<R>(response, report);
+      if (method !== "GET") announceSaved(target);
+      return result;
     }
     const data = await response.json().catch(() => null);
-    if (!response.ok || !data) throw new Error(data?.error ?? "Something went wrong. Please try again.");
+    if (!response.ok || !data) throw Object.assign(new Error(data?.error ?? "Something went wrong. Please try again."), { status: response.status });
+    if (method !== "GET") announceSaved(target);
     return data as R;
   }
 

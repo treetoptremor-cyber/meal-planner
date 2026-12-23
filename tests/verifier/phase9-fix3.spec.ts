@@ -27,7 +27,7 @@ const group = (page: Page, name: string) => page.getByRole("list", { name, exact
 const template = (page: Page, _list: string | undefined, name: string) =>
   page
     .getByRole("listitem")
-    .filter({ has: page.getByRole("button", { name: new RegExp(`^${name}\\s*Makes`) }) });
+    .filter({ has: page.getByRole("button", { name: new RegExp(`^${name}`) }) });
 
 test.setTimeout(60_000);
 
@@ -45,27 +45,33 @@ test("Made it notes: short dressing, and canned beans for dry beans, at phone si
   try {
     await page.goto("/prep");
     const dressings = undefined;
-    await template(page, dressings, "Yogurt herb dressing").getByRole("button", { name: /^Yogurt herb dressing\s*Makes/ }).click();
-    await template(page, dressings, "Yogurt herb dressing").getByRole("button", { name: "Plan this batch" }).click();
-    const planned = group(page, "Planned batches");
-    await planned.getByRole("button", { name: "Made it" }).first().click();
+    await template(page, dressings, "Yogurt herb dressing").getByRole("button", { name: /^Yogurt herb dressing/ }).click();
+    await page.getByRole("button", { name: "Plan this batch" }).click();
+    const planned = page.getByRole("dialog");
+    await group(page, "Planned batches").getByRole("button", { name: /^Yogurt herb dressing/ }).click();
+    await page.getByRole("button", { name: "Made it" }).click();
     const note = planned.getByRole("status").filter({ hasText: "plain yogurt" });
     await expect(note.first()).toBeVisible();
     for (const text of await planned.getByRole("status").allInnerTexts()) console.log(`VERIFIER dressing note: ${text}`);
     console.log(`VERIFIER dressing weight field: ${await planned.getByLabel("How much did it make? (grams)").inputValue()}`);
     await phoneLayout(page, "p9-fix3-short-dressing");
     await planned.getByRole("button", { name: "Cancel" }).first().click();
-    await planned.getByRole("button", { name: "Remove batch" }).first().click();
-    await expect(planned.getByRole("button", { name: "Remove batch" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Remove batch" }).click();
+    await expect(page.getByRole("heading", { name: "Remove batch" })).toBeVisible();
+    await page.getByRole("button", { name: "Remove batch" }).click();
+    await expect(page.getByRole("heading", { name: "Batch removed" })).toBeVisible();
+    await page.getByRole("button", { name: "Prep", exact: true }).click();
+    await expect(group(page, "Planned batches").getByRole("button")).toHaveCount(0);
 
     const legumes = undefined;
-    await template(page, legumes, "Black beans").getByRole("button", { name: /^Black beans\s*Makes/ }).click();
-    await template(page, legumes, "Black beans").getByRole("button", { name: "Plan this batch" }).click();
-    await planned.getByRole("button", { name: "Made it" }).first().click();
-    const other = planned.getByLabel("Add another pantry item");
-    if (await other.count()) {
-      const value = await other.locator("option", { hasText: "canned black beans" }).getAttribute("value");
-      if (value) await other.selectOption(value);
+    await template(page, legumes, "Black beans").getByRole("button", { name: /^Black beans/ }).click();
+    await page.getByRole("button", { name: "Plan this batch" }).click();
+    await group(page, "Planned batches").getByRole("button", { name: /^Black beans/ }).click();
+    await page.getByRole("button", { name: "Made it" }).click();
+    await expect(planned.getByRole("button", { name: "Add to pantry" })).toBeEnabled();
+    if (!(await planned.getByLabel("Amount of canned black beans to take").count())) {
+      await planned.getByRole("button", { name: "Used something else?" }).click();
+      await planned.getByRole("button", { name: /^canned black beans/ }).click();
     }
     await planned.getByLabel("Amount of canned black beans to take").fill("1");
     await expect(planned.getByRole("status").filter({ hasText: "already cooked" })).toBeVisible();
@@ -73,8 +79,12 @@ test("Made it notes: short dressing, and canned beans for dry beans, at phone si
     console.log(`VERIFIER canned weight field: ${await planned.getByLabel("How much did it make? (grams)").inputValue()}`);
     await phoneLayout(page, "p9-fix3-canned-note");
     await planned.getByRole("button", { name: "Cancel" }).first().click();
-    await planned.getByRole("button", { name: "Remove batch" }).first().click();
-    await expect(planned.getByRole("button", { name: "Remove batch" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Remove batch" }).click();
+    await expect(page.getByRole("heading", { name: "Remove batch" })).toBeVisible();
+    await page.getByRole("button", { name: "Remove batch" }).click();
+    await expect(page.getByRole("heading", { name: "Batch removed" })).toBeVisible();
+    await page.getByRole("button", { name: "Prep", exact: true }).click();
+    await expect(group(page, "Planned batches").getByRole("button")).toHaveCount(0);
   } finally {
     const items = (await (await page.request.get("/api/pantry")).json()).items as { id: number; name: string }[];
     for (const item of items.filter((row) => names.includes(row.name))) await page.request.delete(`/api/pantry/${item.id}`);

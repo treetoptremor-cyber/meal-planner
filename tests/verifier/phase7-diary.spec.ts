@@ -1,8 +1,11 @@
+import { openWeekMeals } from "../e2e/plan-navigation";
 // Verifier (phase 7): auth on every page and route (including the diary ones), and the diary,
 // "Who ate", "Ate it" and quick log at 375x812. VERIFIER_SCREENSHOTS=verification/phase-7 saves them.
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_PASSWORD } from "../e2e/env";
+// Phase 12a: the pages are in the menu, and the app is called Déjeuner.
+import { goTo } from "../e2e/nav";
 
 test.describe.configure({ mode: "serial" });
 
@@ -90,21 +93,27 @@ test("diary at phone size: who ate, ate it, totals = sum, estimates labeled, no-
     await page.clock.setFixedTime(new Date(`${TUE}T12:00:00`));
     await page.goto("/");
 
+    await openWeekMeals(page);
+    const dialog = page.getByRole("dialog");
+    const open = (name: string | RegExp) => page.getByRole("button", { name, exact: true }).click();
     // Cooked: one serving per person eating, then edit who ate.
     const dinner = meal(page, "Tuesday dinner");
     await dinner.locator("button[aria-expanded]").click();
     await dinner.getByRole("button", { name: "Cooked", exact: true }).click();
-    await dinner.getByRole("button", { name: "Confirm cooked" }).click();
-    const who = dinner.getByRole("group", { name: "Who ate" });
+    await dialog.getByRole("button", { name: "Confirm cooked" }).click();
+    await dinner.getByRole("button", { name: "Who ate" }).click();
+    const who = dialog.getByRole("group", { name: "Who ate" });
     await expect(who).toBeVisible();
     for (const person of everyone) {
       await expect(who.locator("div", { hasText: person.name }).getByTestId("servings").first()).toHaveText("1");
     }
-    const title = (await dinner.getByTestId("meal-title").textContent())!;
-    await dinner.getByRole("button", { name: "More servings for Vera Verifier" }).click();
+
+    await dialog.getByRole("button", { name: "More servings for Vera Verifier" }).click();
     await expect(who.locator("div", { hasText: "Vera Verifier" }).getByTestId("servings").first()).toHaveText("1.5");
     await phoneLayout(page, "who-ate");
 
+    await open("Done");
+    const title = (await dinner.getByTestId("meal-title").textContent())!;
     const lunch = meal(page, "Wednesday lunch");
     await lunch.locator("button[aria-expanded]").click();
     await lunch.getByRole("button", { name: "Ate it" }).click();
@@ -112,7 +121,7 @@ test("diary at phone size: who ate, ate it, totals = sum, estimates labeled, no-
     await phoneLayout(page, "ate-it");
 
     // Diary opens on the primary person.
-    await page.getByRole("link", { name: "Notes", exact: true }).click();
+    await goTo(page, "Notes");
     await expect(page.getByRole("heading", { name: "Notes" })).toBeVisible();
     await expect(page.getByRole("button", { name: primary.name, exact: true })).toHaveAttribute("aria-pressed", "true");
 
@@ -120,23 +129,41 @@ test("diary at phone size: who ate, ate it, totals = sum, estimates labeled, no-
     await expect(page.getByRole("button", { name: "Vera Verifier" })).toHaveAttribute("aria-pressed", "true");
     const eaten = page.getByRole("list", { name: "Eaten" });
     await expect(eaten.getByRole("listitem", { name: title })).toBeVisible();
-    await expect(eaten.getByRole("listitem", { name: title }).getByTestId("servings")).toHaveText("1.5");
+    await eaten.getByRole("listitem", { name: title }).getByRole("button").click();
+    await expect(page.getByTestId("servings")).toHaveText("1.5");
+    await open("Notes");
 
+    await open("Quick log");
     await page.getByLabel(/^Quick log/).fill("zzqx mystery stew from the food truck");
     await page.getByRole("button", { name: "Add", exact: true }).click();
     const stew = eaten.getByRole("listitem", { name: "zzqx mystery stew from the food truck" });
-    await expect(stew.getByText("Estimate", { exact: true })).toBeVisible();
-    await expect(stew).toContainText("(estimate)");
-    await expect(page.getByRole("heading", { name: /Totals/ }).getByText("Estimate")).toBeVisible();
+    await expect(stew).toContainText("Estimate");
+    await stew.getByRole("button").click();
+    await expect(page.getByText("Estimate", { exact: true })).toBeVisible();
+    await expect(page.getByRole("list", { name: "Breakdown" })).toContainText("(estimate)");
+    await open("Notes");
+    await open(/^Totals/);
+    const dailyTotals = page.getByRole("region", { name: "Daily totals" });
+    await expect(dailyTotals.getByText("Estimate", { exact: true })).toBeVisible();
+    await expect(dailyTotals.getByText("Includes AI estimates.", { exact: true })).toBeVisible();
+    await open("Notes");
+    await open("Quick log");
     await page.getByLabel(/^Quick log/).fill("a banana");
     await page.getByRole("button", { name: "Add", exact: true }).click();
     const banana = eaten.getByRole("listitem", { name: "a banana" });
     await expect(banana).toBeVisible();
-    await expect(banana.getByText("Estimate", { exact: true })).toHaveCount(0);
+    await expect(banana).not.toContainText("Estimate");
 
     const sums = async () => {
+      const shown = [];
+      for (const entry of await eaten.getByRole("button").all()) {
+        await entry.click();
+        shown.push(await page.getByTestId("entry-totals").innerText());
+        await open("Notes");
+      }
+      expect(shown.length).toBeGreaterThan(0);
+      await open(/^Totals/);
       for (const [key, re] of [["kcal", /^([\d,.]+) kcal/], ["protein", /([\d,.]+) g protein/], ["fiber", /([\d,.]+) g fiber/]] as const) {
-        const shown = await eaten.getByTestId("entry-totals").allTextContents();
         const sum = shown.reduce((total, text) => total + Number(text.match(re)![1].replace(/,/g, "")), 0);
         expect(num(await page.getByTestId(`total-${key}`).textContent()), key).toBeCloseTo(sum, 1);
       }
@@ -147,33 +174,43 @@ test("diary at phone size: who ate, ate it, totals = sum, estimates labeled, no-
     await phoneLayout(page, "diary-day-targets");
 
     const before = num(await page.getByTestId("total-kcal").textContent());
-    await stew.getByRole("button", { name: /^More servings for/ }).click();
-    await expect(stew.getByTestId("servings")).toHaveText("1.5");
+    await open("Notes");
+    await stew.getByRole("button").click();
+    await open(/^More servings for/);
+    await expect(page.getByTestId("servings")).toHaveText("1.5");
+    await open("Notes");
+    await open(/^Totals/);
     await expect.poll(async () => num(await page.getByTestId("total-kcal").textContent())).toBeGreaterThan(before);
+    await open("Notes");
     await sums();
+    await open("Notes");
 
     // Recipe text is refused with a clear message, nothing added.
     const count = await eaten.getByRole("listitem").count();
+    await open("Quick log");
     await page.getByLabel(/^Quick log/).fill("Chop the onion and fry it for 5 minutes. Add the rice and stir.");
     await page.getByRole("button", { name: "Add", exact: true }).click();
     await expect(page.getByRole("alert").filter({ hasText: /cooking steps/ })).toBeVisible();
-    await expect(eaten.getByRole("listitem")).toHaveCount(count);
     await phoneLayout(page, "quick-log-error");
+    await open("Cancel");
+    await expect(eaten.getByRole("listitem")).toHaveCount(count);
 
     // 7-day summary.
+    await open("Last 7 days");
     const week = page.getByRole("list", { name: "Last 7 days" });
     await expect(week.getByRole("listitem")).toHaveCount(7);
     await expect(page.getByTestId("average")).toBeVisible();
 
+    await open("Notes");
     // No targets: totals only.
     await page.getByRole("button", { name: "Nolan Notargets" }).click();
     await expect(page.getByRole("button", { name: "Nolan Notargets" })).toHaveAttribute("aria-pressed", "true");
     await expect(eaten.getByRole("listitem", { name: title })).toBeVisible();
+    await sums();
     await expect(page.getByRole("progressbar")).toHaveCount(0);
     for (const key of ["kcal", "protein", "carbs", "fat", "fiber"]) {
       await expect(page.getByTestId(`total-${key}`)).not.toContainText(" of ");
     }
-    await sums();
     await phoneLayout(page, "diary-no-targets");
   } finally {
     await page.request.delete(`/api/people/${vera.id}`);

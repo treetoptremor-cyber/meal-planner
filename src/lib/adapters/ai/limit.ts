@@ -41,6 +41,7 @@ export const PERSON_LIMITS = {
   /**
    * Planning a week is the biggest request and the one people try a few ways, so it has an
    * allowance of its own, apart from the rest. It still counts toward the shared ceilings.
+   * One new meal (Something new) is an ordinary request.
    */
   plansPerDay: { env: "AI_LIMIT_PERSON_PLANS_PER_DAY", max: 3 },
   /**
@@ -80,6 +81,16 @@ function personLimit(userId: number, joined: Date, now: number): Limit & { first
     return { bucket: `ai:user:${userId}:first`, max: maxOf(PERSON_LIMITS.firstDay), windowMs: DAY, start: joined, first: true };
   }
   return { bucket: `ai:user:${userId}:day`, max: maxOf(PERSON_LIMITS.perDay), windowMs: DAY, first: false };
+}
+
+const everyoneToday = (): Limit => ({ bucket: "ai:everyone:day", max: maxOf(PERSON_LIMITS.everyonePerDay), windowMs: DAY });
+
+async function usedOf(db: Db, limit: Limit, now: number): Promise<number> {
+  const [row] = await db
+    .select({ count: rateLimits.count })
+    .from(rateLimits)
+    .where(and(eq(rateLimits.bucket, limit.bucket), eq(rateLimits.windowStart, windowStartOf(limit, now))));
+  return row?.count ?? 0;
 }
 
 async function joinedAt(db: Db, userId: number): Promise<Date | null> {
@@ -128,8 +139,7 @@ export async function takeAiSlot(db: Db, purpose = "", now = Date.now()): Promis
   }
   if (rules) return null;
 
-  const day = { bucket: "ai:everyone:day", max: maxOf(PERSON_LIMITS.everyonePerDay), windowMs: DAY };
-  const all = await takeSlot(db, day, now);
+  const all = await takeSlot(db, everyoneToday(), now);
   if (!all.ok) {
     await releaseSlot(db, own, now);
     return {
@@ -141,21 +151,33 @@ export async function takeAiSlot(db: Db, purpose = "", now = Date.now()): Promis
   return null;
 }
 
+export interface AiAllowance {
+  left: number;
+  of: number;
+  /** When they get more: "in about 3 hours". */
+  resets: string;
+  /** Their first 24 hours, which have a bigger allowance. */
+  first: boolean;
+  /** When the whole app gets more, if everyone together has used it up for the day. */
+  appResets: string | null;
+}
+
 /** What someone has left of their own allowance, for showing them. Null for the owner. */
-export async function aiAllowance(db: Db, userId: number, now = Date.now()): Promise<{ left: number; of: number; resets: string } | null> {
+export async function aiAllowance(db: Db, userId: number, now = Date.now()): Promise<AiAllowance | null> {
   if (userId === OWNER_ID) return null;
   const joined = await joinedAt(db, userId);
   if (!joined) return null;
   const limit = personLimit(userId, joined, now);
-  const start = windowStartOf(limit, now);
-  const [row] = await db
-    .select({ count: rateLimits.count })
-    .from(rateLimits)
-    .where(and(eq(rateLimits.bucket, limit.bucket), eq(rateLimits.windowStart, start)));
+  const everyone = everyoneToday();
+  const [mine, all] = await Promise.all([usedOf(db, limit, now), usedOf(db, everyone, now)]);
+  const resets = ({ windowMs, ...rest }: Limit) =>
+    wait(Math.ceil((windowStartOf({ windowMs, ...rest }, now).getTime() + windowMs - now) / 1000));
   return {
-    left: Math.max(0, limit.max - (row?.count ?? 0)),
+    left: Math.max(0, limit.max - mine),
     of: limit.max,
-    resets: wait(Math.ceil((start.getTime() + limit.windowMs - now) / 1000)),
+    resets: resets(limit),
+    first: limit.first,
+    appResets: all >= everyone.max ? resets(everyone) : null,
   };
 }
 
@@ -163,9 +185,5 @@ export async function aiAllowance(db: Db, userId: number, now = Date.now()): Pro
 export async function planAllowance(db: Db, userId: number, now = Date.now()): Promise<{ left: number; of: number } | null> {
   if (userId === OWNER_ID || !(await joinedAt(db, userId))) return null;
   const limit = planLimit(userId);
-  const [row] = await db
-    .select({ count: rateLimits.count })
-    .from(rateLimits)
-    .where(and(eq(rateLimits.bucket, limit.bucket), eq(rateLimits.windowStart, windowStartOf(limit, now))));
-  return { left: Math.max(0, limit.max - (row?.count ?? 0)), of: limit.max };
+  return { left: Math.max(0, limit.max - (await usedOf(db, limit, now))), of: limit.max };
 }

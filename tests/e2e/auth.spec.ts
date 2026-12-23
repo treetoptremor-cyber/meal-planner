@@ -1,6 +1,7 @@
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_PASSWORD } from "./env";
+import { logOut } from "./nav";
 
 const logIn = async (page: Page, password = E2E_PASSWORD) => {
   await page.goto("/login");
@@ -67,7 +68,7 @@ test("accepts the right password, stays logged in, and logs out", async ({ page,
     adapters: { ai: "mock", nutrition: "mock", storage: "mock", fetcher: "mock", youtube: "mock" },
   });
 
-  await page.getByRole("button", { name: "Log out" }).click();
+  await logOut(page);
   await expect(page).toHaveURL(/\/login$/);
   await page.goto("/");
   await expect(page).toHaveURL(/\/login$/);

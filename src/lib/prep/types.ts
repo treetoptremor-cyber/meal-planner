@@ -80,6 +80,8 @@ export const inBowls = (kind: PrepKind) => kind !== "stock" && kind !== "other";
 
 /** What a pantry entry made by batch prep was made from. Hard rules follow it (plan §4). */
 export interface MadeFrom {
+  /** A retry after losing the response can recover the committed batch. */
+  requestId?: string;
   batchId: number;
   recipeName: string;
   kind: PrepKind;
@@ -193,6 +195,8 @@ export interface PartTake {
 
 /** What "Made it" shows before anything is taken out of the pantry. */
 export interface MadePreview extends CookPreview {
+  measures: Record<number, import("./measure").TakeMeasure>;
+  yieldCup: number | null;
   kind: PrepKind;
   yieldGrams: number;
   main: MainTake | null;

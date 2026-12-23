@@ -251,11 +251,11 @@ describe("hard rules follow prepped contents (verifier)", () => {
     expect(JSON.stringify(state.days)).toContain("Plain potatoes");
 
     const dinner = at(state, 2, "dinner");
-    // A swap may fail with a clear error when every new idea is unsafe; it must never show one.
+    // With no library choices even repeated swaps must not fall back to hostile AI.
     for (let n = 0; n < 3; n += 1) {
       resetCallCounters();
-      await swapMeal(dinner.id).catch((error: Error) => expect(error.message).toMatch(/No safe new idea/));
-      expect(callCounters.ai.count()).toBeLessThanOrEqual(1);
+      await expect(swapMeal(dinner.id)).rejects.toThrow(/No safe recipe.*Something new/);
+      expect(callCounters.ai.count()).toBe(0);
       noLeak(await getPlanState(WEEK));
     }
     await noLeakStored();
@@ -398,12 +398,12 @@ describe("quantity math (verifier)", () => {
     await stock(item("farro", 100));
     const id = await planOf("Farro");
     let list = buying(await getPlanState(WEEK));
-    // 180 g (1 cup) needed, 100 g in: 80 g short, listed in cups of 180 g.
-    expect(list.farro[1]).toBe("cup");
-    expect((list.farro[0] as number) * 180).toBeCloseTo(80, -1);
+    // 180 g (1 cup) needed, 100 g in: 80 g short. Review item 7: a solid is listed by weight, not in cups.
+    expect(list.farro[1]).toBe("g");
+    expect(list.farro[0] as number).toBeCloseTo(80, -1);
     await scaleBatch(WEEK, id, 2);
     list = buying(await getPlanState(WEEK));
-    expect((list.farro[0] as number) * 180).toBeCloseTo(260, -1);
+    expect(list.farro[0] as number).toBeCloseTo(260, -1);
   });
 
   it("cooking a meal that needs dry rice takes the dry-equivalent from cooked rice", async () => {

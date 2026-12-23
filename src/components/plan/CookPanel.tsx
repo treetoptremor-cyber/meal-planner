@@ -23,7 +23,6 @@ export function CookPanel({
   onClose: () => void;
 }) {
   const [preview, setPreview] = useState<CookPreview | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
   const takes = useTakes(preview);
 
   useEffect(() => {
@@ -33,23 +32,21 @@ export function CookPanel({
   }, []);
 
   const cancel = (
-    <button type="button" className={buttonClass.secondary} disabled={store.disabled} onClick={onClose}>
+    <button type="button" className="link" disabled={store.disabled} onClick={onClose}>
       Cancel
     </button>
   );
-  if (!preview) return <div className="flex flex-col items-start border-t border-stone-200 pt-3">{cancel}</div>;
+  if (!preview) return <div className="flex flex-col items-start pt-2">{cancel}</div>;
 
   function confirm() {
     const read = takes.read();
-    if ("error" in read) return setProblem(read.error);
-    setProblem(null);
+    if ("errors" in read) return takes.fail(read);
     void store.send("POST", url, read, "Updating your pantry…", onClose);
   }
 
   return (
-    <div className="flex flex-col gap-4 border-t border-stone-200 pt-3">
+    <div className="flex flex-col gap-3 pt-1">
       <div>
-        <h4 className="font-semibold">Take from the pantry</h4>
         <p className="text-sm text-stone-600">
           For {preview.servings} {preview.servings === 1 ? "serving" : "servings"}. Change anything that&apos;s different.
         </p>
@@ -57,12 +54,7 @@ export function CookPanel({
 
       {takes.fields}
 
-      {problem && (
-        <p role="alert" className="text-red-700">
-          {problem}
-        </p>
-      )}
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-col items-center gap-1">
         <button type="button" className={buttonClass.primary} disabled={store.disabled} onClick={confirm}>
           {label}
         </button>

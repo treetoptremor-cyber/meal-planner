@@ -109,6 +109,7 @@ function option([title, cuisine, minutes, ...keys]: Template) {
   return {
     title,
     summary: `A simple ${cuisine} dish of ${foods.slice(0, -1).join(", ")} and ${foods.at(-1)}.`,
+    method: `Cook the ${foods[0]}, then bring it together with the ${foods.slice(1).join(" and ") || "rest"} and serve.`,
     cuisine,
     cook_minutes: minutes,
     ingredients,

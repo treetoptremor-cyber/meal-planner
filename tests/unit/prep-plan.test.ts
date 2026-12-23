@@ -306,6 +306,8 @@ describe("planning around preps with a library", () => {
     const usingRice = () => meals(state).filter((meal) => meal.kind === "idea" && eats(meal, /^rice$/));
     expect(usingRice().length).toBeGreaterThan(0);
 
+    // Isolate prep ranking from the higher-priority stored picks.
+    await (await getDb()).update(planMeals).set({ altCards: [], lunchPicks: [] });
     // Leave just one rice meal, then swap it: the replacement uses the rice too, if one can.
     for (const meal of usingRice().slice(1)) state = await swapMeal(meal.id);
     const [last] = usingRice();

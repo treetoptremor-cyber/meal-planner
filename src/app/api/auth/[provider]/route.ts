@@ -1,14 +1,16 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { authorizeUrl, FLOW_COOKIE, FLOW_TTL_SECONDS, newFlow, provider, sealFlow } from "@/lib/auth/oauth";
-import { redirectUriFor, secureCookies } from "@/lib/auth/redirects";
+import { loginProblem, redirectUriFor, secureCookies } from "@/lib/auth/redirects";
 import { sessionUserId } from "@/lib/auth/server";
 import { authConfig } from "@/lib/auth/session";
 
 /** Sends the person to Google or Apple. `?link=1` connects that login to the account they're in. */
 export async function GET(request: NextRequest, { params }: { params: Promise<{ provider: string }> }) {
   const to = provider((await params).provider);
-  if (!to || !authConfig()) return new NextResponse(null, { status: 303, headers: { Location: "/login?error=provider" } });
   const query = request.nextUrl.searchParams;
+  if (!to || !authConfig()) {
+    return new NextResponse(null, { status: 303, headers: { Location: loginProblem("provider", query.get("next")) } });
+  }
   let link: number | null = null;
   if (query.get("link") === "1") {
     link = await sessionUserId();

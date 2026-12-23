@@ -7,5 +7,9 @@ export function redirectUriFor(request: Request, id: ProviderId): string {
   return new URL(`/api/auth/${id}/callback`, origin).toString();
 }
 
+/** Back to the login page with what went wrong, still on the way to finishing a save if they were. */
+export const loginProblem = (error: string, next?: string | null) =>
+  `/login?error=${error}${next === "/save" ? "&next=%2Fsave" : ""}`;
+
 export const secureCookies = (request: Request) =>
   Boolean(process.env.VERCEL) || request.headers.get("x-forwarded-proto") === "https";

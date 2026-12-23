@@ -111,9 +111,28 @@ export const eatExtraBody = z.strictObject({
 export const extraId = mealId;
 
 export const checkBody = z.strictObject({
+  purchasedGrams: z.number().positive().max(1_000_000).optional(),
   checked: z.boolean(),
   /** The phone's date, which use-by dates count from. */
   today: today.optional(),
 });
 
 export const shoppingId = mealId;
+
+const unit = z.enum(["g", "oz", "cup"]);
+export const portionBody = z.discriminatedUnion("action", [
+  z.strictObject({
+    action: z.literal("set"),
+    amount: z.number().positive(),
+    unit,
+    /** Unit originally typed, when the display was switched before saving. */
+    from: unit.optional(),
+    measured: z.strictObject({
+      grams: z.number().min(1).max(5000),
+      cups: z.number().min(0.001).max(5000).nullable(),
+    }).optional(),
+  }),
+  z.strictObject({ action: z.literal("remove") }),
+  z.strictObject({ action: z.literal("undo") }),
+]);
+export type PortionEdit = z.infer<typeof portionBody>;

@@ -1,3 +1,4 @@
+import { openWeekMeals } from "./plan-navigation";
 // Phase 6 in the browser: the cooking preview, undo, skipping and ticking off shopping.
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
@@ -52,7 +53,7 @@ async function checkPhoneLayout(page: Page, name: string) {
 
 const meal = (page: Page, name: string) => page.getByRole("listitem", { name, exact: true });
 
-const pantry = async (page: Page) => ((await (await page.request.get("/api/pantry")).json()).items as Item[]);
+const pantry = async (page: Page) => (await (await page.request.get("/api/pantry")).json()).items as Item[];
 async function emptyPantry(page: Page) {
   for (const item of await pantry(page)) await page.request.delete(`/api/pantry/${item.id}`);
 }
@@ -96,7 +97,9 @@ test("cook, undo, skip, and tick off the shopping list", async ({ page }) => {
   const cal = everyone.find((person) => person.name === "Cooking Cal")!;
   // So this file also runs on its own.
   expect((await page.request.post("/api/onboarding/complete")).ok()).toBe(true);
-  expect((await page.request.put("/api/settings", { data: { ...household.settings, leftoversDefault: true } })).ok()).toBe(true);
+  expect((await page.request.put("/api/settings", { data: { ...household.settings, leftoversDefault: true } })).ok()).toBe(
+    true,
+  );
   await emptyPantry(page);
   const { cards } = await (await page.request.get("/api/library")).json();
   for (const entry of cards as { id: number }[]) await page.request.delete(`/api/library/${entry.id}`);
@@ -112,8 +115,26 @@ test("cook, undo, skip, and tick off the shopping list", async ({ page }) => {
       data: {
         source: "manual",
         items: [
-          { name: main.name, category: "other", kind: "tracked", qty: have, unit: "g", grams: have, status: "in", useBy: "2027-03-05" },
-          { name: second.name, category: "spices", kind: "staple", qty: null, unit: null, grams: null, status: "in", useBy: null },
+          {
+            name: main.name,
+            category: "other",
+            kind: "tracked",
+            qty: have,
+            unit: "g",
+            grams: have,
+            status: "in",
+            useBy: "2027-03-05",
+          },
+          {
+            name: second.name,
+            category: "spices",
+            kind: "staple",
+            qty: null,
+            unit: null,
+            grams: null,
+            status: "in",
+            useBy: null,
+          },
         ],
       },
     });
@@ -121,26 +142,28 @@ test("cook, undo, skip, and tick off the shopping list", async ({ page }) => {
 
     await page.clock.setFixedTime(new Date(`${WEEK}T12:00:00`));
     await page.goto("/");
+    await openWeekMeals(page);
+    const sheet = page.getByRole("dialog");
     const dinner = meal(page, "Tuesday dinner");
     await dinner.locator("button[aria-expanded]").click();
     await dinner.getByRole("button", { name: "Cooked", exact: true }).click();
-    const take = dinner.getByLabel(`Amount of ${main.name} to take`);
+    const take = sheet.getByLabel(`Amount of ${main.name} to take`);
     await expect(take).toHaveValue(String(Math.round(main.grams! * 10_000) / 10_000));
-    await expect(dinner.getByRole("heading", { name: "Running low?" })).toBeVisible();
+    await expect(sheet.getByRole("heading", { name: "Running low?" })).toBeVisible();
     await checkPhoneLayout(page, "cook-1-preview");
 
     // Nothing is saved on cancel.
-    await dinner.getByRole("button", { name: "Cancel" }).click();
+    await sheet.getByRole("button", { name: "Cancel" }).click();
     expect((await pantry(page)).find((item) => item.name === main.name)!.qty).toBe(have);
 
     // Change the amount, say the staple is low, and confirm.
     await dinner.getByRole("button", { name: "Cooked", exact: true }).click();
     await take.fill("lots");
-    await dinner.getByRole("button", { name: "Confirm cooked" }).click();
-    await expect(dinner.getByRole("alert")).toContainText("Enter amounts as numbers");
+    await sheet.getByRole("button", { name: "Confirm cooked" }).click();
+    await expect(sheet.getByRole("alert")).toContainText("as a number");
     await take.fill("5");
-    await dinner.getByRole("button", { name: "Low" }).click();
-    await dinner.getByRole("button", { name: "Confirm cooked" }).click();
+    await sheet.getByRole("button", { name: "Low" }).click();
+    await sheet.getByRole("button", { name: "Confirm cooked" }).click();
     await expect(dinner.getByRole("button", { name: "Undo cooking" })).toBeVisible();
     await expect(dinner).toContainText("· Cooked");
     const after = await pantry(page);
@@ -169,9 +192,9 @@ test("cook, undo, skip, and tick off the shopping list", async ({ page }) => {
     await expect(lunch).not.toContainText("That dinner was skipped");
 
     // Ticking a line puts it in the pantry; unticking takes it out.
-    const toggle = page.getByRole("button", { name: /^Shopping list \(\d+\)$/ });
-    const before = Number((await toggle.textContent())!.match(/\d+/)![0]);
-    await toggle.click();
+    await page.getByRole("link", { name: "Shopping List", exact: true }).click();
+    const summary = page.getByText(/of \d+ left to pick up/);
+    const before = Number((await summary.textContent())!.match(/\d+/)![0]);
     const boxes = page.getByRole("checkbox");
     await expect(boxes).toHaveCount(before);
     const count = (await pantry(page)).length;
@@ -181,7 +204,7 @@ test("cook, undo, skip, and tick off the shopping list", async ({ page }) => {
     const ticked = page.getByRole("checkbox", { checked: true });
     await expect(ticked).toHaveCount(1);
     await expect(ticked).toHaveText(`✓${label}`);
-    await expect(page.getByRole("button", { name: `Shopping list (${before - 1})` })).toBeVisible();
+    await expect(summary).toHaveText(`${before - 1} of ${before} left to pick up`);
     expect(await pantry(page)).toHaveLength(count + 1);
     await checkPhoneLayout(page, "cook-4-shopping-ticked");
     await ticked.click();

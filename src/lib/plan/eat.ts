@@ -10,6 +10,7 @@ import { settled } from "@/lib/prep/book";
 import { dishOf, eatersOf, findRow, outlookFor, prepsFor, servingsOf } from "./board";
 import { isSafe } from "./dish";
 import { loadExtrasWith, withExtras } from "./extras";
+import { backToPlan, currentServing, factorOf } from "./portion";
 import { lockMeal } from "./lock";
 import { findMeal, inTurn, loadContext, refreshAround, requirePlanned } from "./store";
 
@@ -25,13 +26,15 @@ export const eatLeftovers = (id: number) =>
     if (!shown) throw new UserError("There are no leftovers to eat here yet.");
     const dinner = findRow(board, row.leftoverOf);
     const dish = eatenDish(withExtras(shown, await loadExtrasWith(row, board, ctx)), dinner ? prepsFor(dinner, ctx) : ctx.preps);
+    dish.portionFactor = factorOf(row.portion?.planned);
     const servings = servingsOf(row, board, ctx);
     const eaters = eatersOf(row, ctx.people);
     const macros = await dishMacros(dish);
 
     await (await getDb()).transaction(async (tx) => {
       requirePlanned(await lockMeal(tx, id));
-      await tx.update(planMeals).set({ status: "eaten", servings }).where(mine(planMeals, eq(planMeals.id, id)));
+      const portion = { planned: null, ...row.portion, cookedDish: shown };
+      await tx.update(planMeals).set({ status: "eaten", servings, portion }).where(mine(planMeals, eq(planMeals.id, id)));
       if (eaters.length) await tx.insert(intakeLogs).values(eaters.map((person) => mealEntry(row, dish, macros, person)));
     });
     return refreshAround(week);
@@ -43,9 +46,10 @@ export const undoEaten = (id: number) =>
   inTurn(async () => {
     const { week } = await findMeal(id);
     await (await getDb()).transaction(async (tx) => {
-      if ((await lockMeal(tx, id)).status !== "eaten") throw notEaten();
+      const locked = await lockMeal(tx, id);
+      if (locked.status !== "eaten") throw notEaten();
       await tx.delete(intakeLogs).where(mine(intakeLogs, eq(intakeLogs.planMealId, id)));
-      await tx.update(planMeals).set({ status: "planned" }).where(mine(planMeals, eq(planMeals.id, id)));
+      await tx.update(planMeals).set({ status: "planned", portion: backToPlan(locked.portion) }).where(mine(planMeals, eq(planMeals.id, id)));
     });
     return refreshAround(week);
   });
@@ -64,9 +68,10 @@ export const setAte = (id: number, ate: { personId: number; servings: number }[]
     const source = row.kind === "leftover" ? findRow(board, row.leftoverOf) : row;
     // What was eaten is the meal as already logged; with nobody logged yet, the meal as planned.
     const before = logged.find((entry) => entry.dish)?.dish;
-    const own = before ? null : source && dishOf(source, ctx);
+    const own = before ? null : row.portion?.cookedDish ?? (source && dishOf(source, ctx));
     const planned = own ? withExtras(own, await loadExtrasWith(row, board, ctx)) : null;
     const dish = before ?? (planned ? eatenDish(planned, prepsFor(source!, ctx)) : null);
+    if (dish && !before) dish.portionFactor = factorOf(currentServing(row.portion));
     const added = ate.filter((entry) => !logged.some((old) => old.personId === entry.personId));
     for (const { personId } of added) {
       const person = ctx.people.find((item) => item.id === personId);

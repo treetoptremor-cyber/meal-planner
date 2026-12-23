@@ -1,6 +1,6 @@
 // Telling when two names mean the same food, which aisle it is in, and which ingredient is
 // a meal's main protein. None of this is used for hard rules: see household/match.ts.
-import { normalizeIngredientName } from "@/lib/cache/normalize";
+import { normalizeIngredientName } from "@/lib/cache/text";
 import type { Category, Unit } from "@/lib/pantry/types";
 import { PREP_TABLE } from "@/lib/prep/table";
 
