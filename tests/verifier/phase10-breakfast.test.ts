@@ -348,7 +348,7 @@ describe("Done when: typed breakfasts", () => {
 
 describe("Done when: hard rules on typed and searched breakfasts", () => {
   it("a typed or searched breakfast that breaks an eater's rule is never placed for them, and the app says why", async () => {
-    const [ana, bo] = await household(["Ana"], ["Bo", "sesame, milk"]);
+    const [ana] = await household(["Ana"], ["Bo", "sesame, milk"]);
     const ghee = await card("Ghee paratha", ["ghee", "flour"]);
     const { drafts } = await readTyped("tahini toast\nbanana oats");
     expect(drafts[0].breaks.join(" ")).toMatch(/Bo/);
@@ -365,13 +365,9 @@ describe("Done when: hard rules on typed and searched breakfasts", () => {
     // Setting it on a morning Bo eats: refused, naming Bo and the rule.
     await expect(updateMeal(at(state, 2, "breakfast").id, { cardId: ids[0] })).rejects.toThrow(/Bo.*Sesame/);
     await expect(updateMeal(at(state, 2, "breakfast").id, { cardId: ghee })).rejects.toThrow(/Bo/);
-    // A morning only Ana eats may have it, but adding Bo back must not leave it there.
+    // The household shares Bo's rules, so a morning only Ana eats can't have it either.
     state = await updateMeal(at(state, 2, "breakfast").id, { attendees: [ana] });
-    state = await updateMeal(at(state, 2, "breakfast").id, { cardId: ids[0] });
-    expect(at(state, 2, "breakfast").title).toBe("Tahini toast");
-    state = await updateMeal(at(state, 2, "breakfast").id, { attendees: [ana, bo] }).catch(() => state);
-    const wed = at(await getPlanState(WEEK), 2, "breakfast");
-    if (wed.eaters.includes(bo)) expect(textOf(wed)).not.toMatch(/tahini/i);
+    await expect(updateMeal(at(state, 2, "breakfast").id, { cardId: ids[0] })).rejects.toThrow(/Bo.*Sesame/);
   });
 
   it("a hard rule added after planning keeps the rule-breaking breakfast off that person's mornings", async () => {
@@ -665,10 +661,10 @@ describe("Done when: adversarial AI in breakfast slots (peanut, sesame, dairy, v
     for (const meal of mornings(await getPlanState(WEEK))) {
       if (meal.eaters.includes(bo)) expect(meal.source === "prep" || /squares/i.test(meal.title ?? ""), meal.date).toBe(false);
     }
-    // Setting it via a morning's attendees: Ana only is fine.
+    // A morning only Ana eats doesn't get it either: the household shares Bo's rule.
     state = await updateMeal(at(state, 1, "breakfast").id, { attendees: [ana] });
     state = await replanWeek(WEEK, undefined, WEEK);
-    for (const meal of mornings(state)) if (meal.source === "prep") expect(meal.eaters).toEqual([ana]);
+    expect(mornings(state).filter((meal) => meal.source === "prep")).toEqual([]);
   });
 });
 

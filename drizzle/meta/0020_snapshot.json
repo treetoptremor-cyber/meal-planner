@@ -1,5 +1,5 @@
 {
-  "id": "657a5bf3-8f4d-40d6-a380-599abbd4d4d3",
+  "id": "09db66c4-eb08-4358-a0c4-6bcfc80dcfc7",
   "prevId": "c0d9269c-fb01-466a-87dd-1da63712234f",
   "version": "7",
   "dialect": "postgresql",
@@ -13,12 +13,6 @@
           "type": "serial",
           "primaryKey": true,
           "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
         },
         "purpose": {
           "name": "purpose",
@@ -75,21 +69,7 @@
         }
       },
       "indexes": {},
-      "foreignKeys": {
-        "ai_calls_user_id_users_id_fk": {
-          "name": "ai_calls_user_id_users_id_fk",
-          "tableFrom": "ai_calls",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
+      "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
@@ -184,12 +164,6 @@
           "primaryKey": true,
           "notNull": true
         },
-        "user_id": {
-          "name": "user_id",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
         "plan_meal_id": {
           "name": "plan_meal_id",
           "type": "integer",
@@ -235,19 +209,6 @@
         }
       },
       "foreignKeys": {
-        "cook_events_user_id_users_id_fk": {
-          "name": "cook_events_user_id_users_id_fk",
-          "tableFrom": "cook_events",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
         "cook_events_plan_meal_id_plan_meals_id_fk": {
           "name": "cook_events_plan_meal_id_plan_meals_id_fk",
           "tableFrom": "cook_events",
@@ -294,66 +255,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.identities": {
-      "name": "identities",
-      "schema": "",
-      "columns": {
-        "provider": {
-          "name": "provider",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "subject": {
-          "name": "subject",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "identities_user_id_users_id_fk": {
-          "name": "identities_user_id_users_id_fk",
-          "tableFrom": "identities",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "identities_provider_subject_pk": {
-          "name": "identities_provider_subject_pk",
-          "columns": [
-            "provider",
-            "subject"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.imports": {
       "name": "imports",
       "schema": "",
@@ -362,12 +263,6 @@
           "name": "id",
           "type": "serial",
           "primaryKey": true,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "integer",
-          "primaryKey": false,
           "notNull": true
         },
         "file_name": {
@@ -428,21 +323,7 @@
         }
       },
       "indexes": {},
-      "foreignKeys": {
-        "imports_user_id_users_id_fk": {
-          "name": "imports_user_id_users_id_fk",
-          "tableFrom": "imports",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
+      "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
@@ -557,12 +438,6 @@
           "name": "id",
           "type": "serial",
           "primaryKey": true,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "integer",
-          "primaryKey": false,
           "notNull": true
         },
         "person_id": {
@@ -700,19 +575,6 @@
         }
       },
       "foreignKeys": {
-        "intake_logs_user_id_users_id_fk": {
-          "name": "intake_logs_user_id_users_id_fk",
-          "tableFrom": "intake_logs",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
         "intake_logs_person_id_people_id_fk": {
           "name": "intake_logs_person_id_people_id_fk",
           "tableFrom": "intake_logs",
@@ -1056,12 +918,6 @@
           "primaryKey": true,
           "notNull": true
         },
-        "user_id": {
-          "name": "user_id",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
         "name": {
           "name": "name",
           "type": "text",
@@ -1154,21 +1010,7 @@
           "with": {}
         }
       },
-      "foreignKeys": {
-        "pantry_items_user_id_users_id_fk": {
-          "name": "pantry_items_user_id_users_id_fk",
-          "tableFrom": "pantry_items",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
+      "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
@@ -1183,12 +1025,6 @@
           "name": "id",
           "type": "serial",
           "primaryKey": true,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "integer",
-          "primaryKey": false,
           "notNull": true
         },
         "name": {
@@ -1235,7 +1071,7 @@
           "name": "people_one_primary_idx",
           "columns": [
             {
-              "expression": "user_id",
+              "expression": "is_primary",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -1248,21 +1084,7 @@
           "with": {}
         }
       },
-      "foreignKeys": {
-        "people_user_id_users_id_fk": {
-          "name": "people_user_id_users_id_fk",
-          "tableFrom": "people",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
+      "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
@@ -1277,12 +1099,6 @@
           "name": "id",
           "type": "serial",
           "primaryKey": true,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "integer",
-          "primaryKey": false,
           "notNull": true
         },
         "plan_id": {
@@ -1362,19 +1178,6 @@
       },
       "indexes": {},
       "foreignKeys": {
-        "plan_extras_user_id_users_id_fk": {
-          "name": "plan_extras_user_id_users_id_fk",
-          "tableFrom": "plan_extras",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
         "plan_extras_plan_id_plans_id_fk": {
           "name": "plan_extras_plan_id_plans_id_fk",
           "tableFrom": "plan_extras",
@@ -1403,12 +1206,6 @@
           "name": "id",
           "type": "serial",
           "primaryKey": true,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "integer",
-          "primaryKey": false,
           "notNull": true
         },
         "plan_id": {
@@ -1557,6 +1354,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'[]'::jsonb"
+        },
+        "allowed": {
+          "name": "allowed",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
         }
       },
       "indexes": {
@@ -1589,19 +1393,6 @@
         }
       },
       "foreignKeys": {
-        "plan_meals_user_id_users_id_fk": {
-          "name": "plan_meals_user_id_users_id_fk",
-          "tableFrom": "plan_meals",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
         "plan_meals_plan_id_plans_id_fk": {
           "name": "plan_meals_plan_id_plans_id_fk",
           "tableFrom": "plan_meals",
@@ -1632,12 +1423,6 @@
           "primaryKey": true,
           "notNull": true
         },
-        "user_id": {
-          "name": "user_id",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
         "week_start": {
           "name": "week_start",
           "type": "date",
@@ -1665,46 +1450,18 @@
           "default": "now()"
         }
       },
-      "indexes": {
-        "plans_user_week_idx": {
-          "name": "plans_user_week_idx",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "week_start",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "plans_user_id_users_id_fk": {
-          "name": "plans_user_id_users_id_fk",
-          "tableFrom": "plans",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
+      "indexes": {},
+      "foreignKeys": {},
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "plans_week_start_unique": {
+          "name": "plans_week_start_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "week_start"
+          ]
+        }
+      },
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
@@ -1717,12 +1474,6 @@
           "name": "id",
           "type": "serial",
           "primaryKey": true,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "integer",
-          "primaryKey": false,
           "notNull": true
         },
         "recipe_id": {
@@ -1814,21 +1565,7 @@
         }
       },
       "indexes": {},
-      "foreignKeys": {
-        "prep_batches_user_id_users_id_fk": {
-          "name": "prep_batches_user_id_users_id_fk",
-          "tableFrom": "prep_batches",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
+      "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
@@ -1843,12 +1580,6 @@
           "name": "id",
           "type": "serial",
           "primaryKey": true,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "integer",
-          "primaryKey": false,
           "notNull": true
         },
         "name": {
@@ -1963,21 +1694,7 @@
         }
       },
       "indexes": {},
-      "foreignKeys": {
-        "prep_recipes_user_id_users_id_fk": {
-          "name": "prep_recipes_user_id_users_id_fk",
-          "tableFrom": "prep_recipes",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
+      "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
@@ -1988,16 +1705,10 @@
       "name": "prep_seed",
       "schema": "",
       "columns": {
-        "user_id": {
-          "name": "user_id",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
         "id": {
           "name": "id",
           "type": "integer",
-          "primaryKey": false,
+          "primaryKey": true,
           "notNull": true
         },
         "seeded_at": {
@@ -2009,30 +1720,8 @@
         }
       },
       "indexes": {},
-      "foreignKeys": {
-        "prep_seed_user_id_users_id_fk": {
-          "name": "prep_seed_user_id_users_id_fk",
-          "tableFrom": "prep_seed",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "prep_seed_user_id_id_pk": {
-          "name": "prep_seed_user_id_id_pk",
-          "columns": [
-            "user_id",
-            "id"
-          ]
-        }
-      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
@@ -2162,21 +1851,7 @@
         }
       },
       "indexes": {},
-      "foreignKeys": {
-        "settings_id_users_id_fk": {
-          "name": "settings_id_users_id_fk",
-          "tableFrom": "settings",
-          "tableTo": "users",
-          "columnsFrom": [
-            "id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
+      "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
@@ -2191,12 +1866,6 @@
           "name": "id",
           "type": "serial",
           "primaryKey": true,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "integer",
-          "primaryKey": false,
           "notNull": true
         },
         "plan_id": {
@@ -2280,19 +1949,6 @@
         }
       },
       "foreignKeys": {
-        "shopping_items_user_id_users_id_fk": {
-          "name": "shopping_items_user_id_users_id_fk",
-          "tableFrom": "shopping_items",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
         "shopping_items_plan_id_plans_id_fk": {
           "name": "shopping_items_plan_id_plans_id_fk",
           "tableFrom": "shopping_items",
@@ -2307,45 +1963,6 @@
           "onUpdate": "no action"
         }
       },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.users": {
-      "name": "users",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "serial",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "email": {
-          "name": "email",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "is_admin": {
-          "name": "is_admin",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},

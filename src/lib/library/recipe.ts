@@ -30,6 +30,9 @@ export interface RecipeSource {
 }
 
 export const DOESNT_KEEP = "doesn't keep";
+/** A tag the user retyped may have a curly apostrophe or other case. */
+export const hasTag = (tags: readonly string[], tag: string) =>
+  tags.some((value) => value.trim().toLowerCase().replace(/’/g, "'") === tag);
 export const PACKS_WELL = "packs well";
 
 const within = (minutes: number) => (minutes > 0 && minutes <= LIBRARY_LIMITS.cookMinutes ? minutes : null);

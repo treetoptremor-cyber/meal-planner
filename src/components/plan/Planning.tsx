@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { Dish, SceneStrip } from "@/components/Painting";
 import { useBasicsQuestion } from "@/components/pantry/Basics";
@@ -22,6 +23,8 @@ import { AddExtra, DayExtras, WeekExtras } from "./Extras";
 import { MealCard } from "./MealCard";
 import { PrepPicker, usePrepPicker } from "./PrepPicker";
 import { PlanLoading, PlanNotes, usePlanStore, WeekArrows } from "./Week";
+import { PlanActionBar } from "./TypedDish";
+import { useMealPaintings } from "./typedDrafts";
 import { WeekPreps } from "./WeekPreps";
 
 function Classification() {
@@ -111,6 +114,8 @@ function ReviewDay({ plan }: { plan: PlanState }) {
   );
   const [extras, setExtras] = useState(false);
   const day = plan.days[index];
+  const paintings = useMealPaintings(plan, day.meals);
+  const router = useRouter();
   return (
     <>
       <h1 className="sr-only">Review meals</h1>
@@ -143,7 +148,7 @@ function ReviewDay({ plan }: { plan: PlanState }) {
       <Classification />
       <ul className="rows">
         {day.meals.map((meal) => (
-          <MealCard key={meal.id} meal={meal} plan={plan} store={store} review />
+          <MealCard key={meal.id} meal={meal} plan={plan} store={store} painting={paintings.get(meal.id)} review />
         ))}
       </ul>
       <div className="flex justify-between border-t border-[var(--rule)]">
@@ -158,14 +163,14 @@ function ReviewDay({ plan }: { plan: PlanState }) {
       {extras && <WeekExtras store={store} plan={plan} />}
       <PlanNotes plan={plan} />
       <WeekArrows plan={plan} />
-      <ActionBar>
+      <PlanActionBar store={store} plan={plan} saveLabel="Save my week" onSaved={() => router.push(`/shopping?week=${plan.week}`)}>
         <Link href={`/?week=${plan.week}`} className="link">
           Back
         </Link>
         <Link className={buttonClass.primary} href={`/shopping?week=${plan.week}`}>
           Save my week <Icon name="arrow" />
         </Link>
-      </ActionBar>
+      </PlanActionBar>
     </>
   );
 }

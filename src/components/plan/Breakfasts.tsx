@@ -5,6 +5,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { ActionBar } from "@/components/shell/ActionBar";
 import { Icon } from "@/components/shell/Icons";
 import { Dish } from "@/components/Painting";
+import { paintingsFor } from "@/lib/art";
 import type { PlanState } from "@/lib/plan/types";
 import { dayName } from "@/lib/plan/week";
 import { Status } from "@/components/Status";
@@ -327,6 +328,7 @@ export function Finder({
     .filter((choice) => !words || `${choice.title} ${choice.keyIngredients.join(" ")}`.toLowerCase().includes(words))
     .sort((a, b) => Number(b.mine) - Number(a.mine) || Number(b.breakfast) - Number(a.breakfast))
     .slice(0, 8);
+  const foundPaintings = paintingsFor(found.map((choice) => choice.painting));
 
   const read = () =>
     void store.run("Reading your breakfasts…", async () => {
@@ -393,7 +395,7 @@ export function Finder({
             />
           )}
           <ul className="rows" aria-label="Library cards">
-            {found.map((choice) => (
+            {found.map((choice, index) => (
               <li key={choice.id}>
                 <button
                   type="button"
@@ -402,7 +404,7 @@ export function Finder({
                   disabled={store.disabled || (!mineToo && choice.mine)}
                   onClick={() => void onChoose(choice.id, mineToo ? also : true)}
                 >
-                  <Dish kind="breakfast" size={64} />
+                  <Dish n={foundPaintings[index]} size={64} />
                   <span className="main [overflow-wrap:anywhere]">
                     <span className="font-serif text-[18px] text-[var(--green)]">{choice.title}</span>
                     <span className="block quiet">
@@ -473,6 +475,7 @@ export function MyBreakfasts({
   const [adding, setAdding] = useState<"type" | "library" | null>(null);
   const [detail, setDetail] = useState<number | null>(null);
   const mine = store.value?.mine ?? [];
+  const minePaintings = paintingsFor(mine.map((choice) => choice.painting));
   const change = (body: { add?: number[]; remove?: number[] }) =>
     store.run("Saving…", async () => {
       store.accept(await store.request<BreakfastsState>("PUT", "/api/breakfasts", body));
@@ -535,7 +538,7 @@ export function MyBreakfasts({
           <>
             <p>The week rotates through these, so you don&apos;t eat the same one two mornings running.</p>
             <ul className="rows" aria-label="My breakfasts">
-              {mine.map((choice) => {
+              {mine.map((choice, index) => {
                 const rotation = plan.days
                   .filter((day) => day.meals.some((meal) => meal.slot === "breakfast" && meal.title === choice.title))
                   .map((day) => dayName(day.date));
@@ -547,7 +550,7 @@ export function MyBreakfasts({
                       aria-expanded={detail === choice.id}
                       onClick={() => setDetail(detail === choice.id ? null : choice.id)}
                     >
-                      <Dish kind="breakfast" size={64} />
+                      <Dish n={minePaintings[index]} size={64} />
                       <span className="main [overflow-wrap:anywhere]">
                         <span className="font-serif text-[18px] text-[var(--green)]">{choice.title}</span>
                         <span className="block quiet">

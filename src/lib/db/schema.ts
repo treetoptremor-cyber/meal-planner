@@ -8,7 +8,7 @@ import type { FoodNutrient, FoodPortion } from "@/lib/adapters/nutrition/types";
 import type { MacroResult, Per100g } from "@/lib/nutrition/types";
 import type { Category, ItemKind, ItemSource, StockLevel, Unit } from "@/lib/pantry/types";
 import type { MealPortion } from "@/lib/plan/portion";
-import type { Deductions, Dish, ExtraStatus, LunchPick, MealKind, MealSource, MealStatus, PantryChange, Rating, Slot } from "@/lib/plan/types";
+import type { AllowedBreak, Deductions, Dish, ExtraStatus, LunchPick, MealKind, MealSource, MealStatus, PantryChange, Rating, Slot } from "@/lib/plan/types";
 import type { MadeFrom, Method, PrepKind, PrepRecipe, Storage } from "@/lib/prep/types";
 
 // Later phases add their tables here, then run `npm run db:generate`. A table holding anything
@@ -290,6 +290,8 @@ export const planMeals = pgTable(
     altCards: jsonb("alt_cards").$type<number[]>().notNull().default([]),
     /** A lunch's ranked picks for when it is a meal of its own. */
     lunchPicks: jsonb("lunch_picks").$type<LunchPick[]>().notNull().default([]),
+    /** Rules this meal breaks that the user accepted when typing it in. Any other rule still hides it. */
+    allowed: jsonb("allowed").$type<AllowedBreak[]>().notNull().default([]),
   },
   (table) => [uniqueIndex("plan_meals_slot_idx").on(table.planId, table.date, table.slot)],
 );

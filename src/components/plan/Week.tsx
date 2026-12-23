@@ -19,6 +19,8 @@ import { MyBreakfasts } from "./Breakfasts";
 import { AddExtra, DayExtras, ExtraNotes, WeekExtras } from "./Extras";
 import { MealCard } from "./MealCard";
 import "./week.css";
+import { PlanActionBar } from "./TypedDish";
+import { useDrafts, useMealPaintings } from "./typedDrafts";
 import { WeekPreps } from "./WeekPreps";
 
 function usePlan(firstWeek: string) {
@@ -136,11 +138,16 @@ function DayRow({
   plan: PlanState;
 }) {
   const { store } = usePlanStore();
+  const drafts = useDrafts(plan);
+  const typed = day.meals.filter((meal) => drafts.has(meal.id));
   const dinner = day.meals.find((meal) => meal.slot === "dinner");
   const lunch = day.meals.find((meal) => meal.slot === "lunch");
   const name = dayName(day.date);
   const past = plan.week < mondayOf(localToday());
-  const note = dinner?.locked
+  const dinnerTitle = (dinner && drafts.get(dinner.id)) ?? dinner?.title ?? "Needs a pick";
+  const note = typed.length
+    ? `${typed.map((meal) => SLOT_LABELS[meal.slot]).join(" and ")} not saved yet`
+    : dinner?.locked
     ? "Dinner locked"
     : dinner?.status === "skipped"
       ? "Dinner skipped"
@@ -167,7 +174,7 @@ function DayRow({
                 {name}
                 <span className="sr-only">, {formatDate(day.date)}</span>
               </span>
-              <span className="quiet block">{dinner?.title ?? "Needs a pick"}</span>
+              <span className="quiet block">{dinnerTitle}</span>
             </span>
             <span className="font-serif text-[20px]" aria-hidden="true">
               {Number(day.date.slice(-2))}
@@ -184,7 +191,7 @@ function DayRow({
             </span>
             <span className="min-w-0 flex-1">
               <span className="block font-serif text-[20px] leading-[1.15] text-[var(--green)]">
-                {dinner?.title ?? "Needs a pick"}
+                {dinnerTitle}
               </span>
               {!selected && <span className="quiet block truncate">{note}</span>}
             </span>
@@ -196,7 +203,8 @@ function DayRow({
         <div className="pl-[55px] text-[13px] leading-[1.8]">
           {day.meals.map((meal) => (
             <p key={meal.id} data-slot={meal.slot}>
-              <b className="text-[var(--pigment)]">{SLOT_LABELS[meal.slot]}</b> · {meal.title ?? "Needs a pick"}
+              <b className="text-[var(--pigment)]">{SLOT_LABELS[meal.slot]}</b> · {drafts.get(meal.id) ?? meal.title ?? "Needs a pick"}
+              {drafts.has(meal.id) && <span className="block font-semibold text-amber-900">Not saved yet</span>}
               {meal.portion?.current && <span className="block text-[#395574]">{portionLabel(meal.portion.current)}</span>}
             </p>
           ))}
@@ -239,6 +247,7 @@ function WeekRecord({ plan }: { plan: PlanState }) {
   const spread = useSpread();
   const leaf = useNotebook()?.[side].body;
   const savedScroll = useRef(0);
+  const paintings = useMealPaintings(plan, plan.days.flatMap((day) => day.meals));
   const index = view === "index";
   const thisWeek = mondayOf(localToday());
   const past = plan.week < thisWeek;
@@ -488,7 +497,7 @@ function WeekRecord({ plan }: { plan: PlanState }) {
               </div>
               <ul className="rows">
                 {day.meals.map((meal) => (
-                  <MealCard key={meal.id} store={store} plan={plan} meal={meal} />
+                  <MealCard key={meal.id} store={store} plan={plan} meal={meal} painting={paintings.get(meal.id)} />
                 ))}
               </ul>
               <DayExtras store={store} plan={plan} date={day.date} />
@@ -499,7 +508,7 @@ function WeekRecord({ plan }: { plan: PlanState }) {
         </>
       )}
       {past && index ? (
-        <ActionBar>
+        <PlanActionBar store={store} plan={plan}>
           <button
             type="button"
             className="link"
@@ -511,9 +520,9 @@ function WeekRecord({ plan }: { plan: PlanState }) {
           <Link href={planner} className={buttonClass.primary}>
             Plan my week
           </Link>
-        </ActionBar>
+        </PlanActionBar>
       ) : (
-        <ActionBar>
+        <PlanActionBar store={store} plan={plan}>
           {full ? (
             <button className="link" type="button" onClick={() => show("index")}>
               This Week
@@ -527,7 +536,7 @@ function WeekRecord({ plan }: { plan: PlanState }) {
             <Icon name="basket" size={21} />
             Shopping List
           </Link>
-        </ActionBar>
+        </PlanActionBar>
       )}
     </>
   );

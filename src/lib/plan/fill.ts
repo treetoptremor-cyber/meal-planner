@@ -68,7 +68,7 @@ export const usesWaitingPrep = (dish: Dish, row: MealRow, board: Board, ctx: Con
 
 /** The stored spare ideas that are safe and not shown before. */
 export function openAlternates(row: MealRow, board: Board, ctx: Context): Dish[] {
-  const rules = rulesFor(row, board, ctx);
+  const rules = rulesFor(row, ctx);
   const seen = new Set(row.seen);
   const learned = tasteModel(board, ctx);
   return row.alternates.filter(
@@ -211,7 +211,7 @@ export function ideaRequest(slots: MealRow[], board: Board, ctx: Context, asking
         meal: row.slot,
         servings: servingsOf(row, board, ctx),
         max_minutes: taste.maxMinutes,
-        rules: rulesFor(row, board, ctx)
+        rules: rulesFor(row, ctx)
           .map((rule) => rule.key)
           .sort(),
         likes: unique(taste.preferences.flatMap((preference) => preference.cuisines)),
@@ -293,7 +293,7 @@ function urgentFirst(open: ReadonlySet<MealRow>, board: Board, ctx: Context, fit
   if ([...urgent].every((food) => early.has(food))) return;
 
   const dinners = board.rows.filter((row) => row.slot === "dinner");
-  const rules = dinners.map((row) => rulesFor(row, board, ctx));
+  const rules = dinners.map((row) => rulesFor(row, ctx));
   const goals = goalsFor(board, ctx);
   const swaps = reorderDays(
     dinners.map((row, day) => ({
@@ -356,7 +356,7 @@ export async function writeMeal(
   const [ideas] = await askForIdeas(
     ideaRequest([row], board, ctx, { avoid: options.avoid, round: options.round ?? 1, write: new Set([row]) }),
     ctx.settings.equipment,
-    [rulesFor(row, board, ctx)],
+    [rulesFor(row, ctx)],
     ctx.preps,
     undefined,
     ONE_MEAL,
@@ -371,14 +371,15 @@ export async function writeMeal(
 /**
  * A lunch that has just become a meal of its own: a stored pick, a prep bowl or a quick recipe,
  * with no AI call, and otherwise one call for a meal. If nothing in that answer is safe for the
- * people eating, the lunch is left needing a pick. Throws `AiError` if the call fails.
+ * household, the lunch is left needing a pick. Throws `AiError` if the call fails.
+ * With `ask` off it makes no call, and needs a pick if nothing is on hand.
  */
-export async function fillLunch(row: MealRow, board: Board, ctx: Context): Promise<void> {
+export async function fillLunch(row: MealRow, board: Board, ctx: Context, ask = true): Promise<void> {
   Object.assign(row, { cardId: null, idea: null, source: null, alternates: [] });
   const [choice] = lunchChoices(row, board, ctx, fitter(board, ctx), row.lunchPicks, undefined, { bowlFirst: true });
   if (choice) {
     placeLunch(row, choice);
-  } else {
+  } else if (ask) {
     const { dish } = await writeMeal(row, board, ctx);
     if (dish) putIdea(row, dish);
   }
@@ -504,7 +505,7 @@ export async function fillWeek(
       const result = await askForIdeas(
         ideaRequest(order, board, ctx, { avoid, write, needed, choose: { list, suggested, fits } }),
         ctx.settings.equipment,
-        order.map((row) => rulesFor(row, board, ctx)),
+        order.map((row) => rulesFor(row, ctx)),
         ctx.preps,
       );
       order.forEach((row, index) => answers.set(row, wanted(result[index])));
@@ -616,7 +617,7 @@ export async function fillWeek(
             write: new Set(rows.filter((row) => row.slot !== "breakfast")),
           }),
           ctx.settings.equipment,
-          rows.map((row) => rulesFor(row, board, ctx)),
+          rows.map((row) => rulesFor(row, ctx)),
           ctx.preps,
         );
         rows.forEach((row, index) => {

@@ -1,5 +1,6 @@
 // My breakfasts: the library cards the household rotates through at breakfast, plus typing new
 // ones in. Choosing and saving make no AI call; typing them in makes one (see `ask.ts`).
+import { paintingPair } from "@/lib/art";
 import { getAi } from "@/lib/adapters/ai";
 import { currentUserId, isOwner } from "@/lib/auth/current-user";
 import { updateSettings } from "@/lib/household/store";
@@ -48,6 +49,7 @@ async function stateOf(): Promise<BreakfastsState> {
       breakfast: card.mealTypes.includes("breakfast"),
       mine: ctx.settings.myBreakfasts.includes(id),
       breaks: whyNot(dish, ctx),
+      painting: paintingPair({ ...dish, tags: card.tags, course: card.course, slot: "breakfast" }),
     };
   };
   const mine = ctx.settings.myBreakfasts.flatMap((id) => choice(id) ?? []);
@@ -55,7 +57,7 @@ async function stateOf(): Promise<BreakfastsState> {
     .sort((a, b) => b - a)
     .flatMap((id) => choice(id) ?? []);
   return {
-    mine: mine.map(({ id, title, summary, keyIngredients, breaks }) => ({ id, title, summary, keyIngredients, breaks })),
+    mine: mine.map(({ id, title, summary, keyIngredients, breaks, painting }) => ({ id, title, summary, keyIngredients, breaks, painting })),
     library,
     aiMock: getAi().mode === "mock",
     canType: isOwner(currentUserId()),

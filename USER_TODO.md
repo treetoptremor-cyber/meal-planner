@@ -80,7 +80,11 @@ Do these in order. Each step has a test. The site is `https://meal-planner-ochre
 
 Leave `SIGNUPS_OPEN` unset throughout. Nobody else can get in until step 13.
 
-- [ ] **1. Typed dishes goes live first** (`phase-12-dejeuner`, with its own migration), and is then merged into `accounts`. The accounts migration has to come after it, or the database would skip one of them. *Test:* `drizzle/` has `0020_meal_allowed.sql` and then `0021_accounts.sql`
+- [ ] **1. Typed dishes goes live first** (it is in `main` on this Mac). Run this, then push `main`:
+  ```bash
+  cd /Volumes/Dev/meal-planner && vercel env run -e production -- npm run db:migrate
+  ```
+  *Test:* it says "Migrations applied to DATABASE_URL", and once the site has updated, **Swap** on a meal offers **Type your own dish**
 - [ ] **2. Back up, and rehearse on the copy.** This only reads the real database. The backup goes in `dejeuner-backups` in your home folder, readable only by you:
   ```bash
   cd /Volumes/Dev/meal-planner && vercel env run -e production -- npm --prefix /Volumes/Dev/meal-planner-accounts run db:backup

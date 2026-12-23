@@ -1,4 +1,5 @@
 // Shared by server and browser code, so this file must not import anything server-only.
+import type { PaintingPair } from "@/lib/art";
 import type { MacroResult } from "@/lib/nutrition/types";
 import type { Unit } from "@/lib/pantry/types";
 
@@ -183,6 +184,7 @@ export interface LibraryCard extends CardDraft {
   readProblem: string | null;
   /** Some ingredient has not been looked up in FoodData Central yet. */
   needsLookup: boolean;
+  painting: PaintingPair;
 }
 
 /** What happened to one pasted link. */

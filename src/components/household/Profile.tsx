@@ -256,6 +256,10 @@ export function Profile({ initial, account, showAccount }: { initial: Household;
             selected={view?.page === "account"}
           />
           <h2 className="section-head">People</h2>
+          <p className="field-help">
+            Everyone&apos;s allergies and dietary restrictions apply to every meal, whoever is eating. Only a dish you type
+            in yourself can break one, after a warning.
+          </p>
           {people.map((member) => (
             <RecordRow
               key={member.id}

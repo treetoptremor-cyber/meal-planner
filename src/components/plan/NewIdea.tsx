@@ -6,6 +6,7 @@ import { Dish } from "@/components/Painting";
 import { Icon } from "@/components/shell/Icons";
 import { buttonClass, Notice } from "@/components/ui";
 import type { AiAllowance } from "@/lib/adapters/ai/limit";
+import { paintingPair } from "@/lib/art";
 import type { MealView } from "@/lib/plan/types";
 import type { PlanStore } from "./Week";
 
@@ -81,7 +82,7 @@ export function NewIdea({
           void store.send("POST", `/api/plan/meals/${meal.id}/new${dinner ? "?dinner=1" : ""}`, undefined, "Writing a new idea…", onDone)
         }
       >
-        <Dish kind={meal.slot} size={64} />
+        <Dish n={paintingPair({ slot: meal.slot })[0]} size={64} />
         <span className="main font-serif text-[18px]">Write a new idea</span>
         <Icon name="next" size={16} />
       </button>

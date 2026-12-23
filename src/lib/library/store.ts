@@ -6,6 +6,7 @@ import { getAi, type AiAdapter } from "@/lib/adapters/ai";
 import { FetchError } from "@/lib/adapters/fetcher";
 import { getNutrition } from "@/lib/adapters/nutrition";
 import { getYouTube } from "@/lib/adapters/youtube";
+import { paintingPair } from "@/lib/art";
 import { normalizeIngredientName } from "@/lib/cache/normalize";
 import { getDb } from "@/lib/db";
 import { deletedLinks, imports, libraryCards, settings } from "@/lib/db/schema";
@@ -114,6 +115,7 @@ function viewOf({ row, needsLookup }: ListedCard): LibraryCard {
     partial: row.partial,
     readProblem: row.readProblem,
     needsLookup,
+    painting: paintingPair(row),
     course: row.course,
     servings: row.servings,
     check: row.check,
@@ -295,13 +297,21 @@ export interface NewCard {
   tags: string[];
   /** For one serving. */
   ingredients: StoredIngredient[];
+  method?: string;
+  cookMinutes?: number | null;
+  course?: Course;
+  /** How many servings the whole recipe makes. */
+  servings?: number;
+  note?: string;
+  /** The user's own words, which hard rules are checked against too. */
+  sourceLines?: string[];
 }
 
 /**
- * Saves cards made by hand: no AI call, and FoodData Central only for ingredients not matched
- * before, all together. Returns the new ids in order.
+ * Rows for cards made by hand, not yet saved: no AI call, and FoodData Central only for
+ * ingredients not matched before, all together. Being the slow part, it stays out of transactions.
  */
-export async function createCards(cards: readonly NewCard[]): Promise<number[]> {
+export async function prepareCards(cards: readonly NewCard[]): Promise<(typeof libraryCards.$inferInsert)[]> {
   if (!cards.length) return [];
   const db = await getDb();
   const preps = await loadPrepBook(db);
@@ -309,28 +319,29 @@ export async function createCards(cards: readonly NewCard[]): Promise<number[]> 
     cards.flatMap((card) => card.ingredients),
     preps,
   );
-  const ids: number[] = [];
-  for (const card of cards) {
-    const [saved] = await db
-      .insert(libraryCards)
-      .values({
-        ...card,
-        sourceUrl: null,
-        sourceType: "manual",
-        creator: null,
-        cookMinutes: null,
-        note: "",
-        sourceLines: [],
-        partial: false,
-        readProblem: null,
-        edited: true,
-        macrosPerServing: macrosFor(card.ingredients, foods, preps),
-      })
-      .returning({ id: libraryCards.id });
-    ids.push(saved.id);
-  }
-  return ids;
+  return cards.map((card) => ({
+    cookMinutes: null,
+    note: "",
+    sourceLines: [],
+    ...card,
+    sourceUrl: null,
+    sourceType: "manual" as const,
+    creator: null,
+    partial: false,
+    readProblem: null,
+    edited: true,
+    macrosPerServing: macrosFor(card.ingredients, foods, preps),
+  }));
 }
+
+/** Saves prepared cards, all or none. Returns the new ids in order. */
+export async function insertCards(rows: (typeof libraryCards.$inferInsert)[]): Promise<number[]> {
+  if (!rows.length) return [];
+  const saved = await (await getDb()).insert(libraryCards).values(rows).returning({ id: libraryCards.id });
+  return saved.map(({ id }) => id);
+}
+
+export const createCards = async (cards: readonly NewCard[]) => insertCards(await prepareCards(cards));
 
 export async function findCard(id: number): Promise<CardRow> {
   const [row] = await (await getDb()).select().from(libraryCards).where(eq(libraryCards.id, id));

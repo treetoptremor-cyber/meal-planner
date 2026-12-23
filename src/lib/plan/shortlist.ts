@@ -1,13 +1,14 @@
 // Which library cards the planner may use, and the week's shortlist of them. Code narrows the
 // library here (plan §4 phase 11) and the AI chooses from what is left, by card id. Nothing
 // here makes a dish allowed: every card offered for a slot has passed `isSafe` for that slot.
-import { DOESNT_KEEP, PACKS_WELL } from "@/lib/library/recipe";
+import { hasTag, PACKS_WELL } from "@/lib/library/recipe";
 import { isExtraCourse } from "@/lib/library/types";
 import type { HardRule } from "@/lib/household/types";
 import { addDays } from "@/lib/pantry/amounts";
 import {
   awaitsNextWeek,
   dishOf,
+  doesntKeep,
   eatersOf,
   rulesFor,
   type Board,
@@ -35,11 +36,7 @@ const RECENT_PENALTY = 30;
 export const PREP_WAITING = 1000;
 export const PREP_USED = 20;
 
-const tagged = (card: Pick<CardRow, "tags">, tag: string) =>
-  card.tags.some((value) => value.trim().toLowerCase().replace(/’/g, "'") === tag);
-
-export const doesntKeep = (card: Pick<CardRow, "tags"> | null | undefined) => !!card && tagged(card, DOESNT_KEEP);
-export const packsWell = (card: Pick<CardRow, "tags"> | null | undefined) => !!card && tagged(card, PACKS_WELL);
+export const packsWell = (card: Pick<CardRow, "tags"> | null | undefined) => !!card && hasTag(card.tags, PACKS_WELL);
 
 /** A card the planner may choose by itself: read by the AI, a main, and not waiting to be sorted. */
 export const plannable = (card: Pick<CardRow, "aiRead" | "ingredients" | "course" | "check">) =>
@@ -104,7 +101,7 @@ export function fitter(board: Board, ctx: Context) {
   const rulesOf = (row: MealRow) => {
     let found = rules.get(row);
     if (!found) {
-      found = rulesFor(row, board, ctx);
+      found = rulesFor(row, ctx);
       rules.set(row, found);
     }
     return found;

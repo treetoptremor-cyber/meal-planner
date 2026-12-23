@@ -24,6 +24,7 @@ import { addItems } from "@/lib/pantry/store";
 import type { Category, ItemDraft, Unit } from "@/lib/pantry/types";
 import { sectionOf } from "@/lib/plan/foods";
 import { shoppingList } from "@/lib/plan/shopping";
+import { cookMeal } from "@/lib/plan/cook";
 import { generatePlan, getPlanState, replanWeek, somethingNew, swapMeal, updateMeal } from "@/lib/plan/store";
 import type { MealView, PlanState } from "@/lib/plan/types";
 import { mondayOf } from "@/lib/plan/week";
@@ -508,28 +509,26 @@ describe("leftovers", () => {
 });
 
 describe("hard rules after planning", () => {
-  it("includes whoever eats a dinner's leftovers", async () => {
-    const [ana, bo] = await household(["Ana"], ["Bo", "peanut"]);
+  it("follow everyone in the household, whoever is eating", async () => {
+    const [ana] = await household(["Ana"], ["Bo", "peanut"]);
     await addCards([{ title: "Satay", ingredients: ["peanut butter", "rice"] }, ...SEVEN]);
     const state = await generatePlan(WEEK);
-    expect(meals(state).map((meal) => meal.title)).not.toContain("Satay");
-
-    // Bo skips a dinner and the lunch after it: now satay may be offered there.
     await updateMeal(at(state, 1, "dinner").id, { attendees: [ana] });
-    const lunchToo = await updateMeal(at(state, 2, "lunch").id, { attendees: [ana] });
-    let current = await swapMeal(at(lunchToo, 1, "dinner").id);
-    for (let tries = 0; tries < 3 && at(current, 1, "dinner").title !== "Satay"; tries++) {
-      current = await swapMeal(at(current, 1, "dinner").id);
-    }
-    expect(at(current, 1, "dinner").title).toBe("Satay");
+    await updateMeal(at(state, 2, "lunch").id, { attendees: [ana] });
+    expect(meals(await replanWeek(WEEK)).map((meal) => meal.title)).not.toContain("Satay");
+  });
 
-    // Bo comes back for the leftovers only: the dinner may no longer be shown.
-    const back = await updateMeal(at(state, 2, "lunch").id, { attendees: [ana, bo] });
-    expect(at(back, 1, "dinner")).toMatchObject({ state: "needs_pick", title: null, ingredients: [] });
-    expect(at(back, 1, "dinner").problem).toContain("Bo");
-    expect(at(back, 2, "lunch")).toMatchObject({ state: "needs_pick", title: null });
-    expect(JSON.stringify(back)).not.toContain("Satay");
-    expect(buying(back)).not.toContain("peanut butter");
+  it("leave a meal already made alone when a rule is added for someone who didn't eat it", async () => {
+    const [ana, bo] = await household(["Ana"], ["Bo"]);
+    await addCards(["Satay", "Satay bowl"].map((title) => ({ title, ingredients: ["peanut butter", "rice"] })));
+    const [made, planned] = meals(await generatePlan(WEEK)).filter((meal) => meal.title?.startsWith("Satay") && meal.slot === "dinner");
+    await updateMeal(made.id, { attendees: [ana] });
+    await updateMeal(planned.id, { attendees: [ana] });
+    await cookMeal(made.id, {});
+    await addRules(bo, "peanut", "allergy");
+    const after = meals(await getPlanState(WEEK));
+    expect(after.find((meal) => meal.id === made.id)).toMatchObject({ title: made.title, status: "cooked" });
+    expect(after.find((meal) => meal.id === planned.id)).toMatchObject({ state: "needs_pick", title: null });
   });
 
   it("hides a planned meal when someone with a rule joins, or the card changes", async () => {

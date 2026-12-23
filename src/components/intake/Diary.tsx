@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Fragment, useState } from "react";
 import { useNotebook } from "@/components/shell/context";
 import { Dish } from "@/components/Painting";
+import { paintingsFor } from "@/lib/art";
 import { ActionBar } from "@/components/shell/ActionBar";
 import { RecordRow } from "@/components/shell/RecordRow";
 import { Icon } from "@/components/shell/Icons";
@@ -336,6 +337,7 @@ export function Diary() {
     );
   }
   const { person, date, entries, day } = diary;
+  const paintings = paintingsFor(entries.map((item) => item.painting));
   const current = typeof selected === "number" && !entries.some((entry) => entry.id === selected) ? undefined : selected;
   const view = current ?? (spread ? (entries[0]?.id ?? "quick") : undefined);
   const entry = entries.find((item) => item.id === view);
@@ -410,13 +412,13 @@ export function Diary() {
             <h2 className="section-head">Eaten</h2>
             {entries.length ? (
               <ul aria-label="Eaten">
-                {entries.map((item) => (
+                {entries.map((item, index) => (
                   <li key={item.id} aria-label={item.title} className="record-index">
                     <RecordRow
                       title={item.title}
                       selected={view === item.id}
                       onOpen={() => open(item.id)}
-                      painting={<Dish kind={item.extra ? "extra" : (item.slot ?? "breakfast")} size={62} />}
+                      painting={<Dish n={paintings[index]} size={62} />}
                       detail={
                         <>
                           {entryKind(item)}

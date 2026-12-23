@@ -43,10 +43,9 @@ finished without them:
 - A recipe the owner hasn't sorted yet: "This recipe hasn't been sorted yet. It stays out of your week until it has."
 - A food with no match, which is now almost empty
 - My breakfasts, with Search your library and no Type breakfasts in
-- Swap, Give it its own meal, and a meal that needs a pick, all without Type your own dish. A typed
-  dish adds a recipe to the library, so for now it is the owner's too. There is no screenshot yet:
-  typed dishes and accounts are still two separate builds. Whether other people get to type dishes
-  is being decided, so please don't draw that version yet
+- Swap (`swap-375x812.png`), Give it its own meal, and a meal that needs a pick, all without Type
+  your own dish. A typed dish adds a recipe to the library, so for now it is the owner's too.
+  Whether other people get to type dishes is being decided, so please don't draw that version yet
 
 **5. Someone's first visit** (`new-account-home-375x812.png`)
 

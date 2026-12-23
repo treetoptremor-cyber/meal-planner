@@ -1,21 +1,23 @@
 // Build one server-side ranking for both the sheet and commit. Exclusions deliberately
 // carry no choice key, ingredients, links or other recipe details to the browser.
+import { currentUserId, isOwner } from "@/lib/auth/current-user";
+import { paintingPair, type PaintingPair } from "@/lib/art";
 import { normalizeText } from "@/lib/cache/normalize";
 import { findViolations } from "@/lib/household/match";
 import { addDays } from "@/lib/pantry/amounts";
-import { dishOf, portions, rulesFor, type Board, type CardRow, type Context, type MealRow } from "./board";
+import { dishOf, doesntKeep, portions, rulesFor, type Board, type CardRow, type Context, type MealRow } from "./board";
 import { bowlKey, bowlsFor } from "./bowl";
 import { breakfastPreps, freeGrams, prepDish } from "./breakfast";
 import { checkedTexts, dishFromCard, insideDish, isSafe } from "./dish";
 import { foodsOf, pantryUse, repeats, scoreDish, shapeOf } from "./pick";
 import { prepSafe, usesPrep, weekPreps, type WeekPrep } from "./preps";
-import { beforeLeftovers, doesntKeep, forLunch, packedOn, packsWell, tasteFor } from "./shortlist";
+import { beforeLeftovers, forLunch, packedOn, packsWell, tasteFor } from "./shortlist";
 import { tasteModel } from "./taste";
 import type { Dish } from "./types";
 import { dayName, weekday } from "./week";
 
 export interface SwapList {
-  eligible: { key: string; title: string; minutes: number | null; reason: string }[];
+  eligible: { key: string; title: string; minutes: number | null; reason: string; painting: PaintingPair }[];
   excluded: { title: string; reason: string }[];
   remaining: number;
 }
@@ -41,11 +43,11 @@ function choices(row: MealRow, board: Board, ctx: Context): Choice[] {
 }
 
 // Distinct recipes can share a title. Collapse copies with the same title and ingredients.
-const signature = (dish: Dish) =>
+export const signature = (dish: Dish) =>
   JSON.stringify([normalizeText(dish.title), dish.ingredients.map(i => normalizeText(i.name)).sort()]);
 
 export function rankSwaps(row: MealRow, board: Board, ctx: Context) {
-  const rules = rulesFor(row, board, ctx);
+  const rules = rulesFor(row, ctx);
   const taste = tasteFor(row, ctx);
   const learned = tasteModel(board, ctx);
   const leftovers = beforeLeftovers(row, board, ctx);
@@ -70,7 +72,8 @@ export function rankSwaps(row: MealRow, board: Board, ctx: Context) {
 
   function exclusion({ card, dish, prep }: Choice): string | null {
     if (card && !card.aiRead) return card.sourceLines.length ? "Recipe not read yet" : "Blank recipe card";
-    if (card?.check) return "Needs review · Check these";
+    // Only the owner can sort the shared library, so nobody else is sent to do it.
+    if (card?.check) return isOwner(currentUserId()) ? "Needs review · Check these" : "Not sorted yet";
     if (card && card.course !== "main") return "An extra, not a main";
     if (!dish.ingredients.length || dish.partial) return "Incomplete ingredients";
     if (!isSafe(dish, rules, ctx.preps) || (prep && !prepSafe(prep, rules, ctx))) {
@@ -140,7 +143,7 @@ export function rankSwaps(row: MealRow, board: Board, ctx: Context) {
     if (!held || (held.excluded && !option.excluded)) shown.set(sig, option);
   }
   for (const option of ranked) {
-    const { dish, key, reason, excluded } = option;
+    const { card, dish, key, reason, excluded } = option;
     const sig = signature(dish);
     if (sig === currentSig || shown.get(sig) !== option) continue;
     if (excluded) {
@@ -148,7 +151,8 @@ export function rankSwaps(row: MealRow, board: Board, ctx: Context) {
       else list.remaining++;
     } else {
       eligible.set(key, option);
-      list.eligible.push({ key, title: dish.title, minutes: dish.cookMinutes, reason });
+      const painting = paintingPair({ ...dish, tags: card?.tags, course: card?.course, slot: row.slot });
+      list.eligible.push({ key, title: dish.title, minutes: dish.cookMinutes, reason, painting });
     }
   }
   return { list, eligible };

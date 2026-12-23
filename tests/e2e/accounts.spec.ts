@@ -392,7 +392,14 @@ test("one new meal is one AI request, and running out leaves swapping", async ()
   await expect(sheet.getByRole("button", { name: "Write a new idea" })).toHaveCount(0);
   await look(sam, "something-new-used-up-375x812");
   await sheet.getByRole("button", { name: "Swap from library" }).click();
-  await expect(sam.getByRole("dialog", { name: "Swap" })).toBeVisible();
+  const swap = sam.getByRole("dialog", { name: "Swap" });
+  await expect(swap).toBeVisible();
+  // Typing a dish in adds a recipe to the shared library, so only the owner is offered it.
+  await expect(swap.getByRole("button", { name: /^Type your own dish/ })).toHaveCount(0);
+  expect((await planOf(sam)).canType).toBe(false);
+  await expect(swap).toContainText("Not sorted yet");
+  await expect(swap).not.toContainText("Check these");
+  await look(sam, "swap-375x812");
 
   sheet = await openIdea();
   await sheet.getByRole("link", { name: "View account" }).click();

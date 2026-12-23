@@ -7,8 +7,7 @@ import { intakeLogs, planMeals } from "@/lib/db/schema";
 import { UserError } from "@/lib/errors";
 import { dishMacros, eatenDish, mealEntry } from "@/lib/intake/meals";
 import { settled } from "@/lib/prep/book";
-import { dishOf, eatersOf, findRow, outlookFor, prepsFor, servingsOf } from "./board";
-import { isSafe } from "./dish";
+import { dishOf, eatersOf, unsafeFor, findRow, outlookFor, prepsFor, servingsOf } from "./board";
 import { loadExtrasWith, withExtras } from "./extras";
 import { backToPlan, currentServing, factorOf } from "./portion";
 import { lockMeal } from "./lock";
@@ -77,7 +76,7 @@ export const setAte = (id: number, ate: { personId: number; servings: number }[]
       const person = ctx.people.find((item) => item.id === personId);
       if (!person) throw new UserError("Someone chosen is no longer in the household.", 404);
       if (!dish) throw new UserError("There's no meal here to log.");
-      if (!isSafe(dish, person.hardRules, settled(ctx.preps))) {
+      if (unsafeFor(dish, [personId], ctx, settled(ctx.preps), source?.allowed)) {
         throw new UserError(
           `This meal doesn't fit ${person.name}'s rules, so it isn't logged for them. If they ate something else, add it in their notes.`,
         );

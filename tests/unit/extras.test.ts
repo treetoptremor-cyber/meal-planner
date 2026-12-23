@@ -347,36 +347,23 @@ describe("adding an extra", () => {
 });
 
 describe("hard rules", () => {
-  it("refuses an extra that breaks a rule of someone eating the meal, and says why", async () => {
+  it("refuses an extra that breaks anyone's rule, even with a meal they aren't eating, and says why", async () => {
     const { ids, state } = await planned(["Ana"], ["Bo", "sesame"]);
     const dressing = await card({ title: "Tahini dressing", foods: ["tahini", "lemons"], course: "dressing" });
     await expect(add(dressing, day(1), "dinner")).rejects.toThrow(/isn't safe for Bo: .*[Ss]esame/);
-    expect((await getPlanState(WEEK)).extras).toEqual([]);
-
-    // With Bo out of that dinner and its leftover lunch, it can go on.
     await updateMeal(at(state, 1, "dinner").id, { attendees: [ids[0]] });
     await updateMeal(at(state, 2, "lunch").id, { attendees: [ids[0]] });
-    const next = await add(dressing, day(1), "dinner");
-    expect(next.extras.map((extra) => extra.title)).toEqual(["Tahini dressing"]);
-    expect(next.extras[0].eaters).toEqual([ids[0]]);
+    await expect(add(dressing, day(1), "dinner")).rejects.toThrow(/isn't safe for Bo/);
+    expect((await getPlanState(WEEK)).extras).toEqual([]);
   });
 
-  it("counts whoever eats the dinner's leftovers the next day", async () => {
-    const { ids, state } = await planned(["Ana"], ["Bo", "sesame"]);
-    const dressing = await card({ title: "Tahini dressing", foods: ["tahini"], course: "dressing" });
-    await updateMeal(at(state, 1, "dinner").id, { attendees: [ids[0]] });
-    await expect(add(dressing, day(1), "dinner")).rejects.toThrow(/Bo/);
-  });
-
-  it("checks a day's extra against everyone eating anything that day", async () => {
+  it("checks a day's extra against the household, whoever eats that day", async () => {
     const { ids, state } = await planned(["Ana"], ["Bo", "peanut"]);
     const snack = await card({ title: "Peanut brittle", foods: ["peanuts", "sugar"], course: "snack" });
-    for (const slot of ["breakfast", "lunch"] as const) {
+    for (const slot of ["breakfast", "lunch", "dinner"] as const) {
       await updateMeal(at(state, 4, slot).id, { attendees: [ids[0]] });
     }
     await expect(add(snack, day(4))).rejects.toThrow(/Bo/);
-    await updateMeal(at(state, 4, "dinner").id, { status: "skipped" });
-    expect((await add(snack, day(4))).extras).toHaveLength(1);
   });
 
   it("checks a week's extra against the household", async () => {
@@ -413,15 +400,14 @@ describe("hard rules", () => {
     expect(next.extraNotes).toEqual([]);
   });
 
-  it("takes a meal's extra off when someone who can't have it joins that meal", async () => {
-    const { ids, state } = await planned(["Ana"], ["Bo", "sesame"]);
+  it("still shows one already made when a rule is added for someone who wasn't at that meal", async () => {
+    const { ids, state } = await planned(["Ana"], ["Bo"]);
     await updateMeal(at(state, 1, "dinner").id, { attendees: [ids[0]] });
-    await updateMeal(at(state, 2, "lunch").id, { attendees: [ids[0]] });
     const dressing = await card({ title: "Tahini dressing", foods: ["tahini"], course: "dressing" });
-    await add(dressing, day(1), "dinner");
-    const next = await updateMeal(at(state, 1, "dinner").id, { attendees: ids });
-    expect(next.extras).toEqual([]);
-    expect(next.extraNotes.map((note) => note.text)).toEqual([expect.stringMatching(/with Tuesday's dinner was taken off/)]);
+    const { extras } = await add(dressing, day(1), "dinner");
+    await makeExtra(extras[0].id);
+    await addRules(ids[1], "sesame", "allergy");
+    expect((await getPlanState(WEEK)).extras.map((extra) => extra.title)).toEqual(["Tahini dressing"]);
   });
 
   it("hides one already made, and takes it off once that is undone", async () => {

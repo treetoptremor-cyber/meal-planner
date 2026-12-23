@@ -1,7 +1,7 @@
 // Accounts: one person must not be able to see or change anything of another's.
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { eq } from "drizzle-orm";
+import { count, eq } from "drizzle-orm";
 import { generateKeyPair, SignJWT, type JWTVerifyGetKey } from "jose";
 import { NextRequest } from "next/server";
 import ts from "typescript";
@@ -24,6 +24,7 @@ import * as ateRoute from "@/app/api/plan/meals/[id]/ate/route";
 import * as cookRoute from "@/app/api/plan/meals/[id]/cook/route";
 import * as newRoute from "@/app/api/plan/meals/[id]/new/route";
 import * as portionRoute from "@/app/api/plan/meals/[id]/portion/route";
+import * as typedRoute from "@/app/api/plan/typed/route";
 import * as swapRoute from "@/app/api/plan/meals/[id]/swap/route";
 import * as basicsRoute from "@/app/api/pantry/basics/route";
 import * as makeRoute from "@/app/api/prep/batches/[id]/make/route";
@@ -44,7 +45,8 @@ import { getSaveKey } from "@/lib/library/save";
 import { getLibraryState } from "@/lib/library/store";
 import { getFoodsState } from "@/lib/nutrition/store";
 import { getPantry } from "@/lib/pantry/store";
-import { getPlanState, loadContext } from "@/lib/plan/store";
+import { generatePlan, getPlanState, loadContext } from "@/lib/plan/store";
+import { saveTyped } from "@/lib/plan/typed";
 import { proxy } from "@/proxy";
 
 const session = vi.hoisted(() => ({ token: undefined as string | undefined }));
@@ -222,6 +224,28 @@ describe("what a new account sees", () => {
   it("can plan a week the owner already planned", async () => {
     const db = await getDb();
     await db.insert(t.plans).values({ userId: sam, weekStart: WEEK });
+  });
+
+  it("can't type a dish in, since that adds a recipe to the library everyone shares", async () => {
+    const db = await getDb();
+    await runAs(sam, () => addPerson("Sam"));
+    const plan = await runAs(sam, () => generatePlan(WEEK));
+    expect(plan.canType).toBe(false);
+    expect((await getPlanState(WEEK)).canType).toBe(true);
+    const before = await ownersRows();
+    const [{ calls }] = await db.select({ calls: count() }).from(t.aiCalls);
+    const body = { week: WEEK, dishes: [{ meal: plan.days[2].meals[2].id, text: "Leek and butter bean stew" }] };
+    expect((await call(typedRoute.POST, "POST", 0, body)).status).toBe(403);
+    expect(await ownersRows()).toEqual(before);
+    expect((await runAs(sam, () => getPlanState(WEEK))).days).toEqual(plan.days);
+    expect(await db.select({ calls: count() }).from(t.aiCalls)).toEqual([{ calls }]);
+  });
+
+  it("can't have a dish typed into its plan by someone else, the owner included", async () => {
+    await runAs(sam, () => addPerson("Sam"));
+    const plan = await runAs(sam, () => generatePlan(WEEK));
+    await expect(saveTyped(WEEK, [{ meal: plan.days[2].meals[2].id, text: "Leek and butter bean stew" }])).rejects.toThrow("no longer planned");
+    expect((await runAs(sam, () => getPlanState(WEEK))).days).toEqual(plan.days);
   });
 
   it("learns nothing from the owner's meals or swaps", async () => {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import type { DishNumber } from "@/art";
 import { Dish } from "@/components/Painting";
 import { Icon } from "@/components/shell/Icons";
 import { Status } from "@/components/Status";
@@ -17,6 +18,8 @@ import { PortionForm } from "./PortionForm";
 import { MorningPicker } from "./Breakfasts";
 import { CookPanel } from "./CookPanel";
 import { AddExtra, MealExtras } from "./Extras";
+import { DraftDetails, TypedDishForm, TypedDishSheet } from "./TypedDish";
+import { canType, useDrafts } from "./typedDrafts";
 import type { PlanStore } from "./Week";
 import { WhoAte } from "./WhoAte";
 
@@ -78,11 +81,13 @@ function Details({
   const change = (patch: object, working = "Saving…") => void store.send("PATCH", url, patch, working);
   const leftover = meal.kind === "leftover";
   const open = meal.status === "planned";
-  const [panel, setPanel] = useState<"swap" | "dinnerIdea" | "portion" | "cook" | "rating" | "ate" | "diners" | "breakfast" | "idea" | "own" | "notes" | null>(
+  const [panel, setPanel] = useState<"swap" | "typed" | "typedDinner" | "dinnerIdea" | "portion" | "cook" | "rating" | "ate" | "diners" | "breakfast" | "idea" | "own" | "notes" | null>(
     null,
   );
   const [swapping, setSwapping] = useState(false);
   const close = () => setPanel(null);
+  // Last week's Sunday dinner isn't on this plan, so a dish can't be typed in for it from here.
+  const dinner = plan.days.find((day) => day.date === meal.leftoverFrom)?.meals.find((item) => item.slot === "dinner");
   // Leftovers were counted when their dinner was cooked, so they are only eaten.
   const canCook = !leftover && meal.state === "ready";
   const canEat = leftover && meal.state === "ready";
@@ -97,6 +102,11 @@ function Details({
 
   return (
     <div className="more meal-detail">
+      {meal.breaks.length > 0 && (
+        <Notice tone="bad" role="note">
+          Not safe for {meal.breaks.join("; ")}. You chose to plan it anyway.
+        </Notice>
+      )}
       {meal.checkLabels && <Notice tone="bad" role="note">Always check labels</Notice>}
       {showAiNote && meal.source === "ai" && plan.aiMock && (
         <Notice tone="good" role="note">
@@ -252,8 +262,8 @@ function Details({
           open
           focusKey={panel}
           kicker={
-            panel === "swap" && meal.leftoverFrom ? `${dayName(meal.leftoverFrom)} dinner` :
-            panel === "portion" || panel === "swap" ? `${dayName(meal.date)} ${meal.slot}` :
+            (panel === "swap" || panel === "typedDinner") && meal.leftoverFrom ? `${dayName(meal.leftoverFrom)} dinner` :
+            panel === "portion" || panel === "swap" || panel === "typed" ? `${dayName(meal.date)} ${meal.slot}` :
             panel === "notes"
               ? SLOT_LABELS[meal.slot]
               : panel === "own"
@@ -268,6 +278,8 @@ function Details({
             {
               dinnerIdea: "Something new",
               swap: "Swap",
+              typed: "Type your own dish",
+              typedDinner: "Type your own dish",
               portion: "Portion size",
               notes: meal.title ?? "Recipe notes",
               cook: "Take from the pantry",
@@ -281,7 +293,10 @@ function Details({
           }
           onClose={() => { if (!swapping) close(); }}
         >
-          {panel === "swap" && <SwapPicker store={store} meal={meal} close={close} onSaving={setSwapping} somethingNew={() => setPanel(leftover ? "dinnerIdea" : "idea")} />}
+          {panel === "swap" && <SwapPicker store={store} meal={meal} close={close} onSaving={setSwapping} somethingNew={() => setPanel(leftover ? "dinnerIdea" : "idea")}
+            typeOwn={leftover ? dinner && canType(plan, dinner) && (() => setPanel("typedDinner")) : canType(plan, meal) && (() => setPanel("typed"))} />}
+          {panel === "typed" && <TypedDishForm plan={plan} meal={meal} close={close} />}
+          {panel === "typedDinner" && dinner && <TypedDishForm plan={plan} meal={dinner} close={close} />}
           {panel === "portion" && <PortionForm meal={meal} store={store} onClose={close} />}
           {panel === "notes" && (
             <div className="flex flex-col gap-2 text-sm">
@@ -317,6 +332,12 @@ function Details({
                 <span className="main">Something new</span>
                 <Icon name="next" size={16} />
               </button>
+              {canType(plan, meal) && (
+                <button type="button" className="row" disabled={store.disabled} onClick={() => setPanel("typed")}>
+                  <span className="main">Type your own dish</span>
+                  <Icon name="next" size={16} />
+                </button>
+              )}
             </>
           )}
           {(panel === "idea" || panel === "dinnerIdea") && (
@@ -462,16 +483,21 @@ export function MealCard({
   store,
   plan,
   meal,
+  painting = meal.painting[0],
   showAiNote,
   review,
 }: {
   store: PlanStore;
   plan: PlanState;
   meal: MealView;
+  /** From the list it is in, so no two in a row are the same. */
+  painting?: DishNumber;
   showAiNote?: boolean;
   review?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const [typing, setTyping] = useState(false);
+  const draft = useDrafts(plan).get(meal.id);
   const eating = meal.eaters.length + meal.guests;
   const facts =
     meal.state === "needs_pick"
@@ -503,11 +529,18 @@ export function MealCard({
         onClick={() => setOpen(!open)}
       >
         <span className="plate">
-          <Dish kind={meal.slot} size={92} />
+          <Dish n={painting} size={92} />
         </span>
         <span className="meal-copy">
           <span className="slot-label">{SLOT_LABELS[meal.slot]}</span>
-          {meal.state === "ready" ? (
+          {draft ? (
+            <>
+              <span className="meal-title line-clamp-3" data-testid="typed-dish">
+                {draft}
+              </span>
+              <span className="meal-sub font-semibold text-amber-900">Not saved yet</span>
+            </>
+          ) : meal.state === "ready" ? (
             <>
               <span className="meal-title" data-testid="meal-title">
                 {meal.title}
@@ -525,24 +558,31 @@ export function MealCard({
               {!open && <span className="meal-sub text-amber-900">{meal.problem}</span>}
             </>
           )}
-          {meal.state === "ready" && meal.preps.length > 0 && (
+          {!draft && meal.state === "ready" && meal.preps.length > 0 && (
             <span className="meal-sub text-emerald-800">Uses prep: {meal.preps.join(", ")}</span>
           )}
-          <span className="meal-sub">
+          {!draft && (<span className="meal-sub">
             {facts.join(" · ")}
             {meal.state === "ready" && meal.source === "ai" && (
               <span className="ml-2 rounded border border-violet-300 bg-violet-50 px-1.5 font-medium text-violet-900">
                 AI
               </span>
             )}
-          </span>
-          {meal.state === "ready" && !open && meal.checkLabels && (
+          </span>)}
+          {!draft && meal.breaks.length > 0 && (
+            <span className="meal-sub font-semibold text-red-700">
+              Not safe for {[...new Set(meal.breaks.map((line) => line.split(":")[0]))].join(" and ")}
+            </span>
+          )}
+          {!draft && meal.state === "ready" && !open && meal.checkLabels && (
             <span className="meal-sub font-semibold text-red-700">Always check labels</span>
           )}
         </span>
         <Icon name="down" size={16} className="chev" />
       </button>
+      {open && draft && <DraftDetails plan={plan} meal={meal} disabled={store.disabled} />}
       {open &&
+        !draft &&
         meal.state === "ready" &&
         (review ? (
           <Sheet open title={meal.title ?? "Meal options"} kicker={SLOT_LABELS[meal.slot]} onClose={() => setOpen(false)}>
@@ -553,7 +593,7 @@ export function MealCard({
         ) : (
           <Details store={store} plan={plan} meal={meal} showAiNote={showAiNote} />
         ))}
-      {open && meal.state === "needs_pick" && (
+      {open && !draft && meal.state === "needs_pick" && (
         <div className="flex flex-col items-start gap-3 pb-3">
           <Notice tone="warning">{meal.problem}</Notice>
           <button
@@ -564,6 +604,12 @@ export function MealCard({
           >
             Find a meal
           </button>
+          {canType(plan, meal) && (
+            <button type="button" className="link" disabled={store.disabled} aria-haspopup="dialog" onClick={() => setTyping(true)}>
+              Type your own dish
+            </button>
+          )}
+          {typing && <TypedDishSheet plan={plan} meal={meal} close={() => setTyping(false)} />}
         </div>
       )}
       {meal.state === "ready" && <MealExtras store={store} plan={plan} meal={meal} />}
