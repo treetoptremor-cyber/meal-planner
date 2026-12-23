@@ -1,10 +1,12 @@
 // The mock's "typed-dishes" answer. A dish is split like a typed breakfast ("with", "and", commas),
 // and every part becomes an ingredient with a round example weight. It is for two servings.
+import { withoutLeftOut } from "@/lib/plan/left-out";
 import type { AiPrompt } from "./types";
 
 const title = (text: string) => text.trim().replace(/^./, (letter) => letter.toUpperCase()).slice(0, 100);
 
-function cardOf({ index, typed }: { index: number; typed: string }) {
+function cardOf({ index, typed: words }: { index: number; typed: string }) {
+  const typed = withoutLeftOut(words);
   const parts = typed
     .split(/\s*(?:[,:+&]|\bwith\b|\band\b)\s*/i)
     .map((part) => part.trim().toLowerCase())
@@ -22,7 +24,8 @@ function cardOf({ index, typed }: { index: number; typed: string }) {
     cook_minutes: 30,
     meal_types: ["dinner"],
     course: "main",
-    keeps_well: true,
+    // Lets a test type something that is no good the next day.
+    keeps_well: !/\bsushi\b/i.test(typed),
     packs_well: true,
     tags: ["example"],
   };

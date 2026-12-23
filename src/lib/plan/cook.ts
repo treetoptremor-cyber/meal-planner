@@ -12,7 +12,7 @@ import { amountIn, formatDate, gramsFor } from "@/lib/pantry/amounts";
 import { listPantry, toItem, type PantryRow } from "@/lib/pantry/store";
 import type { PantryItem } from "@/lib/pantry/types";
 import { backToPlan, factorOf } from "./portion";
-import { eatersOf, outlookFor, recipeServings, requiredEaters, servingsOf } from "./board";
+import { eatersOf, outlookFor, recipeServings, mustSuit, servingsOf } from "./board";
 import { insideDish, needsFor } from "./dish";
 import { loadExtrasWith, withExtras } from "./extras";
 import { notReady, remainderOf, suggestDeductions, type Suggestion } from "./deduct";
@@ -37,7 +37,7 @@ async function cookable(id: number) {
   const servings = servingsOf(row, board, ctx);
   const cookedServings = recipeServings(row, board, ctx);
   const needs = needsFor(dish, cookedServings);
-  const rules = hardRulesForEaters(ctx.people, requiredEaters(row, board, ctx));
+  const rules = hardRulesForEaters(ctx.people, mustSuit(row, ctx));
   return { ...found, dish, servings, cookedServings, needs, date: row.date, eaters: eatersOf(row, ctx.people), preps: ctx.preps, rules };
 }
 

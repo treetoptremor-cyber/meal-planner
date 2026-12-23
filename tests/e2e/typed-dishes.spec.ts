@@ -101,3 +101,15 @@ test("a dish that breaks an allergy is planned only after a warning, which stays
     await page.request.delete(`/api/people/${pim.id}`);
   }
 });
+
+test("a dinner that doesn't keep says what happened to the next day's lunch", async ({ page }) => {
+  await start(page);
+  await typeDish(page, "Tuesday dinner", "Sushi");
+  await page.getByRole("button", { name: "Save 1 dish" }).click();
+  const told = page.getByRole("dialog", { name: "Lunch changed too" });
+  await expect(told).toContainText("Sushi doesn't keep overnight, so Wednesday's lunch");
+  await told.getByRole("button", { name: "Got it" }).click();
+  await expect(told).toBeHidden();
+  await expect(meal(page, "Tuesday dinner").getByTestId("meal-title")).toHaveText("Sushi");
+  await expect(meal(page, "Wednesday lunch")).not.toContainText("Leftovers");
+});

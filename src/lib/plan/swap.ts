@@ -4,13 +4,13 @@ import { paintingPair, type PaintingPair } from "@/lib/art";
 import { normalizeText } from "@/lib/cache/normalize";
 import { findViolations } from "@/lib/household/match";
 import { addDays } from "@/lib/pantry/amounts";
-import { dishOf, portions, rulesFor, type Board, type CardRow, type Context, type MealRow } from "./board";
+import { dishOf, doesntKeep, portions, rulesFor, type Board, type CardRow, type Context, type MealRow } from "./board";
 import { bowlKey, bowlsFor } from "./bowl";
 import { breakfastPreps, freeGrams, prepDish } from "./breakfast";
 import { checkedTexts, dishFromCard, insideDish, isSafe } from "./dish";
 import { foodsOf, pantryUse, repeats, scoreDish, shapeOf } from "./pick";
 import { prepSafe, usesPrep, weekPreps, type WeekPrep } from "./preps";
-import { beforeLeftovers, doesntKeep, forLunch, packedOn, packsWell, tasteFor } from "./shortlist";
+import { beforeLeftovers, forLunch, packedOn, packsWell, tasteFor } from "./shortlist";
 import { tasteModel } from "./taste";
 import type { Dish } from "./types";
 import { dayName, weekday } from "./week";
@@ -46,7 +46,7 @@ export const signature = (dish: Dish) =>
   JSON.stringify([normalizeText(dish.title), dish.ingredients.map(i => normalizeText(i.name)).sort()]);
 
 export function rankSwaps(row: MealRow, board: Board, ctx: Context) {
-  const rules = rulesFor(row, board, ctx);
+  const rules = rulesFor(row, ctx);
   const taste = tasteFor(row, ctx);
   const learned = tasteModel(board, ctx);
   const leftovers = beforeLeftovers(row, board, ctx);

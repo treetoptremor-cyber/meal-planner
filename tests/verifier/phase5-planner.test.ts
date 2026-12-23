@@ -371,12 +371,13 @@ describe("hard rules: who a meal must be safe for", () => {
     // Everyone eats every lunch by default, so no dinner can be pesto.
     expect(JSON.stringify(meals(state))).not.toMatch(/pesto/i);
 
-    // Only Ana eats Tuesday dinner and Wednesday lunch: pesto is fine there now.
+    // Only Ana eats Tuesday dinner and Wednesday lunch: still no pesto, as the household shares Bo's rule.
     const tue = at(state, 1, "dinner");
     const wedLunch = at(state, 2, "lunch");
     state = await updateMeal(tue.id, { attendees: [ana] });
     state = await updateMeal(wedLunch.id, { attendees: [ana] });
     state = await replanWeek(WEEK);
+    expect(JSON.stringify(meals(state))).not.toMatch(/pesto/i);
     // Bo joins Wednesday lunch: neither the lunch nor its dinner may show pesto to the screen.
     state = await updateMeal(at(state, 2, "lunch").id, { attendees: [ana, bo] });
     expect(JSON.stringify([at(state, 1, "dinner"), at(state, 2, "lunch")])).not.toMatch(/pesto/i);

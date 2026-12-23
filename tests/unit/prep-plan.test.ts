@@ -276,7 +276,7 @@ describe("planning around preps with a library", () => {
     expect(report(state, kraut).problem).toContain("Not ready until");
   });
 
-  it("never picks a card that would use a prep someone eating can't have", async () => {
+  it("never picks a card that would use a prep someone in the household can't have", async () => {
     const [, sam] = await household(["Ana"], ["Sam", "sesame"]);
     await plainLibrary();
     await card("Dressed greens", ["lemon tahini dressing", "spinach"]);
@@ -285,15 +285,13 @@ describe("planning around preps with a library", () => {
     expect(report(state, tahini).meals).toEqual([]);
     expect(meals(state).filter((meal) => eats(meal, /tahini|dressed/i))).toEqual([]);
 
-    // Only where Sam isn't eating, and isn't eating the leftovers either, may it go.
+    // Not where Sam isn't eating either: the household shares Sam's rule.
     const everyoneElse = (await listPeople()).map((person) => person.id).filter((id) => id !== sam);
     await updateMeal(at(state, 1, "dinner").id, { attendees: everyoneElse });
     await updateMeal(at(state, 2, "lunch").id, { attendees: everyoneElse });
     const again = await replanWeek(WEEK);
-    expect(report(again, tahini).meals.map((meal) => [meal.date, meal.slot])).toContainEqual([day(1), "dinner"]);
-    for (const meal of meals(again)) {
-      if (meal.eaters.includes(sam)) expect(eats(meal, /tahini|dressed/i), `${meal.date} ${meal.slot}`).toBe(false);
-    }
+    expect(report(again, tahini).meals).toEqual([]);
+    expect(meals(again).filter((meal) => eats(meal, /tahini|dressed/i))).toEqual([]);
   });
 
   it("keeps favoring a prep on swaps and re-plans, until told to leave it out", async () => {

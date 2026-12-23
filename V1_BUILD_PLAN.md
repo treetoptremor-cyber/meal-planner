@@ -142,7 +142,7 @@ A personal web app built for phones first. You set up your household, dietary ru
 ## 3. Global invariants (the verifier checks these every phase)
 
 1. `npm run typecheck`, `lint`, `test` and `e2e` all pass with no network access and no keys.
-2. No meal that breaks the hard rules of anyone eating it ever reaches the UI.
+2. No meal that breaks the hard rules of anyone in the household ever reaches the UI, whoever is eating it. The one exception is a dish the user types in and plans after a warning (12g). A meal already made is only checked for those who ate it.
 3. No secret reaches the browser. Grep the client build output (`.next/static`) for key names and values.
 4. Every AI response is validated against its schema. An invalid response gets one retry, then a clear error state; the app doesn't crash.
 5. At 375×812 there is no horizontal scrolling and tap targets are at least 44 px. Screenshots go in `verification/phase-N/`.
@@ -215,7 +215,7 @@ Each hard rule expands into a list of ingredient terms to match against. The cod
 ### Phase 5: Weekly planner and shopping list
 **Build:**
 1. **Plan my week** opens with a quick "anything new?" step that reuses Phase 2's typed and photo input, then generates the plan.
-2. **Who a meal must be safe for:** the hard rules of everyone eating it. For a dinner whose leftovers make the next day's lunch, include that lunch's eaters too. For Sunday dinner, that lunch is next Monday's, so assume the usual eaters until next week is planned.
+2. **Who a meal must be safe for:** everyone in the household, whoever is eating it (user decision, 2026-12-22; it was only the people eating it and its leftovers). The Profile page says so. Taking someone off a meal changes its servings, not what it may contain. A meal already made keeps the check it was made under: only those who ate it.
 3. **Dinners come from the library first.** Code filters out cards that break the hard rules, then scores the rest on how much of the pantry they use, earliest use-by dates, preferences, cook time and variety (no repeat of the main protein or cuisine on back-to-back days).
 4. **Lunches** are leftovers of the previous dinner, so that dinner's servings = dinner eaters + next lunch's eaters + guests. Every Sunday dinner is cooked with extra servings for next Monday's lunch. Monday lunch gets its own idea only when there's no previous week's plan or its Sunday dinner was skipped. Any lunch switched off leftovers gets its own idea, and if its source dinner hasn't been cooked yet, that dinner's servings drop to match.
 5. **AI fills the gaps.** All empty slots go to one OpenAI call with the pantry, the rules and the meals already chosen. It returns structured meals with ingredient amounts, plus 2 alternates for each slot.
@@ -410,12 +410,7 @@ Side dishes, sauces, dressings, breads, baked goods, snacks and desserts are kep
 
 **Build: extras**
 - **Extras stay in the library** under their own filter: sides, sauces, dressings, condiments, breads, baked goods, snacks, desserts and drinks. Generating a plan never puts an extra in a slot on its own.
-- **Add an extra** to a meal (Caesar dressing with Tuesday's dinner), to a day (a snack or dessert), or to the whole week (a batch of bagels). It's checked against the hard rules of the people it's for:
-  - A meal's eaters, for an extra on a meal.
-  - Everyone eating anything that day, for an extra on a day.
-  - The household, for an extra on the week.
-
-  One that breaks a rule can't be added, and the app says why. If a change to who's eating later makes it break a rule, it's taken off with a note.
+- **Add an extra** to a meal (Caesar dressing with Tuesday's dinner), to a day (a snack or dessert), or to the whole week (a batch of bagels). It's checked against the hard rules of everyone in the household, wherever it goes, like a meal. One that breaks a rule can't be added, and the app says why. If a rule added later makes it break one, it's taken off with a note.
 - **Servings:** a meal's servings for an extra on a meal; the recipe's own yield for an extra on a day or the week, editable.
 - **Extras behave like meals:** they add their ingredients to the shopping list (minus the pantry), can be marked made or eaten, deduct from the pantry when made, and undo puts it back.
 - **Macros:** an extra on a meal counts toward that meal's macros for its eaters. Day and week extras count when marked eaten.
@@ -662,8 +657,10 @@ Add to `USER_TODO.md`: pick the app icon in `design/dejeuner/`; decide whether t
 
 - **Type your own dish** in the Swap sheet, on a meal that needs a pick, and on a leftover lunch takes free text (up to 400 characters; a name is enough). It works for breakfast, lunch and dinner, from Today, This Week and Review.
 - **Typed dishes are drafts until saved.** They show as **Not saved yet**, survive a reload in the same tab, and **Save N dishes** saves them all at once: one AI call for every card, all or nothing.
-- **Each dish becomes a library card**, with no review step, and is treated like any other recipe: Swap and automatic planning can choose it. A dish already in the library uses its own card with no call.
+- **Each dish becomes a library card**, with no review step, and is treated like any other recipe: Swap and automatic planning can choose it. A dish already in the library uses its own card with no call. A card only stands in for typed text that it covers word for word, so a typed food the AI leaves out is still checked.
 - **A dish that breaks someone's hard rule is planned only after a warning** that names the person and the food. The agreement is stored on the meal (`plan_meals.allowed`) for that person and rule only, and the warning stays on the meal. Automatic planning, Swap and carried leftovers never use that agreement.
+- **"Without peanuts" doesn't warn.** A food the typed words plainly leave out ("without", "no", "leave out the") isn't checked or kept on the card. It fails closed: any doubt around it, a household member's name, or the food in anything the AI wrote still warns.
+- **A dinner that doesn't keep isn't tomorrow's lunch.** The next day's leftover lunch gets a meal of its own from the library or prepped food, with no AI call, or needs a pick if nothing fits, and the app says so. Sunday's dinner and the next Monday work the same way.
 - **Every dish gets a painting by what it is**, from the design agent's table (`src/lib/paintings.json`), and no two in a row are the same.
 
 ### Phase 13: Quick recipe, and the week chosen by code

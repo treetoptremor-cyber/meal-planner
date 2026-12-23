@@ -307,11 +307,12 @@ export interface TypedBreak extends AllowedBreak {
   kind: RuleKind;
   /** The word that broke it. */
   term: string;
-  /** They aren't at this meal, but are down for its leftovers. */
-  leftovers: boolean;
 }
 
 /** "confirm": nothing was saved, because these rules would be broken. */
-export type TypedResult = { status: "saved"; plan: PlanState } | { status: "confirm"; breaks: TypedBreak[] };
+export type TypedResult =
+  /** `notes` say what else changed: lunches that lost their leftovers. */
+  | { status: "saved"; plan: PlanState; notes: string[] }
+  | { status: "confirm"; breaks: TypedBreak[] };
 
 export const PLAN_LIMITS = { guests: 20, typed: 400 } as const;

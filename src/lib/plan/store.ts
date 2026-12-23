@@ -33,6 +33,9 @@ import {
   rulesFor,
   servingsOf,
   breaksOf,
+  mustSuit,
+  cardOf,
+  doesntKeep,
   unsafeFor,
   recipeServings,
   type Board,
@@ -53,7 +56,7 @@ import { prepReport, weekPreps, type PrepUse } from "./preps";
 import { currentServing, factorOf } from "./portion";
 import { basisFor, cupKeys } from "./portion-basis";
 import { planStep } from "./progress";
-import { doesntKeep, packedOn, packsWell } from "./shortlist";
+import { packedOn, packsWell } from "./shortlist";
 import type { History } from "./taste";
 import { shoppingList, type Batches, type Need } from "./shopping";
 import { keysOf } from "./cover";
@@ -224,7 +227,7 @@ function viewOf(
     eaters,
     guests: row.guests,
     servings,
-    checkLabels: rulesFor(row, board, ctx).some((rule) => rule.kind === "allergy"),
+    checkLabels: rulesFor(row, ctx).some((rule) => rule.kind === "allergy"),
     leftoverFrom: dinner?.date ?? null,
     leftoversEaten: leftoversEaten(row, board),
     ate,
@@ -267,7 +270,7 @@ function viewOf(
     problem: null,
     // Only what the user accepted can be broken here: anything else keeps the dish hidden.
     breaks: from.allowed.length
-      ? breaksOf(dish, eaters, ctx, prepsFor(from, ctx)).map(({ person, rule, term }) => `${person.name}: ${rule.label} (${term})`)
+      ? breaksOf(dish, mustSuit(row, ctx), ctx, prepsFor(from, ctx)).map(({ person, rule, term }) => `${person.name}: ${rule.label} (${term})`)
       : [],
     painting: paintingPair({ ...dish, tags: card?.tags, course: card?.course, slot: row.slot }),
     title: dish.title,
@@ -492,7 +495,7 @@ const columns = ({ id: _id, ...row }: MealRow) => {
   return row;
 };
 
-async function save(rows: MealRow[]): Promise<void> {
+export async function save(rows: MealRow[]): Promise<void> {
   const db = await getDb();
   await db.transaction(async (tx) => {
     for (const row of rows) await tx.update(planMeals).set(columns(row)).where(eq(planMeals.id, row.id));
@@ -553,8 +556,9 @@ export const generatePlan = (week: string, report: Report = () => {}, options: G
       const lunchId = -(3 * day + 2);
       const dinner = draft(lunchId - 1, date, "dinner", "idea");
       // Monday's lunch comes from last Sunday, unless there was no such dinner.
-      // A dinner planned despite someone's rules is never carried on by itself.
-      const sunday = previousSunday?.status !== "skipped" && !previousSunday?.allowed.length ? previousSunday : null;
+      // Nor is one planned despite someone's rules carried on by itself, or one that doesn't keep.
+      const carried = !!previousSunday && previousSunday.status !== "skipped" && !previousSunday.allowed.length;
+      const sunday = carried && !doesntKeep(cardOf(previousSunday, ctx)) ? previousSunday : null;
       const from = day ? -(3 * day) : (sunday?.id ?? null);
       const lunch =
         leftovers && from !== null
@@ -765,8 +769,8 @@ async function followSunday(week: string, sunday: MealRow, board: Board, ctx: Co
     if (!monday.fallback || monday.kind !== "idea" || monday.locked || !ctx.settings.leftoversDefault) return;
     const dish = dishOf(sunday, ctx);
     const linked: MealRow = { ...monday, portion: null, kind: "leftover", leftoverOf: sunday.id, fallback: false };
-    const keeps = !doesntKeep(sunday.cardId === null ? null : ctx.cards.get(sunday.cardId));
-    if (dish && keeps && isSafe(dish, rulesFor(linked, board, ctx), prepsFor(sunday, ctx))) await save([linked]);
+    const keeps = !doesntKeep(cardOf(sunday, ctx));
+    if (dish && keeps && isSafe(dish, rulesFor(linked, ctx), prepsFor(sunday, ctx))) await save([linked]);
     return;
   }
 
@@ -775,7 +779,7 @@ async function followSunday(week: string, sunday: MealRow, board: Board, ctx: Co
   const next = await requireBoard(addDays(week, 7));
   const lunch = findRow(next, monday.id)!;
   const own = dishOf(lunch, ctx);
-  if (own && isSafe(own, rulesFor(lunch, next, ctx), ctx.preps)) return;
+  if (own && isSafe(own, rulesFor(lunch, ctx), ctx.preps)) return;
   try {
     await fillLunch(lunch, next, ctx);
     await save([lunch]);
@@ -860,7 +864,7 @@ export const updateMeal = (id: number, patch: MealPatch) =>
         const own = dishOf(row, ctx);
         const suits =
           !!own &&
-          isSafe(own, rulesFor(row, board, ctx), ctx.preps) &&
+          isSafe(own, rulesFor(row, ctx), ctx.preps) &&
           (isBowlRow(row) ? bowlStillFits(row, board, ctx) : travels(row, ctx));
         if (!suits) await fillLunch(row, board, ctx);
       } else {
@@ -875,11 +879,11 @@ export const updateMeal = (id: number, patch: MealPatch) =>
           throw new UserError(`${dayName(date)}'s dinner didn't make enough for this lunch.`);
         }
         const dish = dishOf(dinner, ctx);
-        if (doesntKeep(dinner.cardId === null ? null : ctx.cards.get(dinner.cardId))) {
+        if (doesntKeep(cardOf(dinner, ctx))) {
           throw new UserError(`${dayName(date)}'s dinner doesn't keep overnight. Swap the dinner first to have it for lunch.`);
         }
-        if (dish && unsafeFor(dish, eatersOf(row, ctx.people), ctx, prepsFor(dinner, ctx), dinner.allowed)) {
-          throw new UserError(`${dayName(date)}'s dinner isn't safe for everyone at this lunch.`);
+        if (dish && unsafeFor(dish, mustSuit(row, ctx), ctx, prepsFor(dinner, ctx), dinner.allowed)) {
+          throw new UserError(`${dayName(date)}'s dinner isn't safe for everyone in the household.`);
         }
         row.kind = "leftover";
         row.leftoverOf = dinner.id;
@@ -892,11 +896,11 @@ export const updateMeal = (id: number, patch: MealPatch) =>
       if (row.locked) throw new UserError("Unlock this meal to change it.");
       let card = ctx.cards.get(patch.cardId);
       if (!card) throw new UserError("That card is no longer in the library.", 404);
-      const rules = rulesFor(row, board, ctx);
+      const rules = rulesFor(row, ctx);
       const refuseUnsafe = (dish: Dish) => {
         if (isSafe(dish, rules, prepsFor(row, ctx))) return;
         const why = whyNotFor(dish, row, ctx);
-        throw new UserError(`“${dish.title}” isn't safe for ${why.length ? why.join("; ") : "everyone eating"}, so it can't go here.`);
+        throw new UserError(`“${dish.title}” isn't safe for ${why.length ? why.join("; ") : "everyone in the household"}, so it can't go here.`);
       };
       if (stateOfCard(card) === "unread") {
         // Checked on its whole lines first, so a recipe that can't go here costs nothing to refuse.

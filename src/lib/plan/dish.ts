@@ -1,4 +1,4 @@
-// A dish, wherever it came from, and whether it is safe for the people eating it.
+// A dish, wherever it came from, and whether it is safe for the people it must suit.
 import { normalizeIngredientName, normalizeText } from "@/lib/cache/normalize";
 import { findViolations } from "@/lib/household/match";
 import type { HardRule } from "@/lib/household/types";
@@ -43,6 +43,8 @@ export function dishFromCard(card: CardParts): Dish {
   };
 }
 
+const LINKING_WORDS = new Set(["a", "an", "and", "the", "with", "of", "in", "on"]);
+
 const plainWords = (text: string): string[] => normalizeIngredientName(text).match(/[\p{L}\p{N}]+/gu) ?? [];
 
 /** Every piece of wording a hard rule has to pass. */
@@ -70,6 +72,12 @@ export const insideDish = (dish: Dish, preps: PrepBook) =>
     dish.ingredients.map((item) => item.name),
     preps,
   );
+
+/** Whether a dish already says everything in this text, so using it for the text loses no food named there. */
+export function covers(dish: Dish, text: string): boolean {
+  const said = new Set(checkedTexts(dish).flatMap(plainWords));
+  return plainWords(text).every((word) => said.has(word) || LINKING_WORDS.has(word));
+}
 
 /** The dish with that written into it, so it still says so once the food is used up. */
 export function withContents(dish: Dish, preps: PrepBook): Dish {

@@ -249,6 +249,10 @@ export function Profile({ initial }: { initial: Household }) {
           <PageHead kicker="Your kitchen" title="Profile" dish={9} />
           <PendingSuggestions store={store} />
           <h2 className="section-head">People</h2>
+          <p className="field-help">
+            Everyone&apos;s allergies and dietary restrictions apply to every meal, whoever is eating. Only a dish you type
+            in yourself can break one, after a warning.
+          </p>
           {people.map((member) => (
             <RecordRow
               key={member.id}

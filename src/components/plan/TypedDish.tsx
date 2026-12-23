@@ -89,7 +89,7 @@ export function DraftDetails({ plan, meal, disabled }: { plan: PlanState; meal: 
 }
 
 const who = (item: TypedBreak) =>
-  `${item.name}: ${item.label} (${item.kind === "allergy" ? "allergy, " : ""}found “${item.term}”)${item.leftovers ? ", for the leftovers" : ""}`;
+  `${item.name}: ${item.label} (${item.kind === "allergy" ? "allergy, " : ""}found “${item.term}”)`;
 
 /** Asked before a dish that breaks a hard rule goes on the plan. Nothing has been saved yet. */
 function ConfirmBreaks({ breaks, disabled, back, save }: { breaks: TypedBreak[]; disabled: boolean; back: () => void; save: () => void }) {
@@ -111,8 +111,9 @@ function ConfirmBreaks({ breaks, disabled, back, save }: { breaks: TypedBreak[];
           </Notice>
         ))}
         <p>
-          You can plan {meals.length === 1 ? "it" : "them"} anyway, and the warning stays on the meal. To keep{" "}
-          {names.length === 1 ? names[0] : "everyone"} safe, go back and edit the dish or change who&apos;s eating.
+          Meals follow everyone&apos;s restrictions, whoever is eating. You can plan {meals.length === 1 ? "it" : "them"}{" "}
+          anyway, and the warning stays on the meal. To keep {names.length === 1 ? names[0] : "everyone"} safe, go back
+          and edit the dish.
         </p>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <button type="button" className="link danger" disabled={disabled} onClick={save}>
@@ -147,6 +148,7 @@ export function PlanActionBar({
 }) {
   const drafts = useDrafts(plan);
   const [breaks, setBreaks] = useState<TypedBreak[] | null>(null);
+  const [notes, setNotes] = useState<string[]>([]);
 
   function save(accepted: TypedBreak[]) {
     const { week } = plan;
@@ -161,11 +163,36 @@ export function PlanActionBar({
       if (result.status === "confirm") return setBreaks(result.breaks);
       store.accept(result.plan);
       dropDrafts(week, typed.map(({ meal }) => meal));
-      onSaved?.();
+      // What else changed is read first, before moving on.
+      if (result.notes.length) setNotes(result.notes);
+      else onSaved?.();
     });
   }
+  function readNotes() {
+    setNotes([]);
+    onSaved?.();
+  }
 
-  if (!drafts.size) return <ActionBar>{children}</ActionBar>;
+  if (!drafts.size)
+    return (
+      <>
+        <ActionBar>{children}</ActionBar>
+        {notes.length > 0 && (
+          <Sheet open onClose={readNotes} title="Lunch changed too">
+            <div className="flex flex-col gap-4">
+              {notes.map((note) => (
+                <p key={note}>{note}</p>
+              ))}
+              <div className="flex justify-center">
+                <button type="button" className={buttonClass.primary} onClick={readNotes}>
+                  Got it
+                </button>
+              </div>
+            </div>
+          </Sheet>
+        )}
+      </>
+    );
   return (
     <>
       <ActionBar>
