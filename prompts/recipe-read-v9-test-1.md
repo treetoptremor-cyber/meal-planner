@@ -1,5 +1,7 @@
 # Recipe read v9: first test batch (2026-12-20)
 
+This tested the first v9 prompt. The revised prompt is tested in [test 2](recipe-read-v9-test-2.md).
+
 10 recipes from the Bon Appétit file that no earlier test used, prompt [v9](recipe-read-v9.md), run
 twice. One request of 10, the configured OpenAI model. As in the v8 tests, all 10 give a total time,
 and times, category and cuisine were left out of the request to test how well the gaps are filled.
@@ -32,7 +34,7 @@ ingredients, and stay off history and claims. They lean toward listing ingredien
 could ask for fewer ingredients and more of what it is like to eat.
 
 **Rewrite (risotto).** The core recipe kept **16 of 16** amounts and times, in the author's order,
-with every cue ("translucent around the edges", "glassy clattering sound", ¾-cup additions, 2–3
+with every cue ("translucent around the edges", the glassy sound of the rice, ¾-cup additions, 2–3
 minutes each). No prose run of 12+ words. The author's last step goes on, after "here are a few
 options we love", to 2,700 characters of optional topping variations (sugar snap peas, mushrooms and
 so on). The rewrite left those out with the author's voice, so 11 of their amounts and times are not
@@ -44,7 +46,8 @@ on the card. **Open question for the user:** keep optional variations, as extra 
 
 **Lists agree.** All 10 came back `lists_agree: true`, correctly. The Beef Stroganoff looked mismatched
 to the mechanical check (its steps don't restate amounts), but its lists match; the AI was right.
-So the earlier "88 mismatched recipes" is an upper bound. Catching real mismatches was shown in the
+So the earlier "88 mismatched recipes" is an upper bound. **(Corrected 2026-12-22: it was far too low.
+About 1 recipe in 8 has the wrong list; see [test 2](recipe-read-v9-test-2.md).)** Catching real mismatches was shown in the
 v8.1 test (4 of 4).
 
 ## Times against Bon Appétit's own
