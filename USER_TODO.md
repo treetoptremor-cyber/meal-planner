@@ -82,17 +82,17 @@ Leave `SIGNUPS_OPEN` unset throughout. Nobody else can get in until step 13.
 
 - [ ] **1. Typed dishes goes live first** (it is in `main` on this Mac). Run this, then push `main`:
   ```bash
-  cd /Volumes/Dev/meal-planner && vercel env run -e production -- npm run db:migrate
+  cd /Volumes/Dev/meal-planner && vercel env run -e production -- /bin/sh -c 'npm run db:migrate'
   ```
   *Test:* it says "Migrations applied to DATABASE_URL", and once the site has updated, **Swap** on a meal offers **Type your own dish**
 - [ ] **2. Back up, and rehearse on the copy.** This only reads the real database. The backup goes in `dejeuner-backups` in your home folder, readable only by you:
   ```bash
-  cd /Volumes/Dev/meal-planner && vercel env run -e production -- npm --prefix /Volumes/Dev/meal-planner-accounts run db:backup
+  cd /Volumes/Dev/meal-planner && vercel env run -e production -- /bin/sh -c 'npm --prefix /Volumes/Dev/meal-planner-accounts run db:backup'
   ```
   *Test:* it ends with "The rehearsal worked", and every table says "all the owner's". If it says STOP, stop
 - [ ] **3. Migrate the real database.** The site can stay up: the version that is live now keeps working afterwards, so there is no rush to step 4:
   ```bash
-  cd /Volumes/Dev/meal-planner && vercel env run -e production -- npm --prefix /Volumes/Dev/meal-planner-accounts run db:migrate
+  cd /Volumes/Dev/meal-planner && vercel env run -e production -- /bin/sh -c 'npm --prefix /Volumes/Dev/meal-planner-accounts run db:migrate'
   ```
   *Test:* it says "Migrations applied to DATABASE_URL". Open the site, tick something on the Shopping List and reload: the tick is still there
 - [ ] **4. Merge `accounts` into `main` and push.** That deploys it. *Test:* log in with your password. Your household, pantry, week and library are all there, and **Profile > Account** exists
@@ -147,5 +147,5 @@ Neither provider has been tried for real yet: both were built from their documen
 
 - [ ] Give the design agent `design/dejeuner/ACCOUNTS-BRIEF.md`
 - [ ] Everyone browses the one shared library and plans from it. Only the owner adds, edits or deletes recipes, changes a food match, imports a file, uses the save button or types in breakfasts. Other people see none of those buttons, and the app refuses them if asked. Letting people add their own recipes, with your approval to share them, is not built yet
-- [ ] AI use is limited per person: 30 requests in their first 24 hours, then 10 a day, and planning a week has its own allowance of 3 a day. Everyone but the owner shares a daily ceiling of 300 requests, and they see what they have left under **Profile > Account**. Raise `AI_LIMIT_EVERYONE_PER_DAY` as more people join. At the price of `gpt-6-luna` a person who uses everything every day costs a few cents
+- [ ] AI use is limited per person: 30 requests in their first 24 hours, then 10 a day, and planning a week has its own allowance of 3 a day (the app's own second try at a week is free). Everyone but the owner shares a daily ceiling of 1,000 requests, and they see what they have left under **Profile > Account**. Raise `AI_LIMIT_EVERYONE_PER_DAY` as more people join. At the price of `gpt-6-luna` a person who uses everything every day costs a few cents
 - [ ] For testing without Google: with `MOCK_EXTERNAL=1` (never on Vercel) the login page offers "Sign in for testing", which signs in as any email you type. `ADMIN_EMAIL` opens the owner's account there too, and other emails need `SIGNUPS_OPEN=1`

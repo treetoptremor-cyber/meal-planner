@@ -18,7 +18,7 @@ import { keysOf } from "./cover";
 import { dishFromCard, dishKey, isSafe } from "./dish";
 import { mainProtein } from "./foods";
 import { askForIdeas, OPTIONS_PER_SLOT, type IdeaRequest, type IdeaSlot, type SlotIdeas } from "./ideas";
-import { ONE_MEAL } from "./purpose";
+import { ONE_MEAL, WEEK_SECOND_ROUND } from "./purpose";
 import { planBreakfasts, isPseudo } from "./breakfast";
 import { choiceKey, lunchChoices, picksFor, placeLunch } from "./lunch";
 import { goalsFor, uncovered, usesPrep, type Goal } from "./preps";
@@ -619,6 +619,8 @@ export async function fillWeek(
           ctx.settings.equipment,
           rows.map((row) => rulesFor(row, ctx)),
           ctx.preps,
+          undefined,
+          WEEK_SECOND_ROUND,
         );
         rows.forEach((row, index) => {
           const before = answers.get(row)!;

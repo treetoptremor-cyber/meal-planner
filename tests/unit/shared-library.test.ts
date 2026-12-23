@@ -1,10 +1,10 @@
 // One library for everyone to browse and plan from, and only the owner to change. Also the
 // owner's own sign-in (ADMIN_EMAIL), the week-plan allowance, and the local test sign-in.
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { eq } from "drizzle-orm";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mockAi } from "@/lib/adapters/ai";
+import { mockAi, type AiPrompt } from "@/lib/adapters/ai";
 import { aiAllowance, planAllowance, takeAiSlot } from "@/lib/adapters/ai/limit";
 import { accountFor } from "@/lib/auth/accounts";
 import { isOwner, runAs } from "@/lib/auth/current-user";
@@ -12,11 +12,12 @@ import { requireOwnerPage } from "@/lib/auth/server";
 import { createSessionToken, SESSION_COOKIE, sessionTokenUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import * as t from "@/lib/db/schema";
-import { updateSettings } from "@/lib/household/store";
+import { addPerson, addRules, getHousehold, updateSettings } from "@/lib/household/store";
 import { getBreakfasts } from "@/lib/breakfast/store";
 import { deleteCard, getLibraryState } from "@/lib/library/store";
 import { getFoodsState } from "@/lib/nutrition/store";
 import { PLAN_MEALS_PURPOSE } from "@/lib/plan/purpose";
+import { generatePlan } from "@/lib/plan/store";
 
 const session = vi.hoisted(() => ({ token: undefined as string | undefined }));
 vi.mock("next/headers", () => ({
@@ -263,6 +264,81 @@ describe("week plans have their own allowance", () => {
     expect(await planAllowance(db, sam, NOW)).toEqual({ left: 1, of: 3 });
     expect(await aiAllowance(db, sam, NOW)).toMatchObject({ left: 9, of: 10 });
     expect(await planAllowance(db, 1, NOW)).toBeNull();
+  });
+});
+
+describe("a week's second round, which the app asks for by itself", () => {
+  const today = Math.floor(Date.now() / DAY) * DAY;
+  const at = async (bucket: string) => {
+    const rows = await (await getDb()).select().from(t.rateLimits).where(eq(t.rateLimits.bucket, bucket));
+    return rows.reduce((sum, row) => sum + row.count, 0);
+  };
+  const plans = () => at(`ai:user:${sam}:plans`);
+  const requests = () => at(`ai:user:${sam}:day`);
+  const title = (state: Awaited<ReturnType<typeof generatePlan>>, day: number) => state.days[day].meals[2].title;
+
+  beforeEach(async () => {
+    const db = await getDb();
+    await db.delete(t.apiCache);
+    await db.delete(t.libraryCards);
+    // Yesterday's or tomorrow's window would do as well: only that it is one window matters.
+    vi.useFakeTimers({ toFake: ["Date"], now: today + 12 * HOUR });
+    await runAs(sam, async () => {
+      await addPerson("Sam");
+      await addRules((await getHousehold()).people[0].id, "peanut", "allergy");
+    });
+    await db.delete(t.rateLimits);
+    // Wednesday's dinner is only safe the second time it is asked for.
+    mockAi.setResponse(PLAN_MEALS_PURPOSE, (prompt: AiPrompt) => {
+      const { slots, round } = JSON.parse(prompt.input) as { slots: { index: number; day: string }[]; round: number };
+      return {
+        slots: slots.map(({ index, day }) => ({
+          index,
+          options: [0, 1, 2].map((option) => {
+            const name = day === "Wednesday" && round === 1 ? "peanut butter" : "rice";
+            return { title: `${day} ${option} ${round}`, summary: "A dish.", cuisine: null, cook_minutes: 20, ingredients: [{ name, qty: 100, unit: "g", grams: 100, query: name }] };
+          }),
+        })),
+      };
+    });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    mockAi.reset();
+  });
+  const rounds = () => mockAi.prompts.map((prompt) => (JSON.parse(prompt.input) as { round: number }).round);
+
+  it("runs on someone's last plan, and costs them nothing", async () => {
+    vi.stubEnv("AI_LIMIT_PERSON_PLANS_PER_DAY", "1");
+    const state = await runAs(sam, () => generatePlan("2027-03-08"));
+    expect(rounds()).toEqual([1, 2]);
+    expect(title(state, 2)).toBe("Wednesday 0 2");
+    expect([await plans(), await requests()]).toEqual([1, 0]);
+    expect(await runAs(sam, async () => planAllowance(await getDb(), sam))).toEqual({ left: 0, of: 1 });
+    // It is a paid call all the same.
+    expect([await at("ai:everyone:day"), await at("ai:everyone:minute")]).toEqual([2, 2]);
+  });
+
+  it("doesn't make the next week free: that is a new plan", async () => {
+    vi.stubEnv("AI_LIMIT_PERSON_PLANS_PER_DAY", "1");
+    await runAs(sam, () => generatePlan("2027-03-08"));
+    await expect(runAs(sam, () => generatePlan("2027-03-15"))).rejects.toThrow("You've planned 1 weeks today.");
+    expect(rounds()).toEqual([1, 2]);
+  });
+
+  it("is stopped by the ceiling everyone shares, and what the first round got right is kept", async () => {
+    vi.stubEnv("AI_LIMIT_EVERYONE_PER_DAY", "1");
+    const state = await runAs(sam, () => generatePlan("2027-03-08"));
+    expect(rounds()).toEqual([1]);
+    expect(title(state, 0)).toBe("Monday 0 1");
+    expect(state.days[2].meals[2]).toMatchObject({ state: "needs_pick", title: null });
+    expect([await plans(), await requests()]).toEqual([1, 0]);
+  });
+
+  it("is named nowhere but where the app fills a week", () => {
+    const named = readdirSync("src", { recursive: true, encoding: "utf8" })
+      .filter((file) => /\.tsx?$/.test(file) && readFileSync(`src/${file}`, "utf8").includes("WEEK_SECOND_ROUND"));
+    expect(named.sort()).toEqual(["lib/adapters/ai/limit.ts", "lib/plan/fill.ts", "lib/plan/purpose.ts"]);
   });
 });
 

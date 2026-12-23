@@ -126,8 +126,8 @@ An empty value counts as not set.
 | `AI_LIMIT_PER_MINUTE` | No | Most AI requests a minute for the owner. Defaults to 20. |
 | `AI_LIMIT_PER_DAY` | No | Most AI requests a day (UTC) for the owner. Defaults to 300. |
 | `AI_LIMIT_PERSON_FIRST_DAY`, `AI_LIMIT_PERSON_PER_DAY` | No | The same for each other person: 30 in their first 24 hours, then 10 a day. |
-| `AI_LIMIT_PERSON_PLANS_PER_DAY` | No | Weeks each other person can plan a day, counted apart from the rest. Defaults to 3. |
-| `AI_LIMIT_EVERYONE_PER_DAY` | No | Most AI requests a day for everyone but the owner together. Defaults to 300. |
+| `AI_LIMIT_PERSON_PLANS_PER_DAY` | No | Weeks each other person can plan a day, counted apart from the rest. Defaults to 3. When the app asks the AI a second time for the same week, that is free. |
+| `AI_LIMIT_EVERYONE_PER_DAY` | No | Most AI requests a day for everyone but the owner together. Defaults to 1,000. |
 | `MOCK_EXTERNAL` | No | `1` forces every outside service to its placeholder. |
 | `PGLITE_DIR`, `STORAGE_DIR` | No | Where local data goes. |
 

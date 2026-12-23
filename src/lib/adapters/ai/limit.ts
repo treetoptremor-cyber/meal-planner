@@ -9,7 +9,7 @@ import type { Db } from "@/lib/db";
 import { rateLimits, users } from "@/lib/db/schema";
 import { readEnv } from "@/lib/env";
 import { RULE_TERMS_PURPOSE } from "@/lib/household/expand-purpose";
-import { PLAN_MEALS_PURPOSE } from "@/lib/plan/purpose";
+import { PLAN_MEALS_PURPOSE, WEEK_SECOND_ROUND } from "@/lib/plan/purpose";
 import { releaseSlot, takeSlot, windowStartOf, type Limit } from "@/lib/rate-limit";
 
 const MINUTE = 60_000;
@@ -37,11 +37,12 @@ export const PERSON_LIMITS = {
   perDay: { env: "AI_LIMIT_PERSON_PER_DAY", max: 10 },
   firstDay: { env: "AI_LIMIT_PERSON_FIRST_DAY", max: 30 },
   everyonePerMinute: { env: "AI_LIMIT_EVERYONE_PER_MINUTE", max: 20 },
-  everyonePerDay: { env: "AI_LIMIT_EVERYONE_PER_DAY", max: 300 },
+  everyonePerDay: { env: "AI_LIMIT_EVERYONE_PER_DAY", max: 1000 },
   /**
    * Planning a week is the biggest request and the one people try a few ways, so it has an
    * allowance of its own, apart from the rest. It still counts toward the shared ceilings.
-   * One new meal (Something new) is an ordinary request.
+   * One new meal (Something new) is an ordinary request. The app's own second round for a week is
+   * part of that week's plan, so it costs the person nothing, even after their last plan.
    */
   plansPerDay: { env: "AI_LIMIT_PERSON_PLANS_PER_DAY", max: 3 },
   /**
@@ -113,15 +114,19 @@ export async function takeAiSlot(db: Db, purpose = "", now = Date.now()): Promis
   if (!joined) return { message: "This account no longer exists.", retryAfterSeconds: 60, allowance: true };
   const rules = purpose === RULE_TERMS_PURPOSE;
   const plan = purpose === PLAN_MEALS_PURPOSE;
-  const own = rules
-    ? { bucket: `ai:user:${userId}:rules`, max: maxOf(PERSON_LIMITS.rulesPerDay), windowMs: DAY, first: false }
-    : plan
-      ? { ...planLimit(userId), first: false }
-      : personLimit(userId, joined, now);
+  // Null for a week's second round, which nobody can ask for by itself: `fillWeek` alone names it.
+  const own =
+    purpose === WEEK_SECOND_ROUND
+      ? null
+      : rules
+        ? { bucket: `ai:user:${userId}:rules`, max: maxOf(PERSON_LIMITS.rulesPerDay), windowMs: DAY, first: false }
+        : plan
+          ? { ...planLimit(userId), first: false }
+          : personLimit(userId, joined, now);
 
   // Their own limit first, so someone who is out can't use up the shared one by retrying.
-  const mine = await takeSlot(db, own, now);
-  if (!mine.ok) {
+  const mine = own && (await takeSlot(db, own, now));
+  if (own && mine && !mine.ok) {
     const when = wait(mine.retryAfterSeconds);
     const message = plan
       ? `You've planned ${own.max} weeks today. You can plan another ${when}.`
@@ -134,14 +139,14 @@ export async function takeAiSlot(db: Db, purpose = "", now = Date.now()): Promis
   const minute = { bucket: "ai:everyone:minute", max: maxOf(PERSON_LIMITS.everyonePerMinute), windowMs: MINUTE };
   const busy = await takeSlot(db, minute, now);
   if (!busy.ok) {
-    await releaseSlot(db, own, now);
+    if (own) await releaseSlot(db, own, now);
     return { message: AI_LIMITS[0].message, retryAfterSeconds: busy.retryAfterSeconds, allowance: false };
   }
   if (rules) return null;
 
   const all = await takeSlot(db, everyoneToday(), now);
   if (!all.ok) {
-    await releaseSlot(db, own, now);
+    if (own) await releaseSlot(db, own, now);
     return {
       message: `The app has used all its AI requests for today. They come back ${wait(all.retryAfterSeconds)}.`,
       retryAfterSeconds: all.retryAfterSeconds,

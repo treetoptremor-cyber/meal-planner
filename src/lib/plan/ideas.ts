@@ -285,7 +285,7 @@ export async function askForIdeas(
   slotRules: HardRule[][],
   preps: PrepBook,
   ai: AiAdapter = getAi(),
-  /** One meal is an ordinary AI request. A whole week has an allowance of its own. */
+  /** One meal is an ordinary AI request. A whole week has an allowance of its own, which its second round is part of. */
   countAs?: string,
 ): Promise<SlotIdeas[]> {
   const rules = [...new Map(slotRules.flat().map((rule) => [rule.key, rule])).values()]

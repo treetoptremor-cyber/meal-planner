@@ -127,6 +127,17 @@ describe("the ceiling for everyone together", () => {
   });
 });
 
+it("everyone but the owner shares 1,000 requests a day unless a setting says otherwise", async () => {
+  vi.stubEnv("AI_LIMIT_EVERYONE_PER_DAY", "");
+  await db.insert(rateLimits).values({ bucket: "ai:everyone:day", windowStart: new Date(Math.floor(NOW / DAY) * DAY), count: 998 });
+  expect(await allowed(sam, 5)).toBe(2);
+  expect((await ask(alex))?.message).toMatch(/^The app has used all its AI requests for today\./);
+  // The owner's own ceiling is still 300.
+  vi.stubEnv("AI_LIMIT_PER_MINUTE", "100000");
+  await db.insert(rateLimits).values({ bucket: "ai:day", windowStart: new Date(Math.floor(NOW / DAY) * DAY), count: 299 });
+  expect(await allowed(1, 3)).toBe(1);
+});
+
 describe("food rules", () => {
   const rules = (user: number) => ask(user, NOW, RULE_TERMS_PURPOSE);
 
