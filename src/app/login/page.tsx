@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { buttonClass, inputClass } from "@/components/classes";
+import { ForgetOffline } from "@/components/offline/ForgetOffline";
 import { EntryPage } from "@/components/shell/EntryPage";
 import { ProviderButtons } from "@/components/shell/ProviderButtons";
 import { Field, Notice } from "@/components/ui";
@@ -34,6 +35,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
 
   return (
     <EntryPage>
+      <ForgetOffline />
       <div>
         <h1 className="wordmark !min-h-0 !text-[36px] !text-left justify-start">Déjeuner</h1>
         <h2 className="mt-3 text-[22px]">{saving ? "Sign in to save your recipe" : "Sign in"}</h2>

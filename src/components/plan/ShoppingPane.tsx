@@ -5,12 +5,14 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { BASKET_PAINTING } from "@/art";
 import { Dish } from "@/components/Painting";
+import { useOfflineList } from "@/components/offline/useOfflineList";
 import { ActionBar } from "@/components/shell/ActionBar";
 import { useSpread } from "@/components/shell/context";
 import { Icon } from "@/components/shell/Icons";
 import { useRefreshWhenSaved } from "@/components/shell/sync";
 import { Status } from "@/components/Status";
-import { PageHead } from "@/components/ui";
+import { Notice, PageHead } from "@/components/ui";
+import { clearMissed, withTicks } from "@/lib/offline-list";
 import { CATEGORIES, type PantryState } from "@/lib/pantry/types";
 import { ShoppingList } from "./ShoppingList";
 import { PlanLoading, usePlanStore, WeekArrows } from "./Week";
@@ -19,7 +21,8 @@ const sections = ["Produce to Bakery", "Grains to Spices", "Oils to Other"];
 
 export function ShoppingPane({ pantry }: { pantry: PantryState }) {
   const { store } = usePlanStore();
-  const { plan } = store;
+  const { ticks, missed } = useOfflineList();
+  const plan = store.plan && { ...store.plan, shopping: withTicks(store.plan.shopping, ticks) };
   const view = useSearchParams().get("view");
   const restock = view === "restock";
   const spread = useSpread();
@@ -39,6 +42,17 @@ export function ShoppingPane({ pantry }: { pantry: PantryState }) {
           <Image src={BASKET_PAINTING} alt="" unoptimized loading="eager" sizes="300px" />
         </div>}
       {!plan.planned && <p className="text-stone-600">Nothing planned for this week yet.</p>}
+      {ticks.length > 0 && (
+        <p role="status" className="quiet text-center">
+          Couldn&apos;t reach the app. {ticks.length} {ticks.length === 1 ? "tick is" : "ticks are"} kept on this phone and will be sent when you&apos;re back online.
+        </p>
+      )}
+      {missed.length > 0 && (
+        <Notice>
+          The list changed while you were offline, so these weren&apos;t ticked off: {missed.join(", ")}. If you bought them, add them to your pantry.{" "}
+          <button type="button" className="link" onClick={clearMissed}>Dismiss</button>
+        </Notice>
+      )}
       {aisle !== -1 ? <>
         {aisleItems.length
           ? <ShoppingList store={store} plan={{ ...plan, shopping: aisleItems }} full={false} />

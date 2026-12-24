@@ -5,6 +5,7 @@ import { ActionBar } from "@/components/shell/ActionBar";
 import { ProviderButtons, ProviderMark, type ProviderOption } from "@/components/shell/ProviderButtons";
 import { Notice, PageHead } from "@/components/ui";
 import type { AiAllowance } from "@/lib/adapters/ai/limit";
+import { clearOffline } from "@/lib/offline-list";
 
 /** What Profile shows about the account itself, apart from the household. */
 export interface AccountView {
@@ -66,7 +67,10 @@ export function Account({ account, onBack }: { account: AccountView; onBack: (()
     try {
       const response = await fetch("/api/auth/logout", { method: "POST" });
       // Already logged out counts too: the login page is where they belong.
-      if (response.redirected || response.status === 401) return window.location.assign(new URL("/login", window.location.href));
+      if (response.redirected || response.status === 401) {
+        clearOffline();
+        return window.location.assign(new URL("/login", window.location.href));
+      }
     } catch {
       // Told below.
     }

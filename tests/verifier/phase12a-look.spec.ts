@@ -892,11 +892,8 @@ test("the name, the type and light only", async ({ page }) => {
     // Page not found is an entry page with no masthead; it goes back to the week instead.
     if (url !== "/this-page-is-not-here") await expect(page.locator(".wordmark").first(), url).toHaveText("Déjeuner");
   }
-  // No web manifest exists to rename.
-  for (const file of ["/manifest.json", "/manifest.webmanifest", "/site.webmanifest"]) {
-    expect((await page.request.get(file)).status(), file).toBe(404);
-  }
-  expect(await page.locator('link[rel="manifest"]').count()).toBe(0);
+  // The web manifest carries the name too.
+  expect(await (await page.request.get("/manifest.webmanifest")).json()).toMatchObject({ name: "Déjeuner", short_name: "Déjeuner" });
   // Fraunces for headings and the wordmark, Figtree for the rest, and both really load.
   await page.goto("/");
   await settle(page);

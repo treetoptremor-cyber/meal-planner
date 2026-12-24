@@ -89,6 +89,20 @@ which is in `verification/phase-9/BUILD_NOTES.md`. All of them can be edited.
 
 To teach it another food, add a row to `src/lib/prep/table.ts`.
 
+## On a phone
+
+The app can go on a phone's Home Screen (Safari: **Share > Add to Home Screen**; Chrome:
+**Install app**). It then opens full screen, like any other app.
+
+With no signal it shows the last shopping list you looked at. Ticks are kept on the phone and
+sent when the app can be reached again. If the list has changed by then, it names what it couldn't
+tick off. Everything else needs a connection.
+
+That list and those ticks are the only household data kept on the phone, in the browser's local
+storage. Logging out deletes them. The worker behind this (`public/sw.js`) keeps one page,
+`/offline`, which has nobody's data in it. It doesn't run under `npm run dev`: to try it, use
+`npm run build` and `npm run start`.
+
 ## Setup
 
 You need Node 22 or newer.

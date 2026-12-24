@@ -28,7 +28,8 @@ function failureOf(error: unknown): Failure {
   return { error: "Something went wrong. Please try again.", status: 500 };
 }
 
-// Household data is never to be kept by a browser or a shared cache.
+// Household data is never to be kept by a browser or a shared cache. The one exception is the
+// shopping list, which `lib/offline-list` keeps on purpose.
 const NO_STORE = { "Cache-Control": "no-store" };
 
 // The host refuses an answer over 4.5 MB unless it is streamed, and a library of thousands of

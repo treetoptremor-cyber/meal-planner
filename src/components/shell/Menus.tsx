@@ -11,6 +11,7 @@ import { paintingsFor } from "@/lib/art";
 import { Icon } from "./Icons";
 import { DESTINATIONS } from "./nav";
 import { chooseScene, useTableScene, type SceneMode } from "./scene";
+import { clearOffline } from "@/lib/offline-list";
 
 function Row({ href, onClick, children }: { href: string; onClick: () => void; children: React.ReactNode }) {
   return (
@@ -111,7 +112,7 @@ export function MenuSheet({ open, onClose }: { open: boolean; onClose: () => voi
             </span>
             <Icon name="next" size={16} />
           </button>
-          <form method="post" action="/api/auth/logout">
+          <form method="post" action="/api/auth/logout" onSubmit={clearOffline}>
             <button type="submit" className="sheet-row">
               <span className="flex-1">Log out</span>
               <Icon name="next" size={16} />

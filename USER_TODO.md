@@ -66,7 +66,7 @@ The app builds and tests without any of these. Add values to `.env.local` (see `
 - [ ] (phase 11) Choose your packed lunch days, if you have any, in **Profile > Packed lunches**
 - [ ] (phase 11) With your key set and the library filled, time a real week's **Plan my week**. It is one AI call that picks from your recipes, so it should take seconds, not minutes; an empty library still has every meal written and takes much longer
 - [ ] (phase 11) How much of each prep goes in a lunch bowl (**Prep > a template > Edit > In a lunch bowl**) is a rough figure from the build agent. Change what is off
-- [ ] (phase 12) Pick the app icon: one of the two in `design/dejeuner/`. Until you do, the app has no icon of its own
+- [ ] (phase 12) Design the app icon, whenever you like. Until then the app uses a plain green "D". To swap it, replace the four PNGs in `public/icons/`, keeping their names and sizes
 - [ ] (phase 12) Decide whether to add photo logging to **Notes**. The handoff marks it as proposed, and it adds an AI call, so it waits for your yes
 - [ ] (phase 12) Try the app on your phone and on a tablet or laptop, in both layouts (one page under 720 px wide, two pages from 720 px), and note anything that feels off. The table scene (menu > Table scene) is kept in that browser only, so choose it on each device
 - [ ] (phase 12f) Run `npm run db:migrate` with the production `DATABASE_URL` before deploying (`drizzle/0017_meal_method.sql`, `0018_basics_asked.sql` and `0019_meal_portion.sql`: one new column each). The app does not work without it. For a local database, `npm run dev` applies it by itself
@@ -162,6 +162,17 @@ You need to be the Account Holder or an Admin. All of it is under [Certificates,
 - [ ] **14. Set `SIGNUPS_OPEN` to `1`** and redeploy, after step 5. *Test:* sign in with a second Google account. You get an empty household and the shared library with no Edit buttons, and your own account hasn't changed
 
 Neither provider has been tried for real yet: both were built from their documentation and tested with made-up keys. Steps 8 and 13 are the first real try.
+
+### On your phone's Home Screen
+
+This is on the `pwa` branch, which sits on top of `accounts`. Merge it only after step 9.
+
+- [ ] **15. Merge `pwa` into `main`** and push. There is no migration and there are no new settings:
+  ```bash
+  git -C /Volumes/Dev/meal-planner merge pwa
+  ```
+- [ ] **16. Add it to your phone.** On an iPhone, open the site in Safari, then **Share > Add to Home Screen**. On Android, open it in Chrome, then **Install app** in the menu. Sign in again inside the new app: an iPhone keeps it separate from Safari. *Test:* it opens full screen, and **Continue with Google** brings you back into the app, signed in
+- [ ] **17. Try it with no signal.** Open the Shopping List, turn on airplane mode, tick something, then close the app and open it again. *Test:* the list is there with your tick. Turn airplane mode off, and the tick reaches your pantry
 
 ### Good to know
 

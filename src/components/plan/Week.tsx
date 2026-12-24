@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
-import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { SceneStrip } from "@/components/Painting";
 import { ActionBar } from "@/components/shell/ActionBar";
 import { useLeafSide, useNotebook, useSpread } from "@/components/shell/context";
@@ -11,6 +11,7 @@ import { Status } from "@/components/Status";
 import { Icon } from "@/components/shell/Icons";
 import { buttonClass, LoadFailed, Notice, PageHead } from "@/components/ui";
 import { useServerState } from "@/components/useServerState";
+import { saveList, TICKS_SENT } from "@/lib/offline-list";
 import { addDays, formatDate, isDate, localToday } from "@/lib/pantry/amounts";
 import { portionLabel } from "@/lib/plan/portion";
 import { SLOT_LABELS, type PlanState } from "@/lib/plan/types";
@@ -49,11 +50,19 @@ export function PlanStoreProvider({ children }: { children: ReactNode }) {
 
 function WeekStore({ firstWeek, children }: { firstWeek: string; children: ReactNode }) {
   const store = usePlan(firstWeek);
-  // Food added to the pantry beside the shopping list leaves the list.
-  useRefreshWhenSaved("/api/pantry", () => {
+  const refresh = () => {
     const week = store.latest.current?.week;
     if (week) void store.send("GET", `/api/plan?week=${week}`, undefined, "");
-  });
+  };
+  // Food added to the pantry beside the shopping list leaves the list.
+  useRefreshWhenSaved("/api/pantry", refresh);
+  useRefreshWhenSaved(TICKS_SENT, refresh);
+  // Kept on this phone for a shop with no signal.
+  const { plan } = store;
+  const shopping = usePathname() === "/shopping";
+  useEffect(() => {
+    if (plan) saveList(plan, shopping, mondayOf(localToday()));
+  }, [plan, shopping]);
   return <PlanContext.Provider value={{ store, firstWeek }}>{children}</PlanContext.Provider>;
 }
 

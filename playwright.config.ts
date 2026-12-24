@@ -25,6 +25,8 @@ export default defineConfig({
     deviceScaleFactor: 2,
     isMobile: true,
     hasTouch: true,
+    // Specs that stand in for the server need every request. pwa.spec.ts turns the worker back on.
+    serviceWorkers: "block",
   },
   webServer: {
     command: `npm run build && npm run start -- --port ${E2E_PORT}`,

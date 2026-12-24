@@ -120,6 +120,8 @@ test("item 3: dry-weight steps in metric keep the 12e numbers, and in US units e
     await grams.fill("1,5");
     await button(page, "Add to pantry").click();
     await expect.poll(() => sent?.purchasedGrams).toBe(1.5);
+    // Leaving while it is still being saved would keep the tick on the phone, to send again.
+    await expect(page.getByRole("alert").filter({ hasText: "Stopped by the verifier" })).toBeVisible();
 
     // US: a measured batch, prepared food counted, and two steps. No step in grams.
     sent = null;

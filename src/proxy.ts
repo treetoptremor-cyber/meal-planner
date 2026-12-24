@@ -13,6 +13,8 @@ const PUBLIC_PATHS = new Set([
   // Signing in as anyone, for local tests. The route answers 404 unless MOCK_EXTERNAL=1.
   "/api/auth/test",
   "/save",
+  // Shown with no signal. The same page for everyone; the list on it is the phone's own copy.
+  "/offline",
 ]);
 
 export function proxy(request: NextRequest) {
@@ -36,6 +38,6 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Only the compiled CSS/JS and the favicon are open.
-  matcher: ["/((?!_next/static/|favicon\\.ico$).*)"],
+  // Only the compiled CSS/JS, the icons and what makes the app installable are open.
+  matcher: ["/((?!_next/static/|favicon\\.ico$|icons/[a-z0-9-]+\\.png$|manifest\\.webmanifest$|sw\\.js$).*)"],
 };

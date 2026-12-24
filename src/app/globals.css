@@ -462,7 +462,7 @@
     max-height: 93%;
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: 25px 22px 27px;
+    padding: 25px 22px calc(27px + env(safe-area-inset-bottom));
     border: 1px solid #a59d89;
     border-bottom: 0;
     border-radius: 25px 25px 0 0;
@@ -971,6 +971,13 @@
   justify-content: space-between;
   height: calc(64px + env(safe-area-inset-top));
   padding: env(safe-area-inset-top) 13px 0;
+}
+/* On an iPhone's Home Screen, iOS blurs what sits just under the clock. */
+@media (display-mode: standalone) {
+  .mast {
+    height: calc(76px + env(safe-area-inset-top));
+    padding-top: calc(12px + env(safe-area-inset-top));
+  }
 }
 .mast-button {
   display: grid;

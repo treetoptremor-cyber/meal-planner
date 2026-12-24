@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import type { ReactNode } from "react";
+import { RegisterWorker } from "@/components/offline/RegisterWorker";
 import "./globals.css";
 
 // Self-hosted (SIL Open Font License, see ./fonts), so builds never reach out for them.
@@ -26,10 +27,13 @@ export const metadata: Metadata = {
   title: { default: "Déjeuner", template: "%s · Déjeuner" },
   description: "Plan the week from what you have.",
   applicationName: "Déjeuner",
+  // iPhones take the Home Screen name, icon and full-screen view from these.
+  appleWebApp: { capable: true, title: "Déjeuner", statusBarStyle: "default" },
+  icons: { icon: "/icons/icon-192.png", apple: "/icons/apple-touch-icon.png" },
   robots: { index: false, follow: false },
 };
 
-export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#e6e1d6", colorScheme: "light" };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#e6e1d6", colorScheme: "light" };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
@@ -48,6 +52,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           </defs>
         </svg>
         {children}
+        <RegisterWorker />
       </body>
     </html>
   );

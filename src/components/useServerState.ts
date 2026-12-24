@@ -37,7 +37,7 @@ export function useServerState<T>(initial: T, url: string) {
         body: body === undefined ? undefined : form ? body : JSON.stringify(body),
       });
     } catch {
-      throw new Error("Couldn't reach the app. Check your connection and try again.");
+      throw Object.assign(new Error("Couldn't reach the app. Check your connection and try again."), { unreachable: true });
     }
     if (response.status === 401) router.push("/login");
     if (report && response.headers.get("content-type")?.startsWith(PROGRESS_TYPE)) {
