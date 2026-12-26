@@ -11,6 +11,7 @@ import { getDiary } from "@/lib/intake/store";
 import { deleteCard } from "@/lib/library/store";
 import { blankRow } from "@/lib/plan/board";
 import { cookMeal } from "@/lib/plan/cook";
+import { dishFromCard, dishKey } from "@/lib/plan/dish";
 import { generatePlan, getPlanState, listSwaps, replanWeek, swapMeal, updateMeal } from "@/lib/plan/store";
 import { saveTyped } from "@/lib/plan/typed";
 import type { Dish, PlanState, TypedResult } from "@/lib/plan/types";
@@ -220,6 +221,54 @@ describe("a dinner that doesn't keep", () => {
     const result = await saveTyped(week, [{ meal: SUNDAY, text: "Sushi" }]);
     expect(result).toMatchObject({ notes: ["Sushi doesn't keep overnight, so Monday's lunch is now Lentil soup."] });
     expect((await getPlanState(NEXT)).days[0].meals[1]).toMatchObject({ kind: "idea", title: "Lentil soup" });
+  });
+
+  describe("while its lunch is skipped", () => {
+    const skip = (id: number) => updateMeal(id, { status: "skipped" });
+    const unskip = (id: number) => updateMeal(id, { status: "planned" });
+
+    it("gives that lunch a meal of its own once the skip is taken back, with no AI call", async () => {
+      await lunchCard();
+      await skip(LUNCH);
+      const result = await saveTyped(week, [{ meal: DINNER, text: "Sushi" }]);
+      expect(result).toMatchObject({ notes: [] });
+      expect(mealOf(saved(result), LUNCH)).toMatchObject({ status: "skipped" });
+      resetCallCounters();
+      const plan = await unskip(LUNCH);
+      expect(calls()).toBe(0);
+      expect(mealOf(plan, LUNCH)).toMatchObject({ status: "planned", kind: "idea", title: "Lentil soup" });
+      expect(mealOf(plan, DINNER).servings).toBe(1);
+    });
+
+    it("leaves it needing a pick when nothing on hand fits", async () => {
+      await skip(LUNCH);
+      saved(await saveTyped(week, [{ meal: DINNER, text: "Sushi" }]));
+      expect(mealOf(await unskip(LUNCH), LUNCH)).toMatchObject({ status: "planned", kind: "idea", state: "needs_pick" });
+    });
+
+    it("does the same when the dinner was swapped, not typed", async () => {
+      saved(await saveTyped(week, [{ meal: TUESDAY_DINNER, text: "Sushi" }]));
+      const [sushi] = await cards();
+      await skip(LUNCH);
+      expect(mealOf(await swapMeal(DINNER, dishKey(dishFromCard(sushi), sushi.id)), DINNER).title).toBe("Sushi");
+      expect(mealOf(await unskip(LUNCH), LUNCH)).toMatchObject({ kind: "idea", state: "needs_pick" });
+    });
+
+    it("follows Sunday's dinner into the next week's Monday", async () => {
+      await updateSettings({ leftoversDefault: true });
+      await lunchCard();
+      await sundayDinner();
+      const monday = (await generatePlan(NEXT)).days[0].meals[1];
+      await skip(monday.id);
+      saved(await saveTyped(week, [{ meal: SUNDAY, text: "Sushi" }]));
+      expect(mealOf(await unskip(monday.id), monday.id)).toMatchObject({ kind: "idea", title: "Lentil soup" });
+    });
+
+    it("goes back to leftovers of a dinner that keeps", async () => {
+      await skip(LUNCH);
+      saved(await saveTyped(week, [{ meal: DINNER, text: "Lentil stew" }]));
+      expect(mealOf(await unskip(LUNCH), LUNCH)).toMatchObject({ kind: "leftover", title: "Lentil stew" });
+    });
   });
 
   it("isn't cooked double for, or carried into, a next week planned later", async () => {

@@ -9,7 +9,7 @@ import { addDays } from "@/lib/pantry/amounts";
 import { insertCards, prepareCards, type NewCard } from "@/lib/library/store";
 import { breaksOf, dishOf, doesntKeep, leftoversEaten, outlookFor, prepsFor, mustSuit, type CardRow, type Context, type MealRow } from "./board";
 import { covers, dishFromCard, dishKey } from "./dish";
-import { fillLunch } from "./fill";
+import { fillInstead } from "./fill";
 import { withoutLeftOut } from "./left-out";
 import { putCard } from "./put";
 import { inTurn, loadContext, recordSwap, refreshAround, requireBoard, save, saveReplacement } from "./store";
@@ -110,9 +110,7 @@ async function refillLunches(week: string, lost: readonly { lunch: number; dinne
     const here = await requireBoard(week);
     const board = here.rows.some((row) => row.id === lunch) ? here : await requireBoard(addDays(week, 7));
     const row = board.rows.find((other) => other.id === lunch)!;
-    // Anything but the dinner itself again.
-    const cards = new Map([...ctx.cards].filter(([id]) => id !== cardId));
-    await fillLunch(row, board, { ...ctx, cards }, false);
+    await fillInstead(row, cardId, board, ctx);
     await save([row]);
     const { dish } = outlookFor(row, board, ctx);
     const next = dish ? `is now ${dish.title}` : "needs a pick";
@@ -189,6 +187,7 @@ export const saveTyped = (week: string, typed: readonly TypedDish[], accepted: r
         await saveReplacement(row);
         if (doesntKeep(written.get(key)!.card ?? ctx.cards.get(cardId!))) {
           for (const lunch of [...board.rows, ...(board.nextMonday ? [board.nextMonday] : [])]) {
+            // A skipped one is seen to if the skip is taken back.
             if (lunch.kind !== "leftover" || lunch.leftoverOf !== row.id || lunch.status !== "planned") continue;
             const empty = { kind: "idea", leftoverOf: null, fallback: true, portion: null, cardId: null, idea: null, source: null } as const;
             await save([Object.assign(lunch, empty)]);

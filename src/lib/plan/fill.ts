@@ -386,6 +386,16 @@ export async function fillLunch(row: MealRow, board: Board, ctx: Context, ask = 
   if (row.idea) await lookUpNewFoods([row.idea], ctx.preps);
 }
 
+/**
+ * A lunch whose dinner doesn't keep, given a meal of its own: anything on hand but that dinner
+ * again, with no AI call. It needs a pick if nothing fits.
+ */
+export async function fillInstead(row: MealRow, dinnerCard: number | null, board: Board, ctx: Context): Promise<void> {
+  Object.assign(row, { kind: "idea", leftoverOf: null, fallback: true, portion: null });
+  const cards = new Map([...ctx.cards].filter(([id]) => id !== dinnerCard));
+  await fillLunch(row, board, { ...ctx, cards }, false);
+}
+
 export interface FillOptions {
   /** Library cards just replaced, to be picked again only if little else fits. */
   recentCards?: ReadonlySet<number>;

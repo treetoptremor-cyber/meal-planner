@@ -15,7 +15,7 @@ A personal web app built for phones first. You set up your household, dietary ru
 2. The verifier checks every **Done when** item plus the global invariants (§3). It writes `verification/phase-N/REPORT.md` with PASS/FAIL for each item, evidence (command output, screenshot paths), and a numbered fix list for any FAIL.
 3. On a FAIL, the builder fixes and the verifier checks again. After 3 failed rounds, log the problem in `verification/BLOCKERS.md` and move on to the next phase that doesn't depend on it.
 
-**Phase dependencies:** every phase needs Phase 0. Phase 4 needs 3. Phase 5 needs 1–4. Phase 6 needs 5. Phase 7 needs 3, 5 and 6. Phase 8 needs 0–7. Phase 9 (batch prep, added after 0–8 passed) needs all of them. Phase 10 (breakfast) needs 0–9. Phase 11 (saving recipes while browsing, importing a recipe file, planning from the library, lunches and extras) needs 0–10. Phase 12 (the Déjeuner redesign) needs 0–11. Within it, 12a comes first and 12b needs it; 12c, 12d and 12e each need 12b, but not each other.
+**Phase dependencies:** every phase needs Phase 0. Phase 4 needs 3. Phase 5 needs 1–4. Phase 6 needs 5. Phase 7 needs 3, 5 and 6. Phase 8 needs 0–7. Phase 9 (batch prep, added after 0–8 passed) needs all of them. Phase 10 (breakfast) needs 0–9. Phase 11 (saving recipes while browsing, importing a recipe file, planning from the library, lunches and extras) needs 0–10. Phase 12 (the Déjeuner redesign) needs 0–11. Within it, 12a comes first and 12b needs it; 12c, 12d and 12e each need 12b, but not each other. Phase 13 (Quick recipe, and the week chosen by code) needs 0–12. Phase 14 (custom dishes for everyone, and publishing them) needs 0–12 and the `accounts` branch merged, and works with or without Phase 13.
 
 **Never wait for the user**
 - No phase needs API keys, accounts or the user's source links to finish. Every external service sits behind an adapter with a mock (§2), and live mode turns on automatically when the env var is set.
@@ -26,7 +26,7 @@ A personal web app built for phones first. You set up your household, dietary ru
 
 ## 1. Locked decisions
 
-- **Users:** one user, one login behind a password gate. Hosted on Vercel and designed for phones first (375 px wide).
+- **Users:** one user, one login behind a password gate. (The `accounts` branch replaces this with Google and Apple sign-in for everyone and one app owner; Phase 14 builds on it.) Hosted on Vercel and designed for phones first (375 px wide).
 - **Household:** named people, each with their own hard rules, preferences and optional macro targets. For each meal you choose who is eating, plus a guest count.
 - **Plan:** Monday to Sunday, breakfast, lunch and dinner, so 21 slots. Breakfast is always its own meal and rotates between a few options. By default lunch is leftovers from the previous dinner, and any day's lunch can switch to its own meal: a bowl from this week's preps, a quick library recipe, or an AI idea when neither fits (Phase 11). Some weekdays can be marked as packed lunches. Extras (sides, sauces, dressings, breads, snacks, desserts) can be added to a meal, a day or the week, but are never planned as a meal on their own (Phase 11). Monday lunch is leftovers from the previous week's Sunday dinner. It gets its own idea only in the very first week, or when that Sunday dinner was skipped.
 - **Engine:** the recipe library comes first. Code narrows it to safe, well-scored cards, one AI call a week picks from them by ID, and the AI writes new meals only where the library has a gap (Phase 11). Every meal shows where it came from: a library link, or "AI".
@@ -106,6 +106,7 @@ A personal web app built for phones first. You set up your household, dietary ru
 
 - Identical requests that arrive at the same time share one in-flight promise.
 - Prompts put stable content (instructions, schema, household rules) first and changing content last, so OpenAI's automatic prompt caching can reuse the shared start of the prompt.
+- Every feature that reads or writes a recipe card shares one fixed prompt and one answer format, so each keeps the provider's cache warm for the others (`prompts/recipe-cards.md`, Phase 13a).
 
 **Call budgets** (the verifier measures these with mock call counters)
 
@@ -657,10 +658,10 @@ Add to `USER_TODO.md`: pick the app icon in `design/dejeuner/`; decide whether t
 
 - **Type your own dish** in the Swap sheet, on a meal that needs a pick, and on a leftover lunch takes free text (up to 400 characters; a name is enough). It works for breakfast, lunch and dinner, from Today, This Week and Review.
 - **Typed dishes are drafts until saved.** They show as **Not saved yet**, survive a reload in the same tab, and **Save N dishes** saves them all at once: one AI call for every card, all or nothing.
-- **Each dish becomes a library card**, with no review step, and is treated like any other recipe: Swap and automatic planning can choose it. A dish already in the library uses its own card with no call. A card only stands in for typed text that it covers word for word, so a typed food the AI leaves out is still checked.
+- **Each dish becomes a library card**, with no review step, and is treated like any other recipe: Swap and automatic planning can choose it. A dish already in the library uses its own card with no call. A card only stands in for typed text that it covers word for word, so a typed food the AI leaves out is still checked. Once accounts are merged, Phase 14 makes each person's cards private to their household.
 - **A dish that breaks someone's hard rule is planned only after a warning** that names the person and the food. The agreement is stored on the meal (`plan_meals.allowed`) for that person and rule only, and the warning stays on the meal. Automatic planning, Swap and carried leftovers never use that agreement.
 - **"Without peanuts" doesn't warn.** A food the typed words plainly leave out ("without", "no", "leave out the") isn't checked or kept on the card. It fails closed: any doubt around it, a household member's name, or the food in anything the AI wrote still warns.
-- **A dinner that doesn't keep isn't tomorrow's lunch.** The next day's leftover lunch gets a meal of its own from the library or prepped food, with no AI call, or needs a pick if nothing fits, and the app says so. Sunday's dinner and the next Monday work the same way.
+- **A dinner that doesn't keep isn't tomorrow's lunch.** The next day's leftover lunch gets a meal of its own from the library or prepped food, with no AI call, or needs a pick if nothing fits, and the app says so. Sunday's dinner and the next Monday work the same way. A lunch that was skipped at the time gets its own meal when the skip is taken back.
 - **Every dish gets a painting by what it is**, from the design agent's table (`src/lib/paintings.json`), and no two in a row are the same.
 
 ### Phase 13: Quick recipe, and the week chosen by code
@@ -681,6 +682,28 @@ Added on 2026-12-19, while Phase 12 was being built. It needs Phase 12. Where th
 
 **Still to come from the design agent** (the user passes it on; don't wait for it): the Quick recipe sheet, its chips, its results, its To drink line and its icon; the Re-spin sheet; the cooking days setting; the request field in Plan my week; the "Understood as" line under soft diet; the "Start ahead" line. Until then, use 12a's sheets, chips, segmented control and notices, and the basket icon's place in the action bar.
 
+**Decided with the user on 2026-12-22 and 23, from the design review.** These win over anything in this phase or an earlier one that differs. The screens are in `design/dejeuner/phase-13/`, once the user has approved them.
+- **A check circle on the right of each meal** replaces **Cooked** and **Ate it**. Checking a meal takes its amounts from the pantry and logs it, as Cooked did, with **Undo**, **Adjust** and a quiet **How was it?**. The last two stay in the open meal afterwards. Checking leftovers changes nothing in the pantry.
+- **A meal that was never checked is assumed skipped.** Once its day has passed it says "Counts as skipped", and it can still be checked later. There's no separate Skip button. This is worked out when shown, not saved: it changes nothing in the pantry or Notes, doesn't take away the next day's leftover lunch, and doesn't count against the dish in what `taste.ts` learns, since the household may only have forgotten.
+- **An open meal has two actions:** **Swap** and **Add a side** (was Add an extra), which also offers desserts and drinks.
+- **Who's eating is gone.** New meals are for the whole household. Meals already planned keep the people and guests they were saved with.
+- **Portion size is inside the recipe card.** Changing it updates every amount, the nutrition, the shopping list and what checking the meal takes from the pantry.
+- **No eyebrows in headers,** and no icon beside Quick recipe.
+- **Eating style** is the new name for Soft diet, and **Allergies & restrictions** for Allergies.
+- **Cooking days is part of Profile,** one setting for the whole household: Quick, "About 30 minutes total." Normal, "About an hour total." Home, "Up to 30 min of hands-on cooking, more total time." Project, "Have time for a more involved recipe."
+- **The label on a written dish** is **Recipe by DéjeunerAI**, sides included.
+- **Everyday amounts, wherever people read or change one.** Start with the unit people would say (2 pears, 1¼ cups yogurt, 1 bunch radishes), with − and + in sensible steps and a tap on the unit to cycle through the others. Weight comes last and is never the default. Show fractions, never 0.5. The app still does its sums in grams.
+  - Herbs, spices, oils and condiments never ask for an amount, only **Plenty left**, **Running low** or **Used it up** (the staples' in, low and out).
+  - A food with no everyday measure offers **A little**, **About half** or **All of it**. Portion size starts in servings.
+- **Only header images** can be tapped (Today, This Week, Review, Pantry, Shopping List). The painting grows in place from its crop to the whole picture and back, never in a full-screen viewer. Pantry uses the crop in commit `cc10bd2`. Dish paintings never open.
+- **A "<" back button** sits right of the menu button on every nested page.
+- **The menu** has the table scene chooser: the four paintings and Random.
+- **Wording:** "Type your own dish" becomes **New custom dish**. "Give it its own meal" becomes **Choose a different lunch**. Something new says "DéjeunerAI writes a recipe using your pantry items". Every visible "AI" becomes **DéjeunerAI**.
+- **This Week:** "View meals & notes" expands inside that day's card and never goes to Today.
+- **Shopping List:** the add button is in the footer, left of Back to Pantry.
+- **Profile:** "People" becomes **Household**, and the old Household section becomes **Kitchen**. Allergies & restrictions and Favorite cuisines each have a small (+) beside the heading. An allergy or restriction saves as soon as it's added or removed. The copy is "Everyone's allergies and dietary restrictions apply to the household. Only a custom dish you type in can override them after a warning."
+- **Every state is designed,** including the ones the first prototype skipped.
+
 **Not in this phase:** using each person's nutrition targets when choosing meals (not decided); the rest of read prompt version 9 (the author's steps as written, our own blurb); marking a quick result as made, or logging it in Notes, straight from the sheet (it can be added to the plan and marked Made it there, or quick-logged).
 
 #### 13a: Read-time tags
@@ -689,6 +712,7 @@ Matching "hearty", "spicy" or "no soup" needs tags that every read card carries.
 **Build:**
 - **The recipe read also returns** dish type (exactly one of soup, stew, curry, bowl, salad, pasta, noodles, rice dish, stir-fry, tacos and wraps, sandwich, pizza and flatbread, roast or traybake, bake, grill, eggs, other), hands-on minutes, ahead minutes, difficulty 1–3, equipment it can't be made without (from v9's list, with v9's rules for ordinary swaps), weight (light, medium, hearty), heat (none, mild, spicy) with the chilli ingredient behind it, up to two flavours (fresh, rich, smoky, tangy, sweet-savoury) each with the ingredient behind it, keeps well and packs well. Take these fields' instructions, definitions and examples from v9. Leave v9's directions, steps and blurb out: this part doesn't change invariant 6. As in v9, an air fryer, slow cooker or pressure cooker is preferred, not required, so lacking one never rules a card out.
 - **Code checks the evidence.** A flavour whose ingredient isn't in the card's ingredient list is dropped, apart from smoky with v9's "grill" or "char" as its evidence. Heat whose chilli ingredient isn't in the list becomes "none". No flavours is allowed. Code also applies v8's flavour families and title rule (§4 of `prompts/recipe-read-v8.md`, which v9 keeps): a flavour whose ingredient isn't in its family is dropped (smoked, chipotle or bacon for smoky, not dried anchovies), and "spicy" or "fiery" in the title makes heat "spicy". These were tested on 20 Bon Appétit recipes (`prompts/recipe-read-v7-test-1.md` and `-test-2.md`).
+- **One shared prompt.** Build the read, custom dishes and AI-written recipes on `prompts/recipe-cards.md`: one fixed block, one answer format and low reasoning, with everything that changes in the entries after it. It already holds the v9 rules this part needs. Doing it here means the library is read again only once. Before imports use low reasoning, repeat v9's 30-recipe test with it; if it's worse, imports keep the default.
 - **Every way a card is read** returns the tags: the save button, pasted links, file imports, Read again, and AI-written meals. Bump the read's prompt version. Cards read before this part get their tags through one batch job across the library, the same path an import uses (10 recipes per request, cached by content). Until a card has its tags, it's still plannable, and is left out only by a filter on a tag it lacks.
 - **The card editor** shows the tags, and the user can change them. A changed tag is never overwritten by a later read.
 - **Keeps well and packs well** replace the keyword tags that `shortlist.ts` uses for leftovers and packed lunches (`DOESNT_KEEP`, `PACKS_WELL`) wherever the card has them. Planning otherwise stays as it is.
@@ -865,9 +889,92 @@ Decided with the user on 2026-12-18 and 19. Three inputs feed 13c's scoring, eac
 - The request is kept with its week: a re-spin uses it, editing it in the Re-spin sheet changes the next re-spin, and next week starts empty.
 - §5 passes.
 
-**Earlier checks this phase changes:** tests that look for Shopping List in the action bar on Today or This Week now look for Quick recipe. 13c changes Phase 5's lock and "re-plan unlocked" checks (now Re-spin with a keep list), Phase 9's and 10's lock checks, Phase 11's "one AI call a week chooses from the library by card ID" (now 0 calls when the library covers the week), the main-protein and cuisine variety rule (now a score), and 12d's Choose for me checks (gone). 13d changes the weekday and weekend time-limit checks (now cooking days). The builder lists any test under `tests/verifier/` that this makes out of date in BUILD_NOTES and doesn't edit it. The verifier updates those tests, changing only what this phase changes.
+**Earlier checks this phase changes:** tests that look for Shopping List in the action bar on Today or This Week now look for Quick recipe. 13c changes Phase 5's lock and "re-plan unlocked" checks (now Re-spin with a keep list), Phase 9's and 10's lock checks, Phase 11's "one AI call a week chooses from the library by card ID" (now 0 calls when the library covers the week), the main-protein and cuisine variety rule (now a score), and 12d's Choose for me checks (gone). 13d changes the weekday and weekend time-limit checks (now cooking days). The design decisions above change the checks for Cooked, Ate it and Skipped (now the check circle), for who is eating and guests on a meal (gone), for where portion size sits, and for the renamed buttons and labels, along with steps 5 and 7 of §5. The builder lists any test under `tests/verifier/` that this makes out of date in BUILD_NOTES and doesn't edit it. The verifier updates those tests, changing only what this phase changes.
 
 Add to `USER_TODO.md`: try 20 asks of your own with a live AI key, and send any that were read wrongly to be added to the fixture; set your cooking days; plan a week with a request of your own and re-spin it once, keeping a meal or two; type your soft diet in your own words and check what it understood.
+
+### Phase 14: Custom dishes for everyone, and publishing them
+Added on 2026-12-23. It needs Phase 12 and the `accounts` branch merged. Where this phase differs from an earlier phase, this phase wins.
+
+**Why:** on the `accounts` branch only the app owner can type a custom dish, because every card joins the library everyone shares. This phase gives everyone custom dishes that stay private to their household, and a way to offer a good one to everybody.
+
+**Settled with the user:**
+- **Everyone can type custom dishes** and save dishes DéjeunerAI writes. They stay private to that person's household. This includes the app owner's own.
+- **Publishing is optional, and the app owner approves every recipe** before anyone else sees it. The app owner publishes their own with **Publish recipe**, with no approval step.
+- **A published recipe can be planned for anyone,** by the planning code and by the AI call, like any other library recipe.
+- **The creator can see how many households made their recipe.** It counts when a meal is checked off, not when it's planned. Only the creator sees the number, not even the app owner.
+- **After a finished recipe card, the app offers to create another,** so that more cards are made while the AI provider's prompt cache is warm.
+
+**Defaults** (told to the user, easy to change): a household counts once; the creator's own household doesn't count; the app never says who made a recipe.
+
+**Not in this phase:** adding by link, importing a file, the save button and typing into My breakfasts stay with the app owner. A custom dish for a breakfast in the week is for everyone, as in 12g.
+
+**Parts.** Each part runs §0's loop as a phase of its own (`phase-14a: …` to `phase-14c: …`). 14a comes first. 14b and 14c each need 14a, but not each other. The screens come from the design agent in `design/dejeuner/phase-14/` or as part of its Phase 13 handoff; the user passes them on, so don't wait for them.
+
+"Household" here means one account's household.
+
+#### 14a: Private custom dishes
+**Build:**
+- **A library card is either shared or private to one household.** Existing cards are all shared. New custom dishes, and dishes saved from Quick recipe or Something new, are private, the app owner's included. On the `accounts` branch the owner's go straight into the shared library, so this changes that. Dishes the owner saved before this phase stay shared.
+- **One scoped way to read cards.** Every read returns shared cards plus the household's own, and nothing else. This covers `listCards` and `loadContext` (which today give planning every card), the library list and search, a card opened by ID, Swap, lunch picks, extras, Quick recipe, food matches, and every list of cards sent to the AI. A private card's ID gives another household "not found", never "not allowed".
+- **Matching stays inside the same scope.** Typing a dish reuses a card with the same title or ingredients (`typed.ts`), so it may only match a shared card or the household's own.
+- **People edit and delete their own cards.** Shared cards are view-only for everyone but the app owner. The server checks this, not only the screen.
+- **A private card says** "Only your household can see this". A **My recipes** filter in the library lists the household's own.
+- **Private cards are planned like any other** in their own household. Hard rules, and 12g's warning for a dish that breaks one, don't change.
+
+**Done when:**
+- With two households, a private dish from one never appears in the other's library, search, plan, Swap list, lunch picks, extras, Quick recipe or AI request. Opening, editing or deleting it by ID gives "not found". A test fails if a new query reads cards without the scope.
+- Two households type the same dish: each gets its own card, and neither learns the other has one.
+- Someone who isn't the app owner can type, edit and delete their own dish, and gets an error from the API when they try to change a shared card.
+- A private dish is chosen by planning in its own household on a fixture where it ranks best.
+- A custom dish the app owner types is private too, and no other household can see or plan it.
+- The migration leaves every existing card shared and every existing week unchanged.
+- §5 passes.
+
+#### 14b: Publishing, approval and the count
+**Build:**
+- **Publish recipe,** on the household's own card, previews exactly what others will see, then **Send for approval**. The preview says "If it's approved, Déjeuner can suggest this recipe in other people's weeks." The creator's name, notes, ratings, plan and typed words are never part of it.
+- **What is sent is a copy.** The creator keeps their private card. Later edits stay private until they're sent again, and the published copy stays up until the new one is approved.
+- **The app owner's own recipes** skip the queue: after the preview, **Publish recipe** puts the copy in the shared library at once, if it's ready to plan (below). Editing one later changes nothing for others until the owner publishes again.
+- **States for the creator:** private, waiting for approval, published, and not approved with the reason and a way to edit and send again. My recipes shows each one's state. A second tap never sends twice.
+- **The app owner's queue:** Profile → **Recipes to approve**, with the number waiting, oldest first. The owner can approve, decline with a reason, and later remove a published recipe. Only the owner's account can do these, checked on the server. Deciding twice, or on a copy that has changed, publishes nothing and reloads the queue.
+- **Ready to plan.** A copy can only be approved with what planning needs: ingredients, course, a meal type if it's a main, and nothing left to check. The review screen also shows time and tags (13a's, once built), names whatever is missing, and lets the owner fill it in.
+- **An approved copy is an ordinary shared card.** Planning, Swap, lunches, extras and Quick recipe use it, and it goes in the AI call's list of recipes for as long as planning sends one. Once 13c is built, code picks it with no call. Each household's hard rules and taste apply as usual. Waiting, declined, unpublished and removed copies are never offered to anyone else.
+- **The creator's household is offered its own card only,** never the published copy beside it.
+- **Allergy checks keep the typed words.** Hard rules read a card's original lines, and the AI can leave out a food someone typed. The published copy keeps those lines for the check, on the server only. No API answer, page or AI request for another household includes them.
+- **Unpublish** asks first. The copy leaves the library and is no longer suggested. Weeks that already have it keep it, and the creator keeps the private card. Removal by the owner works the same way.
+- **The count,** on the creator's own view of a published recipe: "No one has made this yet", "Made by 1 household", "Made by 12 households". A household counts from its first check-off of a meal or extra that uses the recipe, and stops counting if it undoes its only one. The number isn't in any answer sent to anyone else, the app owner included.
+
+**Done when:**
+- A dish is published end to end: sent, waiting, approved, and then planned for a second household by the planning code on a fixture where it ranks best. While planning still sends recipes to the AI, the approved copy is in that request. A waiting, declined or unpublished one never is.
+- A household whose hard rule the published dish breaks is never offered it. That includes a food that was only in the creator's typed words, and those words appear in no answer or AI request for the second household.
+- A copy with no meal type can't be approved until the owner adds one.
+- An edit after approval changes nothing for others until it's approved. Unpublishing takes the recipe out of planning and Swap, and a week that has it still opens and can be checked off.
+- Planning a recipe leaves the count at zero. Checking it off makes it 1, checking it off again leaves it at 1, undoing one of the two leaves it at 1, and undoing both makes it 0. The creator's own check-offs never count. The app owner's and other people's API answers have no count.
+- The app owner publishes their own dish with no approval step, and a second household can then be planned it. It never shows in Recipes to approve.
+- Someone who isn't the app owner gets an error from every approval action. Approving twice publishes once.
+- §5 passes.
+
+#### 14c: Create another, and cheaper recipe cards
+**Build:**
+- **After a finished card,** the app asks "Have another recipe to add?" with **Create another** and a quieter **Done**. The finished card is already saved. Create another opens an empty New custom dish form. A dish made for a meal is on the plan; the next one goes to My recipes unless a meal is chosen. There's no countdown, and nothing about cost.
+- **Several dishes at once.** The form has **Add another dish**, and sending makes one AI call for all of them, as 12g does for a week. The finished cards show together, and the app asks once. This saves more than the prompt cache, and uses one of the person's daily requests instead of several.
+- **Out of requests:** the question gives way to the usual out-of-requests message, and an unsent dish stays "Not saved yet".
+- **Use the shared prompt** in `prompts/recipe-cards.md`, if 13a hasn't already put it in. Today's custom-dish prompt is about 930 tokens, under the current provider's minimum of 1,024, so it's never cached (measured on 2026-12-23).
+  - The fixed block and answer format are identical for every person, every feature and every number of dishes. Everything that changes comes after them.
+  - The provider's own adapter marks where the reusable part ends and sets the reasoning level. Nothing outside the adapter names a provider.
+  - `ai_calls` records how many input tokens the provider read from its cache and wrote to it. This is separate from `cached`, which means the app's own cache.
+- **Two lanes.** Someone waiting for a card gets the normal, fast request. Work nobody is waiting for (imports, reading cards again, second tries at cards that failed a check) goes in a half-price batch job with the same block and format. Two households' dishes never share a request.
+- **Expected cost:** about $0.30 per 1,000 dishes while the cache is warm, against about $1.13 for the same card uncached at the model's default reasoning. Caching saves about $0.50 of that and low reasoning about $0.33.
+
+**Done when:**
+- Three dishes sent from the form make 1 AI call and use 1 request. The three cards show together with one question under them.
+- Create another opens an empty form, and the first card is in My recipes. With no requests left, there's no question.
+- The request's fixed part and answer format are byte-for-byte the same for two people, for one dish and three, and for a custom dish, a saved recipe and a written meal. A test fails if a household's data gets into the fixed part.
+- In `smoke:live`, a second, different custom dish sent within a few minutes records cached input tokens above zero. So does a written meal sent after a custom dish.
+- §5 passes.
+
+Add to `USER_TODO.md`: publish one of your own test dishes from a second account, approve it, and check that it can be planned; then confirm in `ai_calls` that a second custom dish read tokens from the provider's cache.
 
 ---
 
@@ -878,9 +985,9 @@ From a fresh database at phone size, run this journey:
 2. Fill the pantry from a photo and from a typed list.
 3. Add 3 library links.
 4. Add two breakfasts to My breakfasts (one by searching the library, one typed), generate a week, and confirm every day has a breakfast and they rotate.
-5. Swap one dinner and one breakfast, switch one lunch off leftovers, and take one person off one dinner.
+5. Swap one dinner and one breakfast, switch one lunch off leftovers, and take one person off one dinner (the last until Phase 13, which removes it).
 6. Open the shopping list and check off 3 items.
-7. Mark 2 meals cooked, one of them a breakfast, and confirm the pantry updated.
+7. Mark 2 meals cooked (from Phase 13, with the check circle), one of them a breakfast, and confirm the pantry updated.
 8. Confirm the day view shows macros, the breakfast included.
 9. Quick-log a snack.
 10. Undo one cooked meal.
@@ -890,6 +997,7 @@ From a fresh database at phone size, run this journey:
 14. (From Phase 12) Set a 300 g portion on one lunch and confirm its ingredients and the shopping list change. Open Swap on one dinner, confirm a recipe that breaks the sesame allergy is under Excluded with its reason, and choose another recipe. Open the dry-weight explanation for the batch's grain on the shopping list. Then, at 780×844, confirm Today and This Week open side by side, and Pantry and Shopping List too.
 15. (From Phase 13) From Today's action bar, open Quick recipe and ask "I have 3 carrots, half a head of cabbage, and leftover chicken thighs. What should I make?". Confirm it makes no call, shows what it understood, and offers a card that uses them. Ask for something with sesame and confirm the allergy notice. Tap Write one for me, add the written dish to one day's dinner, and confirm the pantry is unchanged.
 16. (From Phase 13) Set Wednesday's cooking day to Home. Plan my week with the request "lighter this week, no soup", confirm it makes no AI call on a library that covers the week, that no dinner is soup, and that the chips show what was understood. Re-spin the week keeping two meals, and confirm those two stay and the rest change.
+17. (From Phase 14) As a second person, create two custom dishes in one go and confirm the first person can't see them. Publish one, approve it as the app owner, and plan it for the first person. Check it off, and confirm only its creator sees "Made by 1 household".
 
 Save a screenshot for each step in `verification/final/`, along with a PASS/FAIL table. When keys exist, run the journey again with `smoke:live` and real photos.
 
@@ -912,7 +1020,7 @@ Save a screenshot for each step in `verification/final/`, along with a PASS/FAIL
 
 - Automatically following channels or blogs
 - Grocery delivery
-- More than one login
+- More than one login (added later, on the `accounts` branch)
 - Barcode scanning
 - Micronutrients
 - Notifications
