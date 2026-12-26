@@ -18,3 +18,6 @@ next-env.d.ts
 
 # recipe library exports and import files
 *.jsonl
+
+# Screenshots stay on your machine; only the written reports are kept in git
+verification/**/*.png
