@@ -690,7 +690,7 @@ Added on 2026-12-19, while Phase 12 was being built. It needs Phase 12. Where th
 - **Portion size is inside the recipe card.** Changing it updates every amount, the nutrition, the shopping list and what checking the meal takes from the pantry.
 - **No eyebrows in headers,** and no icon beside Quick recipe.
 - **Eating style** is the new name for Soft diet, and **Allergies & restrictions** for Allergies.
-- **Cooking days is part of Profile,** one setting for the whole household: Quick, "About 30 minutes total." Normal, "About an hour total." Home, "Up to 30 min of hands-on cooking, more total time." Project, "Have time for a more involved recipe."
+- **Cooking days is part of Profile,** one setting for the whole household: Quick, "About 30 minutes total." Normal, "About an hour total." Slow, "Up to 30 min of hands-on cooking, more total time." Project, "Have time for a more involved recipe."
 - **The label on a written dish** is **Recipe by DéjeunerAI**, sides included.
 - **Everyday amounts, wherever people read or change one.** Start with the unit people would say (2 pears, 1¼ cups yogurt, 1 bunch radishes), with − and + in sensible steps and a tap on the unit to cycle through the others. Weight comes last and is never the default. Show fractions, never 0.5. The app still does its sums in grams.
   - Herbs, spices, oils and condiments never ask for an amount, only **Plenty left**, **Running low** or **Used it up** (the staples' in, low and out).
@@ -852,7 +852,7 @@ Decided with the user on 2026-12-18 and 19. Three inputs feed 13c's scoring, eac
   |---|---|---|
   | **Quick** | about 30 minutes in all | 1 |
   | **Normal** | about an hour in all | up to 2 |
-  | **Home** | any total time, with about 30 minutes or less hands-on: long simmers and roasts while you're home | up to 2 |
+  | **Slow** | any total time, with about 30 minutes or less hands-on: long simmers and roasts while you're home | up to 2 |
   | **Project** | anything | 3 gets a small bonus |
 
   - Each is a soft score, like today's time limit: a card over the day's time or difficulty ranks lower, by more the further over it is, and is never left out. A card without 13a's tags uses its total time, with hands-on equal to the total and difficulty 2.
@@ -882,7 +882,7 @@ Decided with the user on 2026-12-18 and 19. Three inputs feed 13c's scoring, eac
   - The written meals' call (13c) gets the request's understood structure, so a written dish follows it too.
 
 **Done when:**
-- Settings show seven cooking days; the migration turns 30/60 into Quick on weekdays and Normal at weekends, and 45/120 into Normal and Project. On a Quick day a 90-minute card ranks below an equal 25-minute one; on a Home day a 3-hour braise with 20 minutes hands-on doesn't lose to it; on a Project day a difficulty-3 card gets its bonus. No card is left out for its time or difficulty.
+- Settings show seven cooking days; the migration turns 30/60 into Quick on weekdays and Normal at weekends, and 45/120 into Normal and Project. On a Quick day a 90-minute card ranks below an equal 25-minute one; on a Slow day a 3-hour braise with 20 minutes hands-on doesn't lose to it; on a Project day a difficulty-3 card gets its bonus. No card is left out for its time or difficulty.
 - "mostly low carb, Mediterranean-ish" is read by code into Low carb and Mediterranean with 0 calls and shown as understood. "low carb but no fried stuff" makes 1 call when saved, 0 when saved again unchanged, and the stored structure pushes fried dishes down. A low-carb person's meals rank a 12 g-carb card above an equal 70 g-carb card; a card with incomplete macros moves neither way.
 - A strict gluten-free rule still excludes wheat; Mostly gluten-free only boosts.
 - "lighter this week, no soup" makes 0 calls: the week has no soup and its cards lean light. "something my kids will actually eat" makes 1 call, and the same text again makes 0. A request whose exclusion would leave a dinner with nothing relaxes it for that dinner, with the note. A request can never bring in a card that breaks a hard rule or needs missing equipment.
@@ -996,7 +996,7 @@ From a fresh database at phone size, run this journey:
 13. (From Phase 11) Import a fixture file of 20 recipes that includes a dressing and a line with no ingredients, let its AI read finish, and confirm the dressing is an extra and the line is a blank card. Import the file again and confirm nothing changes. Add the dressing to one dinner and confirm it's on the shopping list.
 14. (From Phase 12) Set a 300 g portion on one lunch and confirm its ingredients and the shopping list change. Open Swap on one dinner, confirm a recipe that breaks the sesame allergy is under Excluded with its reason, and choose another recipe. Open the dry-weight explanation for the batch's grain on the shopping list. Then, at 780×844, confirm Today and This Week open side by side, and Pantry and Shopping List too.
 15. (From Phase 13) From Today's action bar, open Quick recipe and ask "I have 3 carrots, half a head of cabbage, and leftover chicken thighs. What should I make?". Confirm it makes no call, shows what it understood, and offers a card that uses them. Ask for something with sesame and confirm the allergy notice. Tap Write one for me, add the written dish to one day's dinner, and confirm the pantry is unchanged.
-16. (From Phase 13) Set Wednesday's cooking day to Home. Plan my week with the request "lighter this week, no soup", confirm it makes no AI call on a library that covers the week, that no dinner is soup, and that the chips show what was understood. Re-spin the week keeping two meals, and confirm those two stay and the rest change.
+16. (From Phase 13) Set Wednesday's cooking day to Slow. Plan my week with the request "lighter this week, no soup", confirm it makes no AI call on a library that covers the week, that no dinner is soup, and that the chips show what was understood. Re-spin the week keeping two meals, and confirm those two stay and the rest change.
 17. (From Phase 14) As a second person, create two custom dishes in one go and confirm the first person can't see them. Publish one, approve it as the app owner, and plan it for the first person. Check it off, and confirm only its creator sees "Made by 1 household".
 
 Save a screenshot for each step in `verification/final/`, along with a PASS/FAIL table. When keys exist, run the journey again with `smoke:live` and real photos.
