@@ -493,3 +493,13 @@ export const prepBatches = pgTable("prep_batches", {
   undoneAt: timestamp("undone_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/**
+ * The link that opens an account's shopping list to anyone who has it, signed in or not. One per
+ * account; stopping sharing deletes it, and sharing again makes a new one.
+ */
+export const shoppingShares = pgTable("shopping_shares", {
+  userId: owner().primaryKey(),
+  token: text("token").notNull().unique(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});

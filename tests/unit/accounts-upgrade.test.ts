@@ -24,6 +24,8 @@ const OWNED = [
 
 const client = new PGlite();
 const before = mkdtempSync(path.join(tmpdir(), "migrations-0019-"));
+// Up to and including the accounts migration. Later ones have tests of their own.
+const through = mkdtempSync(path.join(tmpdir(), "migrations-accounts-"));
 const rows = async (query: string) => (await client.query<Record<string, unknown>>(query)).rows;
 const tables = async () =>
   (await rows("select table_name as name from information_schema.tables where table_schema = 'public' order by 1")).map((row) => String(row.name));
@@ -40,6 +42,8 @@ beforeAll(async () => {
   cpSync(MIGRATIONS_FOLDER, before, { recursive: true });
   const entries = journal.entries.filter((entry) => entry.idx < accounts.idx);
   writeFileSync(path.join(before, "meta/_journal.json"), JSON.stringify({ ...journal, entries }));
+  cpSync(MIGRATIONS_FOLDER, through, { recursive: true });
+  writeFileSync(path.join(through, "meta/_journal.json"), JSON.stringify({ ...journal, entries: journal.entries.filter((entry) => entry.idx <= accounts.idx) }));
   await migrate(drizzle(client), { migrationsFolder: before });
   await client.exec(`
     insert into settings (id, equipment, week_start, my_breakfasts, save_key, basics_asked_at, onboarded_at)
@@ -71,20 +75,25 @@ beforeAll(async () => {
   `);
   const names = await tables();
   old = { tables: names, rows: await everything(names) };
-  await migrate(drizzle(client), { migrationsFolder: MIGRATIONS_FOLDER });
+  await migrate(drizzle(client), { migrationsFolder: through });
 });
 afterAll(async () => {
   await client.close();
   rmSync(before, { recursive: true, force: true });
+  rmSync(through, { recursive: true, force: true });
 });
 
 describe("the accounts migration", () => {
   it("comes after everything production has run, by number and by time", () => {
     // Drizzle runs only what is newer than the last one it ran, and skips anything older silently.
-    for (const entry of journal.entries.filter((other) => other !== accounts)) {
-      expect(entry.idx, entry.tag).toBeLessThan(accounts.idx);
+    for (const entry of journal.entries.filter((other) => other.idx < accounts.idx)) {
       expect(entry.when, entry.tag).toBeLessThan(accounts.when);
     }
+    // What comes after it is newer by time as well, or Drizzle would skip it.
+    for (const entry of journal.entries.filter((other) => other.idx > accounts.idx)) {
+      expect(entry.when, entry.tag).toBeGreaterThan(accounts.when);
+    }
+    expect(journal.entries.map((entry) => entry.idx)).toEqual(journal.entries.map((_, index) => index));
     expect(journal.entries.map((entry) => entry.tag).slice(17, 20)).toEqual(["0017_meal_method", "0018_basics_asked", "0019_meal_portion"]);
   });
 

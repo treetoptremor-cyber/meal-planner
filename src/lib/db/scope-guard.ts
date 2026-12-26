@@ -7,7 +7,7 @@ import type { Logger } from "drizzle-orm";
 const PRIVATE = [
   "people", "pantry_items", "imports",
   "plans", "plan_meals", "shopping_items", "cook_events", "plan_extras", "intake_logs",
-  "prep_recipes", "prep_seed", "prep_batches",
+  "prep_recipes", "prep_seed", "prep_batches", "shopping_shares",
 ];
 
 export function unscopedTable(query: string): string | null {
@@ -16,6 +16,8 @@ export function unscopedTable(query: string): string | null {
   if (!main) return null;
   // Deleting a library card takes it out of everyone's breakfasts, so it looks across accounts.
   if (main === "settings") return /"settings"\."id" = \$|"my_breakfasts" @> /.test(query) ? null : main;
+  // A shared list's link says whose list it is, for someone with no account.
+  if (main === "shopping_shares" && /"shopping_shares"\."token" = \$/.test(query)) return null;
   if (!PRIVATE.includes(main)) return null;
   return new RegExp(`"${main}"\\."user_id" = \\$`).test(query) ? null : main;
 }

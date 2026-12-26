@@ -1,6 +1,6 @@
 // The shopping list a phone keeps for when it has no signal.
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { addTick, clearOffline, readList, readMissed, readTicks, saveList, sendTicks, withTicks, type Tick } from "@/lib/offline-list";
+import { addTick, clearOffline, readList, readMissed, readTicks, saveList, sendTicks, sharedPlace, withTicks, type Tick } from "@/lib/offline-list";
 import type { PlanState, ShoppingView } from "@/lib/plan/types";
 
 const store = new Map<string, string>();
@@ -109,4 +109,39 @@ it("a browser that won't keep anything says so, instead of losing the tick", () 
   vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => { throw new Error("full"); } });
   expect(addTick(tick(1))).toBe(false);
   expect(() => saveList(plan(THIS_WEEK, item(1)), true, THIS_WEEK)).not.toThrow();
+});
+
+describe("a list shared by link", () => {
+  const token = "c".repeat(43);
+  const shared = sharedPlace(token);
+
+  it("is kept apart from the phone's own list, and its ticks go to the link", async () => {
+    saveList(plan(THIS_WEEK, item(1)), true, THIS_WEEK);
+    saveList(plan(NEXT_WEEK, item(7)), true, THIS_WEEK, new Date(), shared);
+    expect(readList()).toMatchObject({ week: THIS_WEEK, items: [{ id: 1 }] });
+    expect(readList(shared)).toMatchObject({ week: NEXT_WEEK, items: [{ id: 7 }] });
+
+    addTick(tick(1));
+    addTick(tick(7), shared);
+    const fetch = vi.fn(async () => answer(200));
+    vi.stubGlobal("fetch", fetch);
+    expect(await sendTicks(shared)).toBe(1);
+    expect((fetch.mock.calls as unknown as [string][]).map(([url]) => url)).toEqual([`/api/list/${token}/items/7`]);
+    expect(readTicks()).toEqual([tick(1)]);
+    expect(readTicks(shared)).toEqual([]);
+  });
+
+  it("a link that was stopped leaves its ticks as missed", async () => {
+    addTick(tick(7), shared);
+    vi.stubGlobal("fetch", async () => answer(404));
+    expect(await sendTicks(shared)).toBe(0);
+    expect(readMissed(shared)).toEqual(["item 7"]);
+    expect(readMissed()).toEqual([]);
+  });
+
+  it("stays when the phone's own list is cleared at sign-out", () => {
+    saveList(plan(THIS_WEEK, item(7)), true, THIS_WEEK, new Date(), shared);
+    clearOffline();
+    expect(readList(shared)?.items).toHaveLength(1);
+  });
 });

@@ -416,11 +416,12 @@ describe("pages that read someone's data", () => {
 describe("queries on private tables", () => {
   // The guard in lib/db sees only queries a test happens to run, and passes any that name an owner
   // somewhere. This reads every query in the source instead.
-  const PRIVATE = ["people", "pantryItems", "imports", "plans", "planMeals", "shoppingItems", "cookEvents", "planExtras", "intakeLogs", "prepRecipes", "prepSeed", "prepBatches"];
+  const PRIVATE = ["people", "pantryItems", "imports", "plans", "planMeals", "shoppingItems", "cookEvents", "planExtras", "intakeLogs", "prepRecipes", "prepSeed", "prepBatches", "shoppingShares"];
   // These have no owner column, so a query on one is limited through its meal, or by the account's id.
   const THROUGH: Record<string, RegExp> = { mealSwaps: /mine\(\s*planMeals\b/, settings: /eq\(settings\.id, currentUserId\(\)\)/ };
   // Deleting a card takes it out of everyone's breakfasts.
-  const ACROSS = ["src/lib/library/store.ts: settings", "src/lib/library/store.ts: settings"];
+  // A shared list's link is how someone with no account says whose list they want.
+  const ACROSS = ["src/lib/library/store.ts: settings", "src/lib/library/store.ts: settings", "src/lib/plan/share.ts: shoppingShares"];
 
   it("cover every table that holds something of a person's", () => {
     const owned = Object.entries(t).flatMap(([name, table]) => ("userId" in table ? [name] : []));
@@ -466,7 +467,7 @@ describe("API routes", () => {
       const source = readFileSync(path.join(root, file), "utf8");
       const methods = [...source.matchAll(/export (?:const|async function|function) (GET|POST|PUT|PATCH|DELETE)\b([^\n]*)/g)];
       expect(methods.length, file).toBeGreaterThan(0);
-      for (const [, method, rest] of methods) expect(rest, `${method} ${file}`).toMatch(/^ = (apiRoute|ownerRoute|progressRoute)\b/);
+      for (const [, method, rest] of methods) expect(rest, `${method} ${file}`).toMatch(/^ = (apiRoute|ownerRoute|progressRoute|sharedRoute)\b/);
     }
   });
 });

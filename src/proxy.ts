@@ -2,8 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE, verifySessionToken } from "@/lib/auth/session";
 
 // Next.js 16 calls middleware "proxy". It guards every page and API route except the ways of
-// signing in, and /save, which is only a shell that holds what the save button sent until the
-// user is signed in.
+// signing in, /save, which is only a shell that holds what the save button sent until the
+// user is signed in, and shopping lists shared by link, whose link is their key.
 const PUBLIC_PATHS = new Set([
   "/login",
   "/api/auth/google",
@@ -17,6 +17,9 @@ const PUBLIC_PATHS = new Set([
   "/offline",
 ]);
 
+// A shared list's page and its API. The route itself refuses a link that isn't shared.
+const SHARED = /^\/(?:api\/)?list\/[A-Za-z0-9_-]{43}(?:\/items\/\d+)?$/;
+
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   // The food log was called the diary. It is Notes now. Someone who isn't logged in still goes to login.
@@ -25,7 +28,7 @@ export function proxy(request: NextRequest) {
     notes.pathname = "/notes";
     return NextResponse.redirect(notes, 308);
   }
-  if (PUBLIC_PATHS.has(pathname) || verifySessionToken(request.cookies.get(SESSION_COOKIE)?.value)) {
+  if (PUBLIC_PATHS.has(pathname) || SHARED.test(pathname) || verifySessionToken(request.cookies.get(SESSION_COOKIE)?.value)) {
     return NextResponse.next();
   }
   if (pathname === "/api" || pathname.startsWith("/api/")) {

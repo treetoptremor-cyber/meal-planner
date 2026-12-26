@@ -3,6 +3,7 @@ import { AiError, AiRateLimitError } from "@/lib/adapters/ai";
 import { requireOwner, runAs } from "@/lib/auth/current-user";
 import { sessionUserId, unauthorized } from "@/lib/auth/server";
 import { readCapped } from "@/lib/body";
+import { shareOwner } from "@/lib/plan/share";
 import { UserError } from "@/lib/errors";
 import { PROGRESS_TYPE, type ProgressLine, type Report } from "@/lib/progress";
 
@@ -105,6 +106,20 @@ export function ownerRoute<C>(handler: (request: Request, context: C) => Promise
     requireOwner();
     return handler(request, context);
   });
+}
+
+/**
+ * Like `apiRoute`, for a shopping list shared by link: no sign-in, and the work runs as the
+ * account whose list the link opens. A link that has been stopped opens nothing.
+ */
+export function sharedRoute<C extends { params: Promise<{ token: string }> }>(handler: (request: Request, context: C) => Promise<unknown>) {
+  return async (request: Request, context: C): Promise<Response> => {
+    const user = await shareOwner((await context.params).token);
+    if (user === null) {
+      return Response.json({ error: "This shopping list isn't shared any more. Ask for a new link." }, { status: 404, headers: NO_STORE });
+    }
+    return runAs(user, () => answer(() => handler(request, context)));
+  };
 }
 
 /**

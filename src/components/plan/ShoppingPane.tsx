@@ -14,6 +14,7 @@ import { Status } from "@/components/Status";
 import { Notice, PageHead } from "@/components/ui";
 import { clearMissed, withTicks } from "@/lib/offline-list";
 import { CATEGORIES, type PantryState } from "@/lib/pantry/types";
+import { ShareList } from "./ShareList";
 import { ShoppingList } from "./ShoppingList";
 import { PlanLoading, usePlanStore, WeekArrows } from "./Week";
 
@@ -50,7 +51,7 @@ export function ShoppingPane({ pantry }: { pantry: PantryState }) {
       {missed.length > 0 && (
         <Notice>
           The list changed while you were offline, so these weren&apos;t ticked off: {missed.join(", ")}. If you bought them, add them to your pantry.{" "}
-          <button type="button" className="link" onClick={clearMissed}>Dismiss</button>
+          <button type="button" className="link" onClick={() => clearMissed()}>Dismiss</button>
         </Notice>
       )}
       {aisle !== -1 ? <>
@@ -80,6 +81,7 @@ export function ShoppingPane({ pantry }: { pantry: PantryState }) {
       <WeekArrows plan={plan} />
       <ActionBar>
         <Link className="link" href={`/?week=${plan.week}`}>This Week</Link>
+        <ShareList />
         {!spread && <Link className="link" href="/pantry">View pantry <Icon name="arrow" /></Link>}
       </ActionBar>
       <Status store={store} />

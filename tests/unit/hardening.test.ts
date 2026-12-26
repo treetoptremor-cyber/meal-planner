@@ -240,9 +240,11 @@ describe("auth inside the handlers, behind the proxy", () => {
     session.token = undefined;
     const all = (await handlers()).filter(
       // Signing in, through Google or Apple or the local stand-in, is what a request without a session is for.
+      // A list shared by link is opened by its link instead: tests/unit/share.test.ts.
       ([file]) =>
         file !== path.join("auth", "test", "route.ts") &&
-        !file.startsWith(path.join("auth", "[provider]")),
+        !file.startsWith(path.join("auth", "[provider]")) &&
+        !file.startsWith(path.join("list", "[token]")),
     );
     expect(all.length).toBeGreaterThanOrEqual(40);
     for (const [file, method, handler] of all) {

@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { ShoppingRows } from "@/components/plan/ShoppingRows";
-import { addTick, withTicks, type SavedItem } from "@/lib/offline-list";
+import { addTick, OWN, sharedPlace, withTicks, type SavedItem } from "@/lib/offline-list";
 import { addDays, formatDate, localToday } from "@/lib/pantry/amounts";
 import { useOfflineList } from "./useOfflineList";
 
@@ -13,18 +13,27 @@ function goBack() {
   window.location.replace(target.origin === window.location.origin ? target.href : "/");
 }
 
+const noChange = () => () => {};
+const SHARED_FROM = /^\/list\/([A-Za-z0-9_-]{43})(?:[?#]|$)/;
+
 const waitingText = (count: number) => `${count} ${count === 1 ? "tick is" : "ticks are"} kept on this phone and will be sent when you're back online.`;
 
 /** What the app shows with no signal: the shopping list as it was last seen, still tickable. */
 export function OfflinePage() {
-  const { ready, list, ticks } = useOfflineList();
+  // Sent here from a list shared by link, it shows that list, as this phone kept it.
+  const from = useSyncExternalStore(noChange, () => new URLSearchParams(window.location.search).get("from") ?? "", () => null);
+  const token = from === null ? null : SHARED_FROM.exec(from)?.[1];
+  const place = useMemo(() => (token ? sharedPlace(token) : OWN), [token]);
+  const offline = useOfflineList(place);
+  const ready = offline.ready && from !== null;
+  const { list, ticks } = offline;
   useEffect(() => {
     window.addEventListener("online", goBack);
     return () => window.removeEventListener("online", goBack);
   }, []);
 
   const items = list ? withTicks(list.items, ticks) : [];
-  const tick = (item: SavedItem) => addTick({ id: item.id, name: item.name, checked: !item.checked, today: localToday() });
+  const tick = (item: SavedItem) => addTick({ id: item.id, name: item.name, checked: !item.checked, today: localToday() }, place);
 
   return (
     <div className="book" data-spread="false">
@@ -56,7 +65,13 @@ export function OfflinePage() {
                 <ShoppingRows items={items} units={list.units} disabled={false} onTick={tick} />
               </div>
             ) : (
-              <p>{list ? "There's nothing on your saved shopping list." : "Open your Shopping List once while you're online, and it will be here when you have no signal."}</p>
+              <p>
+                {list
+                  ? "There's nothing on your saved shopping list."
+                  : token
+                    ? "Open this shared list once while you're online, and it will be here when you have no signal."
+                    : "Open your Shopping List once while you're online, and it will be here when you have no signal."}
+              </p>
             ))}
         </main>
         <div className="leaf-bar">
